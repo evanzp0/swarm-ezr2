@@ -100,8 +100,6 @@ impl App {
         let globals = Cmd::ApplyGlobals {
             max_download_speed: self.cfg.global_max_download_speed,
             max_upload_speed: self.cfg.global_max_upload_speed,
-            throttle_burst_secs: self.cfg.throttle_burst_secs,
-            throttle_sleep_ms: self.cfg.throttle_sleep_ms,
         };
         tokio::spawn(async move {
             engine.send(globals).await;
@@ -555,7 +553,7 @@ mod reload_tests {
         let dir = crate::model::testenv::uniq_tmp_dir("ezr-reload-glob");
         let p = write_cfg(
             &dir,
-            "[common]\nglobal_max_download_speed = \"512 KiB/s\"\nglobal_max_upload_speed = \"128 KiB/s\"\n\n[http]\nthrottle_burst_secs = 1.5\nthrottle_sleep_ms = 40\n",
+            "[common]\nglobal_max_download_speed = \"512 KiB/s\"\nglobal_max_upload_speed = \"128 KiB/s\"\n\n[http]\nhttp_concurrency = 16\n",
         );
         let mut app = make_app("glob");
         let (spy_tx, mut spy_rx) = tokio::sync::mpsc::channel::<Cmd>(16);
@@ -566,13 +564,9 @@ mod reload_tests {
             Cmd::ApplyGlobals {
                 max_download_speed,
                 max_upload_speed,
-                throttle_burst_secs,
-                throttle_sleep_ms,
             } => {
                 assert_eq!(*max_download_speed, 512 * 1024);
                 assert_eq!(*max_upload_speed, 128 * 1024);
-                assert!((*throttle_burst_secs - 1.5).abs() < f64::EPSILON);
-                assert_eq!(*throttle_sleep_ms, 40);
             }
             other => panic!("{other:?}"),
         }

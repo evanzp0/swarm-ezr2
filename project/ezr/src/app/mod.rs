@@ -695,7 +695,6 @@ mod tests {
         t.save_dir = save_dir.to_string();
         t.state = TaskState::Queued;
         t.total = 200;
-        t.block_size = 100;
         t.bt = Some(crate::model::BtTaskData {
             source: format!("/tmp/{name}.torrent"),
             trackers: vec!["udp://t/ann".to_string()],
@@ -722,7 +721,6 @@ mod tests {
         t.save_dir = sd.clone();
         t.state = TaskState::Paused;
         t.total = 10_000;
-        t.block_size = 1_000;
         t.downloaded = 3_400;
         let reg = Registry::from_tasks(&[t]);
         let reg_path = dir.join("registry.json");
@@ -734,13 +732,17 @@ mod tests {
             concurrency: 4,
             protocol: crate::model::Protocol::Http,
         };
-        let stamp = crate::model::consistency::ServerStamp::default();
         let sc = crate::model::sidecar::Sidecar::build(
-            &stamp,
+            crate::model::sidecar::SidecarValidators::default(),
             10_000,
-            1_000,
-            &[1_000, 1_000, 1_000, 400, 0, 0, 0, 0, 0, 0],
-            false,
+            &[
+                (0, 1_000, 1_000),
+                (1_000, 2_000, 2_000),
+                (2_000, 3_000, 3_000),
+                (3_000, 3_400, 4_000),
+                (4_000, 4_000, 10_000),
+            ],
+            None,
             None,
             task,
         );
@@ -756,12 +758,28 @@ mod tests {
         assert_eq!(tasks.len(), 1);
         let t = &tasks[0];
         assert_eq!(
-            t.done_blocks,
-            vec![0, 1, 2],
-            "满块 → 🟩 Done（重启后 HTTP 分块不再全白）"
+            t.segments,
+            vec![
+                (0, 1_000, 1_000),
+                (1_000, 2_000, 2_000),
+                (2_000, 3_000, 3_000),
+                (3_000, 3_400, 3_400),
+                (4_000, 4_000, 4_000)
+            ],
+            "平铺段直入 segments（暂停态 reserved=cursor）"
         );
-        assert_eq!(t.partial_blocks, vec![3], "零头块 → 🟨 Partial");
-        assert_eq!(t.chunk_done, 3);
+        let pieces = t.pieces();
+        assert_eq!(
+            pieces,
+            vec![
+                crate::model::PieceState::Done,
+                crate::model::PieceState::Done,
+                crate::model::PieceState::Done,
+                crate::model::PieceState::Partial,
+                crate::model::PieceState::Empty
+            ],
+            "完成段 🟩、零头段 🟨、未触碰段 ⬜（重启后 HTTP 分块不再全白）"
+        );
         assert_eq!(t.downloaded, 3_400);
         std::fs::remove_dir_all(&dir).unwrap();
     }

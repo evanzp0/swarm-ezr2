@@ -29,19 +29,29 @@ fn piece_span(st: PieceState, n: usize) -> Span<'static> {
 }
 
 pub(super) fn draw_pieces(f: &mut Frame, app: &mut App, area: Rect) {
-    let (name, proto_label, bsize, conc, x, y, states) = {
+    let (name, proto_label, meta, conc, x, y, states, is_bt) = {
         let snap = app.sel_task().map(|t| {
             let (x, y, plen) = t.chunk_info();
+            let meta = if t.protocol.is_bt() {
+                format!("块大小 {}", fmt_block_size(plen))
+            } else {
+                format!(
+                    "{}/{} · 动态分段",
+                    crate::model::sizefmt::fmt_size(t.downloaded),
+                    crate::model::sizefmt::fmt_size(t.total)
+                )
+            };
             (
                 t.name.clone(),
                 t.protocol.label().to_string(),
-                fmt_block_size(plen),
+                meta,
                 // 「并发」= 实际并发连接数（与并发面板行数同口径），
                 // 非任务设置的最高并发数。
                 app.conns_actual_of(t),
                 x,
                 y,
                 t.pieces(),
+                t.protocol.is_bt(),
             )
         });
         let Some(snap) = snap else {
@@ -106,7 +116,11 @@ pub(super) fn draw_pieces(f: &mut Frame, app: &mut App, area: Rect) {
     let total_rows = y.div_ceil(cols);
     if app.pieces_follow {
         app.pieces_follow = false;
-        let frontier = x as usize / cols;
+        let frontier = states
+            .iter()
+            .position(|s| *s != PieceState::Done)
+            .unwrap_or(states.len())
+            / cols;
         app.pieces_scroll = frontier.saturating_sub(grid_h / 2);
     }
     app.pieces_scroll = app.pieces_scroll.min(total_rows.saturating_sub(grid_h));
@@ -123,10 +137,11 @@ pub(super) fn draw_pieces(f: &mut Frame, app: &mut App, area: Rect) {
         },
     );
 
+    let unit = if is_bt { "块" } else { "段" };
     let meta = Span::styled(
         format!(
-            "{} · 块大小 {} · {}/{} 块 · 并发 {}",
-            proto_label, bsize, x, y, conc
+            "{} · {} · {}/{} {} · 并发 {}",
+            proto_label, meta, x, y, unit, conc
         ),
         Style::default().fg(super::DIM),
     );
@@ -204,8 +219,22 @@ mod tests {
         t.state = TaskState::Downloading;
         t.probed = true;
         t.total = total;
-        t.block_size = 1_048_576;
+        t.dynamic = true;
         t.concurrency = 4;
+        t
+    }
+
+    fn seg_task(id: u32, name: &str, total: u64, n: u32, done: u32) -> Task {
+        let mut t = dl_task(id, name, total);
+        let step = total / u64::from(n);
+        t.segments = (0..n)
+            .map(|i| {
+                let s = u64::from(i) * step;
+                let e = if i + 1 == n { total } else { s + step };
+                let c = if u64::from(i) < u64::from(done) { e } else { s };
+                (s, c, c)
+            })
+            .collect();
         t
     }
 
@@ -227,7 +256,8 @@ mod tests {
     #[tokio::test]
     async fn popup_geometry_and_four_sections() {
         let mut app = make_app("geom");
-        app.tasks.push(dl_task(1, "piece-dl8.bin", 5_242_880));
+        app.tasks
+            .push(seg_task(1, "piece-dl8.bin", 5_242_880, 5, 0));
         app.selected = 0;
         open_popup(&mut app);
         let rows = render_rows(&mut app, 120, 34);
@@ -236,8 +266,8 @@ mod tests {
         assert!(rows[26].contains('╰'), "圆角底边框：{}", rows[26]);
         assert!(rows[9].contains("piece-dl8.bin"), "任务名：{}", rows[9]);
         assert!(
-            rows[10].contains("HTTP · 块大小 1 MB · 0/5 块 · 并发 0"),
-            "元信息行（「并发」=实际连接数，无连接时为 0）：{}",
+            rows[10].contains("HTTP · 0 B/5.2 MB · 动态分段 · 0/5 段 · 并发 0"),
+            "元信息行动态口径（D99⑤，「并发」=实际连接数，无连接时为 0）：{}",
             rows[10]
         );
         assert!(rows[12].contains('⬜'), "网格行含未下载块：{}", rows[12]);
@@ -279,9 +309,8 @@ mod tests {
     #[tokio::test]
     async fn popup_color_blocks_four_states() {
         let mut app = make_app("color");
-        let mut t = dl_task(1, "piece-pause.bin", 5_242_880);
+        let mut t = seg_task(1, "piece-pause.bin", 5_242_880, 5, 3);
         t.state = TaskState::Paused;
-        t.chunk_done = 3;
         app.tasks.push(t);
         app.selected = 0;
         open_popup(&mut app);
@@ -294,22 +323,14 @@ mod tests {
         assert!(!rows[12].contains('🟦'), "非下载中无 🟦");
 
         let mut app = make_app("color2");
-        let mut t = dl_task(1, "piece-act.bin", 5_242_880);
-        t.chunk_done = 3;
-        t.connections = vec![
-            Connection {
-                id: 1,
-                start: 3_145_728,
-                end: 4_194_304,
-                done: 300_000,
-            },
-            Connection {
-                id: 2,
-                start: 4_194_304,
-                end: 5_242_880,
-                done: 0,
-            },
-        ];
+        let mut t = seg_task(1, "piece-act.bin", 5_242_880, 5, 3);
+        if let Some((_, c, r)) = t.segments.get_mut(3) {
+            *c = 3_446_000;
+            *r = 4_194_304;
+        }
+        if let Some((_, _, r)) = t.segments.get_mut(4) {
+            *r = 5_242_880;
+        }
         app.tasks.push(t);
         app.selected = 0;
         open_popup(&mut app);
@@ -332,15 +353,18 @@ mod tests {
     #[tokio::test]
     async fn popup_opens_centered_on_frontier_and_stays() {
         let mut app = make_app("frontier");
-        app.tasks.push(dl_task(1, "piece-big.bin", 629_145_600));
-        app.tasks[0].chunk_done = 300;
+        app.tasks
+            .push(seg_task(1, "piece-big.bin", 629_145_600, 600, 300));
         app.selected = 0;
         open_popup(&mut app);
         assert!(app.pieces_follow);
         let _rows = render_rows(&mut app, 120, 34);
-        assert_eq!(app.pieces_scroll, 4, "前沿行居中定位");
+        assert_eq!(app.pieces_scroll, 4, "前沿行居中定位（段 300 → 行 9）");
         assert!(!app.pieces_follow, "follow 首帧消费一次");
-        app.tasks[0].chunk_done = 500;
+        if let Some((_, c, r)) = app.tasks[0].segments.get_mut(300) {
+            *c = 301 * 1_048_576;
+            *r = *c;
+        }
         let _rows = render_rows(&mut app, 120, 34);
         assert_eq!(app.pieces_scroll, 4, "打开后不自动跟随下载前沿");
         app.shutdown().await;
@@ -349,7 +373,8 @@ mod tests {
     #[tokio::test]
     async fn popup_clamps_in_small_terminal() {
         let mut app = make_app("clamp");
-        app.tasks.push(dl_task(1, "piece-dl8.bin", 5_242_880));
+        app.tasks
+            .push(seg_task(1, "piece-dl8.bin", 5_242_880, 5, 0));
         app.selected = 0;
         open_popup(&mut app);
         let rows = render_rows(&mut app, 56, 16);
@@ -366,8 +391,9 @@ mod tests {
         assert!(rows[0].contains('╭'), "顶边框贴边");
         assert!(rows[0].contains("分块状态"));
         assert!(
-            rows[3].contains("HTTP · 块大小 1 MB · 0/5 块 · 并发 0"),
-            "元信息完整（小终端同样用实际连接数口径）"
+            rows[3].contains("HTTP · 0 B/5.2 MB · 动态分段"),
+            "元信息完整（小终端同样用实际连接数口径；56 列内右侧可截断）: {}",
+            rows[3]
         );
         assert!(rows[5].contains('⬜'), "网格存在（v1.35 八段：内框收缩后仍 Min 1 行，屏行 5 = 顶 padding+名称+元信息+上呼吸行后）");
         assert!(
@@ -381,7 +407,8 @@ mod tests {
     #[tokio::test]
     async fn popup_shows_scrollbar_when_overflow() {
         let mut app = make_app("sbar");
-        app.tasks.push(dl_task(1, "piece-big.bin", 629_145_600));
+        app.tasks
+            .push(seg_task(1, "piece-big.bin", 377_487_360, 360, 0));
         app.selected = 0;
         open_popup(&mut app);
         let mut term = Terminal::new(TestBackend::new(120, 34)).unwrap();
@@ -395,7 +422,7 @@ mod tests {
         assert!(thumb, "右缘滚动条滑块出现（聚焦绿）");
         assert!(app.pieces_scrollbar.is_some(), "pieces 滚动条几何回填");
         let mut app2 = make_app("nosbar");
-        app2.tasks.push(dl_task(1, "small.bin", 5_242_880));
+        app2.tasks.push(seg_task(1, "small.bin", 5_242_880, 5, 0));
         app2.selected = 0;
         app2.open_pieces();
         let rows = render_rows(&mut app2, 120, 34);
@@ -407,7 +434,8 @@ mod tests {
     #[tokio::test]
     async fn popup_end_key_clamps_to_last_page() {
         let mut app = make_app("end");
-        app.tasks.push(dl_task(1, "piece-big.bin", 629_145_600));
+        app.tasks
+            .push(seg_task(1, "piece-big.bin", 629_145_600, 600, 0));
         app.selected = 0;
         open_popup(&mut app);
         let _rows = render_rows(&mut app, 120, 34);
@@ -423,7 +451,6 @@ mod tests {
         let mut app = make_app("btmeta");
         let mut t = dl_task(1, "bt-pieces.bin", 3_000_000);
         t.protocol = crate::model::Protocol::Bt;
-        t.block_size = 1_048_576;
         t.bt = Some(crate::model::bt::BtTaskData {
             source: "/tmp/a.torrent".to_string(),
             trackers: vec![],
@@ -485,7 +512,6 @@ mod tests {
         let mut app = make_app("conc-bt");
         let mut t = dl_task(1, "conc-bt.bin", 3_000_000);
         t.protocol = crate::model::Protocol::Bt;
-        t.block_size = 1_048_576;
         t.bt = Some(crate::model::bt::BtTaskData {
             source: "/tmp/a.torrent".to_string(),
             trackers: vec![],

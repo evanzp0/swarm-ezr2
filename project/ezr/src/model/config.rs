@@ -3,15 +3,11 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-pub const DEFAULT_BLOCK_SIZE_HTTP: u64 = super::chunk::HTTP_CHUNK_SIZE;
 pub const DEFAULT_DOWNLOAD_SLOTS: usize = 5;
 pub const DEFAULT_HTTP_CONCURRENCY: usize = 8;
 pub const DEFAULT_MAX_RETRIES: u32 = 5;
 pub const DEFAULT_PROGRESS_TICK_MS: u64 = 100;
 pub const DEFAULT_SIDECAR_FLUSH_SECS: u64 = 2;
-pub const DEFAULT_THROTTLE_BURST_SECS: f64 = 1.0;
-pub const DEFAULT_THROTTLE_SLEEP_MS: u64 = 20;
-pub const DEFAULT_DNS_RACE_GRACE_MS: u64 = 1000;
 pub const DEFAULT_BT_CONCURRENCY: usize = 20;
 pub const DEFAULT_PEER_PIPELINE: usize = 64;
 pub const DEFAULT_UPLOAD_SLOTS: usize = 4;
@@ -33,15 +29,14 @@ pub const DEFAULT_UDP_BASE_TIMEOUT_SECS: u64 = 15;
 pub const DEFAULT_UDP_RETRIES: u32 = 3;
 pub const DEFAULT_SEED_DURATION_M: u64 = 30;
 pub const DEFAULT_PEER_CONNECTION_PROTOCOL: [&str; 2] = ["tcp", "webrtc"];
-pub const DEFAULT_HTTP_SCHEDULER_MIN_SPLIT_KIB: u64 = 256;
+pub const DEFAULT_MIN_SPLIT_KIB: u64 = 12;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum HttpScheduler {
-    #[default]
-    Dynamic,
-    #[allow(dead_code)]
-    Blocks,
-}
+const RETIRED_HTTP_KEYS: [&str; 4] = [
+    "block_size_http",
+    "throttle_burst_secs",
+    "throttle_sleep_ms",
+    "dns_race_grace_ms",
+];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SeedExitRule {
@@ -137,7 +132,6 @@ pub struct Config {
     pub task_max_download_speed: u64,
     pub task_max_upload_speed: u64,
     pub proxies: Vec<ProxyConfig>,
-    pub block_size_http: u64,
     pub http_concurrency: usize,
     pub max_retries: u32,
     pub auto_retry: bool,
@@ -145,9 +139,6 @@ pub struct Config {
     pub backoff_cap: f64,
     pub progress_tick_ms: u64,
     pub sidecar_flush_secs: u64,
-    pub throttle_burst_secs: f64,
-    pub throttle_sleep_ms: u64,
-    pub dns_race_grace_ms: u64,
     pub trackers: Vec<String>,
     pub peer_connection_protocol: Vec<String>,
     pub bt_concurrency: usize,
@@ -186,7 +177,6 @@ impl Default for Config {
             task_max_download_speed: 0,
             task_max_upload_speed: 0,
             proxies: Vec::new(),
-            block_size_http: DEFAULT_BLOCK_SIZE_HTTP,
             http_concurrency: DEFAULT_HTTP_CONCURRENCY,
             max_retries: DEFAULT_MAX_RETRIES,
             auto_retry: true,
@@ -194,9 +184,6 @@ impl Default for Config {
             backoff_cap: 60.0,
             progress_tick_ms: DEFAULT_PROGRESS_TICK_MS,
             sidecar_flush_secs: DEFAULT_SIDECAR_FLUSH_SECS,
-            throttle_burst_secs: DEFAULT_THROTTLE_BURST_SECS,
-            throttle_sleep_ms: DEFAULT_THROTTLE_SLEEP_MS,
-            dns_race_grace_ms: DEFAULT_DNS_RACE_GRACE_MS,
             trackers: Vec::new(),
             peer_connection_protocol: DEFAULT_PEER_CONNECTION_PROTOCOL
                 .iter()
@@ -224,7 +211,7 @@ impl Default for Config {
             default_seed_duration_m: DEFAULT_SEED_DURATION_M,
             seed_exit_rule: None,
             bt_listen_port: 0,
-            min_split_kib: DEFAULT_HTTP_SCHEDULER_MIN_SPLIT_KIB,
+            min_split_kib: DEFAULT_MIN_SPLIT_KIB,
             warnings: Vec::new(),
         }
     }
@@ -267,6 +254,29 @@ struct HttpRaw {
     dns_race_grace_ms: Option<toml::Value>,
     scheduler: Option<toml::Value>,
     min_split_kib: Option<toml::Value>,
+}
+
+impl HttpRaw {
+    fn check_retired(&self) -> Result<(), String> {
+        for key in RETIRED_HTTP_KEYS {
+            let present = match key {
+                "block_size_http" => self.block_size_http.is_some(),
+                "throttle_burst_secs" => self.throttle_burst_secs.is_some(),
+                "throttle_sleep_ms" => self.throttle_sleep_ms.is_some(),
+                "dns_race_grace_ms" => self.dns_race_grace_ms.is_some(),
+                _ => false,
+            };
+            if present {
+                return Err(format!("键 http.{key}（键已退役，未知键拒绝启动）"));
+            }
+        }
+        if let Some(v) = self.scheduler.as_ref() {
+            return Err(format!(
+                "键 http.scheduler：{v}（scheduler 键已退役，未知键拒绝启动）"
+            ));
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -600,6 +610,7 @@ impl Config {
         let common = raw.common.unwrap_or_default();
         let http = raw.http.unwrap_or_default();
         let bt = raw.bt.unwrap_or_default();
+        http.check_retired()?;
         let download_slots = min1_usize_val(
             common.download_slots.as_ref(),
             "common.download_slots",
@@ -621,12 +632,6 @@ impl Config {
             common.task_max_upload_speed.as_ref(),
             "common.task_max_upload_speed",
         )?;
-        let block_size_http = min1_val(
-            http.block_size_http.as_ref(),
-            "http.block_size_http",
-            d.block_size_http,
-        )?
-        .max(super::chunk::MIN_HTTP_BLOCK_SIZE);
         let http_concurrency = range1_128_val(
             http.http_concurrency.as_ref(),
             "http.http_concurrency",
@@ -652,26 +657,6 @@ impl Config {
             "http.sidecar_flush_secs",
             d.sidecar_flush_secs,
         )?;
-        let throttle_burst_secs = pos_f64_val(
-            http.throttle_burst_secs.as_ref(),
-            "http.throttle_burst_secs",
-            d.throttle_burst_secs,
-        )?;
-        let throttle_sleep_ms = min1_val(
-            http.throttle_sleep_ms.as_ref(),
-            "http.throttle_sleep_ms",
-            d.throttle_sleep_ms,
-        )?;
-        let dns_race_grace_ms = min1_val(
-            http.dns_race_grace_ms.as_ref(),
-            "http.dns_race_grace_ms",
-            d.dns_race_grace_ms,
-        )?;
-        if let Some(v) = http.scheduler.as_ref() {
-            return Err(format!(
-                "键 http.scheduler：{v}（scheduler 键已退役，未知键拒绝启动）"
-            ));
-        }
         let min_split_kib = min1_val(
             http.min_split_kib.as_ref(),
             "http.min_split_kib",
@@ -830,7 +815,6 @@ impl Config {
             task_max_download_speed,
             task_max_upload_speed,
             proxies,
-            block_size_http,
             http_concurrency,
             max_retries,
             auto_retry,
@@ -838,9 +822,6 @@ impl Config {
             backoff_cap,
             progress_tick_ms,
             sidecar_flush_secs,
-            throttle_burst_secs,
-            throttle_sleep_ms,
-            dns_race_grace_ms,
             trackers,
             peer_connection_protocol,
             bt_concurrency,
@@ -1098,13 +1079,9 @@ task_max_upload_speed = 0
 [http]
 
 
-# 动态分段调度初始切分粒度下限（KiB）
+# 动态分段调度切分下限（KiB）
 # 取值范围：正整数（≥1）；0 或非法值拒绝启动
-min_split_kib = 256
-
-# HTTP 分块块大小（字节）
-# 取值范围：正整数（≥262144 即 256 KiB 下限）；0 或非法值拒绝启动
-block_size_http = 1048576
+min_split_kib = 12
 
 # 默认并发数
 # 取值范围：1–128 的整数；0 或越界拒绝启动
@@ -1133,18 +1110,6 @@ progress_tick_ms = 100
 # 断点 sidecar 落盘间隔（秒）
 # 取值范围：正整数（≥1）；0 或非法值拒绝启动
 sidecar_flush_secs = 2
-
-# 限速令牌桶突发窗（秒）
-# 取值范围：>0 的有限数；非法值拒绝启动
-throttle_burst_secs = 1.0
-
-# 限速循环步进睡眠（毫秒）
-# 取值范围：正整数（≥1）；0 或非法值拒绝启动
-throttle_sleep_ms = 20
-
-# DNS 双腿竞速宽限（毫秒，双栈并行解析）
-# 取值范围：正整数（≥1）；0 或非法值拒绝启动
-dns_race_grace_ms = 1000
 
 # ===== BT 引擎配置 =====
 
@@ -1289,7 +1254,7 @@ mod tests {
     fn missing_file_yields_defaults() {
         let c = Config::try_load(Path::new("/nonexistent/ezr/config.toml")).unwrap();
         assert_eq!(c, Config::default());
-        assert_eq!(c.block_size_http, 1_048_576);
+        assert_eq!(c.min_split_kib, 12);
         assert_eq!(c.download_slots, 5);
         assert_eq!(c.max_retries, 5);
         assert!(c.auto_retry);
@@ -1304,13 +1269,12 @@ mod tests {
     fn partial_keys_fallback_defaults() {
         let c = Config::from_toml("[common]\ndownload_slots = 3\n");
         assert_eq!(c.download_slots, 3);
-        assert_eq!(c.block_size_http, DEFAULT_BLOCK_SIZE_HTTP);
+        assert_eq!(c.min_split_kib, DEFAULT_MIN_SPLIT_KIB);
     }
 
     #[test]
     fn invalid_values_fail_fast_with_key_path() {
         let cases = [
-            ("[http]\nblock_size_http = 0\n", "http.block_size_http"),
             ("[http]\nmax_retries = 0\n", "http.max_retries"),
             ("[http]\nhttp_concurrency = 999\n", "http.http_concurrency"),
             ("[common]\ndownload_slots = 0\n", "common.download_slots"),
@@ -1324,29 +1288,22 @@ mod tests {
     }
 
     #[test]
-    fn block_size_http_positive_below_floor_clamped() {
-        let mk = |v: &str| Config::from_toml(&format!("[http]\nblock_size_http = {v}\n"));
-        assert_eq!(mk("512").block_size_http, 262_144);
-        assert_eq!(
-            mk("262143").block_size_http,
-            262_144,
-            "下限之下 1 字节也钳制"
-        );
-        assert_eq!(mk("262144").block_size_http, 262_144, "恰在下限 = 原值");
-        assert_eq!(mk("1048576").block_size_http, 1_048_576, "大于下限原值生效");
-        let err0 = Config::try_from_toml("[http]\nblock_size_http = 0\n").expect_err("0 拒绝启动");
-        assert!(err0.contains("http.block_size_http"));
-        let errneg =
-            Config::try_from_toml("[http]\nblock_size_http = -4\n").expect_err("负值拒绝启动");
-        assert!(errneg.contains("http.block_size_http"));
-        let errstr = Config::try_from_toml("[http]\nblock_size_http = \"256 KB\"\n")
-            .expect_err("非法类型拒绝启动");
-        assert!(errstr.contains("http.block_size_http"), "{errstr}");
+    fn retired_http_keys_reject_startup() {
+        for key in RETIRED_HTTP_KEYS {
+            for v in ["1", "\"anything\"", "true", "0", "-4"] {
+                let text = format!("[http]\n{key} = {v}\n");
+                let err = Config::try_from_toml(&text)
+                    .expect_err(&format!("退役键 {key} 含键即拒绝启动（D97①）"));
+                let key_path = format!("http.{key}");
+                assert!(err.contains(&key_path), "错误含键点路径 {key_path}：{err}");
+                assert!(err.contains("已退役"), "错误含退役语义：{err}");
+            }
+        }
     }
 
     #[test]
     fn scheduler_and_min_split_kib_validation() {
-        assert_eq!(Config::default().min_split_kib, 256, "默认 256 KiB（D85）");
+        assert_eq!(Config::default().min_split_kib, 12, "默认 12 KiB（D97②）");
         assert_eq!(
             Config::from_toml("[http]\nmin_split_kib = 512\n").min_split_kib,
             512
@@ -1460,8 +1417,8 @@ mod tests {
         );
         assert_eq!(
             t.matches("拒绝启动").count(),
-            37,
-            "翻转后的拒绝启动注释计数（v1.63/D91：scheduler 键退役出模板）"
+            33,
+            "翻转后的拒绝启动注释计数（v1.65/D97①：四键退役出模板）"
         );
         assert!(
             t.contains("占用时回退随机 + 启动警告"),
@@ -1472,9 +1429,8 @@ mod tests {
     #[test]
     fn float_keys_accept_integer_form_per_key() {
         let c = Config::from_toml(
-            "[http]\nthrottle_burst_secs = 1\nbackoff_initial = 2\n[bt]\nseed_exit_rule.share_ratio_gt = 2\n",
+            "[http]\nbackoff_initial = 2\n[bt]\nseed_exit_rule.share_ratio_gt = 2\n",
         );
-        assert_eq!(c.throttle_burst_secs, 1.0, "整数写法逐键生效");
         assert_eq!(
             c.seed_exit_rule.and_then(|r| r.share_ratio_gt),
             Some(2.0),
@@ -1603,14 +1559,9 @@ mod tests {
 
     #[test]
     fn http_tunables_effective_and_invalid_fail_fast() {
-        let ok = Config::from_toml(
-            "[http]\nprogress_tick_ms = 250\nsidecar_flush_secs = 5\nthrottle_burst_secs = 1.5\nthrottle_sleep_ms = 40\ndns_race_grace_ms = 2000\n",
-        );
+        let ok = Config::from_toml("[http]\nprogress_tick_ms = 250\nsidecar_flush_secs = 5\n");
         assert_eq!(ok.progress_tick_ms, 250);
         assert_eq!(ok.sidecar_flush_secs, 5);
-        assert_eq!(ok.throttle_burst_secs, 1.5);
-        assert_eq!(ok.throttle_sleep_ms, 40);
-        assert_eq!(ok.dns_race_grace_ms, 2000);
         for (text, key) in [
             ("[http]\nprogress_tick_ms = 0\n", "http.progress_tick_ms"),
             (
@@ -2096,8 +2047,8 @@ mod tests {
     fn template_line_count_is_212() {
         assert_eq!(
             Config::default_template().lines().count(),
-            211,
-            "钦定模板 v1.63 = 212 行（D91 去 scheduler 三行式；split 计数；lines 计数 211）"
+            195,
+            "钦定模板 v1.65 = 196 行（D97① 四键退役；split 计数；lines 计数 195）"
         );
         assert!(Config::default_template().ends_with('\n'));
         assert!(
@@ -2138,8 +2089,8 @@ mod tests {
         assert!(t.contains("# 取值范围"), "用途/取值范围注释保持");
         assert_eq!(
             t.matches("取值范围").count(),
-            44,
-            "41 键 + [bt.seed_exit_rule] 注释块三键（v1.63/D91：scheduler 键退役）"
+            40,
+            "37 键 + [bt.seed_exit_rule] 注释块三键（v1.65/D97①：四键退役）"
         );
         let active: Vec<&str> = t
             .lines()
@@ -2147,13 +2098,13 @@ mod tests {
             .collect();
         assert_eq!(
             active.len(),
-            44,
-            "活跃行 = 41 键值行 + 3 表声明行，实际 {active:?}"
+            40,
+            "活跃行 = 37 键值行 + 3 表声明行，实际 {active:?}"
         );
     }
 
     #[test]
-    fn template_41_keys_three_line_form() {
+    fn template_37_keys_three_line_form() {
         let t = Config::default_template();
         let keys = [
             "download_dir",
@@ -2162,7 +2113,6 @@ mod tests {
             "global_max_upload_speed",
             "task_max_download_speed",
             "task_max_upload_speed",
-            "block_size_http",
             "http_concurrency",
             "max_retries",
             "auto_retry",
@@ -2170,9 +2120,6 @@ mod tests {
             "backoff_cap",
             "progress_tick_ms",
             "sidecar_flush_secs",
-            "throttle_burst_secs",
-            "throttle_sleep_ms",
-            "dns_race_grace_ms",
             "min_split_kib",
             "trackers",
             "peer_connection_protocol",
@@ -2198,7 +2145,7 @@ mod tests {
             "default_seed_duration_m",
             "listen_port",
         ];
-        assert_eq!(keys.len(), 41);
+        assert_eq!(keys.len(), 37);
         for k in keys {
             assert!(
                 t.contains(&format!("\n{k} = ")),
@@ -2230,8 +2177,8 @@ mod tests {
         }
         assert_eq!(
             t.matches("取值范围").count(),
-            44,
-            "41 键 + [bt.seed_exit_rule] 注释块三键（v1.63/D91：scheduler 键退役）"
+            40,
+            "37 键 + [bt.seed_exit_rule] 注释块三键（v1.65/D97①：四键退役）"
         );
     }
 
@@ -2245,7 +2192,6 @@ mod tests {
             "global_max_upload_speed = 0",
             "task_max_download_speed = 0",
             "task_max_upload_speed = 0",
-            "block_size_http = 1048576",
             "http_concurrency = 8",
             "max_retries = 5",
             "auto_retry = true",
@@ -2253,10 +2199,7 @@ mod tests {
             "backoff_cap = 60.0",
             "progress_tick_ms = 100",
             "sidecar_flush_secs = 2",
-            "throttle_burst_secs = 1.0",
-            "throttle_sleep_ms = 20",
-            "dns_race_grace_ms = 1000",
-            "min_split_kib = 256",
+            "min_split_kib = 12",
             "trackers = []",
             "peer_connection_protocol = [\"tcp\", \"webrtc\"]",
             "bt_concurrency = 20",
@@ -2335,7 +2278,6 @@ mod tests {
                 .to_string()
         };
         assert_eq!(val_of("download_slots"), c.download_slots.to_string());
-        assert_eq!(val_of("block_size_http"), c.block_size_http.to_string());
         assert_eq!(val_of("http_concurrency"), c.http_concurrency.to_string());
         assert_eq!(val_of("max_retries"), c.max_retries.to_string());
         assert_eq!(val_of("auto_retry"), c.auto_retry.to_string());
@@ -2344,9 +2286,6 @@ mod tests {
             val_of("sidecar_flush_secs"),
             c.sidecar_flush_secs.to_string()
         );
-        assert_eq!(val_of("throttle_burst_secs"), "1.0");
-        assert_eq!(val_of("throttle_sleep_ms"), c.throttle_sleep_ms.to_string());
-        assert_eq!(val_of("dns_race_grace_ms"), c.dns_race_grace_ms.to_string());
         assert_eq!(val_of("bt_concurrency"), c.bt_concurrency.to_string());
         assert_eq!(val_of("peer_pipeline"), c.peer_pipeline.to_string());
         assert_eq!(val_of("upload_slots"), c.upload_slots.to_string());

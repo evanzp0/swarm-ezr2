@@ -37,7 +37,7 @@ mod textfield;
 use app::{Dialog, DialogKind};
 use crossterm::event::{KeyCode, KeyModifiers};
 use model::config::Config;
-use model::sidecar::{Sidecar, SidecarTask, SIDECAR_VERSION};
+use model::sidecar::{Sidecar, SidecarTask, SidecarValidators, SIDECAR_VERSION};
 use model::{unix_now, Protocol, Task, TaskState};
 
 type App = app::App;
@@ -55,7 +55,6 @@ fn push_tasks(a: &mut App, n: u32) {
             Protocol::Http,
             format!("http://example.com/t{i}.bin"),
             "/tmp".into(),
-            1 << 20,
             4,
             3,
             None,
@@ -206,19 +205,14 @@ async fn restore_keeps_tasks_and_ids() {
     let _ = std::fs::remove_file(&reg);
 }
 
-fn fixture_sidecar(_url: &str, save_dir: &str, non_resumable: bool) -> Sidecar {
+fn fixture_sidecar(_url: &str, save_dir: &str, _non_resumable: bool) -> Sidecar {
     Sidecar {
-        scheduler: None,
-        segments: None,
         version: SIDECAR_VERSION,
         size: 1000,
-        etag: None,
-        last_modified: None,
-        block_size: 512,
-        block_count: 2,
-        blocks: vec![512, 488],
+        validators: SidecarValidators::default(),
+        segments: tiles_from_blocks(1000, 512, vec![512, 488]),
         downloaded: 100,
-        non_resumable,
+        content_type: None,
         expected: None,
         task: SidecarTask {
             id: 1,
@@ -231,7 +225,7 @@ fn fixture_sidecar(_url: &str, save_dir: &str, non_resumable: bool) -> Sidecar {
 }
 
 #[tokio::test]
-async fn restore_merges_nonresumable_sidecar() {
+async fn restore_merges_sidecar_downloaded_bytes() {
     let reg = std::env::temp_dir().join(format!("ezr-hard-scr-{}.json", std::process::id()));
     let dir = std::env::temp_dir().join(format!("ezr-hard-scr-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -250,8 +244,8 @@ async fn restore_merges_nonresumable_sidecar() {
         .unwrap();
     let a2 = App::new(Config::default(), reg.to_string_lossy().into_owned());
     assert!(
-        !a2.tasks[0].resumable,
-        "non_resumable=true 必须令 resumable=false（delete ! 变异体给出 true）"
+        a2.tasks[0].resumable,
+        "v2 平铺台账可续传（B4-①：单流暂停不再写台账，non_resumable 面退役）"
     );
     assert_eq!(a2.tasks[0].downloaded, 100, "断点字节必须合并");
     shutdown(a2).await;
@@ -759,7 +753,6 @@ async fn clear_completed_spares_live_task_conn_ledger() {
         Protocol::Http,
         format!("http://127.0.0.1:{port}/slow.bin?speed=20000"),
         save.to_string_lossy().into_owned(),
-        1 << 16,
         1,
         3,
         None,
@@ -801,4 +794,20 @@ async fn clear_completed_spares_live_task_conn_ledger() {
     shutdown(a).await;
     let _ = std::fs::remove_dir_all(&root);
     let _ = std::fs::remove_dir_all(&save);
+}
+
+#[allow(dead_code)]
+fn tiles_from_blocks(size: u64, block: u64, blocks: Vec<u64>) -> Vec<(u64, u64, u64)> {
+    let mut tiles = Vec::new();
+    let mut pos = 0u64;
+    for w in blocks.iter() {
+        let start = pos;
+        let end = ((start + block).min(size)).max(start + 1);
+        tiles.push((start, start + (*w).min(end - start), end));
+        pos = end;
+    }
+    if pos < size {
+        tiles.push((pos, pos, size));
+    }
+    tiles
 }

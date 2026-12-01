@@ -1,5 +1,9 @@
 mod dns;
 mod error;
+mod fault;
+mod hosts;
+mod limiter;
+mod planner;
 mod supervisor;
 mod throttle;
 
@@ -8,10 +12,7 @@ use std::net::IpAddr;
 use std::sync::Arc;
 
 #[cfg(test)]
-pub(crate) use dns::{merge_answers, HostsFile};
-#[cfg(test)]
-#[allow(unused_imports)]
-pub use error::classify_reqwest;
+pub(crate) use dns::HostsFile;
 #[cfg(test)]
 pub use error::parse_retry_after_header;
 pub use supervisor::{BtSpec, BtTunables, TaskSpec, VerifySpec};
@@ -73,8 +74,6 @@ pub enum Cmd {
     ApplyGlobals {
         max_download_speed: u64,
         max_upload_speed: u64,
-        throttle_burst_secs: f64,
-        throttle_sleep_ms: u64,
     },
     Shutdown,
 }
@@ -94,16 +93,12 @@ pub enum Evt {
         id: u32,
         downloaded: u64,
         conns: Vec<ConnView>,
-        chunk_done: u32,
-        done_blocks: Vec<u32>,
-        partial_blocks: Vec<u32>,
+        segments: Vec<(u64, u64, u64)>,
     },
     PausedDone {
         id: u32,
         downloaded: u64,
-        chunk_done: u32,
-        done_blocks: Vec<u32>,
-        partial_blocks: Vec<u32>,
+        segments: Vec<(u64, u64, u64)>,
     },
     Cancelled {
         id: u32,
@@ -115,9 +110,7 @@ pub enum Evt {
         retry_after: Option<f64>,
         made_progress: bool,
         downloaded: u64,
-        chunk_done: u32,
-        done_blocks: Vec<u32>,
-        partial_blocks: Vec<u32>,
+        segments: Vec<(u64, u64, u64)>,
     },
     Invalidated {
         id: u32,
@@ -233,11 +226,10 @@ pub(crate) struct EngineShared {
     clients: std::sync::Mutex<HashMap<String, reqwest::Client>>,
     throttle_dl: Arc<throttle::Throttle>,
     throttle_ul: Arc<throttle::Throttle>,
-    throttle_burst_secs: std::sync::atomic::AtomicU64,
-    throttle_sleep_ms: std::sync::atomic::AtomicU64,
+    http_dl: Arc<limiter::Limiter>,
+    host_limits: Arc<hosts::HostLimits>,
     blacklist: std::sync::Mutex<HashSet<IpAddr>>,
     blacklist_file: Option<std::path::PathBuf>,
-    grace: std::time::Duration,
     upload_read_permits: Arc<tokio::sync::Semaphore>,
     bt_listener_std: std::net::TcpListener,
     bt_listener: std::sync::OnceLock<Arc<tokio::net::TcpListener>>,
@@ -252,25 +244,12 @@ impl EngineShared {
         &self.throttle_ul
     }
 
-    pub(crate) fn throttle_burst_secs(&self) -> f64 {
-        f64::from_bits(
-            self.throttle_burst_secs
-                .load(std::sync::atomic::Ordering::Relaxed),
-        )
+    pub(crate) fn http_dl(&self) -> &Arc<limiter::Limiter> {
+        &self.http_dl
     }
 
-    pub(crate) fn throttle_sleep_ms(&self) -> u64 {
-        self.throttle_sleep_ms
-            .load(std::sync::atomic::Ordering::Relaxed)
-    }
-
-    /// 热加载原子更新桶参数（FR-01-119 C 类）：新启动任务经 with_params
-    /// 读取新值，运行中任务的桶实例保持构造时参数不被触及。
-    pub(crate) fn set_throttle_params(&self, burst_secs: f64, sleep_ms: u64) {
-        self.throttle_burst_secs
-            .store(burst_secs.to_bits(), std::sync::atomic::Ordering::Relaxed);
-        self.throttle_sleep_ms
-            .store(sleep_ms, std::sync::atomic::Ordering::Relaxed);
+    pub(crate) fn host_limits(&self) -> &Arc<hosts::HostLimits> {
+        &self.host_limits
     }
 
     pub(crate) fn bt_listener(&self) -> Arc<tokio::net::TcpListener> {
@@ -326,7 +305,7 @@ impl EngineShared {
         if let Some(c) = map.get(&key) {
             return c.clone();
         }
-        let client = build_endpoint_client(ep, self.grace).unwrap_or_else(|| self.client.clone());
+        let client = build_endpoint_client(ep).unwrap_or_else(|| self.client.clone());
         map.insert(key, client.clone());
         client
     }
@@ -338,17 +317,10 @@ impl EngineShared {
             clients: std::sync::Mutex::new(std::collections::HashMap::new()),
             throttle_dl: Arc::new(throttle::Throttle::new(0)),
             throttle_ul: Arc::new(throttle::Throttle::new(0)),
-            throttle_burst_secs: std::sync::atomic::AtomicU64::new(
-                crate::model::config::DEFAULT_THROTTLE_BURST_SECS.to_bits(),
-            ),
-            throttle_sleep_ms: std::sync::atomic::AtomicU64::new(
-                crate::model::config::DEFAULT_THROTTLE_SLEEP_MS,
-            ),
+            http_dl: Arc::new(limiter::Limiter::new(None)),
+            host_limits: Arc::new(hosts::HostLimits::default()),
             blacklist: std::sync::Mutex::new(std::collections::HashSet::new()),
             blacklist_file: None,
-            grace: std::time::Duration::from_millis(
-                crate::model::config::DEFAULT_DNS_RACE_GRACE_MS,
-            ),
             upload_read_permits: Arc::new(tokio::sync::Semaphore::new(
                 crate::model::config::DEFAULT_UPLOAD_READ_CONCURRENCY,
             )),
@@ -381,10 +353,7 @@ fn socks5_auth_url(base: &str, user: &str, pass: &str) -> Option<String> {
     Some(u.to_string())
 }
 
-fn build_endpoint_client(
-    ep: &crate::model::ProxyEndpoint,
-    grace: std::time::Duration,
-) -> Option<reqwest::Client> {
+fn build_endpoint_client(ep: &crate::model::ProxyEndpoint) -> Option<reqwest::Client> {
     let px = match ep.kind {
         crate::model::config::ProxyKind::Socks5 => {
             let target = match (&ep.username, &ep.password) {
@@ -403,16 +372,18 @@ fn build_endpoint_client(
             px
         }
     };
-    base_client_builder(grace).proxy(px).build().ok()
+    base_client_builder().proxy(px).build().ok()
 }
 
-fn base_client_builder(grace: std::time::Duration) -> reqwest::ClientBuilder {
+pub(crate) fn base_client_builder() -> reqwest::ClientBuilder {
     let mut builder = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::limited(10))
+        .redirect(reqwest::redirect::Policy::limited(
+            supervisor::supervisor_max_redirects(),
+        ))
         .no_proxy()
         .connect_timeout(std::time::Duration::from_secs(15))
         .read_timeout(std::time::Duration::from_secs(30));
-    if let Ok(resolver) = dns::BuiltinResolver::try_system_with_grace(grace) {
+    if let Ok(resolver) = dns::BuiltinResolver::try_system(0, None) {
         builder = builder.dns_resolver(Arc::new(resolver));
     }
     builder
@@ -425,33 +396,21 @@ pub struct EngineHandle {
 
 impl EngineHandle {
     pub fn start(cfg: &crate::model::config::Config, evt_tx: mpsc::Sender<Evt>) -> EngineHandle {
-        let grace = std::time::Duration::from_millis(cfg.dns_race_grace_ms);
-        let client = base_client_builder(grace)
-            .build()
-            .expect("HTTP 客户端构建失败");
+        let client = base_client_builder().build().expect("HTTP 客户端构建失败");
         let (listener, mut startup_warnings) = bind_bt_listener(cfg.bt_listen_port);
         let (seed, mut blacklist_warnings) = load_blacklist_seed();
         startup_warnings.append(&mut blacklist_warnings);
         let shared = Arc::new(EngineShared {
             client,
             clients: std::sync::Mutex::new(HashMap::new()),
-            throttle_dl: Arc::new(throttle::Throttle::with_params(
-                cfg.global_max_download_speed,
-                cfg.throttle_burst_secs,
-                cfg.throttle_sleep_ms,
+            throttle_dl: Arc::new(throttle::Throttle::new(cfg.global_max_download_speed)),
+            throttle_ul: Arc::new(throttle::Throttle::new(cfg.global_max_upload_speed)),
+            http_dl: Arc::new(limiter::Limiter::new(
+                (cfg.global_max_download_speed > 0).then_some(cfg.global_max_download_speed),
             )),
-            throttle_ul: Arc::new(throttle::Throttle::with_params(
-                cfg.global_max_upload_speed,
-                cfg.throttle_burst_secs,
-                cfg.throttle_sleep_ms,
-            )),
-            throttle_burst_secs: std::sync::atomic::AtomicU64::new(
-                cfg.throttle_burst_secs.to_bits(),
-            ),
-            throttle_sleep_ms: std::sync::atomic::AtomicU64::new(cfg.throttle_sleep_ms),
+            host_limits: Arc::new(hosts::HostLimits::default()),
             blacklist: std::sync::Mutex::new(seed),
             blacklist_file: crate::model::config::ezr_dir().map(|d| d.join("blacklist.yaml")),
-            grace,
             upload_read_permits: Arc::new(tokio::sync::Semaphore::new(cfg.upload_read_concurrency)),
             bt_listener_std: listener,
             bt_listener: std::sync::OnceLock::new(),
@@ -617,12 +576,12 @@ async fn handle_cmd(
         Cmd::ApplyGlobals {
             max_download_speed,
             max_upload_speed,
-            throttle_burst_secs,
-            throttle_sleep_ms,
         } => {
             shared.dl_throttle().set_rate(max_download_speed);
             shared.ul_throttle().set_rate(max_upload_speed);
-            shared.set_throttle_params(throttle_burst_secs, throttle_sleep_ms);
+            shared
+                .http_dl()
+                .set((max_download_speed > 0).then_some(max_download_speed));
             false
         }
         Cmd::Shutdown => {
@@ -774,7 +733,7 @@ async fn shutdown_all_bt(bt_tasks: &mut HashMap<u32, mpsc::Sender<crate::bt::BtT
 
 #[cfg(test)]
 pub(crate) fn shared_for_tests() -> Arc<EngineShared> {
-    let client = base_client_builder(dns::GRACE)
+    let client = base_client_builder()
         .build()
         .expect("测试 HTTP 客户端构建失败");
     Arc::new(EngineShared {
@@ -782,15 +741,10 @@ pub(crate) fn shared_for_tests() -> Arc<EngineShared> {
         clients: std::sync::Mutex::new(HashMap::new()),
         throttle_dl: Arc::new(throttle::Throttle::new(0)),
         throttle_ul: Arc::new(throttle::Throttle::new(0)),
-        throttle_burst_secs: std::sync::atomic::AtomicU64::new(
-            crate::model::config::DEFAULT_THROTTLE_BURST_SECS.to_bits(),
-        ),
-        throttle_sleep_ms: std::sync::atomic::AtomicU64::new(
-            crate::model::config::DEFAULT_THROTTLE_SLEEP_MS,
-        ),
+        http_dl: Arc::new(limiter::Limiter::new(None)),
+        host_limits: Arc::new(hosts::HostLimits::default()),
         blacklist: std::sync::Mutex::new(HashSet::new()),
         blacklist_file: None,
-        grace: dns::GRACE,
         upload_read_permits: Arc::new(tokio::sync::Semaphore::new(
             crate::model::config::DEFAULT_UPLOAD_READ_CONCURRENCY,
         )),
@@ -850,15 +804,10 @@ mod main_loop_tests {
             clients: std::sync::Mutex::new(HashMap::new()),
             throttle_dl: Arc::new(throttle::Throttle::new(0)),
             throttle_ul: Arc::new(throttle::Throttle::new(0)),
-            throttle_burst_secs: std::sync::atomic::AtomicU64::new(
-                crate::model::config::DEFAULT_THROTTLE_BURST_SECS.to_bits(),
-            ),
-            throttle_sleep_ms: std::sync::atomic::AtomicU64::new(
-                crate::model::config::DEFAULT_THROTTLE_SLEEP_MS,
-            ),
+            http_dl: Arc::new(limiter::Limiter::new(None)),
+            host_limits: Arc::new(hosts::HostLimits::default()),
             blacklist: std::sync::Mutex::new(HashSet::new()),
             blacklist_file: None,
-            grace: dns::GRACE,
             upload_read_permits: Arc::new(tokio::sync::Semaphore::new(
                 crate::model::config::DEFAULT_UPLOAD_READ_CONCURRENCY,
             )),
@@ -876,8 +825,6 @@ mod main_loop_tests {
                 .into_owned(),
             name: format!("ezr-ml-{id}.bin"),
             concurrency: 2,
-            block_size: 1024 * 1024,
-            scheduler: crate::model::config::HttpScheduler::Blocks,
             min_split: 256 * 1024,
             protocol: crate::model::Protocol::Http,
             expected_algo: None,
@@ -1180,17 +1127,14 @@ mod proxy_auth_tests {
             Some("u"),
             Some("p"),
         );
-        assert!(
-            build_endpoint_client(&e, dns::GRACE).is_some(),
-            "socks5 带凭证 → Some"
-        );
+        assert!(build_endpoint_client(&e).is_some(), "socks5 带凭证 → Some");
     }
 
     #[test]
     fn build_client_socks5_without_credentials_defensive() {
         let e = ep(ProxyKind::Socks5, "socks5://127.0.0.1:1080", None, None);
         assert!(
-            build_endpoint_client(&e, dns::GRACE).is_some(),
+            build_endpoint_client(&e).is_some(),
             "socks5 无凭证防御 → Some"
         );
     }
@@ -1198,10 +1142,7 @@ mod proxy_auth_tests {
     #[test]
     fn build_client_http_regression() {
         let anon = ep(ProxyKind::Http, "http://127.0.0.1:8080", None, None);
-        assert!(
-            build_endpoint_client(&anon, dns::GRACE).is_some(),
-            "http 匿名 → Some"
-        );
+        assert!(build_endpoint_client(&anon).is_some(), "http 匿名 → Some");
         let auth = ep(
             ProxyKind::Http,
             "http://127.0.0.1:8080",
@@ -1209,7 +1150,7 @@ mod proxy_auth_tests {
             Some("p"),
         );
         assert!(
-            build_endpoint_client(&auth, dns::GRACE).is_some(),
+            build_endpoint_client(&auth).is_some(),
             "http 成对凭证 → Some"
         );
     }
@@ -1223,14 +1164,11 @@ mod proxy_auth_tests {
             Some("p"),
         );
         assert!(
-            build_endpoint_client(&auth, dns::GRACE).is_some(),
+            build_endpoint_client(&auth).is_some(),
             "https 成对凭证 → Some"
         );
         let anon = ep(ProxyKind::Https, "https://127.0.0.1:8443", None, None);
-        assert!(
-            build_endpoint_client(&anon, dns::GRACE).is_some(),
-            "https 匿名 → Some"
-        );
+        assert!(build_endpoint_client(&anon).is_some(), "https 匿名 → Some");
     }
 }
 
@@ -1306,7 +1244,7 @@ mod apply_globals_tests {
     use super::*;
 
     #[tokio::test]
-    async fn apply_globals_retargets_rates_and_params() {
+    async fn apply_globals_retargets_rates() {
         let shared = Arc::new(EngineShared::for_test());
         let mut tasks = HashMap::new();
         let mut bt_tasks = HashMap::new();
@@ -1317,19 +1255,12 @@ mod apply_globals_tests {
             Cmd::ApplyGlobals {
                 max_download_speed: 1024,
                 max_upload_speed: 512,
-                throttle_burst_secs: 1.25,
-                throttle_sleep_ms: 33,
             },
             &shared,
             &tx,
         )
         .await;
         assert!(!again, "ApplyGlobals 不退出主循环");
-        assert!(
-            (shared.throttle_burst_secs() - 1.25).abs() < f64::EPSILON,
-            "burst 原子更新（新启动任务读取新值）"
-        );
-        assert_eq!(shared.throttle_sleep_ms(), 33, "sleep 原子更新");
         tokio::time::timeout(
             std::time::Duration::from_millis(150),
             shared.dl_throttle().acquire(10_000_000),

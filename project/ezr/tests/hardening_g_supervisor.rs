@@ -95,10 +95,11 @@ async fn pause_stops_transfer_and_writes_sidecar() {
         "滴流下载应进入下载中"
     );
     a.on_key(KeyCode::Char(' '), KeyModifiers::empty());
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
     let sc = dir.join("f.bin.ezr");
     while std::time::Instant::now() < deadline {
         a.tick().await;
-        if sc.exists() {
+        if a.tasks[0].state == model::TaskState::Paused && sc.exists() {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
@@ -109,6 +110,15 @@ async fn pause_stops_transfer_and_writes_sidecar() {
         "暂停必须把 sidecar 写到标准路径 {}（恒串变异体写去 xyzzy/空路径）",
         sc.display()
     );
+    assert_eq!(
+        a.tasks[0].state,
+        model::TaskState::Paused,
+        "暂停态到位后再冻结读数"
+    );
+    for _ in 0..10 {
+        a.tick().await;
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
     let frozen = a.tasks[0].downloaded;
     tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
     a.tick().await;

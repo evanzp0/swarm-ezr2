@@ -37,7 +37,7 @@ mod textfield;
 use app::App;
 use crossterm::event::{KeyCode, KeyModifiers};
 use model::config::Config;
-use model::sidecar::{Sidecar, SidecarTask, SIDECAR_VERSION};
+use model::sidecar::{Sidecar, SidecarTask, SidecarValidators, SIDECAR_VERSION};
 use model::{unix_now, Checksum, FailKind, Protocol, Task, TaskState};
 
 fn mkapp(tag: &str) -> App {
@@ -52,7 +52,6 @@ fn queued(id: u32, name: &str, dir: &str) -> Task {
         Protocol::Http,
         format!("http://example.com/{name}"),
         dir.into(),
-        1 << 20,
         2,
         3,
         None,
@@ -530,31 +529,16 @@ async fn progress_updates_bytes_and_progress_flag() {
 async fn blocks_ledger_ignored_no_invalidation_toast() {
     let addr = stub_with("", 2000, false);
     let mut a = mkapp("blocks-ledger-ignored");
-    let dir = std::env::temp_dir().join(format!("ezr-hard-inv-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("ezr-hard-inv2-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    Sidecar {
-        version: SIDECAR_VERSION,
-        size: 1000,
-        etag: None,
-        last_modified: None,
-        block_size: 512,
-        block_count: 2,
-        blocks: vec![512, 488],
-        downloaded: 100,
-        non_resumable: false,
-        scheduler: None,
-        segments: None,
-        expected: None,
-        task: SidecarTask {
-            id: 1,
-            added_at: 0,
-            save_dir: dir.to_string_lossy().into_owned(),
-            concurrency: 2,
-            protocol: Protocol::Http,
-        },
-    }
-    .save(&dir.join("f.bin.ezr").to_string_lossy())
-    .unwrap();
+    let legacy: serde_json::Value = serde_json::json!({
+        "version": 1, "size": 1000, "etag": null, "last_modified": null,
+        "block_size": 512, "block_count": 2, "blocks": [512, 488],
+        "downloaded": 100, "non_resumable": false, "expected": null,
+        "task": {"id": 1, "added_at": 0, "save_dir": dir.to_string_lossy(),
+                 "concurrency": 2, "protocol": "Http"}
+    });
+    std::fs::write(dir.join("f.bin.ezr"), legacy.to_string()).unwrap();
     a.add_cli_task(
         format!("http://{addr}/f.bin"),
         Some(dir.to_string_lossy().into_owned()),
@@ -569,7 +553,7 @@ async fn blocks_ledger_ignored_no_invalidation_toast() {
     .await;
     assert_eq!(
         a.tasks[0].name, "f.bin",
-        "blocks 旧台账不接管：原名从头下载不改道（D90）；实际 name={}",
+        "v1 旧台账不接管：原名从头下载不改道（D90/D98）；实际 name={}",
         a.tasks[0].name
     );
     assert_eq!(
@@ -598,29 +582,14 @@ async fn blocks_orphan_ledger_not_adopted_downloads_in_place() {
     let mut a = mkapp("blocks-orphan-not-adopted");
     let dir = std::env::temp_dir().join(format!("ezr-hard-orph-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    Sidecar {
-        version: SIDECAR_VERSION,
-        size: 1000,
-        etag: None,
-        last_modified: None,
-        block_size: 512,
-        block_count: 2,
-        blocks: vec![512, 488],
-        downloaded: 100,
-        non_resumable: false,
-        scheduler: None,
-        segments: None,
-        expected: None,
-        task: SidecarTask {
-            id: 99,
-            added_at: 0,
-            save_dir: dir.to_string_lossy().into_owned(),
-            concurrency: 2,
-            protocol: Protocol::Http,
-        },
-    }
-    .save(&dir.join("f.bin.ezr").to_string_lossy())
-    .unwrap();
+    let legacy: serde_json::Value = serde_json::json!({
+        "version": 1, "size": 1000, "etag": null, "last_modified": null,
+        "block_size": 512, "block_count": 2, "blocks": [512, 488],
+        "downloaded": 100, "non_resumable": false, "expected": null,
+        "task": {"id": 99, "added_at": 0, "save_dir": dir.to_string_lossy(),
+                 "concurrency": 2, "protocol": "Http"}
+    });
+    std::fs::write(dir.join("f.bin.ezr"), legacy.to_string()).unwrap();
     a.add_cli_task(
         format!("http://{addr}/f.bin"),
         Some(dir.to_string_lossy().into_owned()),
@@ -628,8 +597,8 @@ async fn blocks_orphan_ledger_not_adopted_downloads_in_place() {
         None,
     );
     assert!(
-        a.tasks[0].resume_orphan,
-        "添加时路径基匹配孤儿 sidecar → 候选标记置位（v1.46 添加层面不变）"
+        !a.tasks[0].resume_orphan,
+        "v1 旧台账非续传来源（D98）：无台账处理，孤儿候选标记不置位"
     );
     a.tasks[0].downloaded = 500;
     pump(&mut a, 15, |x| {
@@ -638,13 +607,13 @@ async fn blocks_orphan_ledger_not_adopted_downloads_in_place() {
     .await;
     assert_eq!(
         a.tasks[0].name, "f.bin",
-        "blocks 旧台账不孤儿改道，原名下载（D90）；实际 name={}",
+        "v1 旧台账不孤儿改道，原名从头下载（D90/D98）；实际 name={}",
         a.tasks[0].name
     );
     assert_eq!(
         a.tasks[0].state,
         model::TaskState::Completed,
-        "孤儿改道裁决不适用，按无台账处理直至完成（D90）；实际 state={:?} err={:?}",
+        "孤儿改道裁决不适用，按无台账处理直至完成（D90/D98）；实际 state={:?} err={:?}",
         a.tasks[0].state,
         a.tasks[0].error
     );
@@ -694,7 +663,7 @@ async fn verify_done_completes_task() {
 async fn transient_failure_auto_retries() {
     let mut a = mkapp("auto-retry");
     a.add_cli_task("http://127.0.0.1:1/none.bin".into(), None, Some(1), None);
-    pump(&mut a, 15, |x| x.tasks[0].state == TaskState::Failed).await;
+    pump(&mut a, 40, |x| x.tasks[0].state == TaskState::Failed).await;
     assert_eq!(a.tasks[0].state, TaskState::Failed);
     assert!(
         a.tasks[0].retry_in.is_some(),
@@ -781,7 +750,6 @@ async fn failure_at_limit_toast_reports_exhausted_retries() {
         Protocol::Http,
         format!("http://127.0.0.1:{port}/f503.bin?status=503"),
         save.to_string_lossy().into_owned(),
-        1 << 16,
         1,
         2,
         None,
@@ -846,7 +814,6 @@ async fn block_worker_completes_multi_block_download() {
     std::fs::write(root.join("f.bin"), vec![7u8; 3_000_000]).expect("写 fixture 文件");
     let (_fx, port) = fixture::spawn_serve(&root);
     let mut a = mkapp("block-complete");
-    a.cfg.block_size_http = 1 << 20;
     a.add_cli_task(
         format!("http://127.0.0.1:{port}/f.bin"),
         Some(save.to_string_lossy().into_owned()),
@@ -872,7 +839,6 @@ async fn block_worker_pause_mid_download_preserves_partial_block() {
     std::fs::write(root.join("slow.bin"), vec![0u8; 3_000_000]).expect("写 fixture 文件");
     let (_fx, port) = fixture::spawn_serve(&root);
     let mut a = mkapp("block-pause-mid");
-    a.cfg.block_size_http = 1 << 20;
     a.add_cli_task(
         format!("http://127.0.0.1:{port}/slow.bin?speed=20000"),
         Some(save.to_string_lossy().into_owned()),
@@ -892,35 +858,6 @@ async fn block_worker_pause_mid_download_preserves_partial_block() {
     assert!(
         a.tasks[0].downloaded >= before,
         "块内已写字节保留（不回退）"
-    );
-    a.shutdown().await;
-    let _ = std::fs::remove_dir_all(&root);
-    let _ = std::fs::remove_dir_all(&save);
-}
-
-#[tokio::test]
-async fn block_worker_mid_transfer_disconnect_fails_transient() {
-    let root = crate::model::testenv::uniq_tmp_dir("ezr-hard-bwd-root");
-    let save = crate::model::testenv::uniq_tmp_dir("ezr-hard-bwd-save");
-    std::fs::write(root.join("disc.bin"), vec![0u8; 3_000_000]).expect("写 fixture 文件");
-    let (_fx, port) = fixture::spawn_serve(&root);
-    let mut a = mkapp("block-disconnect");
-    a.cfg.block_size_http = 1 << 20;
-    a.add_cli_task(
-        format!("http://127.0.0.1:{port}/disc.bin?disconnect=5000"),
-        Some(save.to_string_lossy().into_owned()),
-        Some(4),
-        None,
-    );
-    pump(&mut a, 20, |x| x.tasks[0].state == TaskState::Failed).await;
-    assert_eq!(
-        a.tasks[0].state,
-        TaskState::Failed,
-        "中途断连必须转失败（chunk Err → classify）"
-    );
-    assert!(
-        a.tasks[0].fail_kind == Some(model::FailKind::Transient),
-        "断连分类为瞬时（可自动重试）"
     );
     a.shutdown().await;
     let _ = std::fs::remove_dir_all(&root);

@@ -96,7 +96,6 @@ fn mk_task(id: u32, name: &str, url: &str, dir: &str, proxy: ProxyChoice) -> Tas
         model::Protocol::Bt,
         url.into(),
         dir.into(),
-        1024,
         2,
         3,
         None,
@@ -440,7 +439,7 @@ async fn pump(app: &mut App, secs: u64, done: impl Fn(&App) -> bool) {
 }
 
 #[tokio::test]
-async fn mut_single_m015_norange_path_emits_single_stream_toast() {
+async fn mut_norange_first_range_200_answer_emits_toast_then_fallback_completes() {
     let save = uniq_dir("ezr-mut-m015-save");
 
     let addr = no_range_stub_addr(300_000);
@@ -467,12 +466,12 @@ async fn mut_single_m015_norange_path_emits_single_stream_toast() {
     .await;
     assert!(
         toast_seen.load(Ordering::Relaxed),
-        "norange 服务器必须触发「单线程下载」toast"
+        "首个区间请求得 200 → learn_ranges(NO) 必须触发「不支持断点续传」toast（FR-05-02 新触发点，旧 single.rs 守卫 M015 已删除）"
     );
     assert_eq!(
         app.tasks[0].state,
         TaskState::Completed,
-        "单流回退应完成下载"
+        "NoRanges 收口：探测流可保（make_single）→ 单连接完成；不可保 → 单流重启兜底，均应完成下载"
     );
     app.shutdown().await;
 }

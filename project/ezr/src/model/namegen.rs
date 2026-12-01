@@ -134,9 +134,7 @@ where
 #[must_use]
 pub fn exists_on_disk(save_dir: &str, name: &str) -> bool {
     let dir = Path::new(save_dir);
-    dir.join(name).exists()
-        || dir.join(format!("{name}{DOWNLOADING_EXT}")).exists()
-        || dir.join(format!("{name}{SIDECAR_EXT}")).exists()
+    dir.join(name).exists() || dir.join(format!("{name}{DOWNLOADING_EXT}")).exists()
 }
 
 #[cfg(test)]

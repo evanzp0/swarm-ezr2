@@ -16,8 +16,6 @@
 #![allow(dead_code)]
 #![allow(clippy::duplicate_mod)]
 #![allow(unused_imports)]
-#[path = "hardening/blocks_hard.rs"]
-mod blocks_hard;
 #[path = "hardening/bt.rs"]
 mod bt;
 #[path = "hardening/bt_vocab_hard.rs"]
@@ -26,8 +24,6 @@ mod bt_vocab_hard;
 mod checksum_hard;
 #[path = "hardening/config_fallback.rs"]
 mod config_fallback;
-#[path = "hardening/lease_spread.rs"]
-mod lease_spread;
 #[path = "hardening/model/mod.rs"]
 mod model;
 #[path = "hardening/namegen_hard.rs"]

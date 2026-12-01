@@ -720,3 +720,51 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - **GitHub release 直连 1.8MB/120s**（babashka 静态包）；ghfast.top 前缀可用（gh-proxy.com 226KB/s 次之、mirror.ghproxy.com/github.moeyy.xyz 0 字节）——bb 1.13.230 static 26.5MB 经 ghfast.top 118s 落地。
 - **终端显示伪象「ttp]」第 2 次实锤与本轮教训**：sed/cat 显示 "[http]" 为 "ttp]" 是终端渲染伪象——磁盘字节恒为 "[http]"（python repr/od 终审）；Edit old_str 必须按磁盘真字节写（"ttp]" 永不匹配，误判「文件损坏」会白走修复路）；本终端 sed 输出不可作为字节证据。
 - **APS 仓落位**：本轮 .tools/aps（非全名 Acceptance-Pipeline-Specification）——bb 任务按 cwd 的 bb.edn 解析，目录名不影响调用；MDM 参考仓 .tools/misterdownloadmanager（@aeeb878）。
+
+## MDM 完全移植批次 3 轮（20261129）environment 追加
+- rustup 镜像复测（全新沙箱）：全文件 21MB 计速 TUNA 0.526s（40MB/s）> rsproxy 0.799s > USTC 1.61s > 官方 4.07s；但**新鲜度判据升级 = manifest 的 [pkg.rust] 版本+commit 双探针**——TUNA 清单 date=2026-11-26 但 pkg.rust commit 2026-11-21（快照滞后 5 天），rsproxy date=2026-11-29 / pkg.rust 1.102.0-nightly (6181cc4f0 2026-11-28) 与批次 1/2 基线同带 → 终选 rsproxy。**manifest 首个 version 行是 [pkg.cargo] 的 0.103.0-nightly（cargo 版本带 = rustc +1），按行序误读会错判版本带**——用正则抽 [pkg.rust] 段。
+- **浅克隆按短 SHA fetch 必败**（`couldn't find remote ref aeeb878`）：先 api.github.com 解析完整 40 位 SHA（ghfast.top 前缀透传 fetch-by-SHA 可用）再 `git fetch --depth 1 origin <full-sha>` + checkout——MDM 参考仓 @aeeb878 即此法复位。
+- **归档不含 .tools 重建实录（秒级）**：bb 1.13.230 经 ghfast.top 26.5MB 秒落 .tools/bb-bin/bb；APS 仓直连 clone 一次过（间歇性，失败换 gh-proxy 前缀）；MDM 参考仓 ghfast.top 浅 clone + 全 SHA fetch；cargo registry rsproxy sparse 重写 ~/.cargo/config.toml（沙箱重置后必丢）。
+- 本轮全量账：bin 1231P + 13 个集成/hardening 目标全绿（细节见 testing.md），clippy --all-targets 零警告，CARGO_INCREMENTAL=0/CARGO_PROFILE_TEST_DEBUG=0 全程，盘高水位 72% 未触发清理。
+
+## 20261130 批次 4 会话环境重建（coder 轮）
+- 镜像重测（curl --max-time 8 串行对 rustup-init 取 speed_download）：rsproxy 23.2MB/s
+  （HTTP 200）最快且唯一可用——TUNA/USTC/ALIYUN 对同路径 404（快照滞后或路径缺失）、
+  SJTU 不可达（000）。与 20261127 结论一致（rsproxy 最快），安装用
+  `RUSTUP_DIST_SERVER=https://rsproxy.cn rustup toolchain install nightly --profile
+  minimal --component rustfmt --component clippy`（--component 多次重复，单命令逗号式
+  `--component rustfmt clippy` 报 invalid toolchain name）。
+- nightly 版本随日漂移：本轮装到 1.102.0-nightly (2be539647 2026-11-29)（上轮 6181cc4f0
+  2026-11-28）——同版本号不同 commit 属常态，clippy 0 警告基线开工先复核。
+- GitHub 直连间歇不可用复现：`git clone github.com` 卡死超时 → `ghfast.top` 前缀克隆
+  成功（MDM 参考仓 @ aeeb878 重建，.tools 不随归档流转、每会话按 handoff 清单重建）。
+- 小盘警戒线刷新：全量回归+clippy 后磁盘 73%（6.8G/9.9G）；`cargo fmt` 与契约
+  fixture 重生成后跑契约单测（gen_ucs_fixture / gen_fixtures）防剥头副本漂移。
+- **伪象第 3 次实锤（批次 4 收尾轮）与本轮新知**：rg 检索 "ttp]" 命中的行（含既有经验
+  条目自身的引述文本）经 Bash 通道回显仍被吞——「搜索结果回显」本身也是伪象载体，凭它
+  判断既有条目内容会错上加错（本轮把 721 行磁盘真值 "[http]" 误读为「磁盘恒为 ttp]」，
+  连带误判 config.rs 模板第 50 行损坏，python repr 回显 'ttp]' 再骗一次；template
+  测试全绿与「损坏」矛盾后深挖 6 轮才定案）。**字节级终审正解升级**：布尔探针只答
+  in/not-in，完整验证行真值用码点数字序列——`print([ord(c) for c in line])` 输出
+  `[91, 104, 116, 116, 112, 93]` 解码 = `[http]`，数字与逗号不受渲染伪象改写。
+  **会话恢复纪律**：遇到「磁盘可疑字节」先 rg 伪影条目（本文件「终端显示伪影」节）
+  再动手，伪象第 3 次考古成本 6 轮，教训同一坑不付第三次。
+
+## 20261130 批次 5 会话环境重建（coder 轮）
+- 镜像重测（curl --max-time 8 对 rustup-init 取 speed_download 串行）：rsproxy 19.3MB/s
+  （200）最快、USTC 12.5MB/s 次之——但 USTC 的 channel-rust-nightly.toml 404（OSS
+  NoSuchKey 错误页），rsproxy 清单 200 正常 TOML：**「文件带宽」与「dist 清单完备性」
+  两个维度本轮在两个镜像上恰好分裂，终选按双探针都过的 rsproxy**（2026-10-31 判例
+  「rsproxy 官方双变量整链路可用」复证，Malformed manifest 未复现）。
+- rustup 前台一次装齐：直链 rustup-init（21MB）+ `RUSTUP_DIST_SERVER=https://rsproxy.cn
+  RUSTUP_UPDATE_ROOT=https://rsproxy.cn/rustup ./rustup-init -y --profile minimal
+  --default-toolchain nightly --component rustfmt --component clippy --no-modify-path`，
+  装到 nightly 1.102.0-nightly (2be539647 2026-11-29)——与批次 4 会话同 commit 带
+  （manifest date 2026-11-30），clippy 0 警告基线一次复核通过，无 nightly 漂移引入面。
+- cargo registry rsproxy sparse 重建 ~/.cargo/config.toml（沙箱重置必丢，同批次 4）；
+  PATH 注入写回 ~/.bashrc 与 ~/.profile。
+- MDM 参考仓重建：api.github.com 本轮直连可达（解析 aeeb878 → 全 SHA），fetch-by-SHA
+  经 ghfast.top 一次过（直连 github.com fetch 100s 超时不可达，间歇性与批次 4 判据一致）；
+  `.tools/misterdownloadmanager` @ aeeb8789a10f6374f4aebe2637b28369491276f1 复位。
+- 磁盘账：全量回归（14 目标）+ clippy 峰值 66%（6.2G/9.9G），低于批次 4 的 73% 警戒线，
+  未触发 incremental/deps 清理。

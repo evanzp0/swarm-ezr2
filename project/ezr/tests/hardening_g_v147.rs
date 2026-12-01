@@ -58,6 +58,14 @@ fn cleanup(dir: &std::path::Path, reg: &std::path::Path) {
     let _ = std::fs::remove_file(reg);
 }
 
+fn sidecar_downloaded_bytes(raw: &str) -> u64 {
+    raw.split("\"downloaded\":")
+        .nth(1)
+        .and_then(|rest| rest.split(',').next())
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .unwrap_or(0)
+}
+
 fn stub_status(code: u16, reason: &str) -> std::net::SocketAddr {
     use std::io::{BufRead, BufReader, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -85,12 +93,13 @@ fn stub_status(code: u16, reason: &str) -> std::net::SocketAddr {
     addr
 }
 
-fn stub_200_burst_cut(bytes_before_cut: usize) -> std::net::SocketAddr {
+fn stub_206_progressive_cut() -> std::net::SocketAddr {
     use std::io::{BufRead, BufReader, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
     std::thread::spawn(move || {
         for mut c in listener.incoming().flatten() {
+            let mut head = String::new();
             {
                 let mut reader = BufReader::new(&c);
                 loop {
@@ -101,19 +110,42 @@ fn stub_200_burst_cut(bytes_before_cut: usize) -> std::net::SocketAddr {
                     if line == "\r\n" || line == "\n" {
                         break;
                     }
+                    head.push_str(&line);
                 }
             }
+            let total = 3_000_000u64;
+            let start = head
+                .to_ascii_lowercase()
+                .lines()
+                .find(|l| l.starts_with("range: bytes="))
+                .and_then(|l| {
+                    l["range: bytes=".len()..]
+                        .split('-')
+                        .next()
+                        .and_then(|v| v.trim().parse::<u64>().ok())
+                })
+                .unwrap_or(0);
             let _ = c.write_all(
-                b"HTTP/1.1 200 OK\r\nContent-Length: 1000000\r\nConnection: close\r\n\r\n",
+                format!(
+                    "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {start}-{}/{}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
+                    total - start,
+                    total - 1,
+                    total
+                )
+                .as_bytes(),
             );
             let _ = c.flush();
-            let chunk = [7u8; 8192];
-            let mut sent = 0usize;
-            while sent < bytes_before_cut {
-                if c.write_all(&chunk).is_err() {
+            let mut sent = start;
+            for _ in 0..5 {
+                if sent >= total {
                     break;
                 }
-                sent += chunk.len();
+                if c.write_all(&[6u8; 512]).is_err() {
+                    break;
+                }
+                let _ = c.flush();
+                sent += 512;
+                std::thread::sleep(std::time::Duration::from_millis(50));
             }
             drop(c);
         }
@@ -169,14 +201,22 @@ fn stub_206_then_403() -> std::net::SocketAddr {
             }
             if n.fetch_add(1, Ordering::Relaxed) == 0 {
                 let _ = c.write_all(
-                    b"HTTP/1.1 206 Partial Content\r\nContent-Length: 3000000\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
+                    b"HTTP/1.1 206 Partial Content\r\nContent-Length: 3000000\r\nContent-Range: bytes 0-2999999/3000000\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
                 );
+                let _ = c.flush();
+                for _ in 0..3 {
+                    if c.write_all(&[7u8; 256]).is_err() {
+                        break;
+                    }
+                    let _ = c.flush();
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
             } else {
                 let _ = c.write_all(
                     b"HTTP/1.1 403 Forbidden\r\nContent-Length: 5\r\nConnection: close\r\n\r\noops\n",
                 );
+                let _ = c.flush();
             }
-            let _ = c.flush();
         }
     });
     addr
@@ -197,6 +237,7 @@ fn stub_206_trickle() -> std::net::SocketAddr {
             // 调度抖动时 hyper 会在请求发送中途收到响应 → "received unexpected
             // message from connection" → 探测秒败 → 任务 Transient Failed、
             // 无连接行（遗留受限项 quota flake「left:0」家族的真实根因）。
+            let mut head = String::new();
             {
                 let mut reader = BufReader::new(&c);
                 loop {
@@ -207,17 +248,42 @@ fn stub_206_trickle() -> std::net::SocketAddr {
                     if line == "\r\n" || line == "\n" {
                         break;
                     }
+                    head.push_str(&line);
                 }
             }
+            let total = 3_000_000u64;
+            let start = head
+                .to_ascii_lowercase()
+                .lines()
+                .find(|l| l.starts_with("range: bytes="))
+                .and_then(|l| {
+                    l["range: bytes=".len()..]
+                        .split('-')
+                        .next()
+                        .and_then(|v| v.trim().parse::<u64>().ok())
+                })
+                .unwrap_or(0);
             let _ = c.write_all(
-                b"HTTP/1.1 206 Partial Content\r\nContent-Length: 3000000\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
+                format!(
+                    "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {start}-{}/{}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
+                    total - start,
+                    total - 1,
+                    total
+                )
+                .as_bytes(),
             );
             let _ = c.flush();
+            let mut sent = start;
             for _ in 0..50 {
-                if c.write_all(&[9u8; 200]).is_err() {
+                if sent >= total {
+                    break;
+                }
+                let n = 200usize.min((total - sent) as usize);
+                if c.write_all(&[9u8; 200][..n]).is_err() {
                     break;
                 }
                 let _ = c.flush();
+                sent += n as u64;
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
             drop(c);
@@ -276,7 +342,7 @@ async fn wait_state(a: &mut App, idx: usize, target: TaskState, secs: u64) -> bo
 }
 
 #[tokio::test]
-async fn worker_block_403_transient_transport_interrupted() {
+async fn worker_block_403_link_dead_no_retry_fails_fatal() {
     let addr = stub_206_then_403();
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     let (dir, reg) = workspace("h403");
@@ -291,17 +357,22 @@ async fn worker_block_403_transient_transport_interrupted() {
         Some(1),
         None,
     );
+    let began = std::time::Instant::now();
     let hit = wait_state(&mut a, 0, TaskState::Failed, 30).await;
     assert!(
         hit,
-        "原地重试耗尽后升级任务级失败；实际 state={:?}",
+        "403 link_dead 不重试：唯一连接退场即任务级失败；实际 state={:?}",
         a.tasks[0].state
+    );
+    let elapsed = began.elapsed();
+    assert!(
+        elapsed < std::time::Duration::from_secs(10),
+        "403 属 link_dead 不进重试梯（D93 原地重试已退役，FR-05-04）；实际耗时 {elapsed:?}"
     );
     assert_eq!(
         a.tasks[0].fail_kind,
-        Some(model::FailKind::Transient),
-        "worker 块请求面 4xx 按 FR-05-04 原地重试 + 网络 Transient 分类，不升任务级 Fatal（D93）；\
-         实际 kind={:?} err={:?}",
+        Some(model::FailKind::Fatal),
+        "403 属 URL 失效族 → 任务级 Fatal 停等（D100）；实际 kind={:?} err={:?}",
         a.tasks[0].fail_kind,
         a.tasks[0].error
     );
@@ -309,8 +380,8 @@ async fn worker_block_403_transient_transport_interrupted() {
         a.tasks[0]
             .error
             .as_deref()
-            .is_some_and(|e| e.contains("传输中断")),
-        "body EOF 分类文案 = 传输中断（D93）；实际 err={:?}",
+            .is_some_and(|e| e.contains("403")),
+        "失败文案携带 403 状态（EngineFailure::http）；实际 err={:?}",
         a.tasks[0].error
     );
     a.shutdown().await;
@@ -351,8 +422,8 @@ async fn zero_written_chunk_failure_counts_continuous_retry() {
 }
 
 #[tokio::test]
-async fn single_stream_burst_cut_keeps_downloading() {
-    let addr = stub_200_burst_cut(400 * 1024);
+async fn progressive_range_cut_keeps_downloading_with_reset() {
+    let addr = stub_206_progressive_cut();
     let (dir, reg) = workspace("lg");
     let mut a = App::new(Config::default(), reg.to_string_lossy().into_owned());
     a.add_cli_task(
@@ -364,7 +435,7 @@ async fn single_stream_burst_cut_keeps_downloading() {
     let hit = wait_until(&mut a, 20, |a| a.tasks[0].downloaded > 0).await;
     assert!(
         hit,
-        "burst 阶段应有进度；实际 dl={} state={:?}",
+        "切连前应有进度；实际 dl={} state={:?}",
         a.tasks[0].downloaded, a.tasks[0].state
     );
     let mut ever_failed = false;
@@ -379,13 +450,14 @@ async fn single_stream_burst_cut_keeps_downloading() {
     }
     assert!(
         !ever_failed,
-        "有进展断连持续原地重试，任务不失败（D93）；实际 state={:?} err={:?}",
+        "每次断连均有新进展 → 计数清零（有进展重置，MDM at_last_failure 语义），任务不失败；\
+         实际 state={:?} err={:?}",
         a.tasks[0].state, a.tasks[0].error
     );
-    assert_eq!(
-        a.tasks[0].state,
-        TaskState::Downloading,
-        "观察窗结束仍处下载中（D93）"
+    assert!(
+        a.tasks[0].downloaded >= 20 * 2560,
+        "10s 观察窗内跨多次断连持续增长（重置失效则 5 连败 Failed）；实际 dl={}",
+        a.tasks[0].downloaded
     );
     a.shutdown().await;
     cleanup(&dir, &reg);
@@ -399,7 +471,7 @@ async fn single_stream_downgrade_emits_toast() {
     a.add_cli_task(
         format!("http://{addr}/f.bin"),
         Some(dir.to_string_lossy().into_owned()),
-        Some(1),
+        Some(2),
         None,
     );
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
@@ -416,15 +488,80 @@ async fn single_stream_downgrade_emits_toast() {
     }
     assert!(
         found,
-        "200 降级单流必须发降级 Toast；81:8 突变体（delete !）只在 multi_ok 时发"
+        "首个区间请求得 200 → learn_ranges(NO) 必须发降级 Toast（FR-05-02 新触发点；\
+         并发 ≥2 才有区间请求面；81:8 旧守卫突变体已随 single.rs 删除）"
     );
     a.shutdown().await;
     cleanup(&dir, &reg);
 }
 
+fn stub_206_burst_trickle() -> std::net::SocketAddr {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for mut c in listener.incoming().flatten() {
+            let mut head = String::new();
+            {
+                let mut reader = BufReader::new(&c);
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                        break;
+                    }
+                    if line == "\r\n" || line == "\n" {
+                        break;
+                    }
+                    head.push_str(&line);
+                }
+            }
+            let total = 8_388_608u64;
+            let start = head
+                .to_ascii_lowercase()
+                .lines()
+                .find(|l| l.starts_with("range: bytes="))
+                .and_then(|l| {
+                    l["range: bytes=".len()..]
+                        .split('-')
+                        .next()
+                        .and_then(|v| v.trim().parse::<u64>().ok())
+                })
+                .unwrap_or(0);
+            let burst = 600 * 1024u64.min(total - start);
+            let _ = c.write_all(
+                format!(
+                    "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {start}-{}/{}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
+                    total - start,
+                    total - 1,
+                    total
+                )
+                .as_bytes(),
+            );
+            let _ = c.flush();
+            let mut sent = start;
+            while sent < start + burst {
+                let k = 8192usize.min((start + burst - sent) as usize);
+                if c.write_all(&[4u8; 8192][..k]).is_err() {
+                    break;
+                }
+                let _ = c.flush();
+                sent += k as u64;
+            }
+            for _ in 0..2000 {
+                if c.write_all(&[4u8; 200]).is_err() {
+                    break;
+                }
+                let _ = c.flush();
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        }
+    });
+    addr
+}
+
 #[tokio::test]
 async fn periodic_flush_writes_sidecar_mid_download() {
-    let addr = stub_206_trickle();
+    let addr = stub_206_burst_trickle();
     let (dir, reg) = workspace("fl");
     let mut a = App::new(Config::default(), reg.to_string_lossy().into_owned());
     a.add_cli_task(
@@ -434,27 +571,26 @@ async fn periodic_flush_writes_sidecar_mid_download() {
         None,
     );
     let dl = wait_state(&mut a, 0, TaskState::Downloading, 20).await;
-    assert!(dl, "滴流分块应进入下载中");
-    // 周期落盘判定改轮询：滴流节奏受 2 核负载与 tick 对齐影响，原固定 4.6s 单次读
-    // 存在时序悬崖（notes/testing.md 假 FAIL 家族，遗留受限项修复）。轮询至首个
-    // flush 落盘，上限 20s（≈4 倍 flush 周期），判据语义不变——中途落盘本身即判据，
-    // flush_sidecar→() 突变体仍被超时杀伤。
+    assert!(dl, "应进入下载中");
+    // MDM Synced 保存语义（FR-05-09）：新增 ≥ clamp(size/16, 1MiB, 64MiB) 且 fits 门控
+    // 才落盘（save tick = sidecar_flush_secs）。桩 burst 600KiB ≥ sync_bytes(8MiB)=512KiB，
+    // 轮询至首个 due 落盘（上限 20s ≈ 10 倍 save 周期）。判据 = 台账 downloaded 增长到
+    // burst 量级——首存（claimed-nothing）恒 downloaded:0，保存链缺席则 JSON 恒 0。
     let sc = dir.join("f.bin.ezr");
     let mut flushed = false;
     for _ in 0..100 {
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-        if std::fs::read_to_string(&sc)
-            .map(|c| c.contains("\"downloaded\""))
-            .unwrap_or(false)
-        {
-            flushed = true;
-            break;
+        if let Ok(c) = std::fs::read_to_string(&sc) {
+            if sidecar_downloaded_bytes(&c) >= 512 * 1024 {
+                flushed = true;
+                break;
+            }
         }
     }
     assert!(
         flushed,
-        "分块下载中途必须周期落盘 sidecar（54:5 突变体 flush_sidecar→() 不落盘）；\
-         sc={}",
+        "新增字节达 sync_bytes 门槛必须在 save tick 落盘台账（periodic save_state 缺席则 \
+         JSON 恒为首存的 0，save→() 突变体同杀伤）；sc={}",
         sc.display()
     );
     a.on_key(KeyCode::Char(' '), KeyModifiers::empty());
@@ -515,16 +651,42 @@ fn stub_range_recorder(log: std::sync::Arc<std::sync::Mutex<Vec<String>>>) -> st
                     head.push_str(&line);
                 }
             }
-            log.lock().unwrap().push(head);
-            let _ = c.write_all(
-                b"HTTP/1.1 206 Partial Content\r\nContent-Length: 6291456\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
-            );
+            log.lock().unwrap().push(head.clone());
+            let total = 6_291_456u64;
+            let range_start = head
+                .to_ascii_lowercase()
+                .lines()
+                .find(|l| l.starts_with("range: bytes="))
+                .and_then(|l| {
+                    l["range: bytes=".len()..]
+                        .split('-')
+                        .next()
+                        .and_then(|v| v.trim().parse::<u64>().ok())
+                })
+                .unwrap_or(0);
+            let body_head = if range_start == 0 {
+                "HTTP/1.1 200 OK\r\nContent-Length: 6291456\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n".to_string()
+            } else {
+                format!(
+                    "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {range_start}-{}/{}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
+                    total - range_start,
+                    total - 1,
+                    total
+                )
+            };
+            let _ = c.write_all(body_head.as_bytes());
             let _ = c.flush();
+            let mut sent = range_start;
             for _ in 0..40 {
-                if c.write_all(&[6u8; 512]).is_err() {
+                if sent >= total {
+                    break;
+                }
+                let n = 512usize.min((total - sent) as usize);
+                if c.write_all(&[6u8; 512][..n]).is_err() {
                     break;
                 }
                 let _ = c.flush();
+                sent += n as u64;
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
         }
@@ -576,7 +738,7 @@ fn stub_two_phase_cl() -> std::net::SocketAddr {
     addr
 }
 
-fn stub_206_cl0() -> std::net::SocketAddr {
+fn stub_200_empty() -> std::net::SocketAddr {
     use std::io::{BufRead, BufReader, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
@@ -594,17 +756,9 @@ fn stub_206_cl0() -> std::net::SocketAddr {
                     }
                 }
             }
-            let _ = c.write_all(
-                b"HTTP/1.1 206 Partial Content\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
-            );
+            let _ =
+                c.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
             let _ = c.flush();
-            for _ in 0..80 {
-                if c.write_all(&[1u8; 64]).is_err() {
-                    break;
-                }
-                let _ = c.flush();
-                std::thread::sleep(std::time::Duration::from_millis(100));
-            }
         }
     });
     addr
@@ -627,17 +781,12 @@ async fn blocks_unknown_size_ledger_downloads_fresh_to_completion() {
     let addr = stub_nocl_trickle();
     let (dir, reg) = workspace("u0");
     let sc = model::sidecar::Sidecar {
-        scheduler: None,
-        segments: None,
         version: 1,
         size: 0,
-        etag: None,
-        last_modified: None,
-        block_size: 1024 * 1024,
-        block_count: 0,
-        blocks: vec![],
+        validators: model::sidecar::SidecarValidators::default(),
+        segments: Vec::new(),
         downloaded: 0,
-        non_resumable: false,
+        content_type: None,
         expected: None,
         task: model::sidecar::SidecarTask {
             id: 999,
@@ -663,7 +812,7 @@ async fn blocks_unknown_size_ledger_downloads_fresh_to_completion() {
     assert_eq!(
         a.tasks[0].state,
         TaskState::Completed,
-        "blocks 旧台账（未知大小）按无台账处理：滴流全量完成（D90）；\
+        "v1 旧台账按无台账处理：滴流全量完成（D90/D98）；\
          实际 name={} state={:?} err={:?}",
         a.tasks[0].name,
         a.tasks[0].state,
@@ -731,17 +880,12 @@ async fn blocks_inconsistent_ledger_downloads_in_place() {
     let addr = stub_range_recorder(log.clone());
     let (dir, reg) = workspace("bc");
     let sc = model::sidecar::Sidecar {
-        scheduler: None,
-        segments: None,
         version: 1,
         size: 3_000_000,
-        etag: None,
-        last_modified: None,
-        block_size: 1024 * 1024,
-        block_count: 2,
-        blocks: vec![20_480, 0],
+        validators: model::sidecar::SidecarValidators::default(),
+        segments: Vec::new(),
         downloaded: 20_480,
-        non_resumable: false,
+        content_type: None,
         expected: None,
         task: model::sidecar::SidecarTask {
             id: 999,
@@ -766,7 +910,7 @@ async fn blocks_inconsistent_ledger_downloads_in_place() {
     let _ = wait_until(&mut a, 12, |a| a.tasks[0].downloaded > 0).await;
     assert!(
         a.tasks[0].downloaded > 0,
-        "块数不自洽的 blocks 旧台账不校验：按无台账新任务从头下载有进展（D90）；\
+        "v1 旧台账不校验：按无台账新任务从头下载有进展（D90/D98）；\
          实际 dl={} state={:?} err={:?}",
         a.tasks[0].downloaded,
         a.tasks[0].state,
@@ -787,8 +931,8 @@ async fn blocks_inconsistent_ledger_downloads_in_place() {
 }
 
 #[tokio::test]
-async fn zero_length_206_still_downgrades_with_toast() {
-    let addr = stub_206_cl0();
+async fn zero_length_file_completes_cleanly() {
+    let addr = stub_200_empty();
     let (dir, reg) = workspace("z0");
     let mut a = App::new(Config::default(), reg.to_string_lossy().into_owned());
     a.add_cli_task(
@@ -797,14 +941,25 @@ async fn zero_length_206_still_downgrades_with_toast() {
         Some(1),
         None,
     );
-    let found = wait_until(&mut a, 30, |a| {
-        a.toast.as_ref().is_some_and(|t| t.contains("单线程"))
-    })
-    .await;
+    let done = wait_until(&mut a, 20, |a| a.tasks[0].state == TaskState::Completed).await;
     assert!(
-        found,
-        "206+CL:0（total=0）必须降级单流并发提示；151:53 突变体（> → >=）把 \
-         total=0 误判 multi_ok → 降级提示消失"
+        done,
+        "0 字节文件必须干净完成（planner 空段立即收口；实际 {:?} err={:?}）",
+        a.tasks[0].state, a.tasks[0].error
+    );
+    let fin = dir.join("f.bin");
+    assert!(
+        fin.exists(),
+        "完成态最终文件应就位（rename 自 .downloading）"
+    );
+    assert_eq!(
+        std::fs::metadata(&fin).map(|m| m.len()).unwrap_or(1),
+        0,
+        "0 字节文件长度恒 0"
+    );
+    assert!(
+        !dir.join("f.bin.ezr").exists(),
+        "完成后台账应移除（expected=None 收口）"
     );
     a.shutdown().await;
     cleanup(&dir, &reg);
@@ -944,7 +1099,8 @@ fn stub_206_burst_2m() -> std::net::SocketAddr {
             let len = end - start + 1;
             let _ = c.write_all(
                 format!(
-                    "HTTP/1.1 206 Partial Content\r\nContent-Length: {len}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n"
+                    "HTTP/1.1 206 Partial Content\r\nContent-Length: {len}\r\nContent-Range: bytes {start}-{end}/{}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
+                    end + 1
                 )
                 .as_bytes(),
             );
@@ -1065,7 +1221,7 @@ async fn two_block_burst_download_completes() {
 }
 
 #[tokio::test]
-async fn sidecar_not_written_within_first_500ms_of_download() {
+async fn sidecar_first_save_present_and_claims_nothing() {
     let addr = stub_206_trickle();
     let (dir, reg) = workspace("fdl");
     let mut a = App::new(Config::default(), reg.to_string_lossy().into_owned());
@@ -1079,14 +1235,26 @@ async fn sidecar_not_written_within_first_500ms_of_download() {
         a.tasks[0].state == TaskState::Downloading && a.tasks[0].downloaded > 0
     })
     .await;
-    assert!(dl, "滴流分块应进入下载");
-    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-    a.tick().await;
+    assert!(dl, "滴流分块应进入下载并有已提交字节");
     let sc = dir.join("f.bin.ezr");
     assert!(
-        !sc.exists(),
-        "下载启动 500ms 内不得出现周期落盘的 sidecar（277:58 突变体把 \
-         flush deadline 推到过去 → 首 tick 即写盘）"
+        sc.exists(),
+        "连接启动即强制首存（MDM Synced 起始保存，claimed-nothing）——台账应已存在"
+    );
+    let raw = std::fs::read_to_string(&sc).unwrap_or_default();
+    assert_eq!(
+        sidecar_downloaded_bytes(&raw),
+        0,
+        "首存后未达 sync_bytes（1MiB）门槛不得再次落盘——台账恒不声称未提交字节（\
+         snapshot→flush→write 纪律）；实际 raw={raw}"
+    );
+    tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+    a.tick().await;
+    let raw2 = std::fs::read_to_string(&sc).unwrap_or_default();
+    assert_eq!(
+        sidecar_downloaded_bytes(&raw2),
+        0,
+        "滴流新增 << 1MiB 门槛，周期保存不得虚增声称字节；实际 raw2={raw2}"
     );
     a.on_key(
         crossterm::event::KeyCode::Char(' '),
@@ -1108,14 +1276,12 @@ async fn engine_progress_freezes_after_failure_event() {
     let (etx, mut erx) = tokio::sync::mpsc::channel(1024);
     let handle = engine::EngineHandle::start(&cfg, etx);
     let spec = engine::TaskSpec {
-        scheduler: model::config::HttpScheduler::Blocks,
         min_split: 256 * 1024,
         id: 1,
         url: format!("http://{addr}/f.bin"),
         save_dir: dir.to_string_lossy().into_owned(),
         name: "f.bin".to_string(),
         concurrency: 2,
-        block_size: 1024 * 1024,
         protocol: model::Protocol::Http,
         expected_algo: None,
         expected_value: None,
@@ -1166,14 +1332,12 @@ async fn engine_conns_quota_exact_and_unique_ids() {
     let handle = engine::EngineHandle::start(&cfg, etx);
     tokio::time::sleep(std::time::Duration::from_millis(150)).await;
     let spec = engine::TaskSpec {
-        scheduler: model::config::HttpScheduler::Blocks,
         min_split: 256 * 1024,
         id: 1,
         url: format!("http://{addr}/f.bin"),
         save_dir: dir.to_string_lossy().into_owned(),
         name: "f.bin".to_string(),
         concurrency: 3,
-        block_size: 1024 * 1024,
         protocol: model::Protocol::Http,
         expected_algo: None,
         expected_value: None,

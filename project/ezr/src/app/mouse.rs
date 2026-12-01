@@ -973,7 +973,6 @@ mod mouse_tests {
             crate::model::Protocol::Http,
             format!("http://example.com/{name}"),
             "/tmp".to_string(),
-            1024 * 1024,
             4,
             5,
             None,

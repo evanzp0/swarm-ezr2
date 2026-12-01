@@ -40,7 +40,7 @@ use std::sync::Arc;
 
 use app::App;
 use crossterm::event::{KeyCode, KeyModifiers};
-use model::config::{Config, DEFAULT_BLOCK_SIZE_HTTP};
+use model::config::Config;
 use model::TaskState;
 use ratatui::backend::TestBackend;
 
@@ -227,20 +227,15 @@ async fn proxy_dropdown_single_item_exact_geometry() {
 }
 
 #[test]
-fn config_keeps_positive_block_size_http() {
-    let cfg = Config::from_toml("[http]\nblock_size_http = 2097152\n");
-    assert_eq!(
-        cfg.block_size_http, 2_097_152,
-        "显式正值 block_size_http 必须保留（v1.17 三大表：[http] 表内）"
-    );
-    let cfg0 = Config::from_toml("[http]\nblock_size_http = 0\n");
-    assert_eq!(
-        cfg0.block_size_http, DEFAULT_BLOCK_SIZE_HTTP,
-        "0 值回退默认（负对照：过滤参数确在生效）"
-    );
+fn config_retired_block_size_http_rejects_startup() {
+    let err = Config::try_from_toml("[http]\nblock_size_http = 2097152\n")
+        .expect_err("退役键含键即拒绝启动（v1.65/D97①，块语义随 MDM 移植退役）");
+    assert!(err.contains("http.block_size_http"), "{err}");
+    assert!(err.contains("已退役"), "{err}");
     let cfg_old = Config::from_toml("block_size_http = 2097152\n");
     assert_eq!(
-        cfg_old.block_size_http, DEFAULT_BLOCK_SIZE_HTTP,
+        cfg_old.min_split_kib,
+        model::config::DEFAULT_MIN_SPLIT_KIB,
         "旧顶层平铺键按未知键静默忽略回退默认（FR-01-71/01-persistence-config-12）"
     );
 }
@@ -455,7 +450,8 @@ fn stub_http(
                 }
                 if range == "bytes=0-" {
                     let head = format!(
-                        "HTTP/1.1 206 Partial Content\r\nContent-Length: {len}\r\nAccept-Ranges: bytes\r\nETag: {ETAG}\r\nConnection: close\r\n\r\n"
+                        "HTTP/1.1 206 Partial Content\r\nContent-Length: {len}\r\nContent-Range: bytes 0-{}/{len}\r\nAccept-Ranges: bytes\r\nETag: {ETAG}\r\nConnection: close\r\n\r\n",
+                        len - 1
                     );
                     let _ = c.write_all(head.as_bytes());
                     stream_slice(&mut c, &data, 0, len, throttle, false);
@@ -476,8 +472,9 @@ fn stub_http(
                         None => (0, len),
                     };
                     let head = format!(
-                        "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nETag: {ETAG}\r\nConnection: close\r\n\r\n",
-                        end.saturating_sub(start)
+                        "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {start}-{}/{len}\r\nAccept-Ranges: bytes\r\nETag: {ETAG}\r\nConnection: close\r\n\r\n",
+                        end.saturating_sub(start),
+                        end.saturating_sub(1)
                     );
                     let _ = c.write_all(head.as_bytes());
                     stream_slice(
@@ -563,6 +560,10 @@ async fn pause_and_wait_sidecar(a: &mut App, sc: &std::path::Path) {
         );
         tokio::time::sleep(std::time::Duration::from_millis(40)).await;
     }
+    for _ in 0..10 {
+        a.tick().await;
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
 }
 
 #[tokio::test]
@@ -602,10 +603,10 @@ async fn named_dead_proxy_fails_probe() {
     a.on_key(KeyCode::Enter, KeyModifiers::empty());
     assert!(a.dialog.is_none(), "URL 已填 + Enter 应确认建任务");
     assert_eq!(a.tasks[0].state, TaskState::Queued, "任务已入队");
-    let ok = wait_until(&mut a, 12, |a| a.tasks[0].state == TaskState::Failed).await;
+    let ok = wait_until(&mut a, 40, |a| a.tasks[0].state == TaskState::Failed).await;
     assert!(
         ok,
-        "死代理必须让探测失败（实际状态 {:?}）",
+        "死代理必须让探测失败（探测重试梯子 ~15s；实际状态 {:?}）",
         a.tasks[0].state
     );
     a.shutdown().await;
@@ -695,14 +696,11 @@ async fn range_denied_downgrades_to_completion() {
 }
 
 #[tokio::test]
-async fn sidecar_flush_waits_interval() {
+async fn sidecar_initial_force_save_at_start() {
     let addr = stub_trickle();
     let reg = temp_reg();
     let dir = temp_dir("flush");
-    let mut a = App::new(
-        Config::from_toml("block_size_http = 16384\n"),
-        reg.to_string_lossy().into_owned(),
-    );
+    let mut a = App::new(Config::default(), reg.to_string_lossy().into_owned());
     a.add_cli_task(
         format!("http://{addr}/f.bin"),
         Some(dir.to_string_lossy().into_owned()),
@@ -713,11 +711,14 @@ async fn sidecar_flush_waits_interval() {
         wait_until(&mut a, 20, |a| a.tasks[0].state == TaskState::Downloading).await,
         "滴流下载应进入下载中"
     );
-    tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
-    a.tick().await;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !dir.join("f.bin.ezr").exists() && std::time::Instant::now() < deadline {
+        a.tick().await;
+        tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+    }
     assert!(
-        !dir.join("f.bin.ezr").exists(),
-        "周期未到不得写 sidecar（下载仅开始约 1.2s，期限 2s）"
+        dir.join("f.bin.ezr").exists(),
+        "FR-05-09：状态随连接启动即落盘（MDM segmented 初始强制保存，首请求不等写盘）"
     );
     a.shutdown().await;
     let _ = std::fs::remove_dir_all(&dir);
@@ -907,7 +908,37 @@ async fn unknown_size_resume_restarts() {
         "应在 25s 内积累 2KB"
     );
     let paused = a.tasks[0].downloaded;
-    pause_and_wait_sidecar(&mut a, &dir.join("f.bin.ezr")).await;
+    a.on_key(KeyCode::Char(' '), KeyModifiers::empty());
+    let dl = dir.join("f.bin.downloading");
+    let mut frozen = false;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while std::time::Instant::now() < deadline {
+        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+        a.tick().await;
+        let s1 = std::fs::metadata(&dl).map(|m| m.len()).unwrap_or(0);
+        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+        a.tick().await;
+        let s2 = std::fs::metadata(&dl).map(|m| m.len()).unwrap_or(0);
+        if s1 == s2 && s2 > 0 {
+            frozen = true;
+            break;
+        }
+    }
+    assert!(
+        frozen,
+        "暂停后引擎必须停止写盘（未知大小单流暂停链路收口证据；悬挂时文件持续增长）"
+    );
+    assert_eq!(
+        a.tasks[0].state,
+        TaskState::Paused,
+        "暂停态保持（实际 {:?}）",
+        a.tasks[0].state
+    );
+    let sc = dir.join("f.bin.ezr");
+    assert!(
+        !sc.exists(),
+        "单流暂停不得产生 sidecar 台账（B4-① 单流无台账，旧 blocks 形态 non_resumable 退役）"
+    );
     a.on_key(KeyCode::Char(' '), KeyModifiers::empty());
     let mut dipped = false;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
@@ -931,27 +962,16 @@ async fn unknown_size_resume_restarts() {
     let _ = std::fs::remove_file(&reg);
 }
 
-fn rewrite_block_count(raw: &str, count: u32) -> String {
-    let key = "\"block_count\":";
-    let start = raw.find(key).expect("sidecar 缺 block_count 字段");
+fn rewrite_tiling_broken(raw: &str) -> String {
+    let key = "\"segments\":";
+    let start = raw.find(key).expect("sidecar 缺 segments 字段");
     let after = start + key.len();
-    let end = raw[after..].find(',').expect("block_count 后应有逗号") + after;
-    let out = format!("{}{}{}", &raw[..after], count, &raw[end..]);
-    let bkey = "\"blocks\":";
-    let bs = out.find(bkey).expect("sidecar 缺 blocks 字段");
-    let bs_after = bs + bkey.len();
-    let close = out[bs_after..].find(']').expect("blocks 数组未闭合") + bs_after;
-    let zeros: Vec<&str> = (0..count).map(|_| "0").collect();
-    format!(
-        "{}[{}]{}",
-        &out[..bs_after],
-        zeros.join(","),
-        &out[close + 1..]
-    )
+    let close = raw[after..].find(']').expect("segments 数组未闭合") + after;
+    format!("{}[[0,2000,1000]]{}", &raw[..after], &raw[close + 1..])
 }
 
 #[tokio::test]
-async fn tampered_block_count_restarts_fresh() {
+async fn tampered_tiling_restarts_fresh() {
     let (addr, data) = stub_http(1000, (10, 20), None, None);
     let reg = temp_reg();
     let dir = temp_dir("bcnt");
@@ -973,7 +993,7 @@ async fn tampered_block_count_restarts_fresh() {
     pause_and_wait_sidecar(&mut a, &dir.join("f.bin.ezr")).await;
     let sc_path = dir.join("f.bin.ezr");
     let raw = std::fs::read_to_string(&sc_path).expect("sidecar 应可读");
-    std::fs::write(&sc_path, rewrite_block_count(&raw, 3)).expect("sidecar 应可写");
+    std::fs::write(&sc_path, rewrite_tiling_broken(&raw)).expect("sidecar 应可写");
     a.on_key(KeyCode::Char(' '), KeyModifiers::empty());
     let ok = wait_until(&mut a, 30, |a| {
         matches!(a.tasks[0].state, TaskState::Completed | TaskState::Failed)
@@ -987,12 +1007,12 @@ async fn tampered_block_count_restarts_fresh() {
     assert_eq!(
         a.tasks[0].state,
         TaskState::Completed,
-        "应作废断点从头重下并完成"
+        "平铺校验损坏必须按无台账从头重下并完成（D98 InvalidState 臂）"
     );
     let file = std::fs::read(dir.join("f.bin")).expect("完成态文件应就位");
     assert_eq!(
         file, *data,
-        "块数记账损坏必须触发 Invalidated 重下（|| 变异体会假续传 3 块只写 300 字节）"
+        "平铺记账损坏必须触发无台账重下（|| 变异体会假续传越界 cursor 只写零洞）"
     );
     a.shutdown().await;
     let _ = std::fs::remove_dir_all(&dir);

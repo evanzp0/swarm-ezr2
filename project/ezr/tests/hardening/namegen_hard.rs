@@ -69,11 +69,14 @@ fn exists_on_disk_downloading_form() {
 }
 
 #[test]
-fn exists_on_disk_sidecar_form() {
+fn exists_on_disk_sidecar_form_not_occupying() {
     let dir = std::env::temp_dir().join(format!("ezr-hard-ngs-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("f.bin.ezr"), b"x").unwrap();
-    assert!(exists_on_disk(dir.to_str().unwrap(), "f.bin"));
+    assert!(
+        !exists_on_disk(dir.to_str().unwrap(), "f.bin"),
+        "台账不占名（D98：旧格式按无台账处理，原名从头下载，首次 flush 同路径覆写）"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 

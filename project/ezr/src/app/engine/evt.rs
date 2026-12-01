@@ -40,13 +40,6 @@ impl App {
                     t.total = total;
                     t.resumable = resumable;
                     t.dynamic = dynamic;
-                    if dynamic && t.protocol != crate::model::Protocol::Bt {
-                        t.block_size = crate::model::chunk::refine_http_grid(
-                            total,
-                            t.block_size,
-                            t.concurrency,
-                        );
-                    }
                     t.probed = true;
                     t.etag = etag;
                     t.last_modified = last_modified;
@@ -61,9 +54,7 @@ impl App {
                 id,
                 downloaded,
                 conns,
-                chunk_done,
-                done_blocks,
-                partial_blocks,
+                segments,
             } => {
                 let Some(t) = self.tasks.iter_mut().find(|t| t.id == id) else {
                     return;
@@ -72,9 +63,7 @@ impl App {
                     return;
                 }
                 t.downloaded = downloaded;
-                t.chunk_done = chunk_done;
-                t.done_blocks = done_blocks;
-                t.partial_blocks = partial_blocks;
+                t.segments = segments;
                 t.connections = conns.iter().map(conn_from_view).collect();
                 if self.conn_rebase.remove(&id) {
                     for c in &conns {
@@ -96,17 +85,15 @@ impl App {
             Evt::PausedDone {
                 id,
                 downloaded,
-                chunk_done,
-                done_blocks,
-                partial_blocks,
+                segments,
             } => {
                 if let Some(t) = self.tasks.iter_mut().find(|t| t.id == id) {
                     t.downloaded = downloaded.max(t.downloaded);
                     t.speed = 0.0;
                     t.has_slot = false;
-                    t.done_blocks = done_blocks;
-                    t.partial_blocks = partial_blocks;
-                    t.apply_chunk_snapshot(downloaded, chunk_done);
+                    if !segments.is_empty() {
+                        t.segments = segments;
+                    }
                 }
             }
             Evt::Failed {
@@ -116,9 +103,7 @@ impl App {
                 retry_after,
                 made_progress,
                 downloaded,
-                chunk_done,
-                done_blocks,
-                partial_blocks,
+                segments,
             } => {
                 self.handle_failure(
                     id,
@@ -127,9 +112,7 @@ impl App {
                     retry_after,
                     made_progress,
                     downloaded,
-                    chunk_done,
-                    Some(done_blocks),
-                    partial_blocks,
+                    segments,
                 );
             }
             Evt::Invalidated { id } => {
@@ -144,6 +127,7 @@ impl App {
                 t.chunk_done = 0;
                 t.done_blocks.clear();
                 t.partial_blocks.clear();
+                t.segments.clear();
                 t.connections.clear();
                 t.speed = 0.0;
                 self.session_seen.insert(id, 0);
@@ -188,6 +172,7 @@ impl App {
                 t.chunk_done = 0;
                 t.done_blocks.clear();
                 t.partial_blocks.clear();
+                t.segments.clear();
                 t.connections.clear();
                 t.speed = 0.0;
                 t.state = TaskState::Queued;
@@ -203,10 +188,9 @@ impl App {
                 t.downloaded = total;
                 t.total = total;
                 t.speed = 0.0;
-                let all_blocks = crate::model::chunk::chunk_total(t.total, t.block_size);
-                t.chunk_done = all_blocks;
-                t.done_blocks = (0..all_blocks).collect();
-                t.partial_blocks.clear();
+                if !t.protocol.is_bt() {
+                    t.segments = vec![(0, total, total)];
+                }
                 let name = t.name.clone();
                 let verify_now = t.checksum.is_some();
                 if verify_now {
@@ -430,9 +414,7 @@ impl App {
         retry_after: Option<f64>,
         made_progress: bool,
         downloaded: u64,
-        chunk_done: u32,
-        done_blocks: Option<Vec<u32>>,
-        partial_blocks: Vec<u32>,
+        segments: Vec<(u64, u64, u64)>,
     ) {
         let Some(t) = self.tasks.iter_mut().find(|t| t.id == id) else {
             return;
@@ -444,10 +426,9 @@ impl App {
             t.downloaded = downloaded.max(t.downloaded);
         }
         t.speed = 0.0;
-        if let Some(db) = done_blocks {
-            t.done_blocks = db;
+        if !segments.is_empty() {
+            t.segments = segments;
         }
-        t.partial_blocks = partial_blocks;
         let (auto_retry, max_retries) = (self.cfg.auto_retry, t.max_retries);
         let (new_retries, decision) = crate::model::retry::decide(
             kind,
@@ -489,7 +470,6 @@ impl App {
                 format!("✘ {reason}：不自动重试，按 R 手动重试: {name}")
             }
         };
-        t.apply_chunk_snapshot(t.downloaded, chunk_done);
         self.set_toast(toast);
         self.save_registry();
     }
@@ -761,13 +741,15 @@ mod evt_arm_tests {
             None,
             true,
             500,
-            2,
-            Some(vec![0, 1]),
-            vec![2],
+            vec![(0, 500, 600), (600, 600, 1_000)],
         );
         let t = &app.tasks[0];
-        assert_eq!(t.done_blocks, vec![0, 1], "失败落地 sidecar 投影绿集合");
-        assert_eq!(t.partial_blocks, vec![2], "失败落地部分集合");
+        assert_eq!(
+            t.segments,
+            vec![(0, 500, 600), (600, 600, 1_000)],
+            "失败落地动态段投影"
+        );
+        let t = &app.tasks[0];
         assert_eq!(t.state, TaskState::Failed);
         app.shutdown().await;
     }

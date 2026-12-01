@@ -9,14 +9,12 @@ use crate::bt::bencode::{decode, decode_all, encode, BValue};
 use crate::bt::peer_id::session_peer_id;
 use crate::bt::pieces::PieceMap;
 use crate::bt::tracker::{bin_string, hex_lower, id20};
-use crate::engine::{merge_answers, parse_retry_after_header, HostsFile};
+use crate::engine::{parse_retry_after_header, HostsFile};
 use crate::model::bt::{BtFile, PeerTransport, PeerTransports, TrackerUrl};
 use crate::model::checksum::{
     algo_index_exact_or_default, parse_companion_content, CHECKSUM_ALGOS,
 };
-use crate::model::chunk::{
-    block_range, chunk_total, fmt_block_size, lease_snapshot, spread_bytes, Blocks,
-};
+use crate::model::chunk::fmt_block_size;
 use crate::model::config::ProxyChoice;
 use crate::model::idgen::alloc_task_id;
 use crate::model::namegen::{
@@ -30,37 +28,6 @@ use crate::model::{is_http_url, protocol_of_url, FailKind, Protocol, Task, TaskS
 use crate::scrollbar::{Bar, Hit};
 
 proptest! {
-    #[test]
-    fn prop_chunk_total_is_ceil_div(
-        total in 0u64..(1u64 << 48),
-        piece in 1u64..(1u64 << 24),
-    ) {
-        let expected = total.div_ceil(piece).min(u32::MAX as u64) as u32;
-        prop_assert_eq!(chunk_total(total, piece), expected);
-        prop_assert_eq!(chunk_total(0, piece), 0);
-    }
-
-    #[test]
-    fn prop_block_ranges_tile_total(
-        total in 1u64..(1u64 << 48),
-        piece in 1u64..(1u64 << 24),
-        probe in 0u32..1000,
-    ) {
-        let y = chunk_total(total, piece);
-        prop_assume!(y < u32::MAX - 1, "排除块数封顶角例");
-        let last = block_range(total, piece, y - 1);
-        prop_assert_eq!(last.map(|(_, end)| end), Some(total), "末块 end = total");
-        prop_assert!(block_range(total, piece, y).is_none(), "越界应 None");
-        let i = u64::from(probe) % u64::from(y);
-        let (s0, e0) = block_range(total, piece, i as u32).unwrap();
-        prop_assert!(s0 < e0 && e0 <= total);
-        if i + 1 < u64::from(y) {
-            let (s1, _) = block_range(total, piece, i as u32 + 1).unwrap();
-            prop_assert_eq!(e0, s1, "相邻块首尾相接");
-            prop_assert_eq!(e0 - s0, piece, "非末块长度 = piece");
-        }
-    }
-
     #[test]
     fn prop_fmt_block_size_stable(bytes in 0u64..(1u64 << 40)) {
         let s = fmt_block_size(bytes);
@@ -77,56 +44,7 @@ proptest! {
     }
 }
 
-proptest! {
-    #[test]
-    fn prop_spread_bytes_conserves(
-        amount in 0u64..(1u64 << 32),
-        n in 0usize..24,
-        cap in 0u64..(1u64 << 20),
-    ) {
-        let v = spread_bytes(amount, n, cap);
-        prop_assert_eq!(v.len(), n);
-        let capacity = u64::try_from(n).unwrap_or(u64::MAX).saturating_mul(cap);
-        let sum: u64 = v.iter().sum();
-        prop_assert_eq!(sum, amount.min(capacity), "总和守恒（容量钳制口径）");
-        for (i, x) in v.iter().enumerate() {
-            prop_assert!(*x <= cap, "第 {i} 份超帽");
-        }
-        if amount == 0 {
-            prop_assert!(v.iter().all(|x| *x == 0));
-        }
-    }
-
-    #[test]
-    fn prop_lease_snapshot_invariants(
-        (piece, total) in (1u64..(1u64 << 20)).prop_flat_map(|piece| {
-            (Just(piece), 1u64..((1u64 << 40).min(piece << 32)))
-        }),
-        n in 1usize..17,
-        done_raw in 0u64..(1u64 << 41),
-    ) {
-        let (conns, x) = lease_snapshot(total, done_raw, n, piece);
-        let y = u64::from(chunk_total(total, piece));
-        let done = done_raw.min(total);
-        if done >= total {
-            prop_assert_eq!(u64::from(x), y, "完成态：x = 总块数");
-        } else {
-            prop_assert_eq!(u64::from(x), done / piece, "未完成：x = done/piece 向下");
-        }
-        let mut prev_end: Option<u64> = None;
-        for c in &conns {
-            prop_assert!(c.start < c.end && c.end <= total, "区间在 [0, total) 内");
-            prop_assert!(c.done <= c.end - c.start, "done 不越块长");
-            if let Some(pe) = prev_end {
-                prop_assert_eq!(c.start, pe, "区间首尾相接（无重叠无缝隙）");
-            }
-            prev_end = Some(c.end);
-            if done >= total {
-                prop_assert_eq!(c.done, c.end - c.start, "完成态写满整块");
-            }
-        }
-    }
-}
+proptest! {}
 
 proptest! {
     #[test]
@@ -379,7 +297,7 @@ fn prop_parse_speed_normalization_and_zero(
 
 #[test]
 fn prop_config_from_toml_domain_invariants(
-    key in prop::sample::select(&["block_size_http", "download_slots", "http_concurrency", "max_retries"]),
+    key in prop::sample::select(&["min_split_kib", "download_slots", "http_concurrency", "max_retries"]),
     v in 0u64..(1u64 << 32),
     garbage in prop::bool::ANY,
 ) {
@@ -400,13 +318,12 @@ fn prop_config_from_toml_domain_invariants(
     }
     let parsed = Config::try_from_toml(&text);
     match key {
-        "block_size_http" => {
+        "min_split_kib" => {
             if v == 0 {
                 prop_assert!(parsed.is_err(), "FR-02-35：0 拒绝启动");
             } else {
                 let c = parsed.expect("正值合法");
-                let expect = v.max(crate::model::chunk::MIN_HTTP_BLOCK_SIZE);
-                prop_assert_eq!(c.block_size_http, expect, "正值下限钳制透传");
+                prop_assert_eq!(c.min_split_kib, v, "正值透传");
             }
         }
         "download_slots" => {
@@ -600,21 +517,13 @@ proptest! {
     fn prop_sidecar_json_round_trip(
         etag in proptest::option::of("[a-z0-9]{1,8}"),
         last_modified in proptest::option::of("[A-Z][a-z]{2}, 01 Jan 2026 00:00:00 GMT"),
-        size in 0u64..(1u64 << 40),
-        block_size in 1u64..(1u64 << 20),
-        blocks in prop::collection::vec(0u64..(1u64 << 20), 0..64),
-        non_resumable in prop::bool::ANY,
+        size in 1u64..(1u64 << 40),
+        segs in prop::collection::vec((0u64..(1u64 << 20), 1u64..(1u64 << 20), 1u64..(1u64 << 20)), 0..8),
         algo in proptest::option::of(prop::sample::select(&["MD5", "SHA-1", "SHA-256", "Adler-32"])),
         proto in prop::sample::select(&[crate::model::Protocol::Http, crate::model::Protocol::Https]),
     ) {
-        use crate::model::sidecar::{Sidecar, SidecarTask};
-        use crate::model::consistency::ServerStamp;
+        use crate::model::sidecar::{Sidecar, SidecarSegment, SidecarTask, SidecarValidators};
         use crate::model::Checksum;
-        let stamp = ServerStamp {
-            etag: etag.clone(),
-            last_modified: last_modified.clone(),
-            size: Some(size),
-        };
         let expected = algo.map(|a| Checksum { algo: a, value: "0123abcd".to_string() });
         let task = SidecarTask {
             id: 7,
@@ -623,15 +532,41 @@ proptest! {
             concurrency: 4,
             protocol: proto,
         };
-        let sc = Sidecar::build(&stamp, size, block_size, &blocks, non_resumable, expected.as_ref(), task);
+        let segments: Vec<SidecarSegment> = segs
+            .iter()
+            .scan(0u64, |pos, &(_, c, e)| {
+                let start = *pos;
+                let cursor = start + (c % e.max(1));
+                let end = start + e.max(1);
+                *pos = end;
+                Some((start, cursor.min(end), end))
+            })
+            .collect();
+        let sc = Sidecar::build(
+            SidecarValidators {
+                etag,
+                etag_host: None,
+                last_modified,
+                digests: Vec::new(),
+                by_digest: false,
+            },
+            size,
+            &segments,
+            None,
+            expected.as_ref(),
+            task,
+        );
         prop_assert_eq!(sc.version, crate::model::sidecar::SIDECAR_VERSION, "build 恒当前版本");
         let text = serde_json::to_string(&sc).unwrap();
-        prop_assert!(!text.contains("final_url"), "v1.28 序列化不得含 final_url 键: {text}");
+        prop_assert!(!text.contains("final_url"), "序列化不得含 final_url 键: {text}");
+        prop_assert!(!text.contains("scheduler"), "scheduler 字段退役: {text}");
         let loaded: Sidecar = serde_json::from_str(&text).unwrap();
-        prop_assert_eq!(loaded, sc.clone(), "JSON 往返全字段保真");
-        let st = sc.stamp();
-        prop_assert_eq!(st.etag, etag, "stamp 投影 etag");
-        prop_assert_eq!(st.size, Some(size), "stamp 投影 size");
+        prop_assert_eq!(&loaded, &sc, "JSON 往返全字段保真");
+        prop_assert_eq!(
+            loaded.downloaded,
+            sc.segments.iter().map(|&(s, c, _)| c - s).sum::<u64>(),
+            "downloaded = Σ(cursor-start)"
+        );
     }
 
     #[test]
@@ -1074,36 +1009,6 @@ proptest! {
 
 proptest! {
     #[test]
-    fn prop_blocks_op_sequence_invariants(
-        piece in 1u64..(1u64 << 20),
-        n_blocks in 1u64..=4096u64,
-        ops in prop::collection::vec((0u8..2, any::<u32>(), any::<u64>()), 0..48),
-    ) {
-        let total = (n_blocks - 1) * piece + 1;
-        let mut b = Blocks::new(total, piece);
-        let y = b.count();
-        prop_assert_eq!(u64::from(y), n_blocks, "块数构造口径");
-        for (op, i, amt) in ops {
-            let idx = i % y;
-            match op {
-                0 => b.mark_done(idx),
-                _ => b.mark_progress(idx, amt),
-            }
-            prop_assert!(b.downloaded() <= total, "downloaded ≤ total");
-            for (bi, w) in b.written.iter().enumerate() {
-                if let Some((s, e)) = block_range(total, piece, bi as u32) {
-                    prop_assert!(*w <= e - s, "块 {bi} 写入不越块长");
-                }
-            }
-        }
-        for i in 0..y {
-            b.mark_done(i);
-        }
-        prop_assert_eq!(b.downloaded(), total, "全块完成后 downloaded == total");
-        prop_assert_eq!(b.completed(), b.count(), "全块完成后 x == y");
-    }
-
-    #[test]
     fn prop_save_json_atomic_idempotent(
         value0 in prop::collection::vec(any::<u64>(), 0..20),
         value1 in prop::collection::vec(any::<u64>(), 0..20),
@@ -1313,7 +1218,6 @@ proptest! {
             Protocol::Http,
             "http://x/f.bin".to_string(),
             dir.clone(),
-            1 << 20,
             4,
             5,
             None,
@@ -1353,7 +1257,6 @@ proptest! {
             Protocol::Http,
             "http://x/f.bin".to_string(),
             "/dl".to_string(),
-            1 << 20,
             4,
             5,
             None,
@@ -1374,8 +1277,8 @@ proptest! {
             prop_assert!(t.eta_secs().is_none(), "非下载态或零速无 ETA");
         }
         let (x, y, n) = t.chunk_info();
-        prop_assert!(u64::from(x) <= y, "已完成块数 ≤ 总块数");
-        prop_assert_eq!(n, 1u64 << 20, "块大小透传");
+        prop_assert!(u64::from(x) <= y, "已完成段数 ≤ 总段数");
+        prop_assert_eq!(n, 0, "HTTP 动态口径无块大小（块语义退役，D99⑤）");
     }
 }
 
@@ -1518,22 +1421,6 @@ proptest! {
     }
 
     #[test]
-    fn prop_task_chunk_info_consistent(
-        total in 1u64..(1 << 32),
-        block_size in 1u64..(1 << 20),
-        chunk_done in 0u32..6000,
-    ) {
-        let mut t = crate::model::sample_task();
-        t.total = total;
-        t.block_size = block_size;
-        t.chunk_done = chunk_done;
-        let (x, y, n) = t.chunk_info();
-        prop_assert_eq!(y, u64::from(crate::model::chunk::chunk_total(total, block_size)));
-        prop_assert_eq!(n, block_size);
-        prop_assert!(u64::from(x) <= y, "完成块数不得越界: x={x} y={y}");
-    }
-
-    #[test]
     fn prop_task_paths_suffix_invariants(
         dir in "[a-zA-Z0-9_./-]{0,40}",
         name in "[a-zA-Z0-9_-]{1,30}",
@@ -1613,36 +1500,6 @@ proptest! {
 }
 
 proptest! {
-    #[test]
-    fn prop_apply_chunk_snapshot_monotone(
-        n_blocks in 1usize..=4096,
-        piece in 1u64..(1 << 16),
-        extra in 0u64..4096,
-        done_bytes in 0u64..(4096u64 * (1 << 16)),
-        old_done in 0u32..6000,
-    ) {
-        let total = (n_blocks as u64 - 1) * piece + extra.min(piece) + 1;
-        let mut t = crate::model::sample_task();
-        t.total = total;
-        t.block_size = piece;
-        t.concurrency = 4;
-        t.apply_chunk_snapshot(done_bytes, old_done);
-        let (expect_conns, snap) =
-            crate::model::chunk::lease_snapshot(total, done_bytes, 4, piece);
-        prop_assert_eq!(&t.connections, &expect_conns, "连接视图 = lease_snapshot 同参投影");
-        let y_count = crate::model::chunk::chunk_total(total, piece);
-        if t.resumable && y_count > 1 {
-            prop_assert_eq!(t.chunk_done, old_done, "多块路径 = 事件口径（前缀幻影不得盖过）");
-        } else {
-            prop_assert_eq!(t.chunk_done, snap.max(old_done), "单流/单块 = max(快照, 事件口径)");
-        }
-        prop_assert!(t.chunk_done >= old_done, "不越事件口径");
-        let y = u64::from(y_count);
-        let (x, y_view, _) = t.chunk_info();
-        prop_assert_eq!(y_view, y, "展示块数 = 分块数学");
-        prop_assert!(u64::from(x) <= y, "读取侧钳制：展示完成数不越总块数（即便存储越界）");
-    }
-
     #[test]
     fn prop_thread_count_data_plane(
         conns in prop::collection::vec(
@@ -1807,30 +1664,6 @@ proptest! {
         }
     }
 
-    #[test]
-    fn prop_merge_answers_ipv4_first_dedup(
-        v4 in prop::collection::vec(arb_ipv4(), 0..12),
-        v6 in prop::collection::vec(arb_ipv6_ula(), 0..12),
-    ) {
-        let merged = merge_answers(v4.clone(), v6.clone());
-        prop_assert_eq!(
-            merged.iter().collect::<std::collections::BTreeSet<_>>().len(),
-            merged.len(),
-            "输出零重复"
-        );
-        let last_v4 = merged.iter().rposition(|ip| ip.is_ipv4());
-        let first_v6 = merged.iter().position(|ip| ip.is_ipv6());
-        if let (Some(l4), Some(f6)) = (last_v4, first_v6) {
-            prop_assert!(l4 < f6, "v4 先于 v6（last_v4={l4}, first_v6={f6}）");
-        }
-        let mut oracle: Vec<IpAddr> = Vec::with_capacity(v4.len() + v6.len());
-        for ip in v4.iter().chain(v6.iter()) {
-            if !oracle.contains(ip) {
-                oracle.push(*ip);
-            }
-        }
-        prop_assert_eq!(merged, oracle, "全局去重保序 oracle");
-    }
 }
 
 fn field_text_full() -> impl proptest::strategy::Strategy<Value = String> {

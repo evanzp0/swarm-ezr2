@@ -3,28 +3,33 @@ use serde::{Deserialize, Serialize};
 use super::consistency::ServerStamp;
 use super::{Checksum, Protocol};
 
-pub const SIDECAR_VERSION: u32 = 1;
+pub const SIDECAR_VERSION: u32 = 2;
+
+pub type SidecarSegment = (u64, u64, u64);
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Sidecar {
     pub version: u32,
     pub size: u64,
-    pub etag: Option<String>,
-    pub last_modified: Option<String>,
-    pub block_size: u64,
-    pub block_count: u32,
-    pub blocks: Vec<u64>,
+    pub validators: SidecarValidators,
+    pub segments: Vec<SidecarSegment>,
     pub downloaded: u64,
-    pub non_resumable: bool,
+    pub content_type: Option<String>,
     pub expected: Option<ChecksumCompat>,
     pub task: SidecarTask,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scheduler: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub segments: Option<Vec<(u64, u64)>>,
 }
 
-pub const SIDECAR_SCHEDULER_DYNAMIC: &str = "dynamic";
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct SidecarValidators {
+    pub etag: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub etag_host: Option<String>,
+    pub last_modified: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub digests: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_digest: bool,
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct ChecksumCompat {
@@ -65,80 +70,33 @@ pub struct SidecarTask {
 impl Sidecar {
     #[must_use]
     pub fn build(
-        stamp: &ServerStamp,
+        validators: SidecarValidators,
         size: u64,
-        block_size: u64,
-        blocks: &[u64],
-        non_resumable: bool,
+        segments: &[SidecarSegment],
+        content_type: Option<String>,
         expected: Option<&Checksum>,
         task: SidecarTask,
     ) -> Sidecar {
+        let segs: Vec<SidecarSegment> =
+            segments.iter().map(|&(s, c, e)| (s, c.min(e), e)).collect();
+        let downloaded = segs.iter().map(|&(s, c, _)| c.saturating_sub(s)).sum();
         Sidecar {
             version: SIDECAR_VERSION,
             size,
-            etag: stamp.etag.clone(),
-            last_modified: stamp.last_modified.clone(),
-            block_size,
-            block_count: blocks.len() as u32,
-            blocks: blocks.to_vec(),
-            downloaded: blocks
-                .iter()
-                .zip(0..)
-                .map(|(w, i)| {
-                    super::chunk::block_range(size, block_size, i as u32)
-                        .map_or(0, |(s, e)| (*w).min(e - s))
-                })
-                .sum(),
-            non_resumable,
-            expected: expected.map(ChecksumCompat::from),
-            task,
-            scheduler: None,
-            segments: None,
-        }
-    }
-
-    #[must_use]
-    pub fn build_dynamic(
-        stamp: &ServerStamp,
-        size: u64,
-        segments: &[(u64, u64)],
-        expected: Option<&Checksum>,
-        task: SidecarTask,
-    ) -> Sidecar {
-        let segs: Vec<(u64, u64)> = segments.iter().filter(|(s, c)| c > s).copied().collect();
-        let downloaded = segs.iter().map(|(s, c)| c - s).sum();
-        Sidecar {
-            version: SIDECAR_VERSION,
-            size,
-            etag: stamp.etag.clone(),
-            last_modified: stamp.last_modified.clone(),
-            block_size: 0,
-            block_count: 0,
-            blocks: Vec::new(),
+            validators,
+            segments: segs,
             downloaded,
-            non_resumable: false,
+            content_type,
             expected: expected.map(ChecksumCompat::from),
             task,
-            scheduler: Some(SIDECAR_SCHEDULER_DYNAMIC.to_string()),
-            segments: Some(segs),
         }
-    }
-
-    #[must_use]
-    pub fn is_dynamic(&self) -> bool {
-        self.scheduler.as_deref() == Some(SIDECAR_SCHEDULER_DYNAMIC)
-    }
-
-    #[must_use]
-    pub fn resume_segments(&self) -> Vec<(u64, u64)> {
-        self.segments.clone().unwrap_or_default()
     }
 
     #[must_use]
     pub fn stamp(&self) -> ServerStamp {
         ServerStamp {
-            etag: self.etag.clone(),
-            last_modified: self.last_modified.clone(),
+            etag: self.validators.etag.clone(),
+            last_modified: self.validators.last_modified.clone(),
             size: Some(self.size),
         }
     }
@@ -190,18 +148,25 @@ mod tests {
             .unwrap_or(0)
     }
 
-    fn sample() -> Sidecar {
-        let stamp = ServerStamp {
-            etag: Some("abc123".to_string()),
+    fn validators() -> SidecarValidators {
+        SidecarValidators {
+            etag: Some("\"abc123\"".to_string()),
+            etag_host: Some("cdn.example".to_string()),
             last_modified: Some("Mon, 09 Feb 2026 00:00:00 GMT".to_string()),
-            size: Some(2_500_000),
-        };
+            digests: vec!["x-oss-hash-crc64ecma=951".to_string()],
+            by_digest: false,
+        }
+    }
+
+    fn sample() -> Sidecar {
         Sidecar::build(
-            &stamp,
-            2_500_000,
-            1_000_000,
-            &[1_000_000, 400_000, 0],
-            false,
+            validators(),
+            10_000_000,
+            &[
+                (0, 2_000_000, 3_000_000),
+                (3_000_000, 3_500_000, 10_000_000),
+            ],
+            Some("application/octet-stream".to_string()),
             Some(&Checksum {
                 algo: "SHA-256",
                 value: "ab".repeat(32),
@@ -224,8 +189,21 @@ mod tests {
         sc.save(&p).unwrap();
         let loaded = Sidecar::load(&p).unwrap();
         assert_eq!(sc, loaded);
-        assert_eq!(loaded.downloaded, 1_400_000);
-        assert_eq!(loaded.block_count, 3);
+        assert_eq!(loaded.version, 2);
+        assert_eq!(loaded.downloaded, 2_500_000, "downloaded = Σ(cursor-start)");
+        assert_eq!(
+            loaded.segments,
+            vec![
+                (0, 2_000_000, 3_000_000),
+                (3_000_000, 3_500_000, 10_000_000)
+            ]
+        );
+        assert_eq!(
+            loaded.validators.digests,
+            vec!["x-oss-hash-crc64ecma=951".to_string()],
+            "摘要族 validators 入库（D98）"
+        );
+        assert_eq!(loaded.validators.etag_host.as_deref(), Some("cdn.example"));
         assert_eq!(loaded.task.id, 7);
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -262,18 +240,11 @@ mod tests {
     }
 
     #[test]
-    fn remove_missing_is_ok() {
-        assert!(Sidecar::remove("/nonexistent/x.ezr").is_ok());
-    }
-
-    #[test]
-    fn legacy_url_fields_are_ignored_and_not_written_back() {
+    fn v1_blocks_format_loads_none() {
         let dir = tmp_dir();
-        let p = format!("{dir}/legacy.ezr");
-        let legacy = serde_json::json!({
+        let p = format!("{dir}/blocks.ezr");
+        let v1 = serde_json::json!({
             "version": 1,
-            "url": "http://old.example/f.bin",
-            "final_url": "http://old.example/fin.bin",
             "size": 2_500_000,
             "etag": "abc123",
             "last_modified": "Mon, 09 Feb 2026 00:00:00 GMT",
@@ -291,20 +262,74 @@ mod tests {
                 "protocol": "Http"
             }
         });
-        std::fs::write(&p, legacy.to_string()).unwrap();
-        let sc = Sidecar::load(&p).expect("旧档含 url/final_url 键仍可加载（零迁移）");
-        assert_eq!(sc.size, 2_500_000, "断点数据随旧档保留");
-        assert_eq!(sc.downloaded, 1_400_000);
-        assert_eq!(sc.block_count, 3);
-        assert_eq!(sc.blocks, vec![1_000_000, 400_000, 0]);
-        let p2 = format!("{dir}/rewritten.ezr");
-        sc.save(&p2).unwrap();
-        let text = std::fs::read_to_string(&p2).unwrap();
-        assert!(!text.contains("\"url\""), "新序列化不得含 url 键: {text}");
+        std::fs::write(&p, v1.to_string()).unwrap();
         assert!(
-            !text.contains("final_url"),
-            "新序列化不得含 final_url 键: {text}"
+            Sidecar::load(&p).is_none(),
+            "v1 blocks 台账按无台账处理（D98/D90 扩面）"
         );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn v1_dynamic_format_loads_none() {
+        let dir = tmp_dir();
+        let p = format!("{dir}/dyn.ezr");
+        let v1 = serde_json::json!({
+            "version": 1,
+            "size": 10_000_000,
+            "etag": "dyn123",
+            "last_modified": null,
+            "block_size": 0,
+            "block_count": 0,
+            "blocks": [],
+            "downloaded": 2_500_000,
+            "non_resumable": false,
+            "expected": null,
+            "task": {
+                "id": 9,
+                "added_at": 1_700_000_000,
+                "save_dir": "/dl",
+                "concurrency": 8,
+                "protocol": "Http"
+            },
+            "scheduler": "dynamic",
+            "segments": [[0, 2_000_000], [3_000_000, 3_500_000]]
+        });
+        std::fs::write(&p, v1.to_string()).unwrap();
+        assert!(
+            Sidecar::load(&p).is_none(),
+            "v1.62 动态台账按无台账处理（D98/D90 扩面）"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn sidecar_json_has_no_url_or_scheduler_keys() {
+        let sc = sample();
+        let text = serde_json::to_string(&sc).unwrap();
+        assert!(!text.contains("url"), "台账不得含 url 键: {text}");
+        assert!(!text.contains("final_url"), "台账不得含 final_url 键");
+        assert!(!text.contains("scheduler"), "scheduler 字段退役（D98）");
+        assert!(!text.contains("block_size"), "块字段随块语义退役");
+    }
+
+    #[test]
+    fn no_url_fields_roundtrip_with_url_key_present_in_old_file() {
+        let dir = tmp_dir();
+        let p = format!("{dir}/legacy.ezr");
+        let mut sc = sample();
+        sc.version = 2;
+        sc.save(&p).unwrap();
+        let mut v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+        v["url"] = "http://old.example/f.bin".into();
+        v["final_url"] = "http://old.example/fin.bin".into();
+        std::fs::write(&p, v.to_string()).unwrap();
+        let loaded = Sidecar::load(&p).expect("未知键忽略（零迁移口径）");
+        let p2 = format!("{dir}/rewritten.ezr");
+        loaded.save(&p2).unwrap();
+        let text = std::fs::read_to_string(&p2).unwrap();
+        assert!(!text.contains("\"url\""), "新序列化不得回写 url 键: {text}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -326,110 +351,27 @@ mod tests {
     }
 
     #[test]
-    fn stamp_roundtrip() {
-        let sc = sample();
-        let s = sc.stamp();
-        assert_eq!(s.size, Some(2_500_000));
-        assert_eq!(s.etag.as_deref(), Some("abc123"));
-        let text = serde_json::to_string(&sc).unwrap();
-        assert!(
-            !text.contains("final_url"),
-            "新序列化不得含 final_url: {text}"
-        );
-    }
-
-    fn dynamic_sample() -> Sidecar {
-        let stamp = ServerStamp {
-            etag: Some("dyn123".to_string()),
-            last_modified: Some("Mon, 09 Feb 2026 00:00:00 GMT".to_string()),
-            size: Some(10_000_000),
-        };
-        Sidecar::build_dynamic(
-            &stamp,
-            10_000_000,
-            &[(0, 2_000_000), (3_000_000, 3_500_000)],
+    fn cursor_clamped_to_end_on_build() {
+        let sc = Sidecar::build(
+            SidecarValidators::default(),
+            1_000,
+            &[(0, 1_500, 1_000)],
+            None,
             None,
             SidecarTask {
-                id: 9,
-                added_at: 1_700_000_000,
+                id: 1,
+                added_at: 0,
                 save_dir: "/dl".to_string(),
-                concurrency: 8,
+                concurrency: 1,
                 protocol: Protocol::Http,
             },
-        )
-    }
-
-    #[test]
-    fn dynamic_roundtrip_preserves_segments() {
-        let sc = dynamic_sample();
-        let dir = tmp_dir();
-        let p = format!("{dir}/dyn.bin.ezr");
-        sc.save(&p).unwrap();
-        let loaded = Sidecar::load(&p).unwrap();
-        assert_eq!(sc, loaded);
-        assert!(loaded.is_dynamic(), "scheduler 字段标记动态格式");
-        assert_eq!(
-            loaded.resume_segments(),
-            vec![(0, 2_000_000), (3_000_000, 3_500_000)]
         );
-        assert_eq!(loaded.downloaded, 2_500_000, "downloaded = Σ(cursor-start)");
-        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(sc.segments, vec![(0, 1_000, 1_000)]);
+        assert_eq!(sc.downloaded, 1_000, "downloaded 不因越界 cursor 虚增");
     }
 
     #[test]
-    fn blocks_format_json_has_no_scheduler_key() {
-        let sc = sample();
-        let text = serde_json::to_string(&sc).unwrap();
-        assert!(
-            !text.contains("scheduler"),
-            "blocks 格式不写 scheduler 键: {text}"
-        );
-        assert!(!text.contains("segments"), "blocks 格式不写 segments 键");
-        let loaded: Sidecar = serde_json::from_str(&text).unwrap();
-        assert!(!loaded.is_dynamic());
-        assert!(loaded.segments.is_none());
-    }
-
-    #[test]
-    fn dynamic_json_carries_scheduler_and_segments() {
-        let sc = dynamic_sample();
-        let text = serde_json::to_string(&sc).unwrap();
-        assert!(text.contains("\"scheduler\""), "动态格式写 scheduler 键");
-        assert!(text.contains("\"segments\""), "动态格式写 segments 键");
-        let v: serde_json::Value = serde_json::from_str(&text).unwrap();
-        assert_eq!(v["scheduler"], "dynamic");
-        assert_eq!(v["segments"][0][0], 0);
-        assert_eq!(v["segments"][0][1], 2_000_000);
-        assert_eq!(v["block_size"], 0, "动态格式块字段置零");
-    }
-
-    #[test]
-    fn dynamic_resume_gap_complement_is_engine_input() {
-        let sc = dynamic_sample();
-        let segs = sc.resume_segments();
-        let mut gaps: Vec<(u64, u64)> = Vec::new();
-        let mut pos = 0u64;
-        for (s, c) in &segs {
-            if *s > pos {
-                gaps.push((pos, *s));
-            }
-            pos = (*c).max(pos);
-        }
-        if pos < sc.size {
-            gaps.push((pos, sc.size));
-        }
-        assert_eq!(
-            gaps,
-            vec![(2_000_000, 3_000_000), (3_500_000, 10_000_000)],
-            "缺口 = 已提交区间的补集"
-        );
-    }
-
-    #[test]
-    fn remove_missing_sidecar_is_ok() {
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-sc-remove");
-        let p = dir.join("absent.bin.ezr");
-        assert!(Sidecar::remove(p.to_str().unwrap()).is_ok());
-        std::fs::remove_dir_all(&dir).unwrap();
+    fn remove_missing_is_ok() {
+        assert!(Sidecar::remove("/nonexistent/x.ezr").is_ok());
     }
 }

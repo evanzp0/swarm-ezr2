@@ -11,9 +11,7 @@ pub struct Throttle {
     sleep_ms: u64,
 }
 
-#[cfg(test)]
-pub const BURST_SECS: f64 = 0.5;
-#[cfg(test)]
+pub const BURST_SECS: f64 = 1.0;
 pub const SLEEP_MS: u64 = 20;
 
 pub fn bucket_step(
@@ -43,24 +41,18 @@ pub fn bucket_step(
 
 impl Throttle {
     #[must_use]
-    #[cfg(test)]
     pub fn new(rate_bps: u64) -> Self {
-        Self::with_params(rate_bps, BURST_SECS, SLEEP_MS)
-    }
-
-    #[must_use]
-    pub fn with_params(rate_bps: u64, burst_secs: f64, sleep_ms: u64) -> Self {
         Throttle {
             rate: Mutex::new(rate_bps as f64),
             tokens: Mutex::new(if rate_bps == 0 {
                 f64::INFINITY
             } else {
-                rate_bps as f64 * burst_secs
+                rate_bps as f64 * BURST_SECS
             }),
             last: Mutex::new(Instant::now()),
             unlimited: AtomicBool::new(rate_bps == 0),
-            burst_secs,
-            sleep_ms,
+            burst_secs: BURST_SECS,
+            sleep_ms: SLEEP_MS,
         }
     }
 
@@ -155,7 +147,7 @@ mod tests {
         assert_eq!(tokens, 250.0);
         assert_eq!(wait, 0, "取足收束");
         let (tokens, taken, _) = step(1_000.0, 400.0, 100.0, 0.0);
-        assert_eq!(tokens, 500.0, "钳制到 rate*BURST_SECS");
+        assert_eq!(tokens, 1_000.0, "钳制到 rate*BURST_SECS");
         assert_eq!(taken, 0.0, "remaining=0 不取");
         let (tokens, taken, wait) = step(2_000.0, 1_000.0, 0.0, 4_000.0);
         assert_eq!(taken, 1_000.0);
@@ -207,17 +199,9 @@ mod tests {
         t.set_rate(100);
         assert_eq!(*t.rate.lock().unwrap(), 100.0);
         let tokens = *t.tokens.lock().unwrap();
-        assert!(tokens <= 100.0 * 0.5 + 0.001, "令牌钳到新速率突发窗内");
-    }
-
-    #[test]
-    fn with_params_overrides_burst_and_sleep() {
-        let t = Throttle::with_params(1_000_000, 2.0, 5);
-        assert_eq!(t.burst_secs, 2.0, "burst 参数落位");
-        assert_eq!(t.sleep_ms, 5, "sleep 参数落位");
-        let (tokens, taken, wait) = bucket_step(1_000.0, 0.0, 0.0, 0.4, 2.0, 5);
-        assert_eq!(tokens, 0.0);
-        assert_eq!(taken, 0.0);
-        assert_eq!(wait, 5, "不足 1 ms 的计算值才落入自定义 sleep 下限");
+        assert!(
+            tokens <= 100.0 * BURST_SECS + 0.001,
+            "令牌钳到新速率突发窗内"
+        );
     }
 }

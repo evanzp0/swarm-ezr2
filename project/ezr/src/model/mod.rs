@@ -147,7 +147,7 @@ pub(crate) fn sample_task() -> Task {
         done_blocks: Vec::new(),
         partial_blocks: Vec::new(),
         active_blocks: Vec::new(),
-        block_size: 1_048_576,
+        segments: Vec::new(),
         concurrency: 4,
         proxy: config::ProxyChoice::Direct,
         retries: 0,
@@ -228,16 +228,6 @@ mod tests {
     }
 
     #[test]
-    fn chunk_info_uses_block_size() {
-        let mut t = sample_task();
-        t.total = 2_500_000;
-        t.block_size = 1_000_000;
-        t.chunk_done = 2;
-        let (x, y, n) = t.chunk_info();
-        assert_eq!((x, y, n), (2, 3, 1_000_000));
-    }
-
-    #[test]
     fn progress_clamps() {
         let mut t = sample_task();
         t.total = 100;
@@ -284,7 +274,6 @@ mod tests {
             Protocol::Http,
             "http://x/f.bin".to_string(),
             "/dl".to_string(),
-            1_000_000,
             8,
             3,
             None,
@@ -299,10 +288,7 @@ mod tests {
         );
         assert!(t.resumable && !t.probed && !t.has_slot && !t.made_progress);
         assert!(t.connections.is_empty());
-        assert_eq!(
-            (t.concurrency, t.block_size, t.max_retries),
-            (8, 1_000_000, 3)
-        );
+        assert_eq!((t.concurrency, t.max_retries), (8, 3));
         assert!(t.checksum.is_none() && t.verify_ok.is_none() && t.error.is_none());
         assert_eq!(t.created, "2026-01-01 08:00");
         assert_eq!(t.added_at, 1_767_225_600);

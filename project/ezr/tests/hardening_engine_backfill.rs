@@ -122,7 +122,6 @@ fn queued_task(id: u32, url: &str, dir: &str, conns: usize) -> Task {
         Protocol::Http,
         url.to_string(),
         dir.to_string(),
-        512 * 1024,
         conns,
         3,
         None,

@@ -1055,3 +1055,61 @@ B 类快照（任务启动烘焙、sidecar 格式即引擎 D89）使 mode 断言
 - **孤儿键退役=拒绝启动、替换键退役=静默废弃的判别准则（D97①）**：无替代键（block_size_http/throttle_burst_secs/throttle_sleep_ms/dns_race_grace_ms/scheduler）→ 含键拒绝启动（D91 口径，用户必须清 config 否则行为与所写配置静默不符）；有替代键（seed_duration_secs→default_seed_duration_m、max_speed→global_max_download_speed、http_trackers/udp_trackers→trackers）→ 静默废弃（不报错）。判别问句：静默忽略后行为是否与配置书写者意图产生不可见偏差且无键可改——是则拒绝，否则忽略。
 - **D98 sidecar 平铺段与 URL 字段**：MDM ResumeState 的 final_url/refresh_final_url 等价面由 ezr FR-01-14「原始 URL 唯一权威、各连接独立跟跳转」承载——sidecar 不入库 URL 字段（沿 v1.28/FR-01-20），续传请求从原始 URL 重新跟跳转；validators（ETag/LM/摘要族 digests_of：x-oss-hash-crc64ecma/x-cos-hash-crc64ecma/x-linked-etag/x-goog-hash/Repr-Digest，Content-MD5/Digest 是分片摘要不入）入库。
 - **D96 不移植面的判定法**：MDM 机制是否移植 = 「是否有 ezr 来源」——request_cap（无站点检测源）、browserlike/UA 回落（无浏览器上下文）、unlock/debrid（无服务账号）、FTP/POST（协议面外）、naming/destination/replace/server_time（ezr 应用层自有）、PAC/Route（无网卡 UI）→ 不移植；纯策略/算法（planner/limiter/dns 竞速/host limits/shed/sync 门控/overlap）→ 全移植。
+
+## MDM planner 移植落位（20261129 完全移植批次 1/5，coder 实现轮）
+- **模块落位**：新 planner = `src/engine/planner/`（mod.rs + tests.rs，MDM 布局同构），与旧 `supervisor/planner.rs` 暂并存——批次 2 引擎网络面接管 supervisor 后删旧 planner 与 `#[allow(dead_code)]` 模块盖（现盖在 engine/mod.rs 的 mod planner 声明上，勿在新会话误判为死代码豁免终态）。
+- **语法适配三点**：①MDM let-chains（edition 2024）→ ezr edition 2021 下嵌套 if-let（assign 步骤②形态），语义逐字节等价；②WorkerId = u32（MDM 原版）与旧 planner usize 并存不混用，批次 2 supervisor 切换时以 u32 为准；③SavedSegment 已带 Serialize/Deserialize derive（批次 3 sidecar 平铺格式直接消费），SavedSegment 字段 start/cursor/end 与 MDM 原版一致。
+- **坡道辅助函数落 planner 模块**（MDM 中在 download.rs）：`initial_connections(size, max)`（INITIAL_PIECE=64KiB，⌈size/64KiB⌉ 封顶 max 下限 1）与 `ramp_preempt_after(ttfb)`（2×TTFB 下限 20ms）——批次 2 引擎编排直接调用，不重复实现。
+
+## MDM 移植批次 2（20261129，coder）：策略模块面落位与耦合面核实
+- **策略模块三件落位**：`src/engine/limiter.rs`（MDM Limiter 全算法：tokens 可负/burst 1.0s 常量/earned-mark 热改/refund/快路径，MDM 7 用例全量对齐）+ `src/engine/hosts.rs`（HostLimits：NEEDED=2/DECAY 10min/working 上浮）+ `src/engine/fault.rs`（Error 族分类语义：link_dead/is_fatal/transient/refused/wants_new_address + retry_wait 节奏 + io 分类 + MAX_REDIRECTS=20/RANGES 三态常量）。三者均挂 `#[allow(dead_code)]` 模块盖（批次 3 编排接线后同 planner 盖一并移除）。
+- **BT 耦合面核实（关键边界）**：engine/throttle.rs（Throttle）被 BT 引擎复用（EngineShared.throttle_dl/ul + bt/engine 三文件）——BT 零接触红线下 throttle.rs **留守不删**；HTTP 路径批次 3 切新 Limiter（EngineShared 增 HTTP 全局桶），throttle_burst_secs/throttle_sleep_ms 两字段与 config 键退役后仅剩 BT 消费面批次 3-4 一并收口。
+- **D96 剔除面落 fault.rs 实录**：FTP 全族（FtpReply）、sites Refusal、NotTheFile（浏览器上下文依赖）、Certificate/NoCertificates（ezr TLS 失败=D100 Fatal 走 NetKind::Tls）、PathTooLong（Windows 专属）、InUse/Adapter（ezr 无对应机制）不移植；Adapter 形态由 ezr 既有 DNS/代理错误面承载。
+- **重试节奏数值对账**：retry_wait(1)=None 立即、(2)=1s、(3)=2s、(4)=4s、(5)=8s、(6)=16s、(≥7)=30s 封顶——MDM 公式 1s×2^(failures-2) 与 ezr 旧 D86「≤5 次窗内数值形态一致」仅在 (6)=16s 处分叉（旧口径 5 次耗尽），衔接面批次 3 接线时以 fault::MAX_RETRIES=5 为准（第 5 次失败即耗尽，16s 档实际不可达，行为面等价）。
+
+## MDM 完全移植批次 3 轮（20261129，coder）追加：编排切换的三处语义锚点
+- **commit-after-write 内生快照纪律**：MDM Writer::wait 在 spawn_blocking 写盘返回后才 `planner.commit(pos)`——planner cursor 恒 ≤ 已落盘字节，`snapshot→flush→write` 的台账纪律由提交时序内生保证，无需显式 flush 门控（FR-05-09 的 Synced/fits 归批次 4 叠加）。暂停/失败/收尾的 PausedState.downloaded = planner.downloaded() 即台账口径；Progress.downloaded = planner.downloaded() + held（claimed 未写字节计入活读数，MDM snapshot 口径）——**两条口径必须分开**，测试以 `sc.downloaded == Failed.downloaded` 对账。
+- **坡道与动态补位的互斥**：supervise 初始爆发 = `initial_connections(size, min(配额, 学习上限))`（INITIAL_PIECE 坡道）；动态补位**仅在用户上调配额（quota > start_quota）时突破坡道**，否则 join 循环每次迭代按配额补满会直接绕过坡道（128KiB 文件配额 8 → 8 连接，坡道测试翻车根因）。且 join_next 必须与 `quota_rx.changed()` select，否则上调命令被 join_next 阻塞到首个 worker 退出（热调测试峰值=1 根因）。
+- **watch::Receiver::borrow_and_update 是 &mut self**：跨 await 持 `&Launch` 的 async fn（probe_once 的 attempt 闭包）必须先 `clone()` receiver 再在本地 mut 上 borrow；`&self` 方法内同理（Hub::quota_now/client 先 clone rx）。tokio::select! 的前置守卫语法是**逗号**分隔（`pat = fut, if cond => arm`），不是 `if` 直接接在表达式后。
+- **配额中止 ≠ 取消**：receive 的配额退出必须 `out.finish()`（提交已认领字节）后返回 `Received::Lost`（worker 顶部干净退场），不能 `Err(Cancelled)`——后者被 supervise 的 is_fatal 全停连接，缩容变成任务失败。select 臂内区分：Gate 枚举（Chunk/Quota/Stop）三分支。
+- **StopTok 双 token 面**：task_stop（Pause/Cancel）与 net_stop（完成/致命/NoRanges 重启时停连接）分离——NoRanges 降级单流重启时 net_stop 已取消但 task_stop 未动，single_stream 只看 task_stop；run_single 的 cmd 循环记录 stop_cancel 区分 Paused/Cancelled（probe_with_cmds 阶段任意 cmd = Cancelled，沿旧契约）。
+- **If-Range/validators 的最小面**：Validators{etag, etag_host, last_modified, digests, by_digest}；if_range = 强 etag（同主机）否则 last_modified；per_node_etag 命中即丢 etag 改日期校验；copy_by_digest 命中置 by_digest 丢 etag+lm；digest_agrees 从 validated 206 学习摘要族；digests_of = x-oss/cos-hash-crc64ecma（纯数字）+ x-linked-etag（64 hex 小写）+ x-goog-hash/repr-digest（algo=value），Content-MD5/Digest 分片摘要不入库。other_server_copy 臂（需 sites::same_party）与 request_cap 臂不移植（D96）。
+- **重试语义面**：worker 对一切非致命错误走 fault::retry_wait 阶梯（首次立即/1s·2^(n-2) 封顶 30s/Retry-After 5min 封顶），`conn_bytes > at_last_failure` 即有进展重置（反复断连不失败，D86 退役）；link_dead 不重试；refused+others 满学习上限 → Retired 干净退场。**探测面（first_try）仅 transient() 错误重试**——连接拒绝类探测失败现在耗 ~15s 阶梯才升级任务级（旧行为秒败），所有 bogus-url 类测试 deadline 已同步放宽。
+
+## 批次 4（MDM 移植状态与配置面）语义锚点（coder 20261130）
+- **sidecar v2 平铺格式（D98）**：segments=(start,cursor,end) 恰好平铺 [0,size)、validators
+  {etag,etag_host,last_modified,digests,by_digest} + content_type + downloaded + expected + task
+  入库；无 URL/scheduler/blocks 字段。SIDECAR_VERSION=2 门 = 全部旧格式（blocks/v1.62 动态）
+  load→None＝无台账；平铺校验（Planner::resume）失败 → InvalidState → 静默 fresh。**台账不占名**：
+  exists_on_disk 去掉 sidecar 子句——旧台账同名任务按无台账处理时保持原名从头下载、首次 flush
+  同路径覆写（D98「原名静默、不特判不清理」），否则 dedupe 改道违宪。
+- **Synced 保存（FR-05-09）**：save tick = sidecar_flush_secs（键保留、默认 2s）到点按
+  `Synced::due(bytes,size,room)`（new ≥ clamp(size/16,1MiB,64MiB) 或 ≥30s）**且 fits**（预计
+  flush 时长 ≤ 内存跑道可持续时间的 3/4；预计按上次实测 took×new/covered，无实测按
+  FIRST_SYNC_RATE=150MiB/s + took）判定；flush = spawn_blocking{file.sync_data() 后写台账}
+  （snapshot→flush→write 纪律）；连接启动时强制首存（不 flush，claimed-nothing）；元数据变化
+  （validators）间隙独立落盘；停路径（pause/fail）flush+save、finalize sync_all 后 save。
+- **单流暂停无台账（B4-①）**：未知大小/norange 单流 Stopped → PausedState.sidecar=None →
+  supervisor::run 移除 sc 文件 + PausedDone 空 segments——单流本无续传面（FR-05-12 无台账
+  不续传），旧 blocks 形态 non_resumable 台账随之退役；恢复按全新下载（注册表 downloaded
+  保留展示）。
+- **磁盘预检（FR-05-11）**：fresh() 在 create_dir_all（失败=DestinationUnavailable）后、
+  建文件前 preflight——spawn_blocking fs2 free_space + /proc/mounts 最长前缀匹配 fs 名、
+  5s 超时跳过（MDM probe 语义）；FAT32 且 size>4GiB-1 → TooBigForDrive；needed=size+128MiB
+  > free → NoSpace（free 报真实剩余）；resume 路径不预检（MDM 同）。
+- **UI 动态段网格（D99⑤）**：Evt::Progress/PausedDone/Failed 携 segments=(start,cursor,
+  reserved) 全平铺视图；Task.segments 为 HTTP 段视图（恢复时 sidecar 平铺 (s,c,c) 直入）；
+  pieces() HTTP = 每段一格：cursor≥段尾🟩 / reserved>cursor（下载中）🟦 认领即算 / cursor>
+  start🟨 / 余⬜；弹窗元信息行 HTTP=`{bytes} · 动态分段 · x/y 段 · 并发 c`、BT=`块大小 P ·
+  x/y 块`（unit 按协议分流）；前沿定位=首个非🟩段索引。块语义全面退役：Task.block_size/
+  chunk_total/block_range/project_ranges/refine_http_grid/lease_snapshot/apply_chunk_snapshot
+  全删除（chunk 模块只余 fmt_block_size 供 BT 弹窗）。
+- **config 键面（D97①）**：退役键拒绝启动走 HttpRaw::check_retired（RETIRED_HTTP_KEYS 表 +
+  scheduler 专项）——错误文案「键 http.X（键已退役，未知键拒绝启动）」；HttpScheduler 枚举/
+  DEFAULT_BLOCK_SIZE_HTTP/THROTTLE_*/DNS_RACE_* 常量退役；min_split_kib 默认 12；模板 37 键
+  195 行。throttle.rs 常量化 BURST_SECS=1.0/SLEEP_MS=20（BT 行为零变化），EngineShared
+  throttle 参数原子面与 ApplyGlobals 字段同死。
+- **失败分类接线收口**：fault.rs 枚举级 #[allow(dead_code)] 摘除——NoSpace/TooBigForDrive
+  （disk::check）、DestinationUnavailable（create_dir_all 失败）、DriveGone（From<io::Error>
+  批次 3 已接）转为生产构造面；BotCheck/LinkExpired/BadState/ChecksumMismatch 等 MDM Error
+  族完整移植但 ezr 无触发源（D96 不移植面），保留变体级 allow 附依据留 hardender/architect。

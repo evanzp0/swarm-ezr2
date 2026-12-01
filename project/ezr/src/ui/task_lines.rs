@@ -309,7 +309,6 @@ mod tests {
             if bt { Protocol::Bt } else { Protocol::Http },
             "http://example.com/sample.bin".to_string(),
             "/tmp".to_string(),
-            1024 * 1024,
             4,
             3,
             None,

@@ -317,7 +317,6 @@ impl App {
             protocol,
             url.clone(),
             dir,
-            self.cfg.block_size_http,
             conns,
             self.cfg.max_retries,
             checksum,
@@ -731,11 +730,15 @@ mod add_dialog_flow_tests {
         assert_eq!(app.tasks.len(), 1);
         assert_eq!(
             app.tasks[0].name, "alias.bin",
-            "路径基接续沿用推导原名（不做同 URL 校验，v1.28/FR-01-26）"
+            "v1 旧台账不可续传（D98 无台账处理）：台账不占名，原名静默从头下载、不改道"
         );
         assert!(
-            app.tasks[0].name_locked,
-            "接续任务名随接续定稿（首探前失效重下不得去重漂移，QA-RS-14）"
+            !app.tasks[0].resume_orphan,
+            "旧台账非续传来源（resume_orphan 只属可续传接续，v1.44）"
+        );
+        assert!(
+            std::path::Path::new(&dir.join("alias.bin.ezr")).exists(),
+            "旧台账原样保留（不特判不清理，D98）"
         );
         app.shutdown().await;
         std::fs::remove_dir_all(&dir).ok();
@@ -901,7 +904,6 @@ mod add_dialog_flow_tests {
             Protocol::Http,
             "http://example.com/m.bin".to_string(),
             "/tmp".to_string(),
-            1024 * 1024,
             2,
             5,
             Some(Checksum {
@@ -946,7 +948,6 @@ mod add_dialog_flow_tests {
             Protocol::Http,
             "http://example.com/c.bin".to_string(),
             "/tmp".to_string(),
-            1024 * 1024,
             4,
             5,
             None,
@@ -979,7 +980,6 @@ mod add_dialog_flow_tests {
             Protocol::Http,
             "http://example.com/m2.bin".to_string(),
             "/tmp".to_string(),
-            1024 * 1024,
             2,
             5,
             None,
@@ -1060,7 +1060,6 @@ mod add_dialog_flow_tests {
             Protocol::Http,
             "http://example.com/bps.bin".to_string(),
             "/tmp".to_string(),
-            1024 * 1024,
             2,
             5,
             None,

@@ -18,9 +18,7 @@ pub(crate) fn dl_task(id: u32, name: &str) -> crate::model::Task {
 }
 
 pub(crate) fn dl_task_mb(id: u32, name: &str) -> crate::model::Task {
-    let mut t = dl_task(id, name);
-    t.block_size = 1_000_000;
-    t
+    dl_task(id, name)
 }
 
 pub(crate) fn seed_queued(app: &mut App, n: usize) {
@@ -67,15 +65,10 @@ pub(crate) fn preset_resume_sidecar(dir: &std::path::Path) {
 
 pub(crate) fn preset_sidecar_named(dir: &std::path::Path, name: &str) {
     let sc = crate::model::sidecar::Sidecar::build(
-        &crate::model::consistency::ServerStamp {
-            etag: None,
-            last_modified: None,
-            size: Some(1000),
-        },
+        crate::model::sidecar::SidecarValidators::default(),
         1000,
-        1024 * 1024,
-        &[0],
-        false,
+        &[(0, 0, 1000)],
+        None,
         None,
         crate::model::sidecar::SidecarTask {
             id: 99,

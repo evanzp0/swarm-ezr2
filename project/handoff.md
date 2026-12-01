@@ -1,83 +1,89 @@
 # 交接（handoff）
 
-> 流程：six-pack　当前节点：**six-pack/specifier（20261128 MDM 完全移植轮：废弃 ezr 原 HTTP 下载策略/算法/代码，完全移植 misterdownloadmanager 的策略与算法——phase-05 v1.3 规格轮）——已完成**
-> 路径：**six-pack/specifier（本轮）** → coder → cleaner → architect → (hardender) → QA
-> 会话：six-pack-specifier-mdm-port（上游交接 = 20261127 coder 优化轮 handoff + 操作者 20261128 chat 指令：「执行 six-pack/specifier, 废弃原有的 ezr 的 http 下载的策略、算法和代码，完全移植 mdm 的策略和算法。mdm：git clone --depth 1 https://github.com/anefzaoui/misterdownloadmanager。完全移植 mdm，你根据这原则设计，如有待办与遗留问题，不需要我审批」+ ① rustup TUNA 镜像前台装齐 stable 1.100.1 + ② ezr 不需要兼容旧的版本 + ④ 待办与遗留问题 CHAT 详述 + ⑤ complete 后产物复制 download/）
-> 环境：bb 1.13.230（`.tools/bb-bin/bb`）+ APS 仓（`.tools/aps`）+ MDM 参考仓（`.tools/misterdownloadmanager` @ aeeb878）本轮重建在位；rust 工具链 stable 1.100.1（TUNA 镜像前台装齐，minimal profile；**nightly 未装**——本轮无编译验证需求，coder 轮开工按 notes/environment.md 判别法补装）；`~/.cargo` 与 `.tools/` 非持久沿袭
-> 受限项：①chat 选择题面板不可用（IM 通道）沿袭——Inversion 受限退化沿 v1.45–v1.64 先例（操作者指令文本即阶段 1 答案）；②runner 不可执行沿袭（qa/runners 归 QA 轮同步）；③MDM 性能基准 = 操作者线下验收口径（本沙箱无 MDM 运行环境）；④nightly 工具链缺位（本轮 specifier 无编译面，不阻塞）
+> 流程：six-pack　当前节点：**six-pack/coder（20261130 MDM 完全移植批次 5/5：测试收编与全量回归）——已完成（5 批实现全部收官）**
+> 路径：**six-pack/coder（5 批实现）** ✓ → cleaner → architect → QA
+> 会话：six-pack-coder-mdm-port-b5（上游交接 = 批次 4 handoff + 操作者指令沿袭：5 批计划/每批 complete 交接/不并发不后台/待办遗留 CHAT 详述/最终产物复制 download/）
+> 环境：nightly 1.102.0-nightly (2be539647 2026-11-29)（与批次 4 同 commit 带，rustup 经 rsproxy 前台装齐）+ rsproxy sparse registry + MDM 参考仓（`.tools/misterdownloadmanager` @ aeeb8789a10f6374f4aebe2637b28369491276f1）在位（重建实录见 notes/environment 批次 5 节）
+> 受限项：①chat 选择题面板不可用沿袭；②runner 不可执行沿袭（归 QA 轮）；③MDM 性能基准 = 操作者线下口径（唯一待办，见二待办节）
 
 ## 一、产物历史完成情况
 
 ### 项目与需求
-- ezr：Rust TUI 下载器（HTTP + BT 双协议）。需求权威来源 = `mission.md`（分期模式，**v1.65**）；phase-05 详述 = `mission/phase-05.md`（**HTTP 引擎 MDM 完全移植 v1.3**：FR-05-01~14 + D95–D100 新增、D83–D94 沿袭/退役注记）；ezr 不做旧版本兼容沿袭（v1.45/FR-02-35）。
+- ezr：Rust TUI 下载器。需求权威 = `mission.md`（v1.65）+ `mission/phase-05.md`（v1.3：FR-05-01~14 + D95–D100，MDM 完全移植唯一依据）；ezr 不做旧版本兼容沿袭。
 - ezr-demo：仓库内独立子项目；历轮零接触，本轮零接触。
+- **5 批改写计划（批次 2 会话重划版）——全部完成**：
+  1. **批次 1（已完成）**：planner 完整移植（FR-05-01）——`src/engine/planner/` + proptest 五不变量，20 测试。
+  2. **批次 2（已完成）**：策略模块面——Limiter/HostLimits/Error 族（fault.rs）+ 关键耦合面核实（throttle.rs BT 留守）。
+  3. **批次 3（已完成）**：引擎下载编排移植与切换（FR-05-02~04 核心）+ DNS 竞速重写 + 删除面全量执行。
+  4. **批次 4（已完成）**：状态与配置面——sidecar D98 平铺格式 + validators / sync 保存（FR-05-09）/ sparse 5 MiB 门槛（FR-05-10）/ 磁盘预检（FR-05-11）/ config 键面（FR-05-14/D97）/ D100 复核与 allow 摘除 / UI 动态段网格（FR-05-13/D99⑤）。
+  5. **批次 5（本轮，已完成）**：#[ignore] 10 项收编清零（语义改判 + 桩合规化 + 断言随新面）+ 单流暂停悬挂复验闭环（遗留项⑤）+ 全量回归 14 目标 + clippy 0 + fmt 0。
 
 ### 产物总账
 | 节点 | 产物 | 完成情况 | 验证状态 |
 |---|---|---|---|
-| （历轮）phase-01/02 全功能实现与加固、phase-05 规格轮 + 实现轮 + pieces 各修复轮 + 速度回退修复轮 + 族A/族B 裁决落实轮 + D94「信息」列轮 + 20261127 MDM 对齐优化轮 | features 01–13 + qa 规程 + runners + 动态引擎/信息列/启动延迟优化全量落地 | 已交付（沿上轮账） | 当时口径 bin 1266P/0F + hardening 四套件 1148/1016/1003/1171 全 0F + clippy/fmt/check 全零警告 |
-| **20261128 MDM 完全移植轮（本轮，specifier）** | **①mission.md v1.65：v1.65 修订注（MDM 完全移植全貌 + 键面修订）+ §4 核心参数改判（AIR2 分块退役→MDM planner 动态分段；封闭区间；Limiter 常量 burst）+ 分期索引 phase-05 行改写；②phase-05.md v1.3 全文重写：FR-05-01~14（planner 完整移植/探测请求应答分类/worker 重试/receive+Writer/限速 DNS 主机上限/恢复保存磁盘/单流降级/UI 口径/配置面）+ D95–D100 新增裁决 + D84/D85/D86/D87②/D89/D92/D93 退役注记（编号保留追溯）；③features/13-http-turbo v2 全文重写（场景 01–15 修订 + 16–20 新增：启动坡道/429 Retry-After/慢连接剔除/主机上限学习/网页拒收 + 12/13b 沿袭退役留空 + 13 键面矩阵改判）；④qa/13-http-turbo-qa.md v2 全文重写（QA-HT-01–20：环境前置新增可控 429/限速/403/网页 fixture 能力 + 通过准则封闭区间口径）；⑤八份既有规格最小同步：01-download-engine（09 重定向 10→20/头注）、01-resume-sidecar（01 sidecar 平铺段/03 封闭区间+覆叠/07 一致性臂 per-node ETag/头注）、01-config-template（37 键/165 行钦定原文内嵌替换/Examples 退役行/头注）、01-persistence-config（04 四行改判退役键拒绝+min_split_kib=0 行/12 表内退役键拒绝注/13 键集 37=6+8+23/头注）、12-reload-config（07 block_size_http→min_split_kib/08 throttle_burst_secs→upload_read_concurrency/头注）、05-ui-pieces（03 块→段/头注）、04-ui-conns（头注）、09-bt-engine（调优键列表）；⑥notes 三文件 + INDEX 同步** | **已交付（规格面）** | **APS parser + gherkin-ir-dry-checker 9 文件全通过（bb 1.13.230；输出 `.work/tmp/aps-v165/`）；dry-check findings 全为中文分词假阳性（沿 aps.md 先例）+ placeholder-variant 1 例规范化修复 + 05-05 既有刻意重复保留；Examples 表完整性核证（config-template-01 38 行、退役键零残留；13-http-turbo 22 场景/30 执行行）** |
+| （历轮 + 规格轮 + 批次 1/2/3） | 沿上轮账 | 已交付 | 批次 3 口径 13 目标全绿（批次 3 handoff 归档/notes） |
+| 批次 4（20261130） | sidecar v2 重写（validators 入库/旧格式无台账/台账不占名）+ 磁盘预检 disk.rs + sparse 门槛 + Synced fits 门控保存（snapshot→flush→write + 强制首存）+ 事件面 segments 投影与 UI 四色动态段网格（块机器全退役）+ config 退役键拒绝启动（模板 37 键）+ throttle 常量化 + fault.rs 枚举级 allow 摘除 | 已交付（状态与配置面） | bin 1199P/0F + clippy 零警告（批次 4 口径；集成账见本轮 +1 漂移注记） |
+| **批次 5（本轮，20261130）** | **①#[ignore] 10 项收编清零（rg 终审全仓 0 命中）：hardening_g_v147 ×8（worker_block_403→`worker_block_403_link_dead_no_retry_fails_fatal`=link_dead 语义/Fatal/无重试梯；single_stream_burst_cut→`progressive_range_cut_keeps_downloading_with_reset`=有进展重置面；single_stream_downgrade 并发 1→2=learn_ranges(NO) toast 新触发点；periodic_flush 判据升级为台账 downloaded ≥ sync_bytes 门槛；zero_length_206→`zero_length_file_completes_cleanly`=0 字节干净完成面；conns_match_quota/engine_conns_quota 去 ignore=坡道断言不变；sidecar_500ms→`sidecar_first_save_present_and_claims_nothing`=首存存在 + 声称纪律）+ hardening_v115 unknown_size_resume_restarts（B4-① 口径：冻结稳定窗 + 无台账 + 恢复回落）+ hardening_mutation mut_single_m015→`mut_norange_first_range_200_answer_emits_toast_then_fallback_completes`（toast 经 learn_ranges + NoRanges 收口完成）；②桩合规家族再扩容：stub_206_then_403/stub_206_trickle 补 Content-Range 且 Range-aware（覆叠 from-64 起点），新桩 stub_206_progressive_cut/stub_206_burst_trickle/stub_200_empty；③遗留项⑤复验闭环：批次 3 单流暂停悬挂在批次 4 代码 4 次复跑未复现（B4-① 摘除旧 Paused 臂 blocks 台账写 = 唯一 await 段，悬挂根因消失）** | **已交付（5 批实现收官）** | **bin 1199P/0F（273.69s）+ 13 集成/hardening 目标全绿（g_supervisor 931/g_engine 957/g_appcore 961/g_throttle_err 571/engine_backfill 1089/v115 1112/0ign/g_v147 945/0ign/ui_backfill 1120/mutation 1098/0ign/g_slots 234/g_proxy 16/g_main 2/hardening 240）+ clippy --all-targets 零警告 + fmt 无 diff + #[ignore] 全仓 0** |
 
 ### 遗留受限项（当前有效）
-- **①全仓 >100 变异点存量 / CRAP 100 / CPD 222**：历轮登记沿袭；归 architect/cleaner 轮（MDM 移植后代码面大改，数值待 coder 轮后重测）。
-- **②runner 断言同步面（归 QA 轮，本轮扩面）**：原清单沿袭（QA-DE-04/05/06/07、QA-HT-12/13b、QA-PC-05 退役行等）+ **本轮新增**：QA-HT-01/02/03/14/15/16 的开区间断言 → 封闭区间 `bytes=N-M`；QA-HT-14 覆叠 64B 断言（fixture 需覆叠区间比对能力）；QA-PC-04 退役键四行改判 + min_split_kib=0 行；QA-RC-07/08 示例键替换；QA-CT-01 37 键/165 行；QA-BE-14 调优键列表；QA-HT 新增 16–20 用例可执行化。`suite_config_template.py` 解析锚适配（沿 D94 账）。
-- **③族C（gen 剥头副本漂移，1 例，归 cleaner 轮顺带）**：hardening_ui_backfill `gen_fixtures_match_product_sources`（沿袭；MDM 移植后 src/ui 四文件若变动需重新生成）。
-- **④qa/09-bt-engine-qa.md:70 字面「ttp]」残留**：沿袭登记（磁盘为 [http] 伪象判别已两轮实证，QA 轮顺带核对 runner 字节）。
-- **⑤MDM 性能基准线下口径**：完全移植轮后建议场景 = 同一 fixture 服务器 + 同一大文件 URL，EZR/MDM 各默认配置下载，对表「URL 确认 → 首字节落盘」时延与峰值速率（启动延迟 + 吞吐双指标）；弱网/高 RTT 收益更大（操作者线下）。
-- **⑥blocks 引擎代码本体**：随 MDM 移植一并删除（`supervisor/workers.rs` 等），遗留受限项⑥就此关闭（coder 轮执行）。
-- **⑦e2e 时限断言负载抖动家族**：沿袭（非不变量缺陷，复跑全绿即放行）。
-- **⑧nightly 工具链缺位**：本轮 specifier 无编译面；coder 轮开工按 rust.md/environment.md 判别法装齐（rust-toolchain.toml 钉 nightly）。
+- **①全仓 >100 变异点存量 / CRAP 100 / CPD 222**：沿袭；归 architect/cleaner 轮（批次 5 后重测）。
+- **②runner 断言同步面（归 QA 轮）**：沿上轮账全清单（封闭区间/覆叠区间/退役键探针等改判面，见 notes/testing.md 批次 3 追加）。
+- **③MDM 性能基准线下口径**：批次 5 已收官，等待操作者线下对表（唯一未决）。
+- **④fault.rs 变体级 #[allow(dead_code)]（附依据）**：BotCheck/LinkExpired/BadState/ChecksumMismatch 等 MDM Error 族完整移植但 ezr 无触发源（D96 不移植面）；归 architect 轮裁决。
+- **⑤e2e 时限断言负载抖动家族**：沿袭。
+- **已关闭**：blocks 引擎删除（批 3）、旧 planner 并存（批 3）、throttle 字段裁决（批 4⑦）、gen 族C（批 3 + 批 4 重生成）、qa/09:70 字面残留（批 4 伪象终审关闭）、**#[ignore] 10 项收编（本轮清零）**、**单流暂停-恢复悬挂待查（本轮复验闭环——未复现，B4-① 口径下链路无悬挂点，4×复跑绿）**。
 
 ### 实现定义值登记（累计覆盖为最新全量）
-- 历轮登记（D81–D94）沿袭有效；**D84/D85/D86/D87②/D89/D92/D93 随 v1.3 退役或被替代**（退役注记见 phase-05 §11，编号保留追溯）。
-- **本轮新增登记（源裁决可回退，操作者否决 = 直接以裁决文本 begin six-pack/specifier）**：
-  - **D95 移植总纲**：HTTP 引擎 = MDM crates/engine 策略与算法整体移植；ezr supervisor/throttle/dns/error 策略代码废弃；workers.rs blocks 本体删除。
-  - **D96 不移植面**：browserlike/UA 回落、sites、unlock/debrid、FTP、POST、request_cap、naming/destination/replace/server_time、事件日志 UI、repair/keep_state、remotezip、html、PAC、Route、allowed_certs、slow_disk、endless keep（ezr 暂停语义保留）、自定义 DNS 服务器选择器。
-  - **D97 config 键面**：四键退役（含键拒绝启动——孤儿键无替代判别准则）；min_split_kib 默认 12；重定向 20；引擎重试常量（5 次/1s 翻倍封顶 30s/Retry-After 5min）；verify_overlap 64B；http_concurrency 1–128 沿袭（无 32 默认上限开关）。
-  - **D98 sidecar 平铺格式**：(start,cursor,end) 平铺 + validators（ETag/LM/摘要族）；URL 字段不入库（FR-01-14 承载）；全部旧格式台账 = 无台账处理。
-  - **D99 UI 口径**：信息列三态文案不变/重试节奏随引擎；shed 重连行回「正在连接...」；封闭区间请求日志断言面；Retired/Failed/Finished 引擎态存在、UI 活跃行不显示；pieces 网格 = 动态段。
-  - **D100 失败分类映射**：MDM Error 族 → ezr FailKind/UI reason（Fatal/URL 失效/Transient/SlowConnection 即时重连）；探测面 4xx → URL 失效停等沿袭。
+- D95–D100 沿袭有效（操作者否决窗口开放）；批次 1~4 登记沿袭有效（B3-①~⑧、B4-①~⑨ 见对应批次 handoff 归档与 notes/architecture.md）。
+- **批次 5 无新增实现定义值**：本轮全部为测试收编改判（断言随已登记语义面重排），产品源码零改动（git 终审：仅 tests/ 三文件改动）。
 
 ## 二、当前产出情况
 
-### 本会话产物清单（20261128 MDM 完全移植轮）
-1. `project/mission.md`：v1.64 → v1.65（修订注 + §4 核心参数改判 + 分期索引行）。
-2. `project/mission/phase-05.md`：v1.2 → v1.3 全文重写（FR-05-01~14、D95–D100、验收标准改判）。
-3. `project/features/13-http-turbo.feature`：v2 全文重写（22 场景：01–15 修订 + 16–20 新增 + 12/13b 退役留空）。
-4. `project/qa/13-http-turbo-qa.md`：v2 全文重写（QA-HT-01–20）。
-5. `project/features/01-download-engine.feature`：场景 09 重定向 10 → 20（链长 21）+ v1.65 头注。
-6. `project/features/01-resume-sidecar.feature`：场景 01/03/07 修订 + v1.65 头注。
-7. `project/features/01-config-template.feature`：37 键/165 行钦定原文内嵌替换 + 场景 01 步骤/Examples + v1.65 头注。
-8. `project/features/01-persistence-config.feature`：场景 04（四行改判退役键拒绝 + min_split_kib=0 行）/12（表内退役键拒绝注）/13（37=6+8+23 键集）+ 场景清单行 + v1.65 注。
-9. `project/features/12-reload-config.feature`：场景 07/08 示例键替换 + v1.65 头注。
-10. `project/features/05-ui-pieces.feature`：场景 03 块→段 + v1.65 头注。
-11. `project/features/04-ui-conns.feature`：v1.65 头注（信息列/Retired 口径沿袭说明）。
-12. `project/features/09-bt-engine.feature`：调优键同理行（退役键移出、min_split_kib 入列）。
-13. `project/notes/`：architecture.md/testing.md/environment.md 各追加本轮条目 + INDEX.md 三行同步。
-14. `.tools/`：bb 1.13.230 + APS 仓 + MDM 参考仓（aeeb878）重建在位（非持久，随会话）。
+### 本会话产物清单（20261130 批次 5/5）
+1. `project/ezr/tests/hardening_g_v147.rs`：8 项收编（4 项测试改名 + 断言改判、2 项直接去 ignore、periodic_flush 判据升级、zero_length 场景改判）+ 4 个新/改合规桩（Range-aware + Content-Range）+ sidecar_downloaded_bytes 判读助手。
+2. `project/ezr/tests/hardening_v115.rs`：unknown_size_resume_restarts B4-① 口径改写（去 ignore）。
+3. `project/ezr/tests/hardening_mutation.rs`：mut_single_m015 → mut_norange_first_range_200_answer_emits_toast_then_fallback_completes（去 ignore，断言面迁移）。
+4. `project/notes/testing.md`：批次 5 节六条（悬挂复验法/收编语义映射/桩合规扩容/make_single 空段语义/集成账基线漂移判例/终审绿账）。
+5. `project/notes/environment.md`：批次 5 节五条（镜像双探针判选/rustup 同 commit 带/MDM 仓复位/磁盘账）。
+6. `project/notes/INDEX.md`：批次 5 追加索引两行。
+7. 产品源码（src/）零改动——批次 5 全部为测试收编与回归，引擎语义面沿批次 1~4 交付态。
 
 ### 验证证据
-| 验证项 | 结果 | 命令（cwd = .tools/aps，前台串行） |
+| 验证项 | 结果 | 命令（cwd = project/ezr，前台串行，CARGO_INCREMENTAL=0/DEBUG=0） |
 |---|---|---|
-| gherkin-parser ×9 | 全 0 退出 | `bb gherkin-parser <feature> <out>.json` |
-| gherkin-ir-dry-checker ×9 | 全 0 退出；findings = 中文分词假阳性沿 aps.md 先例 | `bb gherkin-ir-dry-checker <ir> <out>.dry.json` |
-| Examples 完整性 | config-template-01 38 行（退役键零残留）；13-http-turbo 22 场景 | python 读 IR 核验 |
+| bin 单测全量 | 1199P / 0F（273.69s） | `cargo test --bin ezr` |
+| hardening_g_supervisor | 931P/0F（208.74s） | `cargo test --test hardening_g_supervisor` |
+| hardening_g_engine | 957P/0F（231.61s） | `cargo test --test hardening_g_engine` |
+| hardening_g_appcore | 961P/0F（213.89s） | `cargo test --test hardening_g_appcore` |
+| hardening_g_throttle_err | 571P/0F（108.05s） | `cargo test --test hardening_g_throttle_err` |
+| hardening_engine_backfill | 1089P/0F（223.65s） | `cargo test --test hardening_engine_backfill` |
+| hardening_v115 | 1112P/0F/0ign（242.22s） | `cargo test --test hardening_v115` |
+| hardening_g_v147 | 945P/0F/0ign（233.41s，fmt 修正后复跑确认） | `cargo test --test hardening_g_v147` |
+| hardening_ui_backfill | 1120P/0F（225.33s，含 gen fixture 对比） | `cargo test --test hardening_ui_backfill` |
+| hardening_mutation | 1098P/0F/0ign（224.94s） | `cargo test --test hardening_mutation` |
+| hardening_g_slots | 234P/0F | `cargo test --test hardening_g_slots` |
+| hardening_g_proxy | 16P/0F | `cargo test --test hardening_g_proxy` |
+| hardening_g_main | 2P/0F | `cargo test --test hardening_g_main` |
+| hardening | 240P/0F | `cargo test --test hardening` |
+| clippy | 全仓（--all-targets）零警告 exit 0 | `cargo clippy --all-targets` |
+| rustfmt | 无 diff（fmt 修正 v147 两处换行后复跑确认） | `cargo fmt --check` |
+| #[ignore] 终审 | 全仓 0 命中 | `rg "#\[ignore" tests/ src/` |
+| 悬挂复验 | unknown_size_resume_restarts 单测 4 次连绿（2.6s 级） | `cargo test --test hardening_v115 unknown_size_resume_restarts -- --nocapture` ×4 |
 
 ### 对账口径
-- 规格场景总数：13-http-turbo 15 → 22（+5 新增 16–20、+08b/13b 既有；执行行 30）。
-- config 模板键数 41 → 37（−4：block_size_http/throttle_burst_secs/throttle_sleep_ms/dns_race_grace_ms），行数 177 → 165（估计值，以 coder 实测为准——engineering.md 估计数字条款）。
-- 退役裁决注记：D84/D85/D86/D87②/D89/D92/D93（7 项）+ D95–D100 新增（6 项）；phase-05 FR 面 13 → 14 条（FR-05-14 配置面）。
+- **集成账 +1/目标（9 个含全引擎接线的目标）** = 批次 4 收尾提交 `flush_step_scales_with_the_file`（落 download.rs #[cfg(test)]，被 9 个目标编译）的迟到入账——批次 4 集成账（930/956/960/570/1088/1110+1ign/936+8ign/1119/1096+1ign）早于该收尾提交，本轮实跑（931/957/961/571/1089/1112/945/1120/1098）为当前树真值；g_slots/g_proxy/g_main/hardening 与 bin 零漂移（不编译该模块测试面）。
+- **v147 总数 944→945**：收编改名 4 项 + 去 ignore 8 项，总数 +1 与上述 flush_step 迟到入账同源；本批无新增/删除测试（10 项收编均为改名/断言改判/去 ignore）。
+- **行为面**：产品源码零改动，引擎/状态/配置语义沿批次 1~4 交付态；测试面 = 旧守卫对象（single.rs !multi_ok toast 臂、D93 4xx 原地重试、500ms 无 sidecar 负断言）退役后的新语义对位（link_dead/有进展重置/learn_ranges toast/sync_bytes 门槛/首存声称纪律/坡道）。
 
 ### 待办与待批（未决项）
-- **D95–D100 可回退窗口开放**（操作者已预授权不需审批）：任一裁决否决 = 以裁决文本 `bin/swarm begin six-pack/specifier`（三层同步口径已建立）。
-- **coder 轮接手面**：MDM 算法移植全量实现（phase-05 v1.3 FR-05-01~14 为唯一依据；MDM 参考仓 `.tools/misterdownloadmanager`）；ezr 原 HTTP 引擎代码删除面（supervisor 现行策略代码/throttle/dns/error 分类族/workers.rs）；proptest 不变量（planner 五不变量）；既有单测/集成/hardening 按新口径改写（D86/D93 退役 → MDM 节奏；blocks 套件面随引擎删除收编对账）；nightly 工具链先装。
-- **QA 轮接手面**：遗留受限项② 全清单（runner 同步 + QA-HT 16–20 可执行化 + fixture 新能力）。
-- **Inversion 访谈记录（受限退化沿先例）**：阶段 1 = 操作者 20261128 指令文本即答案（①范围 = 废弃+完全移植；②设计权威 = MDM 源码；③待办遗留不需审批；④ezr 不兼容旧版本；⑤CHAT 详述待办）；阶段 2 未触发（残余微口径 6 项全部以 MDM 源码为权威裁决 → D95–D100）；选择题清单（若操作者要求人工复核）= 1 移植范围边界（A 引擎全量【预答】/B 仅调度层）2 旧 sidecar 处置（A 一律无台账【预答】/B 校验迁移）3 MDM Options 无 ezr 来源项（A 不移植登记【预答】/B 全移植）4 config 退役键处置（A 孤儿键拒绝启动【预答】/B 静默废弃）5 min_split 默认（A 12 KiB=MDM【预答】/B 保留 256）6 request_cap（A 不移植【预答】/B 新增 config 键）。
+- **操作者线下（唯一待办）**：EZR/MDM 同机性能对表基准（同 fixture 服务器、同文件、默认配置：「URL 确认 → 首字节落盘」时延与峰值速率）——本沙箱无 MDM 运行环境，登记为操作者线下验收口径（phase-05 §10.3，非自动化 QA 面）。
+- **操作者否决窗口**：D95–D100 沿袭开放；B4-①~⑨ 沿袭可回退；本批无新登记。
+- 无其他遗留：#[ignore] 已清零、悬挂已复验闭环、无阻塞项、无待批项。
 
 ### 移交建议
-- 下一步 `bin/swarm begin six-pack/coder`：MDM 移植是全量实现轮（估算为历轮最大动面），建议 coder 轮按 FR-05-01→14 顺序切片提交（planner/请求分类 → worker/receive/Writer → limiter/dns/hosts → 恢复/保存/sparse/错误分类 → config 键面 → UI 对接），每切片跑对应规格关联单测。
-- cleaner 轮顺带：族C 剥头副本重生成（移植后 src/ui 四文件比对）。
-- architect 轮关注：engine 模块边界重划后的依赖方向（MDM 移植代码与 app 适配层边界）。
-- 操作者线下：EZR/MDM 同机对表基准（受限项⑤）。
+- 下一步 `bin/swarm begin six-pack/cleaner`（5 批实现收官后的清理轮）——上下文从零开始；handoff 产物总账 + notes/testing.md 批次 5 节（收编语义映射）是入口；cleaner 关注面沿上轮：jscpd 68 clones 逐个裁决口径沿袭 + 本轮新增桩族（Range-aware 模式在 4 桩重复，可评估提取共享 helper——以 DRY 实测数据为准）。
+- cleaner 后 architect 轮：fault.rs 变体级 allow 裁决（遗留项④）+ sidecar v2/disk.rs/sparse.rs 新模块结构评审（沿批次 4 建议）+ 全仓变异点/CRAP/CPD 重测。
+- QA 轮：runner 断言同步面（遗留项②）+ 性能基准操作者线下口径的对表结果登记。
+- 本轮验证基线（14 目标全绿明细）已登记 notes/testing.md 批次 5 节，下游角色复跑时以本账为对照基线。
 
-By specifier.
+By coder (batch 5/5, 5 批实现全部收官).

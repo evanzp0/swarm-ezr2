@@ -123,16 +123,8 @@ pub(crate) async fn run(
 
     let listener = shared.bt_listener();
     let listen_port = listener.local_addr().map(|a| a.port()).unwrap_or(6881);
-    let task_dl: Arc<Throttle> = Arc::new(Throttle::with_params(
-        spec.max_download_speed,
-        shared.throttle_burst_secs(),
-        shared.throttle_sleep_ms(),
-    ));
-    let task_ul: Arc<Throttle> = Arc::new(Throttle::with_params(
-        spec.max_upload_speed,
-        shared.throttle_burst_secs(),
-        shared.throttle_sleep_ms(),
-    ));
+    let task_dl: Arc<Throttle> = Arc::new(Throttle::new(spec.max_download_speed));
+    let task_ul: Arc<Throttle> = Arc::new(Throttle::new(spec.max_upload_speed));
     let dl_flow = Arc::new(DlFlow {
         global: shared.dl_throttle().clone(),
         task: task_dl.clone(),

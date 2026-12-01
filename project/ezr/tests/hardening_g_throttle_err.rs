@@ -34,13 +34,13 @@ use std::time::Duration;
 use engine::Throttle;
 
 #[tokio::test]
-async fn throttle_burst_cap_is_rate_times_half_second() {
+async fn throttle_burst_cap_is_rate_times_burst_window() {
     let t = Throttle::new(10_000_000);
     tokio::time::sleep(Duration::from_millis(600)).await;
-    let r = tokio::time::timeout(Duration::from_millis(50), t.acquire(6_000_000)).await;
+    let r = tokio::time::timeout(Duration::from_millis(50), t.acquire(11_000_000)).await;
     assert!(
         r.is_err(),
-        "6MB > 5MB 桶容量应等待；立即完成说明 cap 被放大"
+        "11MB > 10MB（rate×BURST_SECS=1.0s）桶容量应等待；立即完成说明 cap 被放大"
     );
 }
 
@@ -53,85 +53,6 @@ async fn throttle_drain_exits_immediately_at_zero_remaining() {
     assert!(
         r.is_ok(),
         "40KB ≤ 剩余 40KB 必须立即完成（变异体在剩余 0 处死循环）"
-    );
-}
-
-#[tokio::test]
-async fn body_read_failure_classifies_as_transfer_interrupted() {
-    let lst = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-    let addr = lst.local_addr().expect("addr");
-    let srv = std::thread::spawn(move || {
-        let (mut s, _) = lst.accept().expect("accept");
-        let mut buf = [0u8; 4096];
-        let _ = s.read(&mut buf);
-        s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\nshort-but-closed")
-            .ok();
-        s.flush().ok();
-        std::thread::sleep(Duration::from_millis(300));
-        drop(s);
-    });
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .build()
-        .expect("client");
-    let err = client
-        .get(format!("http://{addr}/x"))
-        .send()
-        .await
-        .expect("响应应成功")
-        .bytes()
-        .await
-        .expect_err("body 长度不足必须读取失败");
-    srv.join().expect("server thread");
-    let f = engine::classify_reqwest(&err);
-    assert!(
-        f.reason.starts_with("传输中断"),
-        "body 错误须分类传输中断，got: {}",
-        f.reason
-    );
-}
-
-#[tokio::test]
-async fn connect_failure_reason_embeds_real_chain_text() {
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .connect_timeout(Duration::from_secs(3))
-        .build()
-        .expect("client");
-    let err = client
-        .get("http://127.0.0.1:1/ezr-hardening")
-        .send()
-        .await
-        .expect_err("端口 1 必拒连");
-    let f = engine::classify_reqwest(&err);
-    assert!(f.reason.starts_with("连接失败（"), "reason={}", f.reason);
-    assert!(
-        f.reason.contains("refused") || f.reason.contains("os error 111"),
-        "须内嵌真实链文本: {}",
-        f.reason
-    );
-}
-
-#[tokio::test]
-async fn chain_text_truncated_at_160() {
-    let tail = "ZZTAILMARK9";
-    let path = format!("{}{tail}", "a".repeat(180));
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .connect_timeout(Duration::from_secs(3))
-        .build()
-        .expect("client");
-    let err = client
-        .get(format!("http://127.0.0.1:1/{path}"))
-        .send()
-        .await
-        .expect_err("端口 1 必拒连");
-    let f = engine::classify_reqwest(&err);
-    assert!(f.reason.contains("连接失败（"), "reason={}", f.reason);
-    assert!(
-        !f.reason.contains(tail),
-        "链文本须在 160 截断: {}",
-        f.reason
     );
 }
 

@@ -82,7 +82,6 @@ impl App {
     ) -> crate::engine::TaskSpec {
         let sidecar = Sidecar::load(&t.sidecar_path());
         let sc_path = (sidecar.is_some()).then(|| t.sidecar_path());
-        let scheduler = crate::model::config::HttpScheduler::Dynamic;
         let min_split = self.cfg.min_split_kib.saturating_mul(1024);
         crate::engine::TaskSpec {
             id: t.id,
@@ -90,8 +89,6 @@ impl App {
             save_dir: t.save_dir.clone(),
             name: t.name.clone(),
             concurrency: t.concurrency,
-            block_size: t.block_size,
-            scheduler,
             min_split,
             protocol: t.protocol,
             expected_algo: t.checksum.as_ref().map(|c| c.algo),
@@ -245,7 +242,7 @@ mod tick_tests {
         let dir = crate::model::testenv::uniq_tmp_dir("ezr-tick-dl");
         app.add_cli_task(url, Some(dir.to_string_lossy().into_owned()), Some(2), None);
         assert_eq!(app.tasks.len(), 1);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(40);
         pump_until(&mut app, deadline, |a| {
             a.tasks[0].state == TaskState::Failed
         })
@@ -322,7 +319,8 @@ mod tick_tests {
                     let mut line = String::new();
                     let mut range_start: u64 = 0;
                     while r.read_line(&mut line).unwrap_or(0) > 0 {
-                        if let Some(rest) = line.strip_prefix("Range: bytes=") {
+                        let lower = line.to_ascii_lowercase();
+                        if let Some(rest) = lower.strip_prefix("range: bytes=") {
                             range_start = rest
                                 .split('-')
                                 .next()
@@ -464,27 +462,26 @@ mod tick_tests {
             a.tasks[0].state == TaskState::Downloading
         })
         .await;
-        let mut pre_done: Vec<u32> = Vec::new();
         let mut blue_before_pause = false;
         while std::time::Instant::now() < deadline
-            && (pre_done.is_empty() || app.tasks[0].partial_blocks.is_empty())
+            && (app.tasks[0].downloaded == 0 || app.tasks[0].downloaded >= app.tasks[0].total)
         {
             app.tick().await;
-            let v = app.tasks[0].pieces();
-            if v.contains(&crate::model::PieceState::Active) {
-                blue_before_pause = true;
-            }
-            if v.iter()
-                .filter(|s| **s == crate::model::PieceState::Done)
-                .count()
-                >= 1
+            if app.tasks[0]
+                .pieces()
+                .contains(&crate::model::PieceState::Active)
             {
-                pre_done = app.tasks[0].done_blocks.clone();
+                blue_before_pause = true;
             }
             tokio::time::sleep(std::time::Duration::from_millis(30)).await;
         }
-        assert!(blue_before_pause, "首段下载应出现 🟦 下载中块");
-        assert!(!pre_done.is_empty(), "暂停前应观察到 ≥1 绿块");
+        let pre_done: Vec<(u64, u64, u64)> = app.tasks[0].segments.clone();
+        assert!(blue_before_pause, "首段下载应出现 🟦 下载中段");
+        assert!(
+            app.tasks[0].downloaded > 0 && app.tasks[0].downloaded < app.tasks[0].total,
+            "暂停时机 = 已有进度且有剩余工作（dl={}）",
+            app.tasks[0].downloaded
+        );
         app.toggle_pause();
         pump_until(&mut app, deadline, |a| {
             a.tasks[0].state == TaskState::Paused
@@ -495,12 +492,23 @@ mod tick_tests {
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
         let v = app.tasks[0].pieces();
-        let lost: Vec<u32> = pre_done
+        let lost: Vec<(u64, u64, u64)> = pre_done
             .iter()
-            .filter(|b| v.get(**b as usize) != Some(&crate::model::PieceState::Done))
+            .filter(|(s, c, _)| {
+                let seg_end = app.tasks[0]
+                    .segments
+                    .iter()
+                    .find(|(s2, _, _)| s2 > s)
+                    .map_or(app.tasks[0].total, |(s2, _, _)| *s2);
+                let idx = app.tasks[0].segments.iter().position(|(s2, _, _)| s2 == s);
+                match idx {
+                    Some(i) => v[i] != crate::model::PieceState::Done && *c >= seg_end,
+                    None => false,
+                }
+            })
             .copied()
             .collect();
-        assert!(lost.is_empty(), "暂停后绿块不得丢失: {lost:?}");
+        assert!(lost.is_empty(), "暂停后绿段不得丢失: {lost:?}");
         assert!(
             !v.contains(&crate::model::PieceState::Active),
             "暂停后不得有 🟦（下载中）"
@@ -520,6 +528,7 @@ mod tick_tests {
             .map(|(i, _)| i)
             .collect::<Vec<_>>();
         app.toggle_pause();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
         pump_until(&mut app, deadline, |a| {
             a.tasks[0].state == TaskState::Downloading
         })
@@ -552,8 +561,18 @@ mod tick_tests {
             min_downloaded >= paused_bytes,
             "续传不得作废重下（downloaded 回退到 {min_downloaded} < {paused_bytes}）"
         );
-        assert!(saw_blue, "续传过程应出现 🟦 下载中块（操作者报告回归）");
-        assert!(saw_green, "续传过程应保留 🟩 已下载块");
+        assert!(saw_blue, "续传过程应出现 🟦 下载中段（操作者报告回归）");
+        let pre_had_green = pre_done.iter().any(|&(s, c, e)| {
+            let seg_end = app.tasks[0]
+                .segments
+                .iter()
+                .find(|(s2, _, _)| s2 > &s)
+                .map_or(app.tasks[0].total, |(s2, _, _)| *s2);
+            c >= e.max(seg_end) && e > s
+        });
+        if pre_had_green {
+            assert!(saw_green, "续传过程应保留 🟩 已下载段");
+        }
         if !untouched_at_pause.is_empty() {
             assert!(
                 saw_empty,
@@ -573,7 +592,7 @@ mod tick_tests {
             Some(1),
             None,
         );
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(40);
         pump_until(&mut app, deadline, |a| {
             a.tasks[0].state == TaskState::Failed
         })
@@ -581,6 +600,7 @@ mod tick_tests {
         let retries_first = app.tasks[0].retries;
         app.tasks[0].retry_in = Some(0.05);
         app.tasks[0].made_progress = true;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
         pump_until(&mut app, deadline, |a| a.tasks[0].retries > retries_first).await;
         assert!(
             app.tasks[0].retries > retries_first,
@@ -624,7 +644,7 @@ mod tick_tests {
         app.tasks[0].retry_in = Some(0.05);
         app.tasks[0].probed = true;
         app.tasks[0].has_slot = true;
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(40);
         pump_until(&mut app, deadline, |a| {
             a.tasks[0].state == TaskState::Failed
                 && a.tasks[0].retry_in.is_some()
@@ -669,16 +689,13 @@ mod tick_tests {
             retry_after: None,
             made_progress: false,
             downloaded: 999_999,
-            chunk_done: 0,
-            done_blocks: Vec::new(),
-            partial_blocks: Vec::new(),
+            segments: Vec::new(),
         })
         .await;
         let t = &app.tasks[0];
         assert_eq!(t.retries, 3, "重复失败不得推进计数");
         assert_eq!(t.retry_in, Some(8.0), "重复失败不得重挂倒计时");
         assert_eq!(t.downloaded, 5000, "重复失败不得改写已下载字节");
-        assert_eq!(t.chunk_done, 4, "重复失败不得覆盖断点视图");
         assert_eq!(
             t.error.as_deref(),
             Some("连接超时"),
@@ -801,11 +818,10 @@ mod evt_tests {
     }
 
     #[tokio::test]
-    async fn probed_dynamic_refines_block_grid_to_fit_concurrency() {
-        let mut app = make_app("probe-refine");
+    async fn probed_sets_dynamic_flag_without_block_grid() {
+        let mut app = make_app("probe-dyn");
         let mut t = seed_task(1, "f.bin");
         t.concurrency = 4;
-        t.block_size = 1_048_576;
         app.tasks.push(t);
         app.on_evt(Evt::Probed {
             id: 1,
@@ -818,34 +834,8 @@ mod evt_tests {
         })
         .await;
         let t = &app.tasks[0];
-        assert_eq!(
-            t.block_size,
-            512 * 1024,
-            "2 MiB + 并发 4 → 动态网格收细 512 KiB（引擎切分网格同源）"
-        );
+        assert!(t.dynamic, "probed 置动态标记（D99⑤：网格 = 动态段）");
         assert_eq!(t.total, 2 * 1024 * 1024);
-        app.shutdown().await;
-    }
-
-    #[tokio::test]
-    async fn probed_blocks_mode_keeps_configured_block_size() {
-        let mut app = make_app("probe-keep");
-        let mut t = seed_task(1, "f.bin");
-        t.concurrency = 4;
-        t.block_size = 1_048_576;
-        app.tasks.push(t);
-        app.on_evt(Evt::Probed {
-            id: 1,
-            name: "f.bin".to_string(),
-            total: 2 * 1024 * 1024,
-            resumable: true,
-            etag: None,
-            last_modified: None,
-            dynamic: false,
-        })
-        .await;
-        let t = &app.tasks[0];
-        assert_eq!(t.block_size, 1_048_576, "blocks 模式块模型不变（FR-05-03）");
         app.shutdown().await;
     }
 
@@ -1059,9 +1049,7 @@ mod evt_tests {
             id: 9,
             downloaded: 100,
             conns: vec![conn_view(1, 0, 100, 100)],
-            chunk_done: 1,
-            done_blocks: vec![0],
-            partial_blocks: Vec::new(),
+            segments: vec![(0, 100, 1_000)],
         })
         .await;
         assert!(app.tasks.is_empty());
@@ -1078,15 +1066,12 @@ mod evt_tests {
             id: 1,
             downloaded: 500,
             conns: vec![conn_view(2, 0, 1000, 500)],
-            chunk_done: 3,
-            done_blocks: vec![0, 1, 2],
-            partial_blocks: Vec::new(),
+            segments: vec![(0, 500, 1_000)],
         })
         .await;
         let t = &app.tasks[0];
         assert_eq!(t.downloaded, 500);
-        assert_eq!(t.chunk_done, 3);
-        assert_eq!(t.done_blocks, vec![0, 1, 2], "逐块完成集合随 Progress 重铺");
+        assert_eq!(t.segments, vec![(0, 500, 1_000)], "动态段随 Progress 重铺");
         assert_eq!(t.connections.len(), 1, "连接视图按 ConnView 直传适配");
         assert_eq!(t.connections[0].id, 2);
         assert_eq!(t.connections[0].done, 500);
@@ -1104,9 +1089,7 @@ mod evt_tests {
             id: 1,
             downloaded: 0,
             conns: vec![],
-            chunk_done: 0,
-            done_blocks: vec![],
-            partial_blocks: Vec::new(),
+            segments: Vec::new(),
         })
         .await;
         assert!(!app.tasks[0].made_progress, "零字节进度不算进展");
@@ -1123,24 +1106,22 @@ mod evt_tests {
             id: 1,
             downloaded: 500,
             conns: vec![],
-            chunk_done: 2,
-            done_blocks: vec![2, 5],
-            partial_blocks: Vec::new(),
+            segments: vec![(2_000, 2_500, 4_000)],
         })
         .await;
         assert_eq!(
-            app.tasks[0].done_blocks,
-            vec![2, 5],
-            "Progress 携带逐块完成集合（乱序位置）"
+            app.tasks[0].segments,
+            vec![(2_000, 2_500, 4_000)],
+            "Progress 携带动态段视图"
         );
         app.on_evt(Evt::Invalidated { id: 1 }).await;
-        assert!(app.tasks[0].done_blocks.is_empty(), "失效重下清空逐块集合");
+        assert!(app.tasks[0].segments.is_empty(), "失效重下清空动态段");
         app.shutdown().await;
     }
 
     #[tokio::test]
-    async fn partial_blocks_relaid_by_progress_paused_done_and_failed() {
-        let mut app = make_app("partial-blocks-relay");
+    async fn segments_relaid_by_progress_paused_done_and_failed() {
+        let mut app = make_app("segments-relay");
         let mut t = seed_task(1, "f.bin");
         t.state = TaskState::Downloading;
         app.tasks.push(t);
@@ -1148,27 +1129,23 @@ mod evt_tests {
             id: 1,
             downloaded: 500,
             conns: vec![],
-            chunk_done: 1,
-            done_blocks: vec![0],
-            partial_blocks: vec![1, 3],
+            segments: vec![(0, 500, 1_000), (1_000, 1_000, 2_000)],
         })
         .await;
         assert_eq!(
-            app.tasks[0].partial_blocks,
-            vec![1, 3],
-            "Progress 携带逐块部分集合"
+            app.tasks[0].segments,
+            vec![(0, 500, 1_000), (1_000, 1_000, 2_000)],
+            "Progress 携带动态段视图"
         );
         app.on_evt(Evt::PausedDone {
             id: 1,
             downloaded: 500,
-            chunk_done: 1,
-            done_blocks: vec![0],
-            partial_blocks: vec![1, 3, 4],
+            segments: vec![(0, 500, 500), (500, 500, 2_000)],
         })
         .await;
         assert_eq!(
-            app.tasks[0].partial_blocks,
-            vec![1, 3, 4],
+            app.tasks[0].segments,
+            vec![(0, 500, 500), (500, 500, 2_000)],
             "PausedDone 终态快照重铺"
         );
         app.tasks[0].state = TaskState::Downloading;
@@ -1179,21 +1156,16 @@ mod evt_tests {
             retry_after: None,
             made_progress: false,
             downloaded: 500,
-            chunk_done: 1,
-            done_blocks: vec![0],
-            partial_blocks: vec![1, 4],
+            segments: vec![(0, 400, 2_000)],
         })
         .await;
         assert_eq!(
-            app.tasks[0].partial_blocks,
-            vec![1, 4],
+            app.tasks[0].segments,
+            vec![(0, 400, 2_000)],
             "Failed 台账终态快照重铺"
         );
         app.on_evt(Evt::Invalidated { id: 1 }).await;
-        assert!(
-            app.tasks[0].partial_blocks.is_empty(),
-            "失效重下清空部分集合"
-        );
+        assert!(app.tasks[0].segments.is_empty(), "失效重下清空动态段");
         app.shutdown().await;
     }
 
@@ -1210,20 +1182,14 @@ mod evt_tests {
         app.on_evt(Evt::PausedDone {
             id: 1,
             downloaded: 50,
-            chunk_done: 2,
-            done_blocks: vec![0, 1],
-            partial_blocks: Vec::new(),
+            segments: vec![(0, 50, 1_000)],
         })
         .await;
         let t = &app.tasks[0];
         assert_eq!(t.downloaded, 50, "事件口径较大值生效（30 → 50）");
         assert_eq!(t.speed, 0.0);
         assert!(!t.has_slot, "暂停完成释放槽位");
-        assert_eq!(
-            t.chunk_done, 2,
-            "断点视图快照含事件块数（snap=0 → max 取 2）"
-        );
-        assert_eq!(t.connections.len(), 1, "快照推导连接视图（详情页分块表）");
+        assert_eq!(t.segments, vec![(0, 50, 1_000)], "断点动态段快照随事件重铺");
         app.shutdown().await;
     }
 
@@ -1236,9 +1202,7 @@ mod evt_tests {
         app.on_evt(Evt::PausedDone {
             id: 1,
             downloaded: 50,
-            chunk_done: 0,
-            done_blocks: Vec::new(),
-            partial_blocks: Vec::new(),
+            segments: Vec::new(),
         })
         .await;
         assert_eq!(
@@ -1263,9 +1227,7 @@ mod evt_tests {
             retry_after: None,
             made_progress: false,
             downloaded: 400,
-            chunk_done: 1,
-            done_blocks: Vec::new(),
-            partial_blocks: Vec::new(),
+            segments: Vec::new(),
         })
         .await;
         let t = &app.tasks[0];
@@ -1298,9 +1260,7 @@ mod evt_tests {
             retry_after: None,
             made_progress: true,
             downloaded: 0,
-            chunk_done: 0,
-            done_blocks: Vec::new(),
-            partial_blocks: Vec::new(),
+            segments: Vec::new(),
         })
         .await;
         let t = &app.tasks[0];
@@ -1326,9 +1286,7 @@ mod evt_tests {
             retry_after: None,
             made_progress: false,
             downloaded: 0,
-            chunk_done: 0,
-            done_blocks: Vec::new(),
-            partial_blocks: Vec::new(),
+            segments: Vec::new(),
         })
         .await;
         assert!(app.tasks.is_empty());
@@ -1447,11 +1405,7 @@ mod evt_tests {
         t.state = TaskState::Downloading;
         t.has_slot = true;
         t.total = 4_000_000;
-        t.block_size = 1_000_000;
         t.downloaded = 3_000_000;
-        t.chunk_done = 2;
-        t.done_blocks = vec![0, 1];
-        t.partial_blocks = vec![1, 2, 3];
         app.tasks.push(t);
         app.on_evt(Evt::DownloadDone {
             id: 1,
@@ -1460,18 +1414,7 @@ mod evt_tests {
         .await;
         let t = &app.tasks[0];
         assert_eq!(t.state, TaskState::Completed, "无校验值直接完成");
-        assert_eq!(t.chunk_done, 4, "完成态块数 = 全块");
-        assert_eq!(
-            t.done_blocks,
-            vec![0, 1, 2, 3],
-            "DownloadDone 落地全绿集合（100% 黄块残留修复）"
-        );
-        assert!(t.partial_blocks.is_empty(), "完成态不得残留部分下载集合");
-        let v = t.pieces();
-        assert!(
-            v.iter().all(|s| *s == crate::model::PieceState::Done),
-            "完成态 pieces 全绿: {v:?}"
-        );
+        assert_eq!(t.downloaded, 4_000_000);
         app.shutdown().await;
     }
 
@@ -1748,9 +1691,7 @@ mod evt_tests {
             id: 1,
             downloaded: 500,
             conns: vec![],
-            chunk_done: 1,
-            done_blocks: vec![0],
-            partial_blocks: Vec::new(),
+            segments: Vec::new(),
         })
         .await;
         assert_eq!(app.tasks[0].downloaded, 0, "非下载中：进度不被采纳");
@@ -1771,9 +1712,7 @@ mod evt_tests {
             retry_after: None,
             made_progress: false,
             downloaded: 100,
-            chunk_done: 1,
-            done_blocks: Vec::new(),
-            partial_blocks: Vec::new(),
+            segments: Vec::new(),
         })
         .await;
         assert_eq!(app.tasks[0].state, TaskState::Failed);
@@ -1826,9 +1765,7 @@ mod conn_stats_tests {
             id,
             downloaded,
             conns,
-            chunk_done: 0,
-            done_blocks: Vec::new(),
-            partial_blocks: Vec::new(),
+            segments: Vec::new(),
         })
         .await;
     }

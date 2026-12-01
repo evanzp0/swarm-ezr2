@@ -169,7 +169,6 @@ fn queued_task(id: u32, name: &str, url: &str, dir: &str) -> Task {
         Protocol::Http,
         url.to_string(),
         dir.to_string(),
-        1 << 20,
         4,
         3,
         None,
@@ -651,8 +650,8 @@ async fn detail_chunk_row_shows_blocks() {
     let hit = rows.iter().find(|r| r.contains("分 块"));
     assert!(hit.is_some(), "分块行出现");
     assert!(
-        hit.unwrap().contains("/块"),
-        "分块行显示 N/块（mutant 误入 '-' 臂）: {hit:?}"
+        hit.unwrap().contains("动 态 分 段") || hit.unwrap().contains("动态分段"),
+        "HTTP 分块行动态口径（D83/D99⑤，mutant 误入 '-' 臂）: {hit:?}"
     );
     a.shutdown().await;
 }

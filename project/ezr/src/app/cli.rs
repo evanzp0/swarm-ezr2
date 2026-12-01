@@ -32,7 +32,6 @@ impl App {
             protocol,
             url,
             dir,
-            self.cfg.block_size_http,
             conns.unwrap_or(self.cfg.http_concurrency).clamp(1, 128),
             self.cfg.max_retries,
             checksum,

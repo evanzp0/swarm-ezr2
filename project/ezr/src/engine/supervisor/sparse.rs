@@ -2,8 +2,10 @@ use std::fs::File as StdFile;
 use std::io;
 use std::path::Path;
 
+pub(super) const MIN_SIZE: u64 = 5 << 20;
+
 pub(super) fn preallocate(file: &StdFile, path: &Path, size: u64) -> io::Result<()> {
-    if mark_sparse(file, path).is_err() {
+    if size >= MIN_SIZE && mark_sparse(file, path).is_err() {
         let _ = fallocate_keep_size(file, size);
     }
     file.set_len(size)
@@ -93,6 +95,31 @@ mod tests {
         preallocate(&f, &p, 1_000_000).unwrap();
         let meta = std::fs::metadata(&p).unwrap();
         assert_eq!(meta.len(), 1_000_000, "预分配后逻辑大小到位");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn below_min_size_skips_sparse_marking() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-sparse-min");
+        let p = dir.join("small.bin");
+        let f = StdFile::options()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&p)
+            .unwrap();
+        let below = MIN_SIZE - 1;
+        preallocate(&f, &p, below).unwrap();
+        assert_eq!(std::fs::metadata(&p).unwrap().len(), below);
+        let p2 = dir.join("at-min.bin");
+        let f2 = StdFile::options()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&p2)
+            .unwrap();
+        preallocate(&f2, &p2, MIN_SIZE).unwrap();
+        assert_eq!(std::fs::metadata(&p2).unwrap().len(), MIN_SIZE);
         std::fs::remove_dir_all(&dir).ok();
     }
 

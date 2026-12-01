@@ -22,14 +22,10 @@ impl App {
         t.uploaded = uploaded;
         t.probed = true;
         if t.protocol.is_bt() {
-            // BT：分块状态全部来自引擎真实报告（done/partial/active 三集合），
-            // 不得走 HTTP 式 apply_chunk_snapshot 连续 lease——否则 pieces
-            // 窗口把在途分块画成从前沿连成一片，与 libtorrent 随机选块相悖。
+            // BT：分块状态全部来自引擎真实报告（done/partial/active 三集合）。
             t.chunk_done = chunk_done;
-            t.connections.clear();
-        } else {
-            t.apply_chunk_snapshot(downloaded, chunk_done);
         }
+        t.connections.clear();
         t.done_blocks = done_blocks;
         t.partial_blocks = partial_blocks;
         t.active_blocks = active_blocks;
@@ -121,7 +117,7 @@ impl App {
 
     pub(super) fn on_bt_failed(&mut self, id: u32, kind: FailKind, reason: String) {
         self.bt_stopping.remove(&id);
-        self.handle_failure(id, kind, reason, None, true, 0, 0, None, Vec::new());
+        self.handle_failure(id, kind, reason, None, true, 0, Vec::new());
     }
 }
 

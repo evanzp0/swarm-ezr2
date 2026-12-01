@@ -507,7 +507,6 @@ impl App {
             Protocol::Bt,
             source.clone(),
             dir,
-            u64::from(meta.piece_length),
             conns,
             self.cfg.max_retries,
             None,
@@ -972,7 +971,7 @@ mod tests {
         assert_eq!(t.name, "tor", "名称 = info.name（D50）");
         assert!(t.probed && t.name_locked, "BT 无探测流程：元数据即权威");
         assert_eq!(t.total, 12, "total = 选中文件合计（D49 全选）");
-        assert_eq!(t.block_size, 4, "分块 = 元数据 piece length（D46）");
+
         let b = t.bt.as_ref().unwrap();
         assert_eq!(b.source, path);
         assert_eq!(b.files.len(), 2);
