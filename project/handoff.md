@@ -1,10 +1,43 @@
 # 交接（handoff）
 
-> 流程：six-pack　当前节点：**six-pack/coder（20261201 遗留销项轮：②⑤④③① 全部处置 + 全量回归绿）——已完成**
-> 路径：**six-pack/coder（遗留销项轮）** ✓ → cleaner → architect → QA
-> 会话：six-pack-coder-legacy-sweep（上游交接 = 批次 5 handoff + 操作者指令：解决所有之前 coder 的遗留和待办；参考 MDM 不应有任何遗留和待办；不得不遗留的在 CHAT 详述；串行前台；产物复制 download/）
+> 流程：six-pack　当前节点：**six-pack/coder（20261201 速度优化轮：外网死寂缺陷修复 + http1_only 显式对齐 + tuna 同带对表）——已完成**
+> 路径：**six-pack/coder（速度优化轮）** ✓ → cleaner → architect → QA
+> 会话：six-pack-coder-speed-opt（上游交接 = 遗留销项轮 handoff + 操作者指令：ezr HTTP 峰值 4.5MiB/s 低于 MDM 7MiB/s，追平参考实现；串行前台；产物复制 download/）
 > 环境：nightly 1.102.0-nightly (2be539647 2026-11-29，与批次 4/5 同 commit 带，rustup 经 USTC 前台装齐) + rsproxy sparse + MDM 参考仓（`.tools/misterdownloadmanager` @ aeeb8789a10f6374f4aebe2637b28369491276f1，ghfast.top fetch-by-SHA 重建）+ PMD 7.29.0（`.tools/pmd-bin-7.29.0`，ghfast.top 下载）+ pyte/wcwidth/libtorrent 2.1.3（pip3）+ cargo-mutants 27.1.0 + llvm-tools（stable 通道，lcov export）
 > 受限项：①QA runner APS verdict 层未重建（.work 清空，沿 QA 轮重建口径，四件套接口清单在 notes/testing）；②MDM GUI 无法在沙箱运行——性能基准以 MDM 引擎 headless 驱动实测（见三、遗留③ 已闭环）；③chat 选择题面板不可用沿袭
+
+## 〇、本轮（20261201 速度优化轮）完成情况
+
+### 操作者指令与结论
+- 指令：swarm-20261201-095001-six-pack-coder.tar.gz 版本 HTTP 下载同一文件峰值 4.5MiB/s，MDM 达 7MiB/s，追平。
+- **根因（外网实锤复现）**：真实网络断连/限流风暴下（取证代理实拍 USTC 429 + 单连接 ~10.6MB/31-35s 强制断开），worker 反复失败退出；**全部退出后 supervisor 兜底重连的自增 id 超过并发配额 → worker `id > quota` 自检立即自毁 → 无限 spawn-exit 空转**——任务无连接无进展死寂（/proc/net/tcp 观测 established 8→0 后 opened_cum 完全停止 58s+）。UI 峰值 4.5MiB/s = 连接塌缩期的显示口径。loopback fixture 无断连风暴 → QA/集成全绿假阴性。
+- **修复**：supervise 身份回收复用（JoinSet 返回值携带 WorkerId → 退出入 free 集 → 兜底/cap 扩容 spawn 经 take_id 纯函数：优先复用 ≤ 配额的已退出身份 → 新额度 → None 时等配额热调）。修复后外网 opened 持续增长（死寂解除）。
+- **附带**：base_client_builder 显式 `.http1_only()`（MDM download.rs 对齐；当前 reqwest 无 http2 feature 行为本等价，显式化防未来 feature 漂移静默退化到 h2 多路复用——行为级 ALPN 双形态测试锁定，内嵌自签 DER 证书 src/engine/certs/）。
+- **对表（tuna 无限速基线，同 URL 85MB 三轮）**：**ezr 修复版 2.21/3.01/2.51s（28-38MB/s）vs MDM headless 2.12/2.27/2.11s（37-40MB/s）= 同带**（R1 达 96%，ezr PTY 驱动含 TUI+观察开销）。USTC 对压测 IP 有 abuse 限速（curl 单连接 8.6→2.0MB/s 劣化实录）——外网对表前必须 curl 对照复测环境基线。
+
+### 验证证据
+| 验证项 | 结果 | 命令（cwd = project/ezr，前台串行，CARGO_INCREMENTAL=0/DEBUG=0） |
+|---|---|---|
+| bin 单测全量 | **1204P / 0F**（271s，+4 = take_id 单测 + 不挂死集成 + ALPN 双测试） | `cargo test --bin ezr` |
+| 13 集成/hardening 目标 | 全绿（g_supervisor 936 / g_engine 962 / g_appcore 966 / g_throttle_err 576 / engine_backfill 1094 / v115 1117 / ui_backfill 1125 / mutation 1103 / g_v147 950 / g_slots 234 / g_proxy 16 / g_main 2 / hardening 240；每目标 +4 = 影子模块传导） | `cargo test --test <目标>` |
+| clippy --all-targets | 零警告 | `cargo clippy --all-targets` |
+| rustfmt | 无 diff | `cargo fmt --check` |
+| QA runner 9 套件 | **128P / 0F**（CT 5 + RB 9 + RS 15 + IC 12 + TD 25 分段 + UC 18 + DE 16 + PC 14 + RC 14） | `python3 suite_*.py`（TD 用 QA_ONLY 分三段：600s 窗口不够整跑） |
+| 外网基准 | ezr 修复版 vs MDM headless 同带（tuna 85MB 三轮 28-38 vs 37-40MB/s） | .work/tmp/bench2/（会话级） |
+
+### 本轮新增测试清单（bin +4）
+1. `engine::supervisor::tests::take_id_reuses_exited_ids_within_quota`（纯函数三臂：free 复用/新额度/None）
+2. `engine::supervisor::tests::exhausted_workers_terminate_without_hang`（间歇 429 风暴任务必须终结不挂死；mock 新增 `429seq=a-b` 与 `dropfirst=N` 参数）
+3. `engine::http_version_tests::https_client_rejects_h2_only_server`（ALPN 行为：h2-only 服务器 TLS 层必拒）
+4. `engine::http_version_tests::https_client_keeps_http1_with_h1_server`（h1-only 服务器协商/请求行/200 完好）
+
+### 对账口径
+- bin 1200→1204、每集成目标 +4 = 影子模块传导公式（mod.rs tests include 传导，与遗留销项轮 +1 同机制放大）。
+- TD 套件实际注册 25 用例（TD-04/16 编号跳空、TD-14 退役——规程注释在案），分段跑合计 6+6+13=25P。
+
+### 待办与待批（未决项）
+- 无新增遗留。MDM 未移植项登记更新：http1_only 从潜在漏项销项（显式对齐 + 行为测试锁定）；TCP 竞速/BDP 沿登记；每 worker Writer 已在批次落地（登记沿袭）。
+- 外网基线提醒（给后续轮）：USTC 对压测 IP 有 abuse 限速，任何外网对表前必须 curl 对照复测环境基线。
 
 ## 一、产物历史完成情况
 

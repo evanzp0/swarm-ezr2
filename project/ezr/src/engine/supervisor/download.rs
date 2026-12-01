@@ -739,13 +739,17 @@ async fn supervise(
     net_stop: StopTok,
     task_stop: StopTok,
 ) -> Result<(), Fault> {
-    let mut set: JoinSet<Result<(), Fault>> = JoinSet::new();
+    // 兜底重连的身份必须 ≤ 当前并发配额：worker 失败退出后其 id 回收复用，
+    // 否则自增 id 触发 worker 的 id>配额 自检立即自毁，任务无限空转（外网
+    // 断连/限流场景实测：全部连接退出后任务无连接无进展直到超时）。
+    let mut set: JoinSet<(WorkerId, Result<(), Fault>)> = JoinSet::new();
+    let mut free: Vec<WorkerId> = Vec::new();
     let mut next_id: WorkerId = 1;
     if let Some(body) = first {
         hub.with_planner(|p| {
             p.assign(1, None);
         });
-        set.spawn(worker(
+        set.spawn(spawn_worker(
             hub.clone(),
             1,
             Some(body),
@@ -761,7 +765,7 @@ async fn supervise(
     let size = hub.with_planner(|p| p.size());
     let max = planner::initial_connections(size, max);
     while next_id <= max && !task_stop.stopped() && !net_stop.stopped() {
-        set.spawn(worker(
+        set.spawn(spawn_worker(
             hub.clone(),
             next_id,
             None,
@@ -778,15 +782,17 @@ async fn supervise(
         let quota = hub.quota_now() as u32;
         let cap = hub.host_limits.cap(&host).map_or(quota, |c| c.min(quota));
         if cap > spawned_upto && quota > start_quota {
-            while next_id <= cap && !task_stop.stopped() && !net_stop.stopped() {
-                set.spawn(worker(
+            while !task_stop.stopped() && !net_stop.stopped() {
+                let Some(id) = take_id(&mut free, &mut next_id, cap as usize) else {
+                    break;
+                };
+                set.spawn(spawn_worker(
                     hub.clone(),
-                    next_id,
+                    id,
                     None,
                     net_stop.clone(),
                     task_stop.clone(),
                 ));
-                next_id += 1;
             }
             spawned_upto = cap;
         }
@@ -799,13 +805,17 @@ async fn supervise(
                 continue;
             }
         };
-        match joined.expect("worker panicked") {
+        let (id, result) = joined.expect("worker panicked");
+        match result {
             Err(e) if e.is_fatal() => {
                 stop_connections(&hub, &net_stop, &mut set).await;
                 return Err(e);
             }
-            Err(e) => last_err = Some(e),
-            Ok(()) => {}
+            Err(e) => {
+                free.push(id);
+                last_err = Some(e);
+            }
+            Ok(()) => free.push(id),
         }
         if hub.with_planner(|p| p.is_complete()) {
             stop_connections(&hub, &net_stop, &mut set).await;
@@ -815,20 +825,66 @@ async fn supervise(
             if let Some(e) = last_err.take() {
                 return Err(e);
             }
-            set.spawn(worker(
-                hub.clone(),
-                next_id,
-                None,
-                net_stop.clone(),
-                task_stop.clone(),
-            ));
-            next_id += 1;
+            let quota = hub.quota_now();
+            match take_id(&mut free, &mut next_id, quota) {
+                Some(id) => {
+                    set.spawn(spawn_worker(
+                        hub.clone(),
+                        id,
+                        None,
+                        net_stop.clone(),
+                        task_stop.clone(),
+                    ));
+                }
+                None => {
+                    // 全部已回收身份都超出当前配额且无新额度：等配额热调
+                    // （并发提高）或任务停止，空转 spawn 只会立即自毁。
+                    tokio::select! {
+                        _ = quota_rx.changed() => {}
+                        _ = stopped(&task_stop) => return Err(Fault::Cancelled),
+                    }
+                }
+            }
         }
     }
     Ok(())
 }
 
-async fn stop_connections(hub: &Hub, net_stop: &StopTok, set: &mut JoinSet<Result<(), Fault>>) {
+/// 包一层把 worker 的身份带回来（退出身份回收复用，见 supervise 注释）。
+async fn spawn_worker(
+    hub: Arc<Hub>,
+    id: WorkerId,
+    first: Option<Response>,
+    net_stop: StopTok,
+    task_stop: StopTok,
+) -> (WorkerId, Result<(), Fault>) {
+    let r = worker(hub, id, first, net_stop, task_stop).await;
+    (id, r)
+}
+
+/// 取下一个 worker 身份：优先复用已退出 worker 的（≤ 配额），否则用新额度。
+/// 都不可得（全部回收身份 > 配额且额度耗尽）返回 None。
+pub(super) fn take_id(
+    free: &mut Vec<WorkerId>,
+    next_id: &mut WorkerId,
+    quota: usize,
+) -> Option<WorkerId> {
+    if let Some(pos) = free.iter().position(|&i| (i as usize) <= quota) {
+        Some(free.remove(pos))
+    } else if (*next_id as usize) <= quota {
+        let id = *next_id;
+        *next_id += 1;
+        Some(id)
+    } else {
+        None
+    }
+}
+
+async fn stop_connections(
+    hub: &Hub,
+    net_stop: &StopTok,
+    set: &mut JoinSet<(WorkerId, Result<(), Fault>)>,
+) {
     net_stop.cancel();
     while set.join_next().await.is_some() {}
     hub.conns.lock().expect("conns 锁").clear();

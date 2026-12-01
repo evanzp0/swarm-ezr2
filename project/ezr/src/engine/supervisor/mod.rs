@@ -297,6 +297,33 @@ pub(super) mod tests {
                     {
                         return;
                     }
+                    if let Some(n) = opts
+                        .iter()
+                        .find(|(k, _)| k == "dropfirst")
+                        .and_then(|(_, v)| v.parse::<u32>().ok())
+                    {
+                        if seq < n {
+                            // 序号 < n 的连接 accept 后直接断（无响应）：构造
+                            // 「连接反复失败且无进展」的重试耗尽场景
+                            return;
+                        }
+                    }
+                    if let Some((a, b)) = opts
+                        .iter()
+                        .find(|(k, _)| k == "429seq")
+                        .and_then(|(_, v)| v.split_once('-'))
+                        .and_then(|(a, b)| Some((a.parse::<u32>().ok()?, b.parse::<u32>().ok()?)))
+                    {
+                        if seq >= a && seq <= b {
+                            // 序号落在 [a,b] 的连接回 429：构造 refused 学习 →
+                            // capped 主动退出的链路（worker 全体 Ok 退出）
+                            let _ = write!(
+                                w,
+                                "HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                            );
+                            return;
+                        }
+                    }
                     let norange = opts.iter().any(|(k, _)| k == "norange");
                     let noclen = opts.iter().any(|(k, _)| k == "noclen");
                     let drophalf = opts.iter().any(|(k, _)| k == "drophalf");
@@ -988,6 +1015,76 @@ pub(super) mod tests {
             }
         }
         panic!("503 应产生失败事件");
+    }
+
+    /// 外网实测死寂缺陷回归：服务器持续 429（refused 学习 → capped 退出链），
+    /// worker 反复进出后任务必须在有界时间内终结（Done 或 Failed 皆可），
+    /// 不得因兜底重连的身份自增超过并发配额而挂死（无连接无进展直到超时）。
+    /// resume 路径（无探测流），429 覆盖 seq 1-30 之后恢复正常应答。
+    /// 身份回收复用（外网死寂缺陷修复的核心决策点）：优先复用 ≤ 配额的已退出
+    /// 身份，其次新额度，都不可得返回 None（不得给出 > 配额的身份——worker 的
+    /// id>配额 自检会立即自毁，兜底重连空转）。
+    #[test]
+    fn take_id_reuses_exited_ids_within_quota() {
+        let mut free = vec![5, 3, 9];
+        let mut next = 10;
+        assert_eq!(super::download::take_id(&mut free, &mut next, 8), Some(5));
+        assert_eq!(free, vec![3, 9], "复用后应从回收集中移除");
+        assert_eq!(super::download::take_id(&mut free, &mut next, 12), Some(3));
+        assert_eq!(
+            super::download::take_id(&mut free, &mut next, 12),
+            Some(9),
+            "回收身份 9 ≤ 配额 12 应优先复用"
+        );
+        assert_eq!(
+            super::download::take_id(&mut free, &mut next, 12),
+            Some(10),
+            "回收集空后才用新额度"
+        );
+        assert_eq!(next, 11, "新额度应递增");
+        assert_eq!(super::download::take_id(&mut free, &mut next, 12), Some(11));
+        assert_eq!(
+            super::download::take_id(&mut free, &mut next, 8),
+            None,
+            "新额度 12 超配额 8 且回收集空"
+        );
+    }
+
+    #[tokio::test]
+    async fn exhausted_workers_terminate_without_hang() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-reuse");
+        let total: u64 = 512 * 1024;
+        let url = mock_server(total, vec![("429seq".to_string(), "1-30".to_string())]);
+        let mut content = vec![0u8; total as usize];
+        fill(&mut content, 0);
+        std::fs::write(dir.join("f.bin.downloading"), &content).unwrap();
+        seed_dynamic_sidecar(&dir, total, &[]);
+        let spec = sidecar_spec(1, &url, &dir, 8);
+        let (_cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 60);
+        let mut done = false;
+        let mut failed = false;
+        while std::time::Instant::now() < deadline {
+            match tokio::time::timeout(std::time::Duration::from_secs(2), rx.recv()).await {
+                Ok(Some(Evt::DownloadDone { total: t, .. })) => {
+                    assert_eq!(t, total);
+                    done = true;
+                    break;
+                }
+                Ok(Some(Evt::Failed { .. })) => {
+                    failed = true;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        assert!(
+            done || failed,
+            "任务必须在 60s 内终结：worker 反复退出后兜底重连不得挂死"
+        );
+        if done {
+            assert_eq!(std::fs::metadata(dir.join("f.bin")).unwrap().len(), total);
+        }
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[tokio::test]

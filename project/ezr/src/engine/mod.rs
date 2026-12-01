@@ -376,7 +376,12 @@ fn build_endpoint_client(ep: &crate::model::ProxyEndpoint) -> Option<reqwest::Cl
 }
 
 pub(crate) fn base_client_builder() -> reqwest::ClientBuilder {
+    // MDM download.rs 对齐（D95 完全移植）：`.http1_only()`。当前 reqwest 未启用
+    // http2 feature 时 ALPN 本就只提案 http/1.1，显式化锁定语义——将来 feature
+    // 变更不会静默退化到 HTTP/2 多路复用（全部并发 Range 压进单条 TCP 连接，
+    // 单拥塞窗口 + 服务器单连接限速桶，多连接吞吐优势消失）。
     let mut builder = reqwest::Client::builder()
+        .http1_only()
         .redirect(reqwest::redirect::Policy::limited(
             supervisor::supervisor_max_redirects(),
         ))
@@ -1334,5 +1339,123 @@ mod client_for_tests {
             f(&ep("socks5://127.0.0.1:1080", None)),
             "同构指纹稳定"
         );
+    }
+}
+
+#[cfg(test)]
+mod http_version_tests {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    use super::*;
+
+    /// 测试 TLS 服务器：内嵌自签证书（CN=localhost / SAN IP:127.0.0.1），
+    /// ALPN 提案由调用方指定（h2-only / http/1.1-only 双形态）。
+    fn test_tls_acceptor(alpn: &[u8]) -> tokio_rustls::TlsAcceptor {
+        let cert =
+            rustls::pki_types::CertificateDer::from(include_bytes!("certs/server.der").to_vec());
+        let key = rustls::pki_types::PrivatePkcs8KeyDer::from(
+            include_bytes!("certs/server-key.der").to_vec(),
+        );
+        let mut cfg = rustls::ServerConfig::builder()
+            .with_no_client_auth()
+            .with_single_cert(vec![cert], key.into())
+            .expect("测试证书非法");
+        cfg.alpn_protocols = vec![alpn.to_vec()];
+        tokio_rustls::TlsAcceptor::from(Arc::new(cfg))
+    }
+
+    fn alpn_test_client() -> reqwest::Client {
+        // base_client_builder 本体：http 版本策略必须由它决定，测试侧只追加
+        // 证书豁免（自签证书不在信任链内，与本测试断言的 ALPN 行为正交）。
+        base_client_builder()
+            .danger_accept_invalid_certs(true)
+            .build()
+            .expect("client 构建失败")
+    }
+
+    /// MDM download.rs `.http1_only()` 对齐（D95 完全移植漏项补齐）：
+    /// HTTPS 上 reqwest 默认 ALPN 会协商出 HTTP/2，全部并发 Range 请求多路复用
+    /// 进同一条 TCP 连接——单拥塞窗口 + 服务器单连接限速桶，多连接吞吐优势消失。
+    /// 客户端必须只在 http/1.1 上说话：h2-only 服务器必须协商失败。
+    #[tokio::test]
+    async fn https_client_rejects_h2_only_server() {
+        let acceptor = test_tls_acceptor(b"h2");
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+
+        let server = tokio::spawn(async move {
+            let (sock, _) = listener.accept().await.expect("accept");
+            acceptor.accept(sock).await.is_ok() // 握手成功 = 客户端接受了 h2 —— 违反 http1_only
+        });
+
+        let client = alpn_test_client();
+        let attempt = tokio::time::timeout(
+            std::time::Duration::from_secs(15),
+            client.get(format!("https://127.0.0.1:{port}/")).send(),
+        )
+        .await;
+        let shook = tokio::time::timeout(std::time::Duration::from_secs(15), server)
+            .await
+            .expect("server 任务不得挂起")
+            .expect("server panic");
+        assert!(
+            !shook,
+            "TLS 握手必须在 ALPN 层被拒（客户端不得提案/接受 h2）"
+        );
+        assert!(
+            !matches!(attempt, Ok(Ok(_))),
+            "h2-only 服务器上请求必须失败（attempt={attempt:?}）"
+        );
+    }
+
+    /// 正向：h1-only 服务器上协商与请求必须完好（http1_only 不是禁 HTTPS）。
+    #[tokio::test]
+    async fn https_client_keeps_http1_with_h1_server() {
+        let acceptor = test_tls_acceptor(b"http/1.1");
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+
+        let server = tokio::spawn(async move {
+            let (sock, _) = listener.accept().await.expect("accept");
+            let mut tls = acceptor.accept(sock).await.expect("h1 握手必须成功");
+            let mut buf = Vec::new();
+            let mut chunk = [0u8; 4096];
+            loop {
+                let n = tls.read(&mut chunk).await.unwrap();
+                buf.extend_from_slice(&chunk[..n]);
+                if n == 0 || buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                    break;
+                }
+            }
+            assert!(
+                buf.starts_with(b"GET / HTTP/1.1"),
+                "请求行必须是 HTTP/1.1（got={:?}）",
+                String::from_utf8_lossy(&buf[..buf.len().min(64)])
+            );
+            tls.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+                .await
+                .expect("write");
+            let _ = tls.flush().await;
+        });
+
+        let client = alpn_test_client();
+        let resp = tokio::time::timeout(
+            std::time::Duration::from_secs(15),
+            client.get(format!("https://127.0.0.1:{port}/")).send(),
+        )
+        .await
+        .expect("h1 请求不得超时")
+        .expect("h1-only 服务器必须协商成功");
+        assert_eq!(resp.status(), 200);
+        let body = resp.text().await.expect("body");
+        assert_eq!(body, "ok");
+        tokio::time::timeout(std::time::Duration::from_secs(5), server)
+            .await
+            .expect("server 任务不得挂起")
+            .expect("server panic");
     }
 }
