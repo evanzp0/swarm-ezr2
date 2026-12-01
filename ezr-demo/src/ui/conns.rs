@@ -11,6 +11,23 @@ use crate::scrollable_panel::{ScrollablePanel, ScrollbarMode};
 
 use super::*;
 
+/// HTTP 四列数据宽（FR-05-13 v1.2/D94：序号 4 / 下载速度 12 / 累计下载 10 /
+/// 信息 18，内容宽 47，与产品 ezr HTTP_COLW/HTTP_CONTENT_W 同构）。
+const HTTP_COLW: [usize; 4] = [4, 12, 10, 18];
+const HTTP_CONTENT_W: usize = 47;
+
+fn http_info_text(c: &crate::app::Connection) -> String {
+    // 三态判定（与产品 ezr activity_text 同构）：重试臂 > 连接臂 > 接收臂。
+    let activity = if let Some(reason) = &c.retry_reason {
+        ConnActivity::Retrying(reason.clone())
+    } else if c.phase == ConnPhase::Connecting || c.cum_down == 0 {
+        ConnActivity::Connecting
+    } else {
+        ConnActivity::Receiving
+    };
+    activity.text()
+}
+
 pub(crate) fn draw_conns(f: &mut Frame, app: &mut App, area: Rect) {
     app.conns_v_sb = None;
     app.conns_h_sb = None;
@@ -92,7 +109,7 @@ pub(crate) fn draw_conns(f: &mut Frame, app: &mut App, area: Rect) {
     let mut colw: Vec<usize> = if is_bt {
         vec![18, 4, 12, 12, 10, 10, 34, 7, 8]
     } else {
-        vec![4, 12, 10]
+        HTTP_COLW.to_vec()
     };
     if is_bt {
         let vw = view.width as usize;
@@ -101,7 +118,11 @@ pub(crate) fn draw_conns(f: &mut Frame, app: &mut App, area: Rect) {
             colw[6] = vw.saturating_sub(89).max(26);
         }
     }
-    let content_w = colw.iter().sum::<usize>() + colw.len().saturating_sub(1);
+    let content_w = if is_bt {
+        colw.iter().sum::<usize>() + colw.len().saturating_sub(1)
+    } else {
+        HTTP_CONTENT_W
+    };
 
     let head_cell = |s: &str, wd: usize| Span::styled(pad_right(s, wd), Style::default().fg(DIM));
     let head_cell_r = |s: &str, wd: usize| Span::styled(pad_left(s, wd), Style::default().fg(DIM));
@@ -128,11 +149,13 @@ pub(crate) fn draw_conns(f: &mut Frame, app: &mut App, area: Rect) {
         ]
     } else {
         vec![
-            head_cell("序号", 4),
+            head_cell("序号", HTTP_COLW[0]),
             Span::raw(" "),
-            head_cell_r("下载速度", 12),
+            head_cell_r("下载速度", HTTP_COLW[1]),
             Span::raw(" "),
-            head_cell_r("累计下载", 10),
+            head_cell_r("累计下载", HTTP_COLW[2]),
+            Span::raw(" "),
+            head_cell("信息", HTTP_COLW[3]),
         ]
     };
 
@@ -214,22 +237,27 @@ pub(crate) fn draw_conns(f: &mut Frame, app: &mut App, area: Rect) {
         } else {
             vec![
                 cell(
-                    format!("{}", ci + 1),
-                    4,
+                    format!("{}", c.id),
+                    HTTP_COLW[0],
                     if sel { Color::White } else { FG },
                 ),
                 Span::styled(" ", Style::default().bg(bg)),
                 cell(
-                    if dl_on {
+                    if c.cum_down > 0 {
                         fmt_speed(c.speed)
                     } else {
                         "-".to_string()
                     },
-                    colw[1],
-                    if dl_on { LIGHT_BLUE } else { DIM2 },
+                    HTTP_COLW[1],
+                    if c.cum_down > 0 { LIGHT_BLUE } else { DIM2 },
                 ),
                 Span::styled(" ", Style::default().bg(bg)),
-                cell(fmt_size(c.cum_down), colw[2], FG),
+                cell(fmt_size(c.cum_down), HTTP_COLW[2], FG),
+                Span::styled(" ", Style::default().bg(bg)),
+                Span::styled(
+                    pad_right(&truncate(&http_info_text(c), HTTP_COLW[3]), HTTP_COLW[3]),
+                    Style::default().fg(FG).bg(bg),
+                ),
             ]
         };
         lines.push(Line::from(slice_spans(&spans, hscroll)));

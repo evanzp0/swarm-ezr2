@@ -52,7 +52,6 @@ pub(crate) fn draw_detail(f: &mut Frame, app: &mut App, area: Rect) {
         ]
     };
     let val = |s: String| Span::styled(s, Style::default().fg(FG));
-    let state_c = state_color(t.state);
 
     let hoverable = !overlay_open(app);
     let val_rect = |idx: usize, vw: usize| -> Option<Rect> {
@@ -127,7 +126,7 @@ pub(crate) fn draw_detail(f: &mut Frame, app: &mut App, area: Rect) {
             Style::default().fg(YELLOW).add_modifier(Modifier::BOLD),
         ),
         {
-            let resume_txt = if t.resumable {
+            let resume_txt = if t.protocol.is_bt() || t.resumable {
                 "支持断点续传"
             } else {
                 "不支持断点续传"
@@ -137,7 +136,7 @@ pub(crate) fn draw_detail(f: &mut Frame, app: &mut App, area: Rect) {
     ]));
 
     let mut ck_line_idx: Option<usize> = None;
-    if let Some(ck) = &t.checksum {
+    if let Some(ck) = t.checksum.as_ref().filter(|_| !t.protocol.is_bt()) {
         let vshort: String = if ck.value.chars().count() > 10 {
             format!("{}…", ck.value.chars().take(10).collect::<String>())
         } else {
@@ -220,17 +219,30 @@ pub(crate) fn draw_detail(f: &mut Frame, app: &mut App, area: Rect) {
     lines.push(Line::from(url_line));
 
     {
-        let (x, y, _) = t.chunk_info();
+        // 分块行（与产品 ezr detail.rs chunk_row 同构，FR-05-13/D83）：
+        // BT = x/y · 块大小/块；HTTP = <已下载>/<总字节> · 动态分段（无块口径）；
+        // 不支持分块或内容为空 = "-"。
+        let state_c = state_color(t.state);
         let mut l = vec![Span::raw("  "), label("分块")];
-        if t.total == 0 || y == 0 || !t.supports_pieces() {
-            l.push(Span::styled("-".to_string(), Style::default().fg(DIM)));
-        } else {
+        if t.protocol.is_bt() {
+            let (x, y, _) = t.chunk_info();
             l.push(Span::styled(
-                format!("{}/{}", x, y),
+                format!("{x}/{y}"),
                 Style::default().fg(state_c).add_modifier(Modifier::BOLD),
             ));
             l.push(Span::styled(
                 format!(" · {}/块", chunk_size_label(t.protocol)),
+                Style::default().fg(FG),
+            ));
+        } else if t.total == 0 || !t.supports_pieces() {
+            l.push(Span::styled("-".to_string(), Style::default().fg(DIM)));
+        } else {
+            l.push(Span::styled(
+                format!("{}/{}", fmt_size(t.downloaded), fmt_size(t.total)),
+                Style::default().fg(state_c).add_modifier(Modifier::BOLD),
+            ));
+            l.push(Span::styled(
+                " · 动态分段".to_string(),
                 Style::default().fg(FG),
             ));
         }

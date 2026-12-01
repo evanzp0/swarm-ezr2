@@ -269,7 +269,7 @@ def main():
         tui.send(b"a", wait=0.3)
         tui.send(URL, wait=0.3)
         tui.send(b"\n", wait=0.5)
-        for _ in range(3):  # URL -> 目录 -> 并发 -> 校验
+        for _ in range(4):  # URL -> 保存到 -> 并发 -> 下载限速 -> 校验（v1.15 限速字段加入）
             tui.send(b"\t", wait=0.15)
         tui.mark()
         tui.send(b"\r", wait=0.5)

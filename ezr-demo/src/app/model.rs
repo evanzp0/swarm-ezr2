@@ -190,8 +190,31 @@ pub enum ConnPhase {
     Closed,
 }
 
+/// HTTP 并发连接活动三态（FR-05-13 v1.2/D94，与产品 ezr engine::ConnActivity
+/// 同构）：并发面板「信息」列内容来源。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConnActivity {
+    Connecting,
+    Receiving,
+    Retrying(String),
+}
+
+impl ConnActivity {
+    pub fn text(&self) -> String {
+        match self {
+            ConnActivity::Connecting => "正在连接...".to_string(),
+            ConnActivity::Receiving => "正在接收数据...".to_string(),
+            ConnActivity::Retrying(reason) => format!("正在重试：{reason}"),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Connection {
+    /// 连接序号（引擎口径：任务内 1 起编号，断开后剩余连接编号不重排；
+    /// 并发面板 HTTP「序号」列直读此值）。
+    pub id: usize,
+
     pub ip: String,
 
     pub port: u16,
@@ -225,6 +248,9 @@ pub struct Connection {
     pub phase: ConnPhase,
 
     pub phase_in: f64,
+
+    /// 重试原因（信息列「正在重试：<原因>」臂；无重试时 None）。
+    pub retry_reason: Option<String>,
 }
 
 impl Connection {
@@ -307,6 +333,10 @@ pub struct Task {
     pub connections: Vec<Connection>,
 
     pub chunk_done: u32,
+
+    /// HTTP 动态段视图（FR-05-13/D99⑤，与产品 ezr 同构）：planner 段
+    /// (start, cursor, reserved) 快照；BT 任务恒空（BT 走块口径）。
+    pub segments: Vec<(u64, u64, u64)>,
 
     /// 实际连接的种子数（x1，FR-02-37 v1.3；qBt seedsCount 同源，D80①）。
     pub seeders: usize,
@@ -413,10 +443,19 @@ impl Task {
         Some((remain / self.speed) as u64)
     }
 
+    /// 分块口径（与产品 ezr Task::chunk_info 同构）：
+    /// BT = (已完成块数, 总块数, 块大小)；HTTP = (已完成段数, 总段数, 0)
+    /// ——动态分段无块大小口径（D83/FR-05-13）。
     pub fn chunk_info(&self) -> (u32, u32, u64) {
-        let piece = chunk_size(self.protocol);
-        let y = chunk_total(self.total, piece);
-        (self.chunk_done.min(y), y, piece)
+        if self.protocol.is_bt() {
+            let piece = chunk_size(self.protocol);
+            let y = chunk_total(self.total, piece);
+            return (self.chunk_done.min(y), y, piece);
+        }
+        let segs = self.pieces();
+        let y = segs.len() as u32;
+        let x = segs.iter().filter(|s| **s == PieceState::Done).count() as u32;
+        (x, y, 0)
     }
 
     pub fn supports_pieces(&self) -> bool {
@@ -426,37 +465,63 @@ impl Task {
         !matches!(self.protocol, Protocol::Ftp) && self.resumable
     }
 
+    /// 分块状态四色网格（与产品 ezr Task::pieces 同构）：
+    /// BT = 全历史块网格（chunk_done 已完成 + 连接所在块 Active/Partial）；
+    /// HTTP = 动态段快照（FR-05-13/D99⑤）——Done/Active/Partial/Empty 逐段判定，
+    /// seg_end = 下一段 start（或 total），reserved > cursor 且下载中 = Active。
     pub fn pieces(&self) -> Vec<PieceState> {
-        let piece = chunk_size(self.protocol);
-        let y = chunk_total(self.total, piece) as usize;
-        if y == 0 {
-            return Vec::new();
-        }
-        let mut v = vec![PieceState::Empty; y];
-        let x = (self.chunk_done as usize).min(y);
-        for s in v.iter_mut().take(x) {
-            *s = PieceState::Done;
-        }
-        let downloading = self.state == TaskState::Downloading;
-        for c in &self.connections {
-            if c.cap() == 0 {
-                continue;
+        if self.protocol.is_bt() {
+            let piece = chunk_size(self.protocol);
+            let y = chunk_total(self.total, piece) as usize;
+            if y == 0 {
+                return Vec::new();
             }
-            let idx = (c.start / piece) as usize;
-            if idx >= y {
-                continue;
+            let mut v = vec![PieceState::Empty; y];
+            let x = (self.chunk_done as usize).min(y);
+            for s in v.iter_mut().take(x) {
+                *s = PieceState::Done;
             }
-            v[idx] = if c.done >= c.cap() {
-                PieceState::Done
-            } else if downloading {
-                PieceState::Active
-            } else if c.done > 0 {
-                PieceState::Partial
-            } else {
-                PieceState::Empty
-            };
+            let downloading = self.state == TaskState::Downloading;
+            for c in &self.connections {
+                if c.cap() == 0 {
+                    continue;
+                }
+                let idx = (c.start / piece) as usize;
+                if idx >= y {
+                    continue;
+                }
+                v[idx] = if c.done >= c.cap() {
+                    PieceState::Done
+                } else if downloading {
+                    PieceState::Active
+                } else if c.done > 0 {
+                    PieceState::Partial
+                } else {
+                    PieceState::Empty
+                };
+            }
+            return v;
         }
-        v
+        self.segments
+            .iter()
+            .map(|&(start, cursor, reserved)| {
+                let seg_end = self
+                    .segments
+                    .iter()
+                    .find(|(s, _, _)| *s > start)
+                    .map_or(self.total, |(s, _, _)| *s);
+                let done = cursor >= seg_end && seg_end > start;
+                if reserved > cursor && self.state == TaskState::Downloading {
+                    PieceState::Active
+                } else if done {
+                    PieceState::Done
+                } else if cursor > start {
+                    PieceState::Partial
+                } else {
+                    PieceState::Empty
+                }
+            })
+            .collect()
     }
 }
 
@@ -559,14 +624,6 @@ pub(super) fn resumed_done(id: u32, total: u64) -> u64 {
 }
 
 pub(super) fn parse_url_task(url: &str) -> (Protocol, String) {
-    if let Some(rest) = url.strip_prefix("magnet:") {
-        let dn = rest
-            .split('&')
-            .find_map(|p| p.strip_prefix("dn="))
-            .filter(|s| !s.is_empty())
-            .unwrap_or("bt-task");
-        return (Protocol::Bt, dn.to_string());
-    }
     let proto = if url.starts_with("https://") {
         Protocol::Https
     } else {
@@ -964,16 +1021,9 @@ pub(super) fn pseudo_bt_files(name: &str, total: u64) -> Vec<BtFile> {
     files
 }
 
-/// 从命令窗口输入（本地 .torrent 路径 / 磁力链接）推导任务名。
+/// 从命令窗口输入（本地 .torrent 路径）推导任务名
+/// （磁力链接已随 D59 退役：命令窗口分流臂拒绝，D56 消息臂 ③）。
 pub fn bt_task_name(source: &str) -> String {
-    if let Some(rest) = source.trim().strip_prefix("magnet:") {
-        let dn = rest
-            .split('&')
-            .find_map(|p| p.strip_prefix("dn="))
-            .filter(|s| !s.is_empty())
-            .unwrap_or("bt-task");
-        return dn.to_string();
-    }
     let base = source
         .trim()
         .trim_end_matches('/')
@@ -1038,7 +1088,7 @@ pub(super) const ADD_POOL: [&str; 6] = [
     "https://huggingface.co/deepseek-ai/DeepSeek-R1-Distill-Qwen-7B/resolve/main/model-q4.gguf",
     "https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-linux-x86_64.tar.gz",
     "https://mirrors.edge.kernel.org/fedora/releases/42/Workstation/x86_64/iso/Fedora-Workstation-Live-x86_64-42.iso",
-    "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-amd64.iso",
+    "https://download.gimp.org/gimp/v2.10/linux/gimp-2.10.38-x86_64.tar.zst",
 ];
 
 pub(super) fn default_conns(p: Protocol) -> usize {
@@ -1157,6 +1207,7 @@ pub(super) fn make_chunk_conns_lease(
                 partials[i].min(end - start)
             };
             Connection {
+                id: i + 1,
                 ip: pseudo_ip(seed, i),
 
                 port: pseudo_port(seed, i),
@@ -1184,10 +1235,85 @@ pub(super) fn make_chunk_conns_lease(
 
                 phase: ConnPhase::Connected,
                 phase_in: 0.0,
+                retry_reason: None,
             }
         })
         .collect();
     (conns, x as u32)
+}
+
+/// HTTP 动态分段领用（与产品 ezr planner 段快照同构，FR-05-13/D99⑤）：
+/// 剩余区间 [done, total) 均分为 2×并发 个段（末段吸收余数），
+/// 前 n 条连接各领一段；prefill = true 时领用段 cursor 预推进少量字节
+/// （恢复/暂停态快照形态，网格呈 🟨 部分段）。
+/// 已完成（remain = 0）→ 段表 = [(0, total, total)] 单段全绿
+/// （evt DownloadDone 口径同构），无连接。
+pub(super) fn make_http_leases(
+    total: u64,
+    done_total: u64,
+    n: usize,
+    seed: u64,
+    prefill: bool,
+) -> (Vec<Connection>, Vec<(u64, u64, u64)>) {
+    let done = done_total.min(total);
+    let remain = total.saturating_sub(done);
+    let n_conn = n.max(1);
+    if remain == 0 {
+        return (
+            Vec::new(),
+            if total == 0 {
+                Vec::new()
+            } else {
+                vec![(0, total, total)]
+            },
+        );
+    }
+    let n_seg = (n_conn as u64 * 2).min(remain).max(1);
+    let step = remain / n_seg;
+    let mut segs: Vec<(u64, u64, u64)> = Vec::with_capacity(n_seg as usize);
+    let mut s = done;
+    for i in 0..n_seg {
+        let e = if i + 1 == n_seg { total } else { s + step };
+        segs.push((s, s, e));
+        s = e;
+    }
+    let claim_bytes = if prefill { (remain / 8).max(1) } else { 0 };
+    let partials = spread_bytes(claim_bytes, n_conn, step.max(1));
+    let conns = (0..n_conn)
+        .map(|i| {
+            let (start, _, end) = segs[i];
+            let partial = partials[i].min(end.saturating_sub(start));
+            segs[i].1 = start + partial;
+            Connection {
+                id: i + 1,
+                ip: pseudo_ip(seed, i),
+
+                port: pseudo_port(seed, i),
+
+                client: pseudo_client(seed, i),
+                transport: pseudo_transport(seed, i),
+                win: 0,
+                win_up: 0,
+                start,
+                end,
+                done: partial,
+                speed: 0.0,
+                up_speed: 0.0,
+
+                cum_down: 0,
+                cum_up: 0,
+
+                relevance: pseudo_relevance(seed, i),
+
+                flags: pseudo_flags(seed, i),
+
+                phase: ConnPhase::Connected,
+                phase_in: 0.0,
+                retry_reason: None,
+            }
+        })
+        .collect();
+    (conns, segs)
 }
 
 #[cfg(test)]
@@ -1260,5 +1386,140 @@ mod connection_flags_tests {
                 c.flags
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod http_leases_tests {
+    use super::*;
+
+    #[test]
+    fn leases_partition_remaining_range_and_claim_in_order() {
+        let total = 10_000_000u64;
+        let done = 4_000_000u64;
+        let (conns, segs) = make_http_leases(total, done, 4, 7, false);
+        assert_eq!(conns.len(), 4, "连接数 = 并发");
+        assert_eq!(segs.len(), 8, "段数 = 2×并发");
+        assert_eq!(segs[0].0, done, "段表自已下载前沿起");
+        assert_eq!(
+            *segs.last().unwrap(),
+            (segs.last().unwrap().0, segs.last().unwrap().1, total),
+            "末段吸收余数收口 total"
+        );
+        for (i, c) in conns.iter().enumerate() {
+            assert_eq!(c.id, i + 1, "连接 id 自 1 递增");
+            assert_eq!(c.start, segs[i].0, "第 i 条连接领用第 i 段");
+            assert_eq!(c.end, segs[i].2, "领用段 reserved = 连接 end");
+        }
+        for w in segs.windows(2) {
+            assert_eq!(w[0].2, w[1].0, "段表连续无空洞");
+        }
+        assert!(
+            segs.iter().all(|(s, cur, _)| cur == s),
+            "prefill=false 全部 cursor=start"
+        );
+    }
+
+    #[test]
+    fn leases_completed_task_is_single_done_segment() {
+        let (conns, segs) = make_http_leases(5_000_000, 5_000_000, 4, 7, true);
+        assert!(conns.is_empty(), "已完成无连接");
+        assert_eq!(
+            segs,
+            vec![(0, 5_000_000, 5_000_000)],
+            "DownloadDone 单段全绿快照"
+        );
+    }
+
+    #[test]
+    fn leases_prefill_advances_claimed_cursors_only() {
+        let (conns, segs) = make_http_leases(8_000_000, 2_000_000, 4, 7, true);
+        let claimed: Vec<u64> = conns.iter().map(|c| c.start).collect();
+        let prefill_total: u64 = segs.iter().map(|(s, cur, _)| cur - s).sum();
+        assert!(prefill_total > 0, "prefill=true 至少一段 cursor 预推进");
+        for (i, (s, cur, _)) in segs.iter().enumerate() {
+            if claimed.contains(s) {
+                let c = conns.iter().find(|c| c.start == *s).unwrap();
+                assert_eq!(*cur, s + c.done, "cursor = start + 连接 done: seg {i}");
+            } else {
+                assert_eq!(cur, s, "未领段 cursor=start: seg {i}");
+            }
+        }
+        assert!(
+            segs.iter()
+                .any(|(s, cur, _)| claimed.contains(s) && cur > s),
+            "至少一个领用段呈 🟨 形态"
+        );
+    }
+
+    #[test]
+    fn http_pieces_states_follow_segment_snapshot() {
+        let mut t = crate::app::demo::mk(
+            1,
+            "seg-states.bin",
+            Protocol::Https,
+            "https://example.com/seg-states.bin",
+            "/srv/downloads/seg-states.bin",
+            6_000_000,
+            TaskState::Downloading,
+            0,
+            3,
+            9_000_000.0,
+            "刚刚",
+        );
+        // 手工段快照：seg0 全收 / seg1 在传（reserved>cursor 下载中）/
+        // seg2 零头暂停态 / seg3 未领。
+        t.segments = vec![
+            (0, 1_000_000, 1_000_000),
+            (1_000_000, 1_500_000, 3_000_000),
+            (3_000_000, 3_500_000, 4_500_000),
+            (4_500_000, 4_500_000, 6_000_000),
+        ];
+        let v = t.pieces();
+        assert_eq!(v.len(), 4, "网格 = 段快照长度");
+        assert_eq!(v[0], PieceState::Done, "cursor 收口段 🟩");
+        assert_eq!(v[1], PieceState::Active, "下载中 reserved>cursor 🟦");
+        assert_eq!(v[2], PieceState::Active, "下载中零头段同样 🟦（分配即算）");
+        assert_eq!(
+            v[3],
+            PieceState::Active,
+            "下载中未领段同样 🟦（分配即算，qBt 同源）"
+        );
+        let (x, y, plen) = t.chunk_info();
+        assert_eq!(
+            (x, y, plen),
+            (1, 4, 0),
+            "HTTP chunk_info = (Done 段数, 段总数, 0)"
+        );
+        t.state = TaskState::Paused;
+        let v = t.pieces();
+        assert_eq!(v[1], PieceState::Partial, "暂停后下载臂收口 🟨（落盘零头）");
+        assert_eq!(v[2], PieceState::Partial, "暂停后零头段 🟨");
+        assert_eq!(v[3], PieceState::Empty, "暂停后未领段 ⬜");
+    }
+
+    #[test]
+    fn bt_chunk_info_keeps_block_semantics() {
+        let t = crate::app::demo::mk(
+            2,
+            "bt-blocks.bin",
+            Protocol::Bt,
+            "/srv/torrents/bt-blocks.bin.torrent",
+            "/srv/downloads/bt-blocks.bin",
+            4_000_000,
+            TaskState::Downloading,
+            1_000_000,
+            4,
+            2_000_000.0,
+            "刚刚",
+        );
+        let (x, y, plen) = t.chunk_info();
+        assert_eq!(plen, 256 * 1024, "BT 块大小 256 KB");
+        assert_eq!(
+            u64::from(y),
+            4_000_000_u64.div_ceil(256 * 1024),
+            "BT 总块数 ceil"
+        );
+        assert!(x <= y, "已完成块 ≤ 总块数");
     }
 }

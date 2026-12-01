@@ -2,9 +2,31 @@ use crossterm::event::{KeyCode, KeyModifiers};
 
 use super::*;
 
+/// .torrent 路径形态判定（与产品 ezr torrent_path_like 同构）：
+/// 以 .torrent 结尾且形似本地路径（/ ./ ../ ~/ 或含 /）。
+pub(crate) fn torrent_path_like(token: &str) -> bool {
+    token.ends_with(".torrent")
+        && (token.starts_with('/')
+            || token.starts_with("./")
+            || token.starts_with("../")
+            || token.starts_with("~")
+            || token.contains('/'))
+}
+
+fn expand_tilde(token: &str) -> String {
+    match token.strip_prefix('~') {
+        Some(rest) => {
+            let home = std::env::var("HOME").unwrap_or_else(|_| "/".to_string());
+            format!("{home}{rest}")
+        }
+        None => token.to_string(),
+    }
+}
+
 /// 命令窗口：多行文本框 + 确定按钮。
 ///
-/// - 输入 http(s) URL / 本地 torrent 文件路径 / 磁力链接；
+/// - 输入 http(s) URL / 本地 torrent 文件路径（磁力链接已随 D59 退役，
+///   分流臂拒绝：错误窗口「暂不支持该类型的链接」）；
 /// - Enter 确认分流（= 触发左侧第一个按钮 [确定] 的 click）；
 /// - Shift+Enter（kitty 协议 CSI 13;2u 可区分上报）或 Alt+Enter（ESC 前缀，
 ///   普通终端降级可用）在文本框内换行；
@@ -42,6 +64,9 @@ impl App {
     }
 
     /// 确认：取第一个非空行，按类型分流打开对应添加对话框
+    /// （与产品 ezr cmd_confirm 同构：http(s) → HTTP 添加；.torrent 路径
+    /// 读取失败 → 错误窗口「无法读取种子文件」；其余 → 错误窗口
+    /// 「暂不支持该类型的链接」，D56 消息臂 ③/D59 磁力链退役）。
     pub(super) fn cmd_confirm(&mut self) {
         let lines = self.cmd.trim_lines();
         let Some(input) = lines.first().cloned() else {
@@ -57,9 +82,14 @@ impl App {
         self.close_cmd_window();
         if input.starts_with("http://") || input.starts_with("https://") {
             self.open_add_dialog_with(&input);
+        } else if torrent_path_like(&input) {
+            if std::path::Path::new(&expand_tilde(&input)).is_file() {
+                self.open_add_bt_dialog_with(&input);
+            } else {
+                self.open_error_window("无法读取种子文件");
+            }
         } else {
-            // 本地 torrent 路径 / 磁力链接 → 添加任务：BT
-            self.open_add_bt_dialog_with(&input);
+            self.open_error_window("暂不支持该类型的链接");
         }
     }
 
@@ -241,5 +271,70 @@ impl App {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod cmd_route_tests {
+    use super::*;
+
+    fn confirm_input(input: &str) -> App {
+        let mut app = App::new();
+        app.open_cmd_window();
+        app.cmd.line_mut().set(input.to_string());
+        app.cmd_confirm();
+        app
+    }
+
+    #[test]
+    fn torrent_path_like_predicate_matches_product() {
+        assert!(torrent_path_like("/srv/t/a.torrent"));
+        assert!(torrent_path_like("./a.torrent"));
+        assert!(torrent_path_like("../a.torrent"));
+        assert!(torrent_path_like("~/a.torrent"));
+        assert!(torrent_path_like("dir/a.torrent"));
+        assert!(!torrent_path_like("plain.torrent"));
+        assert!(!torrent_path_like("/srv/t/a.zip"));
+    }
+
+    #[test]
+    fn http_url_routes_to_add_dialog() {
+        let app = confirm_input("https://example.com/a.bin");
+        assert!(app.dialog.is_some(), "http(s) → 添加任务：HTTP(S)");
+        assert!(!app.err_open, "无错误窗口");
+    }
+
+    #[test]
+    fn magnet_link_rejected_to_error_window() {
+        let app =
+            confirm_input("magnet:?xt=urn:btih:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b&dn=x");
+        assert!(app.err_open, "磁力链接分流臂退役（D59）→ 错误窗口");
+        assert_eq!(app.err_msg, "暂不支持该类型的链接", "D56 消息臂 ③ 钦定文案");
+        assert!(app.dialog.is_none(), "不开 BT 对话框");
+    }
+
+    #[test]
+    fn missing_torrent_file_rejected_to_error_window() {
+        let app = confirm_input("/nonexistent-ezr-demo/x.torrent");
+        assert!(app.err_open, "种子不可读 → 错误窗口（产品同构）");
+        assert_eq!(app.err_msg, "无法读取种子文件");
+        assert!(app.dialog.is_none());
+    }
+
+    #[test]
+    fn existing_torrent_file_routes_to_bt_dialog() {
+        let dir = std::env::temp_dir().join("ezr-demo-cmd-test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("ezr-route-check.torrent");
+        std::fs::write(&path, b"d4:infod6:lengthi1eee").unwrap();
+        let app = confirm_input(&path.to_string_lossy());
+        std::fs::remove_file(&path).ok();
+        assert!(app.dialog.is_some(), "存在的 .torrent 路径 → 添加任务：BT");
+        assert!(!app.err_open);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().torrent.value,
+            path.to_string_lossy(),
+            "BT 对话框种子来源预填输入路径"
+        );
     }
 }

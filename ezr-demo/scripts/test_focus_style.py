@@ -90,11 +90,14 @@ def top_border_fg(screen, title: str):
 
 
 def bottom_border_fg(screen, title: str):
-    """面板底边框中段前景色。
+    """面板底左角 ╰ 前景色。
 
     以 title 所在面板的左边框列为锚（标题行向左找 ╭），沿该列向下收集全部
-    底左角 ╰，取**最后一个**——用于顶边框被浮层遮挡的面板：对话框盖住
-    并发面板标题时，用同列的任务详情标题作锚，最后一个 ╰ 即并发面板底角。"""
+    底左角 ╰，取**最后一个**的自身前景色——用于顶边框被浮层遮挡的面板：
+    对话框盖住并发面板标题时，用同列的任务详情标题作锚，最后一个 ╰ 即并发
+    面板底角。注意：并发面板出现横向滚动条时（HTTP 信息列使内容宽 47 ＞
+    视口，FR-05-13 v1.2/D94），底边框行 = 滚动条行，─ 段采样不可用，故直接
+    取角落 ╰ 自身颜色。"""
     for y in range(screen.lines):
         row, cols = row_cells(screen, y)
         idx = row.find(title)
@@ -111,29 +114,10 @@ def bottom_border_fg(screen, title: str):
                 ch = screen.buffer[yy][left_col].data
                 if ch in "╰└":
                     bottom_rows.append(yy)
-                elif ch in "╯┘" and yy > y + 1:
-                    # 同列的右下角（相邻面板右缘）——继续找
-                    continue
             if not bottom_rows:
                 return None
-
-            def dash_run(yy):
-                """该行从左边框列右侧起的连续 ─ 长度（真实面板底边框 ≥ 30，
-                toast 等内容干扰的孤立 ╰ 行 ≈ 0，取最长者去噪）。"""
-                n = 0
-                for x in range(left_col + 1, screen.columns):
-                    if screen.buffer[yy][x].data == "─":
-                        n += 1
-                    else:
-                        break
-                return n
-
-            yy = max(bottom_rows, key=dash_run)
-            for x in range(left_col + 1, screen.columns):
-                c = screen.buffer[yy][x].data
-                if c == "─":
-                    return screen.buffer[yy][x].fg
-            return None
+            yy = bottom_rows[-1]
+            return screen.buffer[yy][left_col].fg
     return None
 
 
@@ -301,7 +285,9 @@ def scenario_scrollbars():
         V.check("G1d 列表滚动条含 ║ 滑块", "║" in col, repr(col[:50]))
 
     # pieces 弹窗：边框绿色高亮（与主面板高亮色统一）+ 滚动条 ↑↓║
-    _, screen2 = V.run(120, 44, 5.0, keys=["p"], key_delay_frac=0.4)
+    # 动态分段口径（FR-05-13/D99⑤）：HTTP 弹窗网格 = 段快照（16 格单行无滚动条）
+    # → End 选中 sintel（BT 15984 块，多行网格）驱动滚动条断言
+    _, screen2 = V.run(120, 44, 5.0, keys=["end", "p"], key_delay_frac=0.4)
     text2 = "\n".join(screen2.display)
     V.check("G2a pieces 弹窗打开（分块状态）", "分块状态" in text2)
     px_fg = top_border_fg(screen2, "分块状态")
@@ -387,9 +373,10 @@ def scenario_keys():
     all_text = "\n".join("\n".join(rows) for _, rows in samples)
     V.check("I1 HTTP 任务按 B 提示仅 BT 可断开（原 Ctrl+B 语义）",
             "仅 BT 任务支持断开并发连接（B）" in all_text)
-    samples2, _ = V.run(120, 44, 5.0, keys=["t"], key_delay_frac=0.4)
+    # 页签循环键 = ] / [（T 现为 trackers 弹窗，v1.9/FR-02-31 语义迁移后聚合）
+    samples2, _ = V.run(120, 44, 5.0, keys=["]"], key_delay_frac=0.4)
     text2 = "\n".join(samples2[-1][1])
-    V.check("I2 T 切换到已完成页签（原 Tab 语义迁移）", "已完成 (" in text2)
+    V.check("I2 ] 切换到已完成页签（页签循环键 FR-01-117）", "已完成 (" in text2)
     V.check("I3 已完成任务页签显示（arch 做种中可见）", "archlinux-x86_64" in text2)
 
 
@@ -407,7 +394,9 @@ def scenario_unify_scroll():
             d1 is not None and is_green(d1[3]), str(d1))
 
     # J2 校验下拉浮层：边框绿色（原青色 → 与主面板聚焦色统一）
-    _, s2 = V.run(120, 44, 6.0, keys=["a", V.FEDORA_URL, "ctrlj", "tab", "tab", "tab", "enter"],
+    # 字段序 URL0/保存到1/并发2/下载限速3/校验4：tab×4 到校验行（v1.15 限速字段加入）
+    _, s2 = V.run(120, 44, 6.0,
+                  keys=["a", V.FEDORA_URL, "ctrlj", "tab", "tab", "tab", "tab", "enter"],
                   key_delay_frac=0.3)
     d2 = top_border_fg(s2, "校验算法")
     V.check("J2 校验下拉浮层边框绿色（与主面板高亮统一）",

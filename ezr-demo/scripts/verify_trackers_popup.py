@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """verify_trackers_popup.py — T trackers 弹窗修复/改版的 PTY 级自验证。
 
-  T1 种子任务（sintel，自带 2 tracker）：弹窗 90×22 居中；列 = #/URL/状态/Peers/
+  T1 种子任务（sintel，自带 2 tracker）：弹窗 94×22 居中；列 = #/URL/状态/Peers/
      Seeds/消息（qBittorrent 口径）；两条 tracker 可见；无 wss://；http 行含
      VS15 反终端自动链接标记（udp 行无）；明细行间细线分隔
   T2 新增 BT 任务（trackers 留空确认）：T 弹窗非空 = 4 条默认 tracker
      （回归：旧版面板预填不入库 → 弹窗空）；47 字符 URL 在 44 列宽自动折行
      （首行 …:1337/annou + 续行 nce）；续行与首行同为 FG 色（无 DIM 续行）；
      底部无提示行（v1.11）；4 条 tracker 间 3 条细线分隔；右 padding = 左 padding
-  T3 wss:// 拒绝：修改 BT 对话框 Tab×6 导航至 trackers → End+退格清空 → 键入
-     wss://bad.example 单行 → Tab×1 至「确定」→ Enter → 拒绝 toast、对话框不关闭
-     （v1.9 FR-02-31 wss 拒绝；焦点模型修复后 char/backspace/key/paste 四表统一
-     trackers_focus() 编号，键盘导航不依赖鼠标坐标）
+  T3 ftp:// 拒绝：修改 BT 对话框 Tab×6 导航至 trackers → End+退格清空 → 键入
+     ftp://bad.example 单行 → Tab×1 至「确定」→ Enter → 拒绝 toast、对话框不关闭
+     （tracker scheme 白名单 = http(s)/ws(s)/udp，v1.45 FR-02-21 v1.15：ws(s)
+     已入白名单，仍在白名单外的 ftp 被拒绝；焦点模型修复后 char/backspace/key/
+     paste 四表统一 trackers_focus() 编号，键盘导航不依赖鼠标坐标）
 
 用法: python3 scripts/verify_trackers_popup.py [程序路径]
 """
@@ -19,7 +20,13 @@ import sys
 import time
 
 ROWS, COLS = 44, 120
-TORRENT = "/srv/torrents/ubuntu-24.04.2-desktop-amd64.iso.torrent"
+# 种子路径：分流入口带读取校验（与产品 cmd_confirm 同构，不可读 → 错误窗口）——
+# 脚本运行时落一个真实 .torrent 文件供分流臂读取
+import os as _os
+import tempfile as _tempfile
+TORRENT_DIR = _tempfile.mkdtemp(prefix="ezr-tgi-")
+TORRENT = _os.path.join(TORRENT_DIR, "ubuntu-24.04.2-desktop-amd64.iso.torrent")
+_os.close(_os.open(TORRENT, _os.O_CREAT | _os.O_WRONLY, 0o644))
 VS15 = "\ufe0e"
 
 BAD = 0
@@ -46,6 +53,10 @@ CONT = mod.CONT
 
 exec(compile(open('scripts/verify_phase2_ui.py').read().split('def main()')[0].replace(
     'if __name__ == "__main__":\n    sys.exit(main())', ''), 'vtp', 'exec'))
+
+# vp2 头部自带同名 TORRENT 常量会覆盖上文定义——在其后重置为本脚本运行时
+# 生成的真实 .torrent 文件（分流入口带读取校验，与产品 cmd_confirm 同构）
+TORRENT = _os.path.join(TORRENT_DIR, "ubuntu-24.04.2-desktop-amd64.iso.torrent")
 
 
 def popup_cells(s):
@@ -163,7 +174,7 @@ def main():
     finally:
         s.close()
 
-    print("== T3 wss:// 拒绝（FR-02-31）==")
+    print("== T3 ftp:// 拒绝（白名单外 scheme；FR-02-21 v1.15）==")
     s = Session(program)
     try:
         s.rd(3.0)                         # 等 neovim 后期处理 toast（~2.2s 起 3s）消退
@@ -182,11 +193,11 @@ def main():
                 s.send(b"\t", 0.22)       # Tab×6: focus 0→6（trackers）
             s.send(b"\x1b[F", 0.3)        # End → to_last（末行尾）
             s.send(b"\x7f" * 80, 0.6)     # 退格清空 trackers 既有内容
-            s.send(b"wss://bad.example", 0.5)
+            s.send(b"ftp://bad.example", 0.5)
             s.send(b"\t", 0.25)           # Tab focus 6→7（确定）
             s.send(b"\r", 0.7)            # Enter = 确认 → tracker_reject 命中 wss → 拒绝
             scr = s.screen()
-            check("T3 wss 行被拒绝（对话框保持打开）", "修改任务：BT" in scr)
+            check("T3 ftp 行被拒绝（对话框保持打开）", "修改任务：BT" in scr)
             check("T3 拒绝 toast（不支持的 tracker 协议）",
                   "不支持的 tracker 协议" in scr)
         s.send(b"\x1b", 0.4)              # Esc 关闭（不落库）

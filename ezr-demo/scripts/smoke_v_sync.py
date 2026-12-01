@@ -84,7 +84,8 @@ total_bad += smoke("添加对话框 6 字段", [b"a", URL, b"\n"], lambda t: [
     ("底部提示行已删除（需求修订）", "校验码留空 = 不校验" not in t),
 ])
 
-total_bad += smoke("代理下拉", [b"a", URL, b"\n", b"\t", b"\t", b"\t", b"\t", b"\t", b"\r"],
+# 字段序（URL0/保存到1/并发2/下载限速3/校验4/校验码5/代理6）：tab×6 到代理行
+total_bad += smoke("代理下拉", [b"a", URL, b"\n", b"\t", b"\t", b"\t", b"\t", b"\t", b"\t", b"\r"],
                    lambda t: [
     ("下拉标题「选择代理」", "选择代理" in t),
     ("直连选项", "直连" in t),
@@ -98,14 +99,14 @@ total_bad += smoke("修改对话框", [b"m"], lambda t: [
     ("底部提示已删除（需求修订）", "确定后立即生效" not in t),
 ])
 
-total_bad += smoke("清已完成（状态级）", [b"t", b"c"], lambda t: [
+total_bad += smoke("清已完成（状态级）", [b"]", b"c"], lambda t: [
     ("ffmpeg 已被清理", "ffmpeg-master" not in t),
     ("做种任务保留（C 只清已完成）", "archlinux" in t and "做种中" in t),
 ])
 
 # 空态引导：正在下载页签逐个删除后（借 D 对话框路径太长，此处直验渲染分支文案已在代码内），
 # 改验「区域过小」之外的空态文案——已完成页签仅剩做种任务时不清空，跳过该路径。
-total_bad += smoke("修改对话框·已完成拒绝", [b"t", b"\x1b[B", b"m"], lambda t: [
+total_bad += smoke("修改对话框·已完成拒绝", [b"]", b"\x1b[B", b"m"], lambda t: [
     ("已完成任务按 m → toast 拒绝", "已完成任务不可修改" in t or "修改任务：HTTP(S)" not in t),
 ])
 

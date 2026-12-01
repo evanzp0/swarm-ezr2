@@ -17,7 +17,17 @@ pub(super) fn mk(
     created: &str,
 ) -> Task {
     let piece = chunk_size(protocol);
-    let (mut connections, chunk_done) = make_chunk_conns(total, done, conns, piece, id as u64);
+    let (mut connections, chunk_done, segments, downloaded) = if protocol.is_bt() {
+        let (conns, x) = make_chunk_conns(total, done, conns, piece, id as u64);
+        (conns, x, Vec::new(), done.min(total))
+    } else {
+        // HTTP 动态分段领用（FR-05-13/D99⑤）：恢复态（done>0）预推进 cursor
+        // 形成部分段形态；已完成（remain=0）→ 单段全绿快照、无连接。
+        let (conns, segs) = make_http_leases(total, done, conns, id as u64, done > 0);
+        let prefill: u64 = segs.iter().map(|(s, c, _)| c.saturating_sub(*s)).sum();
+        let downloaded = done.saturating_add(prefill).min(total);
+        (conns, 0, segs, downloaded)
+    };
     if state == TaskState::Completed {
         connections.clear();
     }
@@ -28,7 +38,6 @@ pub(super) fn mk(
             c.speed = per;
         }
     }
-    let downloaded = done.min(total);
     Task {
         id,
         name: name.to_string(),
@@ -43,6 +52,7 @@ pub(super) fn mk(
         concurrency: conns,
         connections,
         chunk_done,
+        segments,
         seeders: 0,
         tracker_seeds: None,
         tracker_peers: None,
@@ -115,7 +125,7 @@ pub(super) fn demo_tasks() -> Vec<Task> {
             3,
             "archlinux-x86_64-2026.02.01.iso",
             Protocol::Bt,
-            "magnet:?xt=urn:btih:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b&dn=archlinux",
+            "/srv/torrents/archlinux-x86_64-2026.02.01.iso.torrent",
             "/srv/downloads/archlinux-x86_64-2026.02.01.iso",
             4_320_000_000,
             TaskState::Seeding,
@@ -260,7 +270,7 @@ pub(super) fn demo_tasks() -> Vec<Task> {
             14,
             "sintel-4k-2160p-x265.mkv",
             Protocol::Bt,
-            "magnet:?xt=urn:btih:c12fe1c06bba254a9dc9f519b335aa7c1366a6b6&dn=sintel-4k",
+            "/srv/torrents/sintel-4k-2160p-x265.mkv.torrent",
             "/srv/downloads/sintel-4k-2160p-x265.mkv",
             4_190_000_000,
             TaskState::Downloading,

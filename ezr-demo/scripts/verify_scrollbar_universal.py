@@ -12,7 +12,7 @@
   P10b    按住期间保持高亮；拖出箭头 = 取消高亮
   P11-P12 滑块拖拽 = 比例滚动（拖到轨道顶 → 回到首行、滑块贴顶）
   P13     轨道点击 = 朝点击方向整页滚动
-  P14-P15 键盘 →/← = 并发面板横向滚动（IP 列移出/移回，累计上传移入）
+  P14-P15 键盘 →/← = 并发面板横向滚动（地址列移出/移回，累计上传移入）
   P16     水平滑块拖到最左 = 横向偏移归零
   Q1-Q5   pieces 弹窗：同组件同行为——↓ 点击滚动网格、拖滑块窗口不动
           （修复：拖滚动条误移窗口）、滑块拖到底 = 末页吸附
@@ -154,10 +154,13 @@ def conns_first_data(t, title_y, bot_y):
 
 
 def conns_header(t, title_y, bot_y):
-    """并发面板表头行文本（含列名；窗口 = 面板内框 71..119 列），无则 None。"""
+    """并发面板表头行文本（含列名；窗口 = 面板内框 71..119 列），无则 None。
+
+    横向滚动后「下载速度」可能整列移出视野——按任一已知列表头识别。"""
+    tokens = ("下载速度", "上传速度", "累计下载", "累计上传", "客户端", "相关度", "协议")
     for y in range(title_y + 1, bot_y):
         s = t.text(y, 71, 119)
-        if "下载速度" in s:
+        if any(tok in s for tok in tokens):
             return s
     return None
 
@@ -327,19 +330,21 @@ def main():
                       f"no track below thumb at {track_below}")
 
         # ---- P14/P15：键盘 →/← 横向滚动 ----
+        # BT 九列表宽 123（v1.17）＞ 视口：→×30（步长 2 = 60 列）后地址/标志
+        # 移出、累计上传移入；←×40 回最左地址回视野
         t.click(95, (title_y + bot_y) // 2)   # 点面板中部 = 聚焦（清按压态）
         hdr0 = conns_header(t, title_y, bot_y) or ""
-        for _ in range(6):
-            t.key(b"\x1b[C", 0.06)            # → ×6 = 12 列（钳到 max）
+        for _ in range(30):
+            t.key(b"\x1b[C", 0.04)            # → ×30 = 60 列
         hdr_r = conns_header(t, title_y, bot_y) or ""
-        check("P14 → 键横向滚动：IP 列移出、累计上传列移入",
-              "IP" not in hdr_r and "累计上传" in hdr_r,
+        check("P14 → 键横向滚动：地址列移出、累计上传列移入",
+              "地址" not in hdr_r and "累计上传" in hdr_r,
               f"before={hdr0.strip()[:28]!r} after={hdr_r.strip()[:28]!r}")
-        for _ in range(6):
-            t.key(b"\x1b[D", 0.06)            # ← ×6 回最左
+        for _ in range(45):
+            t.key(b"\x1b[D", 0.04)            # ← ×45 回最左（钳到 0）
         hdr_b = conns_header(t, title_y, bot_y) or ""
-        check("P15 ← 键横向滚回：IP 列回到视野",
-              hdr_b.strip().startswith("IP"), repr(hdr_b.strip()[:16]))
+        check("P15 ← 键横向滚回：地址列回到视野",
+              hdr_b.strip().startswith("地址"), repr(hdr_b.strip()[:16]))
 
         # ---- P16：水平滑块拖到最左 ----
         if xa is not None:
@@ -365,8 +370,8 @@ def main():
                 time.sleep(0.4)
                 t.read_all()
                 hdr_l = conns_header(t, title_y, bot_y) or ""
-                check("P16 水平滑块拖到最左 = 横向偏移归零（IP 回视野）",
-                      hdr_l.strip().startswith("IP"), repr(hdr_l.strip()[:16]))
+                check("P16 水平滑块拖到最左 = 横向偏移归零（地址回视野）",
+                      hdr_l.strip().startswith("地址"), repr(hdr_l.strip()[:16]))
             else:
                 check("P16 水平滑块拖到最左 = 横向偏移归零", False, "thumb not found")
     finally:
@@ -377,6 +382,9 @@ def main():
     try:
         time.sleep(1.4)
         t2.read_all()
+        # 动态分段口径（FR-05-13/D99⑤）：HTTP 弹窗网格 = 段快照（2×并发 16 格，
+        # 单行无滚动条）→ End 选中 sintel（BT 15984 块，多行网格）驱动滚动条交互
+        t2.key(b"\x1b[F", 0.4)
         t2.key(b"p", 0.8)
         p_title = next((y for y in range(t2.nrows) if "分块状态" in t2.text(y)), None)
         check("Q1 pieces 弹窗打开", p_title is not None)

@@ -39,6 +39,7 @@ impl App {
                         t.base_speed * bw * rng.range(0.92, 1.08)
                     };
                     let n = t.connections.len().max(1) as f64;
+                    let mut task_bytes: u64 = 0;
                     for c in t.connections.iter_mut() {
                         if c.phase == ConnPhase::Connecting {
                             c.phase_in -= dt;
@@ -55,56 +56,114 @@ impl App {
                             c.win += nd;
                             c.cum_down = c.cum_down.saturating_add(nd);
                             c.done += nd;
+                            task_bytes += nd;
                             frame_dl_bytes += nd;
                         }
                     }
+                    if t.protocol.is_bt() {
+                        let piece = chunk_size(t.protocol);
+                        let y = chunk_total(t.total, piece) as u64;
+                        let k = t
+                            .connections
+                            .iter()
+                            .filter(|c| c.cap() > 0 && c.done >= c.cap())
+                            .count() as u32;
+                        if k > 0 {
+                            let l = t.connections.iter().filter(|c| c.cap() > 0).count() as u32;
+                            let mut next = (t.chunk_done + l) as u64;
+                            for c in t.connections.iter_mut() {
+                                if c.cap() > 0 && c.done >= c.cap() {
+                                    if next < y {
+                                        c.start = next * piece;
+                                        c.end = if next + 1 == y {
+                                            t.total
+                                        } else {
+                                            c.start + piece
+                                        };
+                                        c.done = 0;
 
-                    let piece = chunk_size(t.protocol);
-                    let y = chunk_total(t.total, piece) as u64;
-                    let k = t
-                        .connections
-                        .iter()
-                        .filter(|c| c.cap() > 0 && c.done >= c.cap())
-                        .count() as u32;
-                    if k > 0 {
-                        let l = t.connections.iter().filter(|c| c.cap() > 0).count() as u32;
-                        let mut next = (t.chunk_done + l) as u64;
-                        for c in t.connections.iter_mut() {
-                            if c.cap() > 0 && c.done >= c.cap() {
-                                if next < y {
-                                    c.start = next * piece;
-                                    c.end = if next + 1 == y {
-                                        t.total
+                                        next += 1;
                                     } else {
-                                        c.start + piece
-                                    };
-                                    c.done = 0;
+                                        c.start = 0;
+                                        c.end = 0;
+                                        c.done = 0;
 
-                                    next += 1;
-                                } else {
+                                        c.phase = ConnPhase::Closed;
+                                        c.phase_in = 0.0;
+                                    }
+                                }
+                            }
+                            t.chunk_done += k;
+                        }
+
+                        let inflight: u64 = t
+                            .connections
+                            .iter()
+                            .filter(|c| c.cap() > 0 && c.done < c.cap())
+                            .map(|c| c.done)
+                            .sum();
+                        let mut agg = t.chunk_done as u64 * piece + inflight;
+                        if t.chunk_done as u64 >= y {
+                            agg = t.total;
+                        }
+                        t.downloaded = agg.min(t.total);
+                    } else {
+                        // HTTP 动态分段（FR-05-13/D99⑤，与产品 planner 同构）：
+                        // 完成的段 cursor 收口保留在快照中（Done 臂），连接再领取
+                        // 下一未领段；无未领段可领时连接关闭；下载量逐帧累加。
+                        let finished: Vec<usize> = t
+                            .connections
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, c)| c.cap() > 0 && c.done >= c.cap())
+                            .map(|(i, _)| i)
+                            .collect();
+                        for ci in finished {
+                            let start0 = t.connections[ci].start;
+                            if let Some(si) = t.segments.iter().position(|(s, _, _)| *s == start0) {
+                                t.segments[si].1 = t.segments[si].2;
+                            }
+                            let claimed: Vec<u64> = t
+                                .connections
+                                .iter()
+                                .filter(|c2| c2.is_active() && c2.cap() > 0 && c2.done < c2.cap())
+                                .map(|c2| c2.start)
+                                .collect();
+                            let claim = t
+                                .segments
+                                .iter()
+                                .position(|(s, cur, e)| cur < e && !claimed.contains(s));
+                            match claim {
+                                Some(si) => {
+                                    let (s0, _, e0) = t.segments[si];
+                                    t.segments[si].1 = s0;
+                                    let c = &mut t.connections[ci];
+                                    c.start = s0;
+                                    c.end = e0;
+                                    c.done = 0;
+                                }
+                                None => {
+                                    let c = &mut t.connections[ci];
                                     c.start = 0;
                                     c.end = 0;
                                     c.done = 0;
-
                                     c.phase = ConnPhase::Closed;
                                     c.phase_in = 0.0;
                                 }
                             }
                         }
-                        t.chunk_done += k;
+                        t.downloaded = t.downloaded.saturating_add(task_bytes).min(t.total);
                     }
 
-                    let inflight: u64 = t
-                        .connections
-                        .iter()
-                        .filter(|c| c.cap() > 0 && c.done < c.cap())
-                        .map(|c| c.done)
-                        .sum();
-                    let mut agg = t.chunk_done as u64 * piece + inflight;
-                    if t.chunk_done as u64 >= y {
-                        agg = t.total;
+                    // 信息列重试臂（FR-05-13 v1.2/D94）：卡死任务的在传连接
+                    // 呈「正在重试：连接超时」，恢复/新连接清除。
+                    for c in t.connections.iter_mut() {
+                        c.retry_reason = if stalled && c.cap() > 0 && c.done < c.cap() {
+                            Some("连接超时".to_string())
+                        } else {
+                            None
+                        };
                     }
-                    t.downloaded = agg.min(t.total);
 
                     if !stalled {
                         t.made_progress = true;
@@ -165,13 +224,21 @@ impl App {
                                 t.retry_in = Some(secs);
                                 t.has_slot = true;
                                 if kind == FailKind::Invalidated {
-                                    let total = t.total;
-                                    let n = t.connections.len().max(1);
-                                    let piece = chunk_size(t.protocol);
                                     t.downloaded = 0;
                                     t.chunk_done = 0;
-                                    t.connections =
-                                        make_chunk_conns(total, 0, n, piece, t.id as u64).0;
+                                    if t.protocol.is_bt() {
+                                        let total = t.total;
+                                        let n = t.connections.len().max(1);
+                                        let piece = chunk_size(t.protocol);
+                                        t.connections =
+                                            make_chunk_conns(total, 0, n, piece, t.id as u64).0;
+                                    } else {
+                                        let n = t.connections.len().max(1);
+                                        let (conns, segs) =
+                                            make_http_leases(t.total, 0, n, t.id as u64, false);
+                                        t.connections = conns;
+                                        t.segments = segs;
+                                    }
                                     notices.push(format!(
                                         "⚠ 服务器内容已更新，断点已作废，{}s 后从头重新下载: {}",
                                         secs as u64, t.name
@@ -205,6 +272,12 @@ impl App {
                         t.upload_speed = 0.0;
                         t.running_since = None;
                         t.has_slot = false;
+
+                        // DownloadDone 口径（与产品 evt 同构）：HTTP 动态段收口
+                        // 为单段全绿快照。
+                        if !t.protocol.is_bt() {
+                            t.segments = vec![(0, t.total, t.total)];
+                        }
 
                         let algo = t.checksum.as_ref().map(|c| c.algo);
                         if let Some(algo) = algo {
@@ -320,12 +393,29 @@ impl App {
                             }
 
                             if !t.resumable {
-                                let total = t.total;
-                                let n = t.connections.len().max(1);
-                                let piece = chunk_size(t.protocol);
                                 t.downloaded = 0;
                                 t.chunk_done = 0;
-                                t.connections = make_chunk_conns(total, 0, n, piece, t.id as u64).0;
+                                if t.protocol.is_bt() {
+                                    let n = t.connections.len().max(1);
+                                    let piece = chunk_size(t.protocol);
+                                    t.connections =
+                                        make_chunk_conns(t.total, 0, n, piece, t.id as u64).0;
+                                } else {
+                                    let n = t.connections.len().max(1);
+                                    let (conns, segs) =
+                                        make_http_leases(t.total, 0, n, t.id as u64, false);
+                                    t.connections = conns;
+                                    t.segments = segs;
+                                }
+                            } else if !t.protocol.is_bt() && t.segments.is_empty() {
+                                let n = t.connections.len().max(1);
+                                let (conns, segs) =
+                                    make_http_leases(t.total, t.downloaded, n, t.id as u64, true);
+                                let prefill: u64 =
+                                    segs.iter().map(|(s, c, _)| c.saturating_sub(*s)).sum();
+                                t.connections = conns;
+                                t.segments = segs;
+                                t.downloaded = t.downloaded.saturating_add(prefill).min(t.total);
                             }
                             t.state = TaskState::Downloading;
                             t.queued_since = None;

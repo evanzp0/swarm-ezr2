@@ -79,8 +79,16 @@ pub(crate) fn task_lines(
 
     let known = t.size_known();
 
+    // 列表百分比（与产品 ezr display_percent 同构）：未收满一律地板到 0.1%
+    // （99.96% 四舍五入会显示成 100.0%，伴随尾部传输被读作「100% 后还在继续
+    // 下载」）；收满即精确 100.0%。
+    let display_percent = if t.downloaded < t.total {
+        (t.progress() * 1000.0).floor() / 10.0
+    } else {
+        t.progress() * 100.0
+    };
     let pct_txt = if known {
-        format!("{:>5.1}%", t.progress() * 100.0)
+        format!("{:>5.1}%", display_percent)
     } else {
         "    ?%".to_string()
     };
@@ -151,7 +159,8 @@ pub(crate) fn task_lines(
 
                 None => match t.fail_kind {
                     Some(FailKind::Fatal) | Some(FailKind::Verify) => "不自动重试".to_string(),
-                    _ => "已达上限".to_string(),
+                    _ if t.retries >= t.max_retries => "已达上限".to_string(),
+                    _ => "不自动重试".to_string(),
                 },
             };
             l3.push(Span::styled(retry, Style::default().fg(RED)));

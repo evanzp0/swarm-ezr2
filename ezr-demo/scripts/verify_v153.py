@@ -10,7 +10,8 @@ D. BT 对话框「按顺序下载」复选项：添加 78×29 / 修改 78×27 / 
    Space·Enter 切换 / 确认落库 / 重开预填（FR-02-39/D76）
 E. 帮助窗口【任务列表】组 SR/LT 条目（FR-02-38 v1.21/D77）
 
-用法：python3 scripts/verify_v153.py [program]（默认 ./target/debug/ezr-tui-demo）
+用法：python3 scripts/verify_v153.py [program]
+（默认 target/release 构建，缺失时回退 bin/ 随包预编译副本，与 verify_ezr.py 同口径）
 """
 import os
 import pty
@@ -127,7 +128,16 @@ def dialog_height(raw_rows, title):
 
 
 def main():
-    program = sys.argv[1] if len(sys.argv) > 1 else "./target/debug/ezr-tui-demo"
+    _here = os.path.dirname(os.path.abspath(__file__))
+    _build = os.path.join(_here, "..", "target", "release", "ezr-tui-demo")
+    _fallback = os.path.join(_here, "..", "bin", "ezr-tui-demo")
+    default_prog = _build if os.path.exists(_build) else _fallback
+    program = sys.argv[1] if len(sys.argv) > 1 else default_prog
+
+    # 命令窗口分流入口带读取校验（与产品 cmd_confirm 同构）——运行时落真实
+    # .torrent fixture 供 D 场景分流臂读取
+    with open("/tmp/v153-fixture.torrent", "wb") as f:
+        f.write(b"d4:infod6:lengthi1eee")
 
     s = Session(program)
     try:

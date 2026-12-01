@@ -25,10 +25,33 @@ const PIECES_W: u16 = 68;
 const PIECES_H: u16 = 20;
 
 pub(crate) fn draw_pieces(f: &mut Frame, app: &mut App, area: Rect) {
-    let (name, proto, conc, x, y, states) = {
+    let (name, proto, meta, conc, x, y, states, is_bt) = {
         let snap = app.sel_task().map(|t| {
-            let (x, y, _piece) = t.chunk_info();
-            (t.name.clone(), t.protocol, t.concurrency, x, y, t.pieces())
+            let (x, y, _plen) = t.chunk_info();
+            // 元信息行（与产品 ezr pieces.rs 同构，D99⑤）：BT = 块大小；
+            // HTTP = <已下载>/<总字节> · 动态分段（无块口径）。
+            let meta = if t.protocol.is_bt() {
+                format!("块大小 {}", chunk_size_label(t.protocol))
+            } else {
+                format!(
+                    "{}/{} · 动态分段",
+                    fmt_size(t.downloaded),
+                    fmt_size(t.total)
+                )
+            };
+            // 「并发」= 实际并发连接数（与并发面板行数同口径），
+            // 非任务设置的最高并发数（D99⑤）。
+            let conc = app.conns_actual_of(t);
+            (
+                t.name.clone(),
+                t.protocol,
+                meta,
+                conc,
+                x,
+                y,
+                t.pieces(),
+                t.protocol.is_bt(),
+            )
         });
         let Some(snap) = snap else {
             app.close_pieces();
@@ -99,7 +122,13 @@ pub(crate) fn draw_pieces(f: &mut Frame, app: &mut App, area: Rect) {
 
     if app.pieces_follow {
         app.pieces_follow = false;
-        let frontier = x as usize / cols;
+        // 前沿定位（与产品 ezr 同构）：首个非 Done 段所在行居中
+        // （非 x/cols 已完成计数口径）。
+        let frontier = states
+            .iter()
+            .position(|s| *s != PieceState::Done)
+            .unwrap_or(states.len())
+            / cols;
         app.pieces_scroll = frontier.saturating_sub(grid_h / 2);
     }
     app.pieces_scroll = app.pieces_scroll.min(total_rows.saturating_sub(grid_h));
@@ -116,13 +145,13 @@ pub(crate) fn draw_pieces(f: &mut Frame, app: &mut App, area: Rect) {
         rows[1],
     );
 
+    // 元信息行（与产品 ezr pieces.rs 同构）：BT 单位「块」、HTTP 单位「段」。
+    let unit = if is_bt { "块" } else { "段" };
     let meta = Span::styled(
         format!(
-            "  {} · 块大小 {} · {}/{} 块 · 并发 {}",
+            "  {} · {} · {x}/{y} {unit} · 并发 {}",
             proto.label(),
-            chunk_size_label(proto),
-            x,
-            y,
+            meta,
             conc
         ),
         Style::default().fg(DIM),
@@ -555,7 +584,7 @@ pub(crate) fn help_lines() -> Vec<Line<'static>> {
         kd("SR", "分享率（Share Ratio）：累计上传 ÷ 累计下载（BT 任务做种/下载明细行缩写）"),
         kd("LT", "剩余时间（Left Time）：BT/HTTP 下载完成预计还需时长（明细行缩写）"),
         sec("命令窗口（A）"),
-        kd("输入内容", "http(s) URL / 本地 .torrent 路径 / 磁力链接"),
+        kd("输入内容", "http(s) URL / 本地 .torrent 路径"),
         kd("Enter", "确认分流（= 触发 [确定] 按钮 click；Ctrl+Enter / Ctrl+J 同效）"),
         kd("Shift+Enter", "文本框内换行（需终端支持 kitty 键盘协议；普通终端用 Alt+Enter）"),
         kd("Tab", "文本框 ⇄ [确定] 切换焦点（按钮焦点下 Enter = 确认）"),
@@ -612,9 +641,8 @@ pub(crate) fn help_lines() -> Vec<Line<'static>> {
         sec("trackers 弹窗（T）"),
         kd("↑↓ / PgUp·PgDn", "滚动 tracker 列表（Home / End 跳首/尾）"),
         kd("T / Esc / q", "关闭弹窗（右上角 [✗] 可点击，悬停高亮）"),
-        kd("鼠标拖拽", "按住窗口空白处拖动移动；滚轮滚动列表"),
-        kd("列（qBittorrent 口径）", "# · URL（超宽自动换行）· 状态 · Peers · Seeds · 消息"),
-        kd("URL 类型", "http(s) = HTTP(S)，udp = UDP；运行中显示 peers/seeds 与下轮 announce 倒计时（模拟）"),
+        kd("鼠标拖拽 / 滚轮", "按住窗口空白处拖动移动·滚轮滚动列表（每滚 2 行）"),
+        kd("列（qBt 口径）", "# · URL（自动换行）· 状态 · Peers · Seeds · 消息"),
     ]
 }
 

@@ -14,13 +14,63 @@ chmod +x bin/ezr-tui-demo
 ## 目录结构
 
 - `bin/ezr-tui-demo` — 随包预编译的 release 二进制（x86-64 Linux, stripped；
-  已随变更记录 21 重建，与当前源码一致；如需自行构建见「重新构建」）
+  已随变更记录 45 重建，与当前源码一致；如需自行构建见「重新构建」）
 - `src/` — 全部源码（`src/ui.rs` 布局与渲染、`src/app.rs` 交互与模拟器）
 - `docs/` — 设计文档，含《ezr-demo UI界面及交互设计规范.md》（与实现同步维护）
 - `scripts/` — 回归/验证脚本（见下）
 - `Cargo.toml` / `Cargo.lock` — 构建清单
 
 ## 变更记录（相对上游）
+
+45. **ezr v1.66 UI/交互全面同步（操作者 20261201 指令「把 ezr 中的 ui 和 交互同步给
+    ezr-demo 的代码和文档」；以产品 ezr v1.66 为权威源；ezr-demo 不需要兼容旧版本）**
+    - **① HTTP 动态分段显示口径（phase-05 v1.2/FR-05-13/D83/D99⑤ 同构）**：blocks
+      引擎退役后 HTTP 全量动态分段——详情「分块」行 = `<已下载>/<总字节> · 动态分段`
+      （无块大小口径）；pieces 弹窗元信息 = `<协议> · <dl>/<total> · 动态分段 · x/y 段 ·
+      并发 <实际连接数>`（BT = `块大小 N · x/y 块 · 并发 <实际>`；「并发」= 与并发面板
+      行数同口径的实际连接数，非任务设置并发）；网格 = planner 段快照逐段四色
+      （Done/Active/Partial/Empty，seg_end = 下一段 start 或 total，reserved > cursor
+      且下载中 = 🟦「分配即算」qBt 同源）；打开定位改首个非 Done 段所在行居中；
+      DownloadDone 收口 = `(0,total,total)` 单段全绿快照（evt 同构）
+      - 模型：`Task.segments: Vec<(u64,u64,u64)>`（planner 段快照）+
+        `chunk_info()/pieces()` 协议分臂（BT 块口径不变）；
+        `make_http_leases`（剩余区间均分 2×并发 段 + 连接领用，恢复态 cursor 预推进
+        呈 🟨 快照形态）；sim HTTP 下载改段领取/完成/再领取仿真（下载量逐帧累加、
+        无段可领连接关闭）；修改对话框并发变更/失效重建/排队开工全路径同步
+    - **② 并发面板 HTTP 四列 + 「信息」列（FR-05-13 v1.2/D94 同构）**：
+      `序号`(4)·`下载速度`(12)·`累计下载`(10)·**`信息`(18 末列左对齐)**，内容宽
+      28→**47**；信息 = 连接活动三态 `正在连接...`/`正在接收数据...`/`正在重试：<原因>`
+      （`ConnActivity` 与产品 engine::ConnActivity 同构；demo 卡死任务在传连接呈
+      「正在重试：连接超时」）；序号列改直读 `Connection.id`（任务内 1 起编号）；
+      速度单元格改按累计字节判在传（cum>0 显速度否则 `-`）
+    - **③ 命令窗口磁力链接分流臂退役（D59/D56③ 同构）**：分流 = http(s) URL →
+      添加：HTTP(S)；`.torrent` 路径（`torrent_path_like` 与产品同构判定）→ 读取
+      校验（不可读 → 错误窗口「无法读取种子文件」）→ 添加：BT；**其余（磁力链接
+      等）→ 错误窗口「暂不支持该类型的链接」**；BT 对话框空来源 toast 改
+      `⚠ 请输入种子文件路径`；演示 BT 任务 URL 改 `.torrent` 路径；
+      `parse_url_task`/`bt_task_name` 磁力臂删除；ADD_POOL 磁力条目退役
+    - **④ tracker scheme 白名单 ws(s)（FR-02-21 v1.15 同构）**：白名单 =
+      http/https/ws/wss/udp（大小写不敏感），拒绝 toast 改
+      `⚠ 不支持的 tracker 协议（仅 http(s)/ws(s)/udp）：<url 截尾>`
+    - **⑤ 帮助窗口与产品对齐（84→83 行）**：【命令窗口（A）】「输入内容」去磁力
+      链接；【trackers 弹窗（T）】删除 demo 专属「URL 类型」条目、「列」条目改
+      `列（qBt 口径）` 文案、拖拽条目改「每滚 2 行」口径
+    - **⑥ 列表行微同步（产品 task_lines 同构）**：列表百分比未收满一律地板到
+      0.1%（99.96% 不再四舍五入成 100.0%）；失败倒计时分支改判（非 Fatal/Verify
+      且未达上限 = `不自动重试`，仅达上限显 `已达上限`）；详情类型行 BT 恒
+      「支持断点续传」、校验行 BT 不显示（产品 detail.rs 同构）
+    - 守卫测试 +20（`phase5_sync_tests` 渲染守卫 / `http_leases_tests` 段模型守卫 /
+      `cmd_route_tests` 分流守卫），全套 **cargo test 81P/0F**、clippy --all-targets
+      零警告、fmt 无 diff
+    - **全部 PTY 验证脚本同步并实跑绿**：verify_ezr 十九场景 175 项（含场景 N
+      BT 九列分段窗口、场景 S 动态分段元信息/单段全绿/End 末页改判、场景 C/I
+      焦点序修正等既有腐化修复）、scrollbar_universal 31、phase2_ui、v153、
+      trackers_popup、focus_style 58、popup_integrity 5、overlay_redraw 46、
+      smoke_v_sync、size_move——历史腐化断言（页签键 t→]、掩码 IP /端口后缀、
+      字段序 tab×4、BT 表宽 123 分段滚动、fixture 文件读取校验）一并销项
+    - 文档同步：设计规范头部 v1.63 补记 + §5.3 行 8 / §5.4 列序 / §6.5 元信息行与
+      四色语义 / §6.6 帮助 83 行 / §6.9 校验文案 / §6.11 分流臂 / tracker 白名单
+      （§7 表同步）；**bin/ 预编译二进制已随本记录重建**（release, stripped）
 
 44. **进度条行尾恒空——校验中/后期处理中行尾提示整臂退役（操作者 20261124 bug 轮指令；产品端 ezr 同构修复）**
     - 操作者报告：HTTP 任务填写 SHA-512 校验码，下载完成校验（失败）期间，任务列表
@@ -966,7 +1016,7 @@ python3 scripts/check_overlay_redraw.py     # 浮层翻转零清屏 + 残影检�
 python3 scripts/check_popup_integrity.py    # 浮层边框完整性（理想终端模型）5 项
 python3 scripts/verify_footer_pad_scroll.py # 页脚单行化（toast）+ 滚动修复专项 14 项
 python3 scripts/smoke_v_sync.py             # 冒烟 + v-sync
-python3 scripts/verify_ezr.py               # 全场景回归 169 项
+python3 scripts/verify_ezr.py               # 全场景回归 175 项（十九场景；g 长跑单独跑）
 python3 scripts/verify_phase2_ui.py         # phase2 UI：命令窗口 + BT 文件树/trackers 58 项
 
 31. **功能修订（v1.47：BT 下载显示指标三项——并发 panel 相关度列 + 列表行健康度/分享率）**

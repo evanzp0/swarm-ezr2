@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use crate::multiline::MultiLineBuf;
 use crate::textfield::TextInput;
-use crate::ui::{fmt_size, truncate};
+use crate::ui::fmt_size;
 
 use super::demo::mk;
 use super::model::ADD_POOL;
@@ -23,8 +23,12 @@ fn tracker_reject(lines: &[String]) -> Option<String> {
     lines
         .iter()
         .find(|l| {
-            let s = l.to_lowercase();
-            !(s.starts_with("http://") || s.starts_with("https://") || s.starts_with("udp://"))
+            let s = l.trim().to_lowercase();
+            !(s.starts_with("http://")
+                || s.starts_with("https://")
+                || s.starts_with("ws://")
+                || s.starts_with("wss://")
+                || s.starts_with("udp://"))
         })
         .cloned()
 }
@@ -299,45 +303,15 @@ impl App {
             t.proxy = proxy;
             if changed {
                 let old_speeds: Vec<f64> = t.connections.iter().map(|c| c.speed).collect();
-                let piece = chunk_size(t.protocol);
-
-                let mut done_blocks = t.chunk_done as u64;
-                let mut rem: u64 = 0;
-                for c in t.connections.iter() {
-                    if c.cap() == 0 {
-                        continue;
-                    }
-                    if c.done >= c.cap() {
-                        done_blocks += 1;
-                    } else {
-                        rem += c.done;
-                    }
-                }
-                let y = chunk_total(t.total, piece) as u64;
-                let done_blocks = done_blocks.min(y);
-                let (mut conns_new, x) = make_chunk_conns_lease(
-                    t.total,
-                    done_blocks as u32,
-                    rem,
-                    concurrency,
-                    piece,
-                    t.id as u64,
-                );
+                let (mut conns_new, segs_new) =
+                    make_http_leases(t.total, t.downloaded, concurrency, t.id as u64, false);
                 for (i, c) in conns_new.iter_mut().enumerate() {
                     if let Some(s) = old_speeds.get(i) {
                         c.speed = *s;
                     }
                 }
                 t.connections = conns_new;
-                t.chunk_done = x;
-
-                let rem_new: u64 = t
-                    .connections
-                    .iter()
-                    .filter(|c| c.cap() > 0 && c.done < c.cap())
-                    .map(|c| c.done)
-                    .sum();
-                t.downloaded = (x as u64 * piece + rem_new).min(t.total);
+                t.segments = segs_new;
             }
         }
         self.dialog = None;
@@ -1021,8 +995,8 @@ impl App {
             return;
         };
         self.set_toast(format!(
-            "⚠ 不支持的 tracker 协议（仅 http/https/udp）：{}",
-            truncate(&bad, 44)
+            "⚠ 不支持的 tracker 协议（仅 http(s)/ws(s)/udp）：{}",
+            bad.trim().chars().take(44).collect::<String>()
         ));
         if let Some(d) = self.dialog.as_mut() {
             d.focus_field(focus);
@@ -1035,7 +1009,7 @@ impl App {
         };
         let source = d.torrent.value.trim().to_string();
         if source.is_empty() {
-            self.set_toast("⚠ 请输入种子文件路径或磁力链接");
+            self.set_toast("⚠ 请输入种子文件路径");
             if let Some(d) = self.dialog.as_mut() {
                 d.focus_field(0);
             }

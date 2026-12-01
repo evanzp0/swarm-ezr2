@@ -49,7 +49,14 @@ import time
 import types
 
 ROWS, COLS = 44, 120
-TORRENT = "/srv/torrents/ubuntu-24.04.2-desktop-amd64.iso.torrent"
+# 种子路径：分流入口带读取校验（与产品 cmd_confirm 同构，不可读 → 错误窗口）——
+# 运行时落一个真实 .torrent 文件供分流臂读取
+import os as _os
+import tempfile as _tempfile
+TORRENT = _os.path.join(
+    _tempfile.mkdtemp(prefix="ezr-p2-"), "ubuntu-24.04.2-desktop-amd64.iso.torrent"
+)
+_os.close(_os.open(TORRENT, _os.O_CREAT | _os.O_WRONLY, 0o644))
 
 BAD = 0
 
@@ -138,6 +145,16 @@ def locate_dialog(rows, title):
         return xl, y, xr
     return None
 
+
+
+def find_trackers_panel(rows, xl, yt):
+    """在对话框内动态定位 trackers panel 顶行（v1.53 按顺序下载复选项加入后
+    面板 y 随字段行数变化，硬编码偏移失效）：返回 tr_y 或 None。"""
+    for dy in range(1, 26):
+        seg = rows[yt + dy][xl + 3:xl + 3 + 72].replace(CONT, "")
+        if seg.startswith("╭ trackers "):
+            return yt + dy
+    return None
 
 def bt_listbox(rows, title, add):
     """BT 对话框文件列表框几何：dict(box_x, box_y, box_h, inner_x, inner_y0, sb_col)。"""
@@ -430,11 +447,12 @@ def main():
         pos = locate_dialog(rows, "添加任务：BT")
         if pos is not None:
             xl, yt, _xr = pos
-            # trackers 框 = 并发/下载限速/上传限速/代理行下：Add 布局 y = 列表框底 + 4
-            # （列表框 7 可视行 + 2 边框 = 框高 9；yt+4 = 列表框顶；v1.9 加限速 2 行）
-            tr_y = yt + 4 + 9 + 4            # 列表框顶 +2 行偏移 +框高 9 + 并发/限速×2/代理 4
-            top_tr = rows[tr_y][xl + 3:xl + 3 + 72].replace(CONT, "")
-            check("B-TR trackers panel 标题 = trackers", " trackers " in top_tr, top_tr[:44])
+            # trackers 框位置动态定位（v1.53 按顺序下载复选项加入，字段行数随
+            # 规格演进，硬编码偏移退役）
+            tr_y = find_trackers_panel(rows, xl, yt)
+            top_tr = rows[tr_y][xl + 3:xl + 3 + 72].replace(CONT, "") if tr_y is not None else ""
+            check("B-TR trackers panel 标题 = trackers", tr_y is not None and " trackers " in top_tr,
+                  top_tr[:44])
             check("B-TR trackers 框高 7 = 边框 2 + 5 可视行（底边框 ╰ ╯ 在 tr_y+6）",
                   rows[tr_y + 6][xl + 3] == "╰" and rows[tr_y + 6][xl + 3 + 71] == "╯",
                   f"tr_y+6 = {rows[tr_y + 6][xl + 3:xl + 3 + 72].replace(CONT, '')!r}")
@@ -541,9 +559,9 @@ def main():
             pos = locate_dialog(rows, "修改任务：BT")
             if pos is not None:
                 xl, yt, _xr = pos
-                tr_y = yt + 3 + 8 + 4             # 列表框顶 +2 +框高 8 + 并发/限速×2/代理 4
-                top_tr = rows[tr_y][xl + 3:xl + 3 + 72].replace(CONT, "")
-                check("C-TR trackers panel 标题 = trackers", " trackers " in top_tr,
+                tr_y = find_trackers_panel(rows, xl, yt)
+                top_tr = rows[tr_y][xl + 3:xl + 3 + 72].replace(CONT, "") if tr_y is not None else ""
+                check("C-TR trackers panel 标题 = trackers", tr_y is not None and " trackers " in top_tr,
                       top_tr[:44])
                 check("C-TR trackers 框高 7 = 边框 2 + 5 可视行",
                       rows[tr_y + 6][xl + 3] == "╰" and rows[tr_y + 6][xl + 3 + 71] == "╯",

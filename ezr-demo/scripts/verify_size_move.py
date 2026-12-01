@@ -198,7 +198,11 @@ def main() -> None:
     check("[BT] [下载中] 4.19 GB" in text, "BT 下载中任务行携带总字节")
     check("[HTTP] [已暂停] 328.0 MB" in text, "已暂停任务行携带总字节")
 
-    print("== 场景 C：明细行不再出现 <已下载字节>/<总字节>（无空格 x/y 特征） ==")
+    print("== 场景 C：明细统计行不再出现 <已下载字节>/<总字节>（v1.49 尺寸上移） ==")
+    # 注：详情「分块」行在动态分段口径（FR-05-13/D83）下合法呈现
+    # `<dl>/<total> · 动态分段` 字节对——负向守卫先剔除分块行再断言。
+    stat_lines = [ln for ln in text.splitlines() if "分块" not in ln]
+    stat_text = "\n".join(stat_lines)
     for pair, label in [
         ("GB/6.21 GB", "ubuntu 旧尺寸对"),
         ("MB/? B", "media 旧 x/? B 对"),
@@ -208,7 +212,7 @@ def main() -> None:
         ("MB/4.92 GB", "llama 旧尺寸对"),
         ("GB/4.19 GB", "sintel 旧尺寸对"),
     ]:
-        check(pair not in text, f"明细行无 {label}（{pair}）")
+        check(pair not in stat_text, f"明细行无 {label}（{pair}）")
     check(" · 96.4 MB" not in text and " · 61.8 MB" not in text,
           "已完成明细行不再缀总字节（· 96.4 MB / · 61.8 MB）")
     check("已上传" not in text, "做种明细行无 已上传 <x>/<总>（v1.50 退役）")

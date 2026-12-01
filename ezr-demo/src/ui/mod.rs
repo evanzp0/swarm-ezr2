@@ -6,7 +6,7 @@ use ratatui::{
     Frame,
 };
 
-use crate::app::{App, Panel, TaskState};
+use crate::app::{App, ConnActivity, ConnPhase, Panel, TaskState};
 
 mod cmd;
 mod conns;
@@ -870,8 +870,8 @@ mod conns_flags_tests {
             .join("\n");
         assert_eq!(
             lines.len(),
-            84,
-            "帮助内容 84 行（源码实测基线 83 = 81 + 2 SR/LT 条目，本轮 +1 Ctrl+R 条目 FR-01-119 ⑧ demo 同构）"
+            83,
+            "帮助内容 83 行（与产品 ezr help_lines 同构： trackers 组去掉 demo 专属「URL 类型」条目 + 「输入内容」去磁力链接 D59 + 列/拖拽条目文案对齐）"
         );
         assert!(
             text.contains("Ctrl+R") && text.contains("重新加载配置文件"),
@@ -1469,4 +1469,264 @@ fn sp_txt_omits_parens_when_tracker_unknown() {
         format!("{}/{}", t.seeders, y1),
         "tracker 值未知 → 括号段省略（D78②，qBt total == -1 同款）"
     );
+}
+
+#[cfg(test)]
+mod phase5_sync_tests {
+    use ratatui::{backend::TestBackend, Terminal};
+
+    use super::*;
+
+    fn render_full(app: &mut App, w: u16, h: u16) -> String {
+        let mut term = Terminal::new(TestBackend::new(w, h)).unwrap();
+        term.draw(|f| draw(f, app)).unwrap();
+        term.backend().to_string()
+    }
+
+    fn select_first(app: &mut App, pred: impl Fn(&crate::app::Task) -> bool) -> usize {
+        let idx = app.tasks.iter().position(pred).expect("演示数据含目标任务");
+        app.set_filter(if pred_is_done(&app.tasks[idx]) { 1 } else { 0 });
+        let pos = app
+            .filtered()
+            .iter()
+            .position(|&i| i == idx)
+            .expect("目标在所选页签内");
+        app.selected = pos;
+        pos
+    }
+
+    fn pred_is_done(t: &crate::app::Task) -> bool {
+        t.state.is_done()
+    }
+
+    #[test]
+    fn http_detail_chunk_row_shows_dynamic_segments_label() {
+        let mut app = App::new();
+        select_first(&mut app, |t| {
+            !t.protocol.is_bt() && t.state == TaskState::Downloading && t.resumable
+        });
+        let s = render_full(&mut app, 120, 40);
+        assert!(
+            s.contains(" · 动态分段"),
+            "HTTP 详情分块行 = 字节对 · 动态分段（D83/FR-05-13）: {s}"
+        );
+        assert!(!s.contains("/块"), "HTTP 动态分段无块口径: {s}");
+    }
+
+    #[test]
+    fn bt_detail_chunk_row_keeps_block_label() {
+        let mut app = App::new();
+        select_first(&mut app, |t| {
+            t.protocol.is_bt() && t.state == TaskState::Downloading
+        });
+        let s = render_full(&mut app, 120, 40);
+        assert!(s.contains("/块"), "BT 详情分块行保留块口径: {s}");
+        assert!(
+            s.contains(" · 256 KB/块"),
+            "BT 分块行块大小标签 256 KB: {s}"
+        );
+    }
+
+    #[test]
+    fn http_pieces_popup_meta_uses_segments_and_actual_conns() {
+        let mut app = App::new();
+        select_first(&mut app, |t| {
+            !t.protocol.is_bt() && t.state == TaskState::Downloading && t.resumable
+        });
+        let expected_conns = app
+            .sel_task()
+            .unwrap()
+            .connections
+            .iter()
+            .filter(|c| c.is_active())
+            .count();
+        app.open_pieces();
+        let s = render_full(&mut app, 120, 40);
+        assert!(s.contains("分块状态"), "弹窗标题: {s}");
+        assert!(
+            s.contains(" · 动态分段 · "),
+            "pieces 元信息行动态分段口径: {s}"
+        );
+        assert!(
+            s.contains(&format!("段 · 并发 {expected_conns}")),
+            "「并发」= 实际连接数（D99⑤，非设置值）: {s}"
+        );
+        assert!(!s.contains("块大小"), "HTTP 弹窗无块大小口径: {s}");
+    }
+
+    #[test]
+    fn paused_http_pieces_popup_zero_conns_and_partial_cells() {
+        let mut app = App::new();
+        select_first(&mut app, |t| {
+            !t.protocol.is_bt() && t.state == TaskState::Paused
+        });
+        app.open_pieces();
+        let s = render_full(&mut app, 120, 40);
+        assert!(
+            s.contains("段 · 并发 0"),
+            "暂停任务「并发」= 0（无活跃连接）: {s}"
+        );
+        let grid_line = s
+            .lines()
+            .find(|l| l.contains("🟨") && l.contains("⬜"))
+            .expect("网格行含部分段与未下载段");
+        assert!(
+            !grid_line.contains("🟦"),
+            "非下载中网格无 🟦（图例行除外）: {grid_line}"
+        );
+    }
+
+    #[test]
+    fn bt_pieces_popup_meta_keeps_block_size() {
+        let mut app = App::new();
+        select_first(&mut app, |t| {
+            t.protocol.is_bt() && t.state == TaskState::Downloading
+        });
+        app.open_pieces();
+        let s = render_full(&mut app, 120, 40);
+        assert!(
+            s.contains("块大小 256 KB"),
+            "BT pieces 元信息 = 块大小口径: {s}"
+        );
+        assert!(s.contains(" 块 · 并发 "), "BT pieces 单位「块」: {s}");
+        assert!(!s.contains("段 · "), "BT 弹窗无「段」口径: {s}");
+    }
+
+    #[test]
+    fn http_conns_panel_renders_info_column_with_three_states() {
+        let mut app = App::new();
+        select_first(&mut app, |t| {
+            !t.protocol.is_bt() && t.state == TaskState::Downloading && t.resumable
+        });
+        let ti = app.filtered()[app.selected];
+        let id0 = app.tasks[ti].connections[0].id;
+        assert!(app.tasks[ti].connections[1].id > id0, "连接 id 递增编号");
+        {
+            let t = &mut app.tasks[ti];
+            for c in t.connections.iter_mut() {
+                c.cum_down = c.cum_down.max(1024);
+            }
+        }
+        let s = {
+            let mut term = Terminal::new(TestBackend::new(130, 14)).unwrap();
+            term.draw(|f| draw_conns(f, &mut app, Rect::new(0, 0, 130, 14)))
+                .unwrap();
+            term.backend().to_string()
+        };
+        let head = s
+            .lines()
+            .find(|l| l.contains("序号"))
+            .unwrap_or_else(|| panic!("HTTP 表头缺失: {s}"));
+        assert!(
+            head.contains("信息"),
+            "HTTP 并发面板「信息」列在位（FR-05-13 v1.2/D94）: {head:?}"
+        );
+        let seq = head.find("序号").unwrap();
+        let info = head.find("信息").unwrap();
+        let cum = head.find("累计下载").unwrap();
+        assert!(seq < cum && cum < info, "信息列为末列: {head:?}");
+        assert!(
+            s.contains("正在接收数据..."),
+            "在传连接信息 = 正在接收数据...: {s}"
+        );
+        assert!(
+            s.lines().any(|l| l.contains(&format!("{id0}"))),
+            "序号列 = 连接 id: {s}"
+        );
+    }
+
+    #[test]
+    fn http_conns_info_connecting_and_retrying_arms() {
+        let mut app = App::new();
+        select_first(&mut app, |t| {
+            !t.protocol.is_bt() && t.state == TaskState::Downloading && t.resumable
+        });
+        {
+            let ti = app.filtered()[app.selected];
+            let t = &mut app.tasks[ti];
+            t.connections[0].phase = ConnPhase::Connecting;
+            t.connections[1].retry_reason = Some("连接超时".to_string());
+        }
+        let mut term = Terminal::new(TestBackend::new(130, 14)).unwrap();
+        term.draw(|f| draw_conns(f, &mut app, Rect::new(0, 0, 130, 14)))
+            .unwrap();
+        let s = term.backend().to_string();
+        assert!(s.contains("正在连接..."), "连接臂: {s}");
+        assert!(s.contains("正在重试：连接超时"), "重试臂: {s}");
+    }
+
+    #[test]
+    fn http_info_cell_blank_for_connecting_speed_dash() {
+        let mut app = App::new();
+        select_first(&mut app, |t| {
+            !t.protocol.is_bt() && t.state == TaskState::Downloading && t.resumable
+        });
+        {
+            let ti = app.filtered()[app.selected];
+            let t = &mut app.tasks[ti];
+            for c in t.connections.iter_mut() {
+                c.cum_down = 0;
+            }
+        }
+        let mut term = Terminal::new(TestBackend::new(130, 14)).unwrap();
+        term.draw(|f| draw_conns(f, &mut app, Rect::new(0, 0, 130, 14)))
+            .unwrap();
+        let s = term.backend().to_string();
+        assert!(
+            s.contains("正在连接..."),
+            "cum=0（未传字节）连接信息呈连接臂口径: {s}"
+        );
+    }
+
+    #[test]
+    fn percent_floors_to_tenth_below_full() {
+        let mut app = App::new();
+        let idx = select_first(&mut app, |t| t.state == TaskState::Downloading);
+        {
+            let t = &mut app.tasks[idx];
+            t.total = 1_000_000;
+            t.downloaded = 999_600;
+        }
+        let lines = list::task_lines(&app.tasks[idx], false, 80, 0, 0);
+        let s: String = lines[0].spans.iter().map(|x| x.content.as_ref()).collect();
+        assert!(s.contains("99.9%"), "99.96% 地板到 99.9%: {s}");
+        assert!(!s.contains("100.0%"), "未收满不得 100.0%: {s}");
+        {
+            let t = &mut app.tasks[idx];
+            t.downloaded = 1_000_000;
+        }
+        let lines = list::task_lines(&app.tasks[idx], false, 80, 0, 0);
+        let s: String = lines[0].spans.iter().map(|x| x.content.as_ref()).collect();
+        assert!(s.contains("100.0%"), "收满即 100.0%: {s}");
+    }
+
+    #[test]
+    fn failed_countdown_reaches_cap_only_at_max_retries() {
+        let mut app = App::new();
+        let idx = app
+            .tasks
+            .iter()
+            .position(|t| t.state == TaskState::Failed)
+            .expect("演示数据含失败任务");
+        {
+            let t = &mut app.tasks[idx];
+            t.retry_in = None;
+            t.retries = 1;
+            t.max_retries = 5;
+            t.fail_kind = Some(crate::app::FailKind::Transient);
+        }
+        let lines = list::task_lines(&app.tasks[idx], false, 80, 0, 0);
+        let s: String = lines[2].spans.iter().map(|x| x.content.as_ref()).collect();
+        assert!(
+            s.contains("不自动重试"),
+            "未达上限且非 Fatal/Verify → 不自动重试（产品同构）: {s}"
+        );
+        {
+            let t = &mut app.tasks[idx];
+            t.retries = 5;
+        }
+        let lines = list::task_lines(&app.tasks[idx], false, 80, 0, 0);
+        let s: String = lines[2].spans.iter().map(|x| x.content.as_ref()).collect();
+        assert!(s.contains("已达上限"), "达上限 → 已达上限: {s}");
+    }
 }
