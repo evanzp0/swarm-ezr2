@@ -76,17 +76,43 @@ class RetryBackoffSuite(Suite):
                     raise
 
     def _case_02(self):
-        """QA-RB-02 断连→重试有进展→再断连：列表行显示 1/5（有进展重置）。"""
+        """QA-RB-02 断连→重试有进展→再断连：有进展重置、重试链覆叠续传、不升级任务失败。"""
         @self.case("QA-RB-02")
         def go(env: Env):
-            # disconnect=2000000 + 块 4MB：首连各切 2MB（有进展瞬态失败）
-            env.write_config("[http]\nblock_size_http = 4194304\n")
+            # v1.66 同步（MDM 移植 D86/D93/D97⑤/D99③ + FR-05-02）：引擎连接级重试
+            # 首次立即，有进展重置使反复断连永不耗尽（无退避等待窗、无任务级失败
+            # 升级）；每次重试请求 = 封闭区间、起点 = cursor−64（覆叠 64B 重取）。
+            # http_concurrency=1 钉单连接，速度门控保住「下载中」观察窗；
+            # 断连重试链以 fixture JSONL 请求日志为外部证据（testing 外部证据法）。
+            env.write_config(
+                "[common]\ndownload_slots = 2\n\n"
+                "[http]\nhttp_concurrency = 1\n")
             app = EzrApp(env.home, save_dir=env.save_dir)
             try:
                 add_task_via_dialog(
-                    app, env, env.fixture.url("eight-m.bin?disconnect=2000000"))
-                assert app.wait_for("重试 1/5", 15), "有进展失败应显示重试 1/5"
-                assert app.wait_for("s 后重试", 5)
+                    app, env,
+                    env.fixture.url("eight-m.bin?disconnect=2000000&speed=2000000"))
+                assert app.wait_for("下载中", 15), "有进展断连不升级任务级失败"
+                target = os.path.join(env.save_dir, "eight-m.bin")
+                wait_file_size(target, EIGHT_M, 120, app=app)
+                assert open(target, "rb").read() == expected_content(EIGHT_M), \
+                    "产物逐字节一致"
+                assert_not_in("重试 1/5", app.text()), \
+                    "有进展重置下连接级重试不应升级为任务级失败计数行"
+                ranges = [r.get("range") for r in env.fixture.requests()
+                          if "eight-m.bin" in r["path"]]
+                assert ranges and ranges[0] is None, \
+                    f"首请求 = 不带 Range 的完整 GET（探测即数据流）: {ranges}"
+                assert all(r and re.match(r"bytes=\d+-\d+$", r)
+                           for r in ranges[1:]), \
+                    f"重试请求 = 封闭区间（D99③）: {ranges}"
+                starts = [int(r[len("bytes="):].split("-")[0]) for r in ranges[1:]]
+                assert len(starts) >= 3, f"应有 ≥3 次断连重试链: {ranges}"
+                assert starts[0] == 2_000_000 - 64, \
+                    f"首个重试起点 = cursor−64（D97⑤ 覆叠重取）: {starts}"
+                for prev, cur in zip(starts, starts[1:]):
+                    assert cur - prev == 2_000_000 - 64, \
+                        f"重试链按每轮 2MB−64B 覆叠推进（有进展重置）: {starts}"
             finally:
                 app.graceful_quit()
 
@@ -223,21 +249,35 @@ class RetryBackoffSuite(Suite):
         """QA-RB-10 auto_retry=false + 网络错误：直接停等不自动重试；R 可重试。"""
         @self.case("QA-RB-10")
         def go(env: Env):
+            # v1.66 同步（MDM 移植 D86）：传输中断面在引擎内有进展重置与重试梯，
+            # 「停等」的可复现编排 = fixture 中途下线（全部连接瞬断 → 重试梯
+            # 耗尽 → 唯一任务级 Transient 失败 → auto_retry=false 停等不倒计时）；
+            # fixture 复上线后 R 手动重试走通（下载中）。
             env.write_config("[http]\nauto_retry = false\n")
             app = EzrApp(env.home, save_dir=env.save_dir)
+            fx = env.fixture
             try:
-                # 断连注入 = 网络类瞬态失败
-                add_task_via_dialog(
-                    app, env, env.fixture.url("five-m.bin?disconnect=1000000"))
-                assert app.wait_for("不自动重试", 15), \
-                    "auto_retry=false 时网络错误应直接停等"
+                add_task_via_dialog(app, env, fx.url("five-m.bin?speed=100000"))
+                assert app.wait_for("下载中", 15), "任务应先进入下载中"
+                app.pump(2.0)
+                fx.stop()
+                assert app.wait_for("不自动重试", 60), \
+                    "auto_retry=false 时网络错误应直接停等（引擎重试梯耗尽后）"
                 text = app.text()
                 assert_not_in("s 后重试", text, "不应有自动重试倒计时")
+                fx.start()
                 app.send("r")
-                assert app.wait_for("下载中", 15) or app.wait_for("s 后重试", 15), \
-                    "R 后应可重试（R 后 auto_retry 语义由配置决定，重试路径应激活）"
+                assert app.wait_for("下载中", 30), \
+                    "R 后应可重试（手动重试路径应激活）"
             finally:
                 app.graceful_quit()
+                if not fx.proc:
+                    try:
+                        fx.start()
+                    except Exception:
+                        pass
+                fx.stop()
+
 
 
 if __name__ == "__main__":

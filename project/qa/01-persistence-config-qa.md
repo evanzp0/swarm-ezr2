@@ -4,6 +4,13 @@
 > 项同步——「仅 dynamic 模式适用」短语随钦定模板注释行删除退役（EZR 只有 dynamic 单形态，
 > blocks 任务概念随引擎退役不存在）；其余判据不变。
 
+> **v1.66 同步（QA runner 同步轮 20261201，coder；v1.65/D97 runner 行集扩充销项）**：
+> PC-04 行集退役键 4 行移出非法值集，补 D97① 退役键拒绝启动探针矩阵（四键各一行合法值
+> + 键名组合 + min_split_kib=0 标量非法行，notes:1143 口径）+ http_concurrency 合法域
+> 1–128（D97⑧：非法样例 99 → 129）；PC-05 改 min_split_kib 两轮接受探针（块语义退役
+> D83/D92，切分粒度无 UI 展示面）；PC-12/13 默认并发 8（v1.62）+ 动态分段标签；PC-13
+> 键集 41 → 37（D97①）含 min_split_kib=512；PC-14 模板替换 http_concurrency=8。runner
+> 实跑 14/14 绿。
 > 对应规格：`project/features/01-persistence-config.feature`（14 场景；**v1.26 修订场景 13——specifier QA-PC-13 组成算术重述轮 20261116，BT 判据 trackers 单键口径改标 + default_seed_duration_m 写入值口径；v1.25 修订场景 03/04/12——场景 04 max_speed 退役键拒绝行删除（待批① 裁决 20261116，FR-01-60 v1.42）+ 场景 03/12 退役键名标签清理；v1.24 修订场景 04/12——specifier FR-02-40② 退役键口径同步轮 20261116，FR-02-40②/FR-02-35 ③**）。
 > **v1.28 裁决落录（操作者裁决「认可保持 ["tcp"]」，specifier peer_connection_protocol 裁决落实轮 20261116）**：QA-PC-13 非默认单值臂 peer_connection_protocol 取值钉为 **["tcp"]**——追认 QA 01-PC 套件可执行化扩面轮（v1.27）在 runner _case_13 的改判（["webrtc"] → ["tcp"]，沿 20261112 锚点对齐轮先例披露、待操作者追认的观察项收口）。判据：["tcp"] 合法（白名单 {tcp,webrtc} 内、去重）且非默认（≠ 模板默认 ["tcp","webrtc"] 双值）；WebRTC 单值臂下 ezr 无跨协议回退、无法与 libtorrent seeder（TCP only）建立连接致 BT 下载流程不可达成——TCP 臂下「[bt] 其余键 = 下载做种全程无错误」判据达成（runner 全量 P=14 F=0 S=0 实证）。需求口径不变（mission v1.56 FR-02-34 默认 ["tcp","webrtc"]、无跨协议回退——非默认单值臂属合法取值子集，本轮不涉 mission 修订）；feature 场景 13 通用「合法非默认值」口径不变（不钉值）；零行为语义变更，规程文字面补裁决注记与取值钉。
 > **v1.27 补行（操作者裁决 handoff 待批② 执行，specifier QA-PC-10/11 规程行补齐轮 20261116）**：用例表补 QA-PC-10（EZR_HOME 环境变量重定位 .ezr 目录）与 QA-PC-11（kill -9 异常终止终端自恢复）两规程行——规程用例表自 v1.17 重构起即缺此两行（历史缺口沿 handoff 待批② 登记），本轮补齐后规程 14 用例与 feature 14 场景全对齐；QA-PC-12 规程行核对已在位、不变（runner 用例与可执行化归下一 QA 小轮）。零行为语义变更，规程文字面补行。

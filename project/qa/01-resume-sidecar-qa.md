@@ -1,5 +1,12 @@
 # QA 套件 · 01-resume-sidecar 断点续传与 sidecar（期号 01）
 
+> **v1.66 同步（QA runner 同步轮 20261201，coder；v1.65 MDM 移植后 runner 断言同步面销项）**：
+> RS-03 暂停触发改行内百分比 ≥40（块进度退役 D83）+ 续传起点断言改 cursor−64 覆叠容差
+> （D97⑤）+ 请求日志基线移至恢复后（ts_resume）；RS-04 改判「断连由引擎重试吸收
+> （有进展重置）不升级任务级失败 + ≈2MB−64 覆叠续传请求在案」（速度门控保观察窗）；
+> RS-01 sidecar 断言改动态段表（D98）；RS-02/06/13/14/15 加 http_concurrency=1 钉单连接
+> （默认并发 8 聚合提速破坏原时序窗，D97⑧ 沿袭）；RS-07/08/09 桩节流 256KB/s/连接
+> （mutator 观察窗）。runner 实跑 15/15 绿。
 > 对应规格：`project/features/01-resume-sidecar.feature`（15 场景）。
 > **v1.63 同步（族A/族B 裁决落实轮 20261127，phase-05 v1.1/D90–D93）**：blocks 引擎退役
 > （D91）——QA-RS-01/03 blocks 臂收窄为动态单形态口径；QA-RS-07 一致性失效与 QA-RS-14 孤儿

@@ -14,10 +14,14 @@ pub(crate) const RANGES_NO: u8 = 2;
 
 pub(crate) const MAX_REDIRECTS: usize = 20;
 
-/// MDM Error 族移植（批次 2 交付）；批次 3 编排接线了 Status/Throttled/Http/Io/
-/// FileChanged/NoRanges/GotWebPage/RangesUnavailable/ShortBody/SlowConnection/Cancelled 面；
-/// 其余变体（BotCheck/BadState/NoSpace/TooBigForDrive/LinkExpired/ChecksumMismatch/Net）
-/// 由批次 4（D100 UI 映射、磁盘预检）与后续面接线，暂留零消费。
+/// MDM Error 族移植（批次 2 交付，MDM download.rs Error 逐变体对位，遗留项④裁决
+/// 20261201 coder）：分类面（to_failure/is_fatal/transient/link_dead/Display）为
+/// D95「完全移植」语义的一部分，变体集与 MDM 逐一对应不裁剪。零 ezr 触发源变体的
+/// 归属：BotCheck = MDM 浏览器化/sites 机制（cf-mitigated，#376）——D96 不移植面；
+/// LinkExpired = MDM 链接刷新流（应用层）——D96；BadState = MDM 续传状态机——ezr
+/// 由 consistency::check 的 Invalidated/FileChanged 臂承载；ChecksumMismatch = MDM
+/// 引擎摘要发布校验——ezr 校验在应用层（D96 应用层职责保留）。NoSpace/DiskFull/
+/// TooBigForDrive/DriveGone/DestinationUnavailable 由 disk 预检与写路径构造（在消费）。
 #[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum NetKind {

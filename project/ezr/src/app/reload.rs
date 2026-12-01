@@ -50,18 +50,29 @@ impl App {
         let mut rewrites = 0usize;
         let mut reconfigs: Vec<Cmd> = Vec::new();
         for t in &mut self.tasks {
+            let mut vanished_switch = false;
             let old_choice = t.proxy.clone();
             if let ProxyChoice::Named(n) = &old_choice {
                 if vanished.iter().any(|v| v == n) {
                     t.proxy = ProxyChoice::Direct;
                     rewrites += 1;
+                    vanished_switch = true;
                 }
             }
             if matches!(t.state, TaskState::Downloading | TaskState::Seeding) {
                 let old_ep = old_cfg.resolve_proxy(&old_choice).0;
                 let new_ep = self.cfg.resolve_proxy(&t.proxy).0;
                 if old_ep != new_ep {
-                    reconfigs.push(reconfigure_cmd(t, new_ep));
+                    if vanished_switch && !t.protocol.is_bt() {
+                        // 引用消失直连切换（FR-01-119⑤/12-reload-config-06/14）：
+                        // 优雅暂停（sidecar 落盘）后自动重排——新 download 以
+                        // 直连端点重拨（新连接经 fixture 直连来源在案，任务级
+                        // 不中断不失败），存量经代理连接不做端点内热切
+                        self.redial_resume.insert(t.id);
+                        reconfigs.push(Cmd::Pause { id: t.id });
+                    } else {
+                        reconfigs.push(reconfigure_cmd(t, new_ep));
+                    }
                 }
             }
         }

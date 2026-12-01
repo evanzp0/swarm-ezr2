@@ -1,5 +1,12 @@
 # QA 套件 · 01-download-engine HTTP 下载内核（期号 01）
 
+> **v1.66 同步（QA runner 同步轮 20261201，coder）**：DE-03 恢复后证据 = 新探测请求
+> （无 Range 完整 GET；ramp 封闭区间探测属 MDM 标准形态，D99③）+ 计数快照；
+> DE-04/05/06/16 分块行断言改动态分段标签/字节数对（D83/D92：块计数与 1 MB/块 退役）；
+> DE-07 暂停触发改百分比 ≥40 + 覆叠容差 + ts_resume 基线；DE-09 redirect=25（上限 20，
+> D97③）；DE-10 失败文案 = 网络错误（URL scheme is not allowed，reqwest 拒绝 ftp Location
+> → Transient）；DE-11 = 连接失败族（TLS 错误链，重试梯耗尽）；DE-14/15 http_concurrency=1
+> 钉单连接。runner 实跑 16/16 绿。
 > 对应规格：`project/features/01-download-engine.feature`（16 场景）。
 > 端到端 UI 层验证：TUI 可观察状态 + fixture 请求记录（fixture 属 QA 工具入口，允许）+ 磁盘产物。
 > **v1.49 锚点对齐（specifier 遗留项处理轮 20261112，QA 终验轮移交待批项②）**：QA-DE-15 判据修订——原「等待行显示『未知』」为 v1.28 期观察锚，v1.49（FR-02-38 v1.19）尾随尺寸/未知项整项退役后改「等待行不显示尺寸（尺寸未知不显示、无预取，以 fixture 请求日志为准）」，与 runner suite_download_engine.py QA-DE-15 现行断言一致。

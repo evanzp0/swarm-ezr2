@@ -273,15 +273,17 @@ class IntegrityCheckSuite(Suite):
                 # 首次 R：期望值仍是坏的（伴随未变）→ 仍失败。
                 # 「computed=」为失败 toast 专有文案（列表行常驻会瞬时命中），
                 # 以它等待第二次校验失败，避免与首轮失败竞速
-                ts_before = time.time()
+                # v1.66 同步：MDM 引擎下 1MB@loopback 全程 <1s（下载+校验可先于
+                # 对话框返回完成），时间窗过滤会吞入整个下载相——改计数快照口径：
+                # R 之后不得新增 Range 请求（重新校验只读盘上文件，不回源）
+                n_pre = len(env.fixture.requests())
                 app.send("r")
                 assert app.wait_for("重新校验", 6), "R 应触发重新校验"
                 app.pump(1.0)
-                reqs = [r for r in env.fixture.requests()
-                        if "ic09.bin" in r["path"] and r["range"]
-                        and r["range"] != "bytes=0-"
-                        and r["ts"] / 1000 >= ts_before - 1]
-                assert not reqs, "重新校验不应发生块数据 Range 请求"
+                post = env.fixture.requests()
+                new_reqs = [r for r in post[n_pre:]
+                            if "ic09.bin" in r["path"] and r.get("range")]
+                assert not new_reqs, "重新校验不应发生块数据 Range 请求"
                 assert app.wait_for("computed=", 30), "坏期望值 R 后仍失败"
                 # 修正伴随 → R → 通过（R 前确认任务已回到「已失败」停等态）
                 self._cur_app = app
@@ -322,24 +324,23 @@ class IntegrityCheckSuite(Suite):
         """
         @self.case("QA-IC-11")
         def go(env: Env):
-            env.write_config("[http]\nblock_size_http = 4194304\n")
             app = EzrApp(env.home, save_dir=env.save_dir)
             try:
                 add_task_via_dialog(
                     app, env,
-                    env.fixture.url("eight-m.bin?disconnect=2000000"))
-                # 短响应（每请求切 2MB）→ 有进展瞬态失败 → 自动重试倒计时
-                assert app.wait_for("s 后重试", 20), \
-                    "短响应应失败并进入自动重试倒计时"
-                assert app.wait_for("下载中", 30), "退避后应自动重试续传"
+                    env.fixture.url(
+                        "eight-m.bin?disconnect=2000000&speed=400000"))
+                # v1.66 同步（MDM 移植 D86）：每请求切 2MB → 探测流被切由引擎
+                # 连接级重试吸收（有进展重置、无任务级倒计时）；续传补齐后完成
+                assert app.wait_for("下载中", 20), \
+                    "短响应由引擎重试吸收，任务应保持下载中"
                 target = os.path.join(env.save_dir, "eight-m.bin")
                 wait_file_size(target, QA_FILE_SIZES["eight-m.bin"], 90, app=app)
-                resumed = [r for r in env.fixture.requests()
-                           if r["range"] and "eight-m.bin" in r["path"]]
-                starts = [int(re.match(r"bytes=(\d+)-", r["range"]).group(1))
-                          for r in resumed if re.match(r"bytes=(\d+)-", r["range"])]
-                assert any(s >= 2_000_000 for s in starts), \
-                    f"应有 ≈2MB 起点的续传补齐请求: {sorted(starts)}"
+                ranges = [r.get("range") for r in env.fixture.requests()
+                          if r.get("range") and "eight-m.bin" in r["path"]]
+                starts = [int(r[len("bytes="):].split("-")[0]) for r in ranges]
+                assert any(s >= 2_000_000 - 64 for s in starts), \
+                    f"应有 ≈2MB−64（覆叠）起点的续传补齐请求: {sorted(starts)[:6]}"
                 assert_file_content(target, QA_FILE_SIZES["eight-m.bin"])
             finally:
                 app.graceful_quit()
@@ -387,15 +388,16 @@ class IntegrityCheckSuite(Suite):
                 app.send("tab")
                 app.send("enter")
                 assert app.wait_for("任务参数已更新", 5), "清码修改应生效"
-                # R：无校验指令、无块重传（ts 后 fixture 无新 Range 请求）
-                ts_before = time.time()
+                # R：无校验指令、无重传（v1.66 同步：计数快照口径，同 IC-09 注记）
+                n_pre = len(env.fixture.requests())
                 app.send("r")
                 assert app.wait_for("直接完成", 6), \
                     "R 后应文件完整性直判直接完成（v1.18/D34）"
-                reqs = [r for r in env.fixture.requests()
-                        if "ic12a.bin" in r["path"] and r["range"]
-                        and r["ts"] / 1000 >= ts_before - 1]
-                assert not reqs, f"清码 R 不应发生任何 Range 请求（含探测）: {reqs[:3]}"
+                post = env.fixture.requests()
+                new_reqs = [r for r in post[n_pre:]
+                            if "ic12a.bin" in r["path"] and r.get("range")]
+                assert not new_reqs, \
+                    f"清码 R 不应发生任何 Range 请求（含探测）: {new_reqs[:3]}"
                 assert app.wait_for("（无校验）", 8), "直判完成应显示无校验"
                 text = app.text()
                 assert_not_in("校验失败", text, "原缺陷形态：R 后仍显示校验失败")
@@ -433,7 +435,7 @@ class IntegrityCheckSuite(Suite):
                 assert file_bytes(dl) is not None, "校验失败态应存在 .downloading"
                 with open(dl, "r+b") as f:
                     f.truncate(500_000)
-                ts_before = time.time()
+                n_pre12b = len(env.fixture.requests())
                 app.send("r")
                 # 作废 toast（「断点已作废」）会被紧随的引擎探测结果 toast 同帧
                 # 覆盖（单块文件 single_stream 探测 toast，engineering.md 探针
@@ -442,14 +444,16 @@ class IntegrityCheckSuite(Suite):
                 assert app.wait_gone("[已失败]", 8), \
                     "R 应作废断点（任务转出已失败，重新排队）"
                 # 持久证据：bytes=0- 从头重下请求（「等待中」瞬时态不锚定）
-                zero = []
+                # v1.66 同步（MDM 移植 FR-05-02）：从头重下首请求 = 不带 Range 的
+                # 完整 GET（探测即数据流）——以「R 后新增探测请求」为从头证据
+                # （开区间 bytes=0- 字面量随 D99③ 退役；计数快照排除首下载相）
+                fresh = []
                 deadline = time.time() + 20
-                while time.time() < deadline and not zero:
+                while time.time() < deadline and not fresh:
                     app.pump(0.2)
-                    zero = [r for r in env.fixture.requests()
-                            if "ic12b.bin" in r["path"] and r.get("range") == "bytes=0-"
-                            and r["ts"] / 1000 >= ts_before - 1]
-                assert zero, "作废断点后应从头重下（fixture 出现 bytes=0- 新请求）"
+                    fresh = [r for r in env.fixture.requests()[n_pre12b:]
+                             if "ic12b.bin" in r["path"] and r.get("range") is None]
+                assert fresh, "作废断点后应从头重下（fixture 出现新探测请求）"
                 target = os.path.join(env.save_dir, "v", "ic12b.bin")
                 wait_file_size(target, 1_000_000, 60, app=app)
                 assert_file_content(target, 1_000_000)

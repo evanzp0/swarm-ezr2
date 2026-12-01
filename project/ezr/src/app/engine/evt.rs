@@ -94,6 +94,16 @@ impl App {
                     if !segments.is_empty() {
                         t.segments = segments;
                     }
+                    if self.redial_resume.remove(&id) {
+                        // 直连热切红拨：暂停收尾即自动重排（进度已落盘，
+                        // 直连端点的新 download 由 tick 槽位派发启动）
+                        t.state = TaskState::Queued;
+                        t.probed = false;
+                        t.retry_in = None;
+                        t.fail_kind = None;
+                        t.retries = 1;
+                        t.made_progress = false;
+                    }
                 }
             }
             Evt::Failed {

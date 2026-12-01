@@ -29,13 +29,13 @@ FIVE_M = QA_FILE_SIZES["five-m.bin"]
 
 
 def operator_template_text() -> str:
-    """从 feature 场景 01 注释块解析操作者钦定模板原文（206 行，逐字节权威）。
+    """从 feature 场景 01 注释块解析操作者钦定模板原文（v1.66 实测 195 行，逐字节权威）。
 
     块起点 = 以「修订注）：」结尾的说明行；块终点 = 独立全角括号行
     「）」；内容行统一 2 空格缩进（feature 文件风格），空行即真实空行；
     EOF 以一个换行符收尾。总行数锚点随钦定文本修订同步（v1.14 实测 190 →
-    v1.18 实测 206，v1.45 trackers 统一键 + v1.53/v1.54 FR-02-40 做种退出
-    规则与 default_seed_duration_m 追加）。
+    v1.18 实测 206 → v1.65 MDM 移植四键退役 → v1.66 实测 195：37 键 +
+    3 表声明，内嵌块与产品 config 模板逐字节一致）。
     """
     with open(FEATURE_PATH, encoding="utf-8") as f:
         lines = f.read().split("\n")
@@ -43,7 +43,7 @@ def operator_template_text() -> str:
                  if l.rstrip().endswith("修订注）："))
     end = next(i for i, l in enumerate(lines) if i > start and l.strip() == "）")
     body = [l[2:] if l.startswith("  ") else l for l in lines[start + 1:end]]
-    assert len(body) == 206, f"钦定原文应为 206 行，解析得 {len(body)}"
+    assert len(body) == 195, f"钦定原文应为 195 行（v1.66），解析得 {len(body)}"
     for sep, decl in (("# ===== 公共配置 =====", "[common]"),
                       ("# ===== HTTP 引擎配置 =====", "[http]"),
                       ("# ===== BT 引擎配置 =====", "[bt]")):
@@ -56,10 +56,10 @@ def operator_template_text() -> str:
     assert not any(_re.match(r"^# [a-z_][a-z_0-9]*：", l) for l in body), \
         "v1.12：键注释首行不得再带键名前缀"
     active = [l for l in body if l.strip() and not l.startswith("#")]
-    assert len(active) == 43, \
-        f"v1.18 活跃行 = 40 键值 + 3 表声明，解析得 {len(active)}"
-    assert sum(1 for l in body if l.startswith("# 取值范围")) == 43, \
-        "v1.18：40 键 + 3 注释态 seed_exit_rule 键取值范围注释保持"
+    assert len(active) == 40, \
+        f"v1.66 活跃行 = 37 键值 + 3 表声明（MDM 移植四键退役 D97①），解析得 {len(active)}"
+    assert sum(1 for l in body if l.startswith("# 取值范围")) == 40, \
+        "v1.66：37 键取值范围注释保持"
     assert sum(1 for l in body if l.startswith("# [[common.proxy]]")) == 2, \
         "v1.13：proxy 双示例块保持注释（D63②）"
     for commented in ("# [bt.seed_exit_rule]",
@@ -110,9 +110,10 @@ class ConfigTemplateSuite(Suite):
                     body = f.read().split("\n")
                 nonblank = [l for l in body if l.strip()]
                 active = [l for l in nonblank if not l.startswith("#")]
-                assert len(active) == 43, \
-                    f"v1.14 活跃行 = 40 键值 + 3 表声明，实得 {len(active)}"
-                # 40 键示例值与默认值口径逐一相符（v1.14 四限速键 + listen_port）
+                assert len(active) == 40, \
+                    f"v1.66 活跃行 = 37 键值 + 3 表声明，实得 {len(active)}"
+                # 37 键示例值与默认值口径逐一相符（v1.66：MDM 移植四键退役，
+                # http_concurrency 默认 8（v1.62）、min_split_kib 默认 12（D97②））
                 text = "\n".join(body)
                 for key_line in ("download_dir = \"\"",
                                  "download_slots = 5",
@@ -120,17 +121,14 @@ class ConfigTemplateSuite(Suite):
                                  "global_max_upload_speed = 0",
                                  "task_max_download_speed = 0",
                                  "task_max_upload_speed = 0",
-                                 "block_size_http = 1048576",
-                                 "http_concurrency = 4",
+                                 "min_split_kib = 12",
+                                 "http_concurrency = 8",
                                  "max_retries = 5",
                                  "auto_retry = true",
                                  "backoff_initial = 8.0",
                                  "backoff_cap = 60.0",
                                  "progress_tick_ms = 100",
                                  "sidecar_flush_secs = 2",
-                                 "throttle_burst_secs = 0.5",
-                                 "throttle_sleep_ms = 20",
-                                 "dns_race_grace_ms = 1000",
                                  "trackers = []",
                                  "peer_connection_protocol = [\"tcp\", \"webrtc\"]",
                                  "bt_concurrency = 20",
@@ -157,20 +155,25 @@ class ConfigTemplateSuite(Suite):
                                  "# [[common.proxy]]"):
                     assert_in(key_line, text, f"键示例行 {key_line}")
                 assert_not_in("# [[proxies]]", text, "旧 [[proxies]] 表头退役")
+                # v1.66：MDM 移植四退役键不得在模板（含注释态）出现
+                for retired in ("block_size_http", "throttle_burst_secs",
+                                "throttle_sleep_ms", "dns_race_grace_ms",
+                                "scheduler"):
+                    assert_not_in(retired, text, f"退役键不在模板：{retired}")
                 # v1.10 最小注释集：无凭证规则注释行、无解释性语义注释行
                 assert_not_in("必填", text, "无凭证规则注释行（FR-01-93⑤ 废止）")
                 assert_not_in("IPv6", text, "无 IPv6 语义注释行")
                 assert_not_in("代理自身走 TLS", text, "无三类型语义注释行")
                 # 行为与缺失文件一致（默认值生效）：槽位 5
                 assert_in("下载槽位 0/5", app.text(), "默认槽位 5")
-                # 添加任务验证并发 4 / 块 1 MB
+                # 添加任务验证并发 8 / 动态分段（v1.66：块概念随 MDM 移植退役 D83/D97①）
                 add_task_via_dialog(
                     app, env, env.fixture.url("five-m.bin?speed=900000"))
                 assert app.wait_for("下载中", 8), "任务应下载（启动不受模板影响）"
                 d = detail_text(app)
-                # v1.14：详情类型行无并发数，默认并发 4 经头部数据面字段核验
-                assert app.wait_for("并发 4", 15), "默认并发 4（头部数据面）"
-                assert_in("1 MB/块", d, "默认块 1 MB")
+                # v1.14：详情类型行无并发数，默认并发 8 经头部数据面字段核验
+                assert app.wait_for("并发 8", 15), "默认并发 8（头部数据面）"
+                assert_in("动态分段", d, "动态分段标签（D83，块语义退役）")
             finally:
                 app.graceful_quit()
 
@@ -179,7 +182,9 @@ class ConfigTemplateSuite(Suite):
         @self.case("QA-CT-02")
         def go(env: Env):
             write_baseline(env)  # 保持基线落盘口径一致（本用例不比对）
-            env.write_config('[common]\ndownload_slots = 2\n')
+            # http_concurrency = 1 钉住聚合速率：默认并发 8 后 5MB@200KB/s 聚合
+            # ~1.6MB/s 会抢在槽位观察窗前完成任务（v1.66 同步，测槽位不测并发）
+            env.write_config('[common]\ndownload_slots = 2\n\n[http]\nhttp_concurrency = 1\n')
             cfg = env.config_path()
             with open(cfg, "rb") as f:
                 before = f.read()

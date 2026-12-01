@@ -198,7 +198,8 @@ class PersistenceConfigSuite(Suite):
                 app.graceful_quit()
 
     def _case_03(self):
-        """QA-PC-03 删除 config 后下载：默认并发 4/槽位 5/块 1MB/download_dir 默认。"""
+        """QA-PC-03 删除 config 后下载：默认并发 8/槽位 5/动态分段/download_dir 默认
+        （v1.66 同步：默认并发 8（v1.62）、动态分段标签（D83，块口径退役））。"""
         @self.case("QA-PC-03")
         def go(env: Env):
             cfg = os.path.join(env.home, ".ezr", "config.toml")
@@ -211,9 +212,9 @@ class PersistenceConfigSuite(Suite):
                                     save_dir="")
                 assert app.wait_for("下载中", 8)
                 d = detail_text(app)
-                # v1.14：详情类型行无并发数，默认并发 4 经头部数据面字段核验
-                assert app.wait_for("并发 4", 15), "默认并发 4（头部数据面）"
-                assert_in("1 MB/块", d, "默认块 1MB")
+                # v1.14：详情类型行无并发数，默认并发 8 经头部数据面字段核验
+                assert app.wait_for("并发 8", 15), "默认并发 8（头部数据面）"
+                assert_in("动态分段", d, "动态分段标签（D83）")
                 text = app.text()
                 assert_in("下载槽位", text, "槽位栏存在")
                 m = re.search(r"下载槽位 (\d+)/(\d+)", text)
@@ -243,15 +244,11 @@ class PersistenceConfigSuite(Suite):
             # 行已由 specifier 删除（退役键不入拒绝集，按未知键静默忽略——场景 12 与单测
             # legacy_max_speed_key_retired_as_unknown 同口径）；本套件行集 32 行为终态锚。
             rows = (
-                ("http.block_size_http", '"256 KB"'),
                 ("common.download_slots", "0"),
                 ("http.max_retries", "-1"),
-                ("http.http_concurrency", "99"),
+                ("http.http_concurrency", "129"),
                 ("http.progress_tick_ms", "0"),
                 ("http.sidecar_flush_secs", "0"),
-                ("http.throttle_burst_secs", "0"),
-                ("http.throttle_sleep_ms", "0"),
-                ("http.dns_race_grace_ms", "0"),
                 ("bt.bt_concurrency", "0"),
                 ("bt.bt_concurrency", "99"),
                 ("bt.peer_pipeline", "0"),
@@ -309,31 +306,62 @@ class PersistenceConfigSuite(Suite):
             finally:
                 app.graceful_quit()
 
-    def _case_05(self):
-        """QA-PC-05 block_size_http=4MB/2MB 下载 5MB：x/2·4 MB/块 与 x/3·2 MB/块。
+            # v1.66 同步（v1.65/D97①/notes:1143 探针矩阵）：MDM 移植四退役键
+            # 拒绝启动矩阵——各一行「合法值 + 键名」组合（值无关性证明，与
+            # 非法值拒绝相区分）+ min_split_kib=0 标量非法行
+            retired_rows = (
+                ("http.block_size_http", "1048576"),
+                ("http.throttle_burst_secs", "1.0"),
+                ("http.throttle_sleep_ms", "20"),
+                ("http.dns_race_grace_ms", "1000"),
+                ("http.min_split_kib", "0"),
+            )
+            for key_point, value in retired_rows:
+                table, key = key_point.split(".", 1)
+                env.write_config(f"[{table}]\n{key} = {value}\n")
+                cfg_path = env.config_path()
+                before = open(cfg_path, "rb").read()
+                app = EzrApp(env.home, save_dir=env.save_dir)
+                try:
+                    deadline = time.time() + 8
+                    while app.exit_code is None and time.time() < deadline:
+                        app.pump(0.2)
+                    assert app.exit_code is not None, \
+                        f"{key_point} = {value} 应拒绝启动（8s 内退出）"
+                    assert app.exit_code != 0, \
+                        f"{key_point} = {value} 退出码应非零，实得 {app.exit_code}"
+                    text = app.text()[-2000:]
+                    flat = "".join(text.split("\n"))
+                    assert_in(key_point, flat,
+                              f"{key_point}：报错含键点路径（终端换行归一后断言）")
+                    after = open(cfg_path, "rb").read()
+                    assert after == before, f"{key_point}：配置文件应字节级不变"
+                finally:
+                    if app.exit_code is None:
+                        app.graceful_quit()
 
-        v1.16 同步（QA v138 会话）：原 256KB 行因 FR-01-104 生效值下限 1MB 改判
-        4MB（规程 01-persistence-config-qa.md 同轮已同步）。
-        """
+    def _case_05(self):
+        """QA-PC-05（v1.66 同步 D83/D92/D97②）[http] 合法 min_split_kib 值两轮：
+        启动零警告 + 下载完成 + 详情动态分段标签（块概念退役，切分粒度无 UI
+        展示面——生效面由引擎单元测试承载，本用例承载配置接受与下载健康）。"""
         @self.case("QA-PC-05")
         def go(env: Env):
-            # 每轮独立子目录 + 查询参数差异化 URL：v1.46 判重同 URL 即任务身份、
-            # 与目录解耦（bug27 轮），独立子目录不再避开守卫；fixture 忽略未知键
-            for seq, (bs, expect, disp) in enumerate(
-                    ((4_194_304, "2", "4 MB/块"), (2_097_152, "3", "2 MB/块"))):
-                sub = os.path.join(env.save_dir, f"bs{seq}")
-                env.write_config(f"[http]\nblock_size_http = {bs}\n")
+            # 每轮独立子目录 + 查询参数差异化 URL（判重同 URL 即任务身份）
+            for seq, msk in enumerate((512, 64)):
+                sub = os.path.join(env.save_dir, f"msk{seq}")
+                env.write_config(f"[http]\nmin_split_kib = {msk}\n")
                 app = EzrApp(env.home, save_dir=env.save_dir)
                 try:
                     add_task_via_dialog(
                         app, env, env.fixture.url(f"five-m.bin?speed=900000&r={seq}"),
                         save_dir=sub)
                     assert app.wait_for("下载中", 8)
-                    m = re.search(r"分块\s+\d+/(\d+) ·", detail_text(app))
-                    assert m, f"详情应有分块行（bs={bs}）"
-                    assert m.group(1) == expect, \
-                        f"bs={bs} 分块总数应 {expect}: 得 {m.group(1)}"
-                    assert_in(disp, detail_text(app), f"bs={bs} 块大小显示")
+                    assert_in("动态分段", detail_text(app)), \
+                        f"msk={msk} 详情应有动态分段标签"
+                    target = os.path.join(sub, "five-m.bin")
+                    wait_file_size(target, QA_FILE_SIZES["five-m.bin"], 60, app=app)
+                    assert file_bytes(target) == QA_FILE_SIZES["five-m.bin"], \
+                        f"msk={msk} 下载应完整落盘"
                     app.send("space")
                     app.wait_for("已暂停", 5)
                     app.graceful_quit()
@@ -347,7 +375,9 @@ class PersistenceConfigSuite(Suite):
         def go(env: Env):
             # 引擎侧限速：fixture ?speed 为单请求口径，多连接聚合后失效；
             # global_max_download_speed 保证任务占用槽位的时间窗（TP-01 权威口径）
-            env.write_config('[common]\ndownload_slots = 2\nglobal_max_download_speed = "1 MiB/s"\n')
+            # v1.66 同步：http_concurrency=1 钉单连接 + 总闸 256KiB/s（默认 8
+            # 连接聚合下 4×3MB 在观察窗内完成 → 槽位空 → 满载形态不可观察）
+            env.write_config('[common]\ndownload_slots = 2\nglobal_max_download_speed = "256 KiB/s"\n\n[http]\nhttp_concurrency = 1\n')
             app = EzrApp(env.home, save_dir=env.save_dir)
             try:
                 for i in range(4):
@@ -620,7 +650,7 @@ class PersistenceConfigSuite(Suite):
 
         解析行为（旧键回退默认/新表不受干扰）由 hardening_v115.rs 集成锚
         锁死；本用例承载端到端 UI 面：旧格式启动不报错零警告零迁移 +
-        全部配置项按默认值生效（槽位 5/块 1 MB/并发 4）+ 旧 [[proxies]]
+        全部配置项按默认值生效（槽位 5/动态分段/并发 8，v1.66 同步）+ 旧 [[proxies]]
         条目不出现在代理下拉 + 同文件追加新表头后新键生效。
         """
         @self.case("QA-PC-12")
@@ -648,10 +678,10 @@ class PersistenceConfigSuite(Suite):
                 add_task_via_dialog(
                     app, env, env.fixture.url("five-m.bin?speed=900000&r=12"))
                 assert app.wait_for("下载中", 8)
-                assert_in("1 MB/块", detail_text(app),
-                          "旧 block_size_http 忽略 → 默认块 1 MB")
-                assert app.wait_for("并发 4", 15), \
-                    "旧 http_concurrency=8 忽略 → 默认并发 4（头部数据面）"
+                assert_in("动态分段", detail_text(app),
+                          "旧 block_size_http 忽略 → 动态分段默认引擎（v1.66 同步 D83）")
+                assert app.wait_for("并发 8", 15), \
+                    "旧 http_concurrency=8 忽略 → 默认并发 8（头部数据面，v1.62）"
                 open_add_dialog_via_cmd(
                     app, env.fixture.url("small.bin?r=12b"))
                 app.send(*(["tab"] * 6))
@@ -679,7 +709,9 @@ class PersistenceConfigSuite(Suite):
     def _case_13(self):
         """QA-PC-13（v1.18 新增，v1.26 键集补齐）全量 40 键合法非默认值生效冒烟（D62③）。
 
-        零警告 + 可观察键逐项生效（download_dir 预填/落盘、download_slots、block_size_http、
+        零警告 + 可观察键逐项生效（download_dir 预填/落盘、download_slots、min_split_kib
+        （v1.66 同步 D97①：block_size_http/throttle_burst_secs/throttle_sleep_ms/
+        dns_race_grace_ms 四退役键移出键集，41 → 37 键）、
         http_concurrency 回填、global_max_download_speed、task_max_download_speed/
         task_max_upload_speed 对话框限速预填）+ BT 键预填生效（bt_concurrency、trackers 单键
         ——v1.21：http/udp_trackers 退役不并入，v1.26 判据改标对齐）+ 下载完成产物完整。
@@ -746,7 +778,7 @@ class PersistenceConfigSuite(Suite):
                 'password = "secret"\n'
                 "\n"
                 "[http]\n"
-                "block_size_http = 2097152\n"
+                "min_split_kib = 512\n"
                 "http_concurrency = 6\n"
                 "max_retries = 7\n"
                 "auto_retry = false\n"
@@ -754,9 +786,6 @@ class PersistenceConfigSuite(Suite):
                 "backoff_cap = 40.0\n"
                 "progress_tick_ms = 120\n"
                 "sidecar_flush_secs = 3\n"
-                "throttle_burst_secs = 0.6\n"
-                "throttle_sleep_ms = 25\n"
-                "dns_race_grace_ms = 900\n"
                 "\n"
                 "[bt]\n"
                 f'trackers = ["http://127.0.0.1:{tr_port}/announce", "http://cfg13a/ann", '
@@ -896,7 +925,7 @@ class PersistenceConfigSuite(Suite):
                 raise
             edited = (
                 body.replace("bt_concurrency = 20", "bt_concurrency = 10")
-                .replace("http_concurrency = 4", "http_concurrency = 3")
+                .replace("http_concurrency = 8", "http_concurrency = 3")
                 .replace("download_slots = 5", "download_slots = 2")
                 .replace('download_dir = ""', f'download_dir = "{dl_dir}"')
             )

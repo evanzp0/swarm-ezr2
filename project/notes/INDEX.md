@@ -202,3 +202,6 @@
 ## MDM 完全移植批次 5 轮（20261130，coder）追加
 - `testing.md` — 编排切换遗留悬挂复验法（先核对悬挂区间 await 残留，B4-① 摘除旧 Paused 臂台账写后未复现闭环）+ #[ignore] 清零 10 项逐项语义映射（link_dead/有进展重置/toast 触发点/sync_bytes 判据/0 字节完成面/坡道/声称纪律/m015 迁移）+ 桩合规家族再扩容（206 必带 CR + Range-aware 覆叠起点）+ make_single 空段语义 + 集成账基线漂移判例（收尾补移植测试随共享源码测试模块迟到入账，ledger 须标树状态）+ 批次 5 终审绿账（14 目标 + clippy 0 + fmt 0 + #[ignore] 全仓 0）
 - `environment.md` — 批次 5 沙箱重建：rsproxy/USTC 双维度分裂判选（带宽最快 ≠ 清单可用，双探针终选）+ rustup 前台一次装齐同 commit 带 + MDM 仓 ghfast.top fetch-by-SHA 复位 + 磁盘 66% 峰值
+；遗留销项轮（20261201 coder）：MDM 长连接下「新连接经新端点」= 重拨承载（端点热切重拨探针 disconnect/引用消失优雅暂停即自动重排 R-①）+ 恢复路径 Range 证据逐响应重学习（resume Hub 不钉 YES/advertised，MDM #136 无通告 200 立即 NoRanges → 收口臂单流 R-②）+ 暂停台账语义三件套定稿 + 计数快照口径边界 + 16KB 断点观察确定化（slow 桩 + 10ms tick）+ 三项重测口径（mutants/PMD/llvm-cov stable lcov）
+；遗留销项轮（20261201 coder）环境：USTC 双探针终选 + 工具链重建全清单（pyte/libtorrent/PMD 7.29 ghfast 镜像/cargo-mutants）+ 磁盘链接 SIGBUS=满伪失败 + 后台回收概率性（长基准单调用一条龙）+ MDM headless 构建（ring 覆盖/DEBUG=0）
+；遗留销项轮（20261201 coder）架构：直连热切=应用级暂停即重排（引擎级红拨三坑实录：net_stop 复位竞速/shutdown 携带 task_stop/respawn id 超 quota）+ 恢复学习态逐响应重学习（原 YES 钉死 = norange churn 根因）+ 暂停台账语义三件套

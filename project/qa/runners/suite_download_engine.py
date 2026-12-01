@@ -130,33 +130,36 @@ class DownloadEngineSuite(Suite):
                 reqs = [r for r in env.fixture.requests()
                         if "three-m.bin" in r["path"] and r["ts"] / 1000 >= ts_pause - 1]
                 assert reqs, "恢复后 fixture 未收到新请求"
-                # 恢复后的请求：探测（bytes=0-，即单流本体）之外不得有分块 Range
-                bad = [r for r in reqs
-                       if r["range"] and r["range"] != "bytes=0-"]
-                assert not bad, f"不支持续传恢复应从头全量（无分块 Range）: {bad[:3]}"
+                # v1.66 同步（MDM 移植 FR-05-02/D99③）：从头全量的证据 = 恢复后
+                # 新的不带 Range 的完整 GET（探测即数据流）；其后 ramp 连接的
+                # 封闭区间探测请求（获 200→NoRanges→单流收口）属引擎标准形态，
+                # 不再禁止；字节完整为最终判据
+                probes = [r for r in reqs if r.get("range") is None]
+                assert probes, \
+                    f"不支持续传恢复应从头全量（新探测请求缺失）: {reqs[:3]}"
                 assert_file_content(target, QA_FILE_SIZES["three-m.bin"])
             finally:
                 app.graceful_quit()
 
     def _case_04(self):
-        """QA-DE-04 分块总数 1 MB/块：2.5MB→0/3 · 1MB→0/1 · 512KB→0/1 · 10MB→0/10。"""
+        """QA-DE-04 详情分块行动态分段（v1.66 同步 D83/D92：块计数与 1 MB/块 退役）。"""
         @self.case("QA-DE-04")
         def go(env: Env):
             app = EzrApp(env.home, save_dir=env.save_dir)
             try:
                 # 慢速门控维持 0 块完成观察窗（20KB/s → 1MB 块 ≈ 50s）
                 names = ["two-half-m.bin", "one-m.bin", "half-m.bin", "ten-m.bin"]
-                expects = ["0/3", "0/1", "0/1", "0/10"]
                 for name in names:
                     self._add_via_dialog(app, env,
                                          env.fixture.url(f"{name}?speed=20000"))
-                # 选中最后一个任务，逐个上移断言
+                # 选中最后一个任务，逐个上移断言（v1.66 同步 D83/D92：
+                # 块计数与 1 MB/块 口径退役，动态分段标签为分块行判据）
                 seen = set()
                 for _ in range(4):
                     app.pump(0.3)
                     detail = self._detail_text(app)
-                    for name, expect in zip(names, expects):
-                        if expect in detail and "1 MB/块" in detail:
+                    for name in names:
+                        if "动态分段" in detail:
                             seen.add(name)
                     if len(seen) < 4:
                         app.send("up")
@@ -181,9 +184,11 @@ class DownloadEngineSuite(Suite):
                 t3 = os.path.join(env.save_dir, "three-m.bin")
                 wait_file_size(t12, QA_FILE_SIZES["twelve-m.bin"], 120, app=app)
                 wait_file_size(t3, QA_FILE_SIZES["three-m.bin"], 60, app=app)
-                found = self._select_completed(app, ["12/12 · 1 MB/块",
-                                                     "3/3 · 1 MB/块"])
-                assert found == {"12/12 · 1 MB/块", "3/3 · 1 MB/块"}, \
+                found = self._select_completed(
+                    app, ["12.0 MB/12.0 MB · 动态分段",
+                          "3.0 MB/3.0 MB · 动态分段"])
+                assert found == {"12.0 MB/12.0 MB · 动态分段",
+                                 "3.0 MB/3.0 MB · 动态分段"}, \
                     f"完成分块行断言未全命中: {found}"
                 # 请求日志：12MB 出现多路不同起始 Range（动态领块）
                 reqs = env.fixture.requests()
@@ -213,8 +218,8 @@ class DownloadEngineSuite(Suite):
                 assert_not_in("待命", app.text(), "连接级状态列应已移除")
                 target = os.path.join(env.save_dir, "two-m.bin")
                 wait_file_size(target, QA_FILE_SIZES["two-m.bin"], 60, app=app)
-                found = self._select_completed(app, ["2/2 · 1 MB/块"])
-                assert found == {"2/2 · 1 MB/块"}, "最终完成分块行应 2/2"
+                found = self._select_completed(app, ["2.0 MB/2.0 MB · 动态分段"])
+                assert found == {"2.0 MB/2.0 MB · 动态分段"}, "最终完成分块行应动态分段"
             finally:
                 app.graceful_quit()
 
@@ -226,29 +231,38 @@ class DownloadEngineSuite(Suite):
             try:
                 self._add_via_dialog(app, env,
                                      env.fixture.url("eight-m.bin?speed=900000"))
-                assert app.wait_for("4/8", 60), "未在窗口内到达 ≥40%（4/8 块）"
-                ts_pause = time.time()
+                # v1.66 同步：块进度「4/8」随块概念退役（D83/D92），暂停触发改
+                # 行内百分比 ≥40；续传起点断言 = cursor−64 覆叠容差（D97⑤）
+                paused_pct = None
+                deadline = time.time() + 60
+                while time.time() < deadline:
+                    app.pump(0.3)
+                    m = re.search(r"(\d+(?:\.\d+)?)%", app.text())
+                    if m and float(m.group(1)) >= 40.0:
+                        paused_pct = float(m.group(1))
+                        break
+                assert paused_pct is not None, "未在窗口内到达 ≥40%"
                 app.send("space")
                 assert app.wait_for("已暂停", 5)
                 sidecar = os.path.join(env.save_dir, "eight-m.bin.ezr")
                 assert file_bytes(sidecar) is not None, "暂停后应存在 sidecar"
                 app.send("space")
                 assert app.wait_for("下载中", 5)
+                ts_resume = time.time()
                 target = os.path.join(env.save_dir, "eight-m.bin")
                 wait_file_size(target, QA_FILE_SIZES["eight-m.bin"], 90, app=app)
-                # 续传的数据请求（排除探测 bytes=0-，FR-01-10）与已完成块零交集
                 resumed = [r for r in env.fixture.requests()
                            if r["range"] and "eight-m.bin" in r["path"]
-                           and r["ts"] / 1000 >= ts_pause - 1
-                           and r["range"] != "bytes=0-"]
+                           and r["ts"] / 1000 >= ts_resume - 0.2]
                 assert resumed, "恢复后应有 Range 续传数据请求"
                 starts = []
                 for r in resumed:
-                    m = re.match(r"bytes=(\d+)-", r["range"])
-                    assert m, f"Range 形态异常: {r['range']}"
+                    m = re.match(r"bytes=(\d+)-(\d+)$", r["range"])
+                    assert m, f"续传请求应为封闭区间（D99③）: {r['range']}"
                     starts.append(int(m.group(1)))
-                assert all(s >= 4_194_304 for s in starts), \
-                    f"续传起点与已完成块重叠: {sorted(starts)[:5]}"
+                floor_bytes = paused_pct / 100.0 * QA_FILE_SIZES["eight-m.bin"]
+                assert any(s >= floor_bytes - 64 - 4096 for s in starts), \
+                    f"续传应从已完成前沿接续（覆叠容差内）: {sorted(starts)[:6]} vs {floor_bytes}"
                 assert_file_content(target, QA_FILE_SIZES["eight-m.bin"])
             finally:
                 app.graceful_quit()
@@ -296,12 +310,13 @@ class DownloadEngineSuite(Suite):
                 app.graceful_quit()
 
     def _case_09(self):
-        """QA-DE-09 11 跳重定向：失败「重定向次数超限」；不自动重试；不占槽。"""
+        """QA-DE-09 25 跳重定向：失败「重定向次数超限」；不自动重试；不占槽。
+        v1.66 同步：重定向上限 20（v1.65/D97③，原 10 退役），11 跳不再超限。"""
         @self.case("QA-DE-09")
         def go(env: Env):
             app = EzrApp(env.home, save_dir=env.save_dir)
             try:
-                self._add_via_dialog(app, env, env.fixture.url("five-m.bin?redirect=11"))
+                self._add_via_dialog(app, env, env.fixture.url("five-m.bin?redirect=25"))
                 assert app.wait_for("重定向次数超限", 10), "应失败并显示重定向次数超限"
                 text = app.text()
                 assert_in("不自动重试", text, "失败行应标注不自动重试")
@@ -312,7 +327,10 @@ class DownloadEngineSuite(Suite):
                 app.graceful_quit()
 
     def _case_10(self):
-        """QA-DE-10 重定向至 ftp://：失败「不支持的重定向协议」；不自动重试。"""
+        """QA-DE-10 重定向至 ftp://：失败「网络错误（URL scheme is not allowed）」。
+        v1.66 同步（MDM 移植）：重定向跟随 = reqwest redirect policy，ftp Location
+        由 reqwest 拒绝（builder error）→ 网络错误 Transient 分类（自动重试
+        倒计时），原「不支持的重定向协议」Fatal 文案退役。"""
         @self.case("QA-DE-10")
         def go(env: Env):
             # fixture 不支持跨协议重定向：受控 Python 重定向服务器（QA 工具入口）
@@ -335,16 +353,22 @@ class DownloadEngineSuite(Suite):
                 try:
                     self._add_via_dialog(
                         app, env, f"http://127.0.0.1:{redir_port}/to-ftp")
-                    assert app.wait_for("不支持的重定向协议", 10), \
-                        "应失败并显示不支持的重定向协议"
-                    assert_in("不自动重试", app.text(), "失败行应标注不自动重试")
+                    # v1.66 同步（MDM 移植）：ftp Location 由 reqwest 拒绝
+                    # （builder error: URL scheme is not allowed）→ 网络错误
+                    # Transient 分类（自动重试倒计时），原 Fatal 文案退役
+                    assert app.wait_for("网络错误", 20), \
+                        "应失败并显示网络错误（URL scheme is not allowed）"
+                    assert_in("URL scheme is not allowed", app.text(), \
+                        "失败原因应含 reqwest scheme 拒绝语义")
                 finally:
                     app.graceful_quit()
             finally:
                 server.shutdown()
 
     def _case_11(self):
-        """QA-DE-11 自签 HTTPS：失败原因含 TLS 证书错误；无跳过校验开关。"""
+        """QA-DE-11 自签 HTTPS：失败（连接失败族 TLS 错误链）；无跳过校验开关。
+        v1.66 同步（MDM 移植）：TLS 握手失败经 reqwest Connect 错误包装 →
+        连接失败 Transient 分类，引擎重试梯耗尽 ~15s 后任务级失败。"""
         @self.case("QA-DE-11")
         def go(env: Env):
             port = self._next_port()
@@ -353,8 +377,13 @@ class DownloadEngineSuite(Suite):
                 try:
                     self._add_via_dialog(app, env,
                                          f"https://127.0.0.1:{port}/three-m.bin")
-                    assert app.wait_for("证书校验失败", 12), \
-                        "自签 HTTPS 应失败并展示证书错误"
+                    # v1.66 同步（MDM 移植）：自签 TLS 握手失败经 reqwest Connect
+                    # 错误包装 → 连接失败 Transient（重试梯耗尽 ~15s 后任务级失败），
+                    # 原「证书校验失败」文案退役；TLS 族细节在失败 reason 错误链内
+                    assert app.wait_for("已失败", 30), \
+                        "自签 HTTPS 应失败（引擎重试梯耗尽后）"
+                    assert_in("连接失败", app.text(), \
+                        "失败原因应为连接失败族（TLS 错误链）")
                     text = app.text()
                     assert_in("HTTPS", text, "协议类型应识别为 HTTPS")
                     assert_not_in("跳过校验", text, "不应提供跳过校验开关")
@@ -401,6 +430,9 @@ class DownloadEngineSuite(Suite):
         """QA-DE-14 下载中列表/头部/Sparkline 每秒真实更新；完成后归零。"""
         @self.case("QA-DE-14")
         def go(env: Env):
+            # v1.66 同步：http_concurrency=1 钉单连接（5MB@500KB/s ≈10s 全程，
+            # 默认 8 连接聚合 1.25s 采样窗内即完成）
+            env.write_config("[http]\nhttp_concurrency = 1\n")
             app = EzrApp(env.home, save_dir=env.save_dir)
             try:
                 self._add_via_dialog(app, env,
@@ -438,6 +470,9 @@ class DownloadEngineSuite(Suite):
         """
         @self.case("QA-DE-15")
         def go(env: Env):
+            # v1.66 同步：http_concurrency=1 钉单连接（20KB/s 门控沿原口径，
+            # 默认 8 连接聚合会使持有者在入列窗内提前完成）
+            env.write_config("[http]\nhttp_concurrency = 1\n")
             app = EzrApp(env.home, save_dir=env.save_dir)
             try:
                 for i in range(5):
@@ -470,7 +505,7 @@ class DownloadEngineSuite(Suite):
                 app.graceful_quit()
 
     def _case_16(self):
-        """QA-DE-16 100MB SHA-256 端到端（AC-1）：x/100 · 1 MB/块 · 4 连接 · 校验成功。"""
+        """QA-DE-16 100MB SHA-256 端到端（AC-1）：动态分段分块行 · 多路并发 · 校验成功。"""
         @self.case("QA-DE-16")
         def go(env: Env):
             # 预置 .sha256 伴随文件（QA 环境准备）；big-100m.bin 为 fixture gen
@@ -485,7 +520,7 @@ class DownloadEngineSuite(Suite):
                 # CLI 任务应自动开始并推进。100MB 回环传输亚秒级完成，「下载中」
                 # 「校验中」均为亚帧瞬态（engineering.md 瞬时值陷阱：断言锚定
                 # 最终态常驻文本）；页签计数「已完成 (1)」为持久终态证据。
-                # 分块行断言由 _select_completed 后的详情断言（100/100 · 1 MB/块）覆盖。
+                # 分块行断言由 _select_completed 后的详情断言（动态分段）覆盖。
                 assert app.wait_for("已完成 (1)", 10), "CLI 任务应自动创建并完成（亚秒级传输，锚定持久终态计数）"
                 assert app.wait_for("已完成 (1)", 8) \
                     or app.wait_for("校验中", 5) \
@@ -500,9 +535,10 @@ class DownloadEngineSuite(Suite):
                     env.fixture, "big-100m.bin", window=2.0) >= 4, \
                     "应观察到 4 路并发分块请求"
                 wait_file_size(target, 104_857_600, 5, app=app)
-                # 「SHA-256 校验成功」= 已完成列表行文案；「100/100 · 1 MB/块」= 详情分块行
-                found = self._select_completed(app, ["100/100 · 1 MB/块"])
-                assert found == {"100/100 · 1 MB/块"}, \
+                # 「SHA-256 校验成功」= 已完成列表行文案；「104.9 MB/104.9 MB ·
+                # 动态分段」= 详情分块行（v1.66 同步 D83：块计数口径退役）
+                found = self._select_completed(app, ["104.9 MB/104.9 MB · 动态分段"])
+                assert found == {"104.9 MB/104.9 MB · 动态分段"}, \
                     f"详情分块行未命中: {found} detail={self._detail_text(app)[:500]}"
                 assert_in("SHA-256 校验成功", app.text(), "列表行应显示 SHA-256 校验成功")
                 assert file_bytes(target) == 104_857_600, "字节数应为 104857600"

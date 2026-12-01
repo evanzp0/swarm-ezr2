@@ -34,7 +34,13 @@
 # 行位保留追溯不重排）；config 已知表含任一退役键（任意值）→ 未知键拒绝启动（FR-02-35/
 # D91 口径推广：孤儿键无替代 = 拒绝启动，与 seed_duration_secs/max_speed 等有替代键的
 # 「静默废弃」先例相区分）；min_split_kib 默认 256 → 12（MDM min_split = 12 KiB，D97②）。
-# 钦定原文整体替换为 v1.65 版（165 行）。
+# 钦定原文整体替换为 v1.65 版（165 行，估计值；实测见 v1.66）。
+# v1.66 同步注（QA runner 同步轮 20261201，coder）：v1.65 内嵌原文与产品模板漂移修复——
+# 实测产品模板 = 195 行/37 键/40 取值范围注释（「165 行」为估计值，实测为准）；内嵌原文
+# 中混入的 3 行退役追溯注记（（v1.63/族A 退役…）与（v1.65 退役…）×2）移出钦定块
+# （退役事实以头部修订注为准，块内只保留模板正文）；min_split_kib 首行注释与产品模板
+# 逐字对齐（「# 动态分段调度切分下限（KiB）」）+ 块内两处多余空行移除。钦定原文 v1.66 版
+# （195 行）与产品生成的 config.toml 模板逐字节一致（本注随 sync 落盘，操作者否决窗口开放）。
 Feature: 01-config-template 配置模板自动生成
 
   期号 01。依据 project/mission/phase-01.md FR-01-85（v1.4 操作者指令）与 D17：
@@ -215,15 +221,15 @@ Feature: 01-config-template 配置模板自动生成
   # 全局下载限速（全部任务合计；0 = 不限）
   # 取值范围：≥0；支持 "2 MiB/s" / "500 KiB/s" / 整数 B/s
   global_max_download_speed = 0
-
+  
   # 全局上传限速（BT 上传合计；0 = 不限）
   # 取值范围：≥0；支持 "2 MiB/s" / "500 KiB/s" / 整数 B/s
   global_max_upload_speed = 0
-
+  
   # 新任务默认任务级下载限速（0 = 不限）
   # 取值范围：≥0；支持 "2 MiB/s" / "500 KiB/s" / 整数 B/s
   task_max_download_speed = 0
-
+  
   # 新任务默认任务级上传限速（0 = 不限）
   # 取值范围：≥0；支持 "2 MiB/s" / "500 KiB/s" / 整数 B/s
   task_max_upload_speed = 0
@@ -249,13 +255,10 @@ Feature: 01-config-template 配置模板自动生成
   
   [http]
   
-  （v1.63/族A 退役：原 scheduler 键三行式——「# HTTP 下载引擎调度模式（dynamic 动态分段 | blocks 块模型回退）」/「# 取值范围：dynamic / blocks（大小写不敏感）；其他值拒绝启动；任务启动时烘焙（B 类快照）」/「scheduler = "dynamic"」——随 scheduler 键退役自模板移除，180 → 177 行、42 → 41 键，D91；行位保留追溯不重排）
   
-  # 动态分段调度初始切分粒度下限（KiB）
+  # 动态分段调度切分下限（KiB）
   # 取值范围：正整数（≥1）；0 或非法值拒绝启动
   min_split_kib = 12
-  
-  （v1.65 退役：原 block_size_http 键三行式——「# HTTP 分块块大小（字节）」/「# 取值范围：正整数（≥262144 即 256 KiB 下限）；0 或非法值拒绝启动」/「block_size_http = 1048576」——随 MDM 完全移植退役自模板移除（MDM 无块概念，分段全由 planner 动态决定），177 → 165 行、41 → 37 键，D92/D97①；行位保留追溯不重排）
   
   # 默认并发数
   # 取值范围：1–128 的整数；0 或越界拒绝启动
@@ -284,8 +287,6 @@ Feature: 01-config-template 配置模板自动生成
   # 断点 sidecar 落盘间隔（秒）
   # 取值范围：正整数（≥1）；0 或非法值拒绝启动
   sidecar_flush_secs = 2
-  
-  （v1.65 退役：原 throttle_burst_secs / throttle_sleep_ms / dns_race_grace_ms 三键三行式——随 MDM 完全移植退役自模板移除（Limiter burst 为常量 1.0 s、无睡眠下限、DNS 竞速固定常量），同上 D97①；行位保留追溯不重排）
   
   # ===== BT 引擎配置 =====
   
@@ -378,11 +379,11 @@ Feature: 01-config-template 配置模板自动生成
   # 默认做种时长（分钟，[bt.seed_exit_rule] 未配置任一键时生效）
   # 取值范围：正整数（≥1）；0/负/非整数拒绝启动；未配置默认 30
   default_seed_duration_m = 30
-
+  
   # BT 监听端口（0 = 随机绑定）
   # 取值范围：0 = 随机绑定；1–65535 = 指定端口（占用时回退随机 + 启动警告）；负值或非法值回退随机
   listen_port = 0
-
+  
   # 做种退出条件（可选，[bt.seed_exit_rule]；全部已配置条件同时满足后任务停止做种，未配置项不参与判定）
   # 任一键取消注释后上方 default_seed_duration_m 即失效；三键全部保持注释时其生效
   # [bt.seed_exit_rule]

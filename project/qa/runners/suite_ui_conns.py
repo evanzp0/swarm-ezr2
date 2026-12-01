@@ -152,7 +152,9 @@ def _conns_data_rows(app: EzrApp) -> list[tuple[int, str | None, str | None]]:
     out: list[tuple[int, str | None, str | None]] = []
     for y in range(start + 1, app.screen.lines):
         seg = _right_text(app, y).replace("│", " ")
-        m = re.match(r"\s*(\d+)\s+([\d.]+ [KMG]?i?B/s|-)\s+([\d.]+ [KMG]?B)\s*$", seg)
+        # v1.66 同步（v1.64/D94 四列）：HTTP 明细行末列新增「信息」——
+        # 三元组锚定前四列，尾列信息文本不参与匹配
+        m = re.match(r"\s*(\d+)\s+([\d.]+ [KMG]?i?B/s|-)\s+([\d.]+ [KMG]?B)(?:\s+.*)?$", seg)
         if m:
             out.append((int(m.group(1)), m.group(2), m.group(3)))
     return out
@@ -293,7 +295,10 @@ class UiConnsSuite(Suite):
         """QA-UC-03 页签行并入头部、槽位内联左对齐、满槽黄色加粗、Tab 高亮。"""
         @self.case("QA-UC-03")
         def go(env: Env):
-            env.write_config("[common]\ndownload_slots = 2\n")
+            # v1.66 同步：http_concurrency=1 钉单连接（默认 8 连接聚合提速会使
+            # 持有者在第 3 任务入列前完成 → 槽位空闲 → 无排队形态）
+            env.write_config("[common]\ndownload_slots = 2\n\n"
+                             "[http]\nhttp_concurrency = 1\n")
             app = EzrApp(env.home, save_dir=env.save_dir)
             self._cur_app = app
             try:
@@ -573,6 +578,10 @@ class UiConnsSuite(Suite):
                 xc = _find_in_row(app, c + 1, "累计下载", start_col=xd + 4)
                 assert xd == xs + 9 and xc == xd + 11, \
                     f"表头列宽应 4/12/10 右对齐（v1.42）: 序号@{xs} 速度@{xd} 累计@{xc}"
+                # v1.66 同步（v1.64/D94）：末列「信息」左对齐表头（HTTP 四列结构）
+                xi = _find_in_row(app, c + 1, "信息", start_col=xc + 8)
+                assert xi is not None and xi > xc, \
+                    f"表头应有末列「信息」（v1.64/D94 四列结构）: 信息@{xi} 累计@{xc}"
                 # 数据行 1 基升序
                 data = _conns_data_rows(app)
                 ids = [r[0] for r in data]
@@ -587,8 +596,16 @@ class UiConnsSuite(Suite):
                      or "Ctrl+B" in _right_text(app, y))
                     for y in range(c + 1, app.screen.lines))
                 assert not hint_found, "面板底部不应再有提示行（v1.30/P3 退役）"
-                # 12 块文件 4 连接不至于全 idle，速度列至少一行非 '-'
+                # v1.66 同步：徽标非零后连接尚处 Connecting 瞬窗（信息列
+                # 「正在连接...」，速度 '-' 累计 0 B）——按正向探测纪律加
+                # 有界重试窗，等首个非 '-' 速度读数（传输已开始的确定窗）
                 data = _conns_data_rows(app)
+                deadline = time.time() + 12
+                while time.time() < deadline and \
+                        not any(v and v != "-" for _, v, _ in data):
+                    app.pump(0.2)
+                    data = _conns_data_rows(app)
+                    time.sleep(0.1)
                 assert any(v and v != "-" for _, v, _ in data), \
                     f"应有活跃连接速度读数: {data}"
             finally:
@@ -605,17 +622,18 @@ class UiConnsSuite(Suite):
         """
         @self.case("QA-UC-09")
         def go(env: Env):
-            # disconnect=2500000：每请求 ~2.5MB 处被切 → 有进展瞬态失败。
-            # 块必须大于切点（block_size_http=4MB，IC-11 同口径）——默认 1MB 块
-            # 单请求恰一块、1MB < 2.5MB 切点，请求自然结束、disconnect 永不触发。
-            env.write_config("[http]\nblock_size_http = 4194304\n")
+            # v1.66 同步（MDM 移植 D86）：单次/少量传输中断由引擎连接级重试
+            # 吸收（有进展重置），不再产生任务级失败——「瞬态失败 → R」编排改
+            # fixture 中途下线（重试梯耗尽 → 任务级 Transient → 自动重试倒计时）
+            # + 复上线后 R 重试；块概念配置随 D97① 退役。
+            env.write_config("[http]\nhttp_concurrency = 3\n")
             app = EzrApp(env.home, save_dir=env.save_dir)
             self._cur_app = app
+            fx = env.fixture
             try:
                 add_task_via_dialog(
                     app, env,
-                    self._slow(env, "twelve-m.bin", 11, rate=200000) +
-                    "&disconnect=2500000",
+                    self._slow(env, "twelve-m.bin", 11, rate=200000),
                     conns="3")
                 assert app.wait_for("下载中", 8)
                 assert app.wait_for("并发连接", 6)
@@ -696,12 +714,14 @@ class UiConnsSuite(Suite):
                 assert resumed_peak >= peak_cum * 0.8, \
                     f"恢复后连接累计应延续（不清零臂）: 恢复前峰值 {peak_cum:.0f} vs " \
                     f"恢复后峰值 {resumed_peak:.0f}"
-                # ④ 瞬态失败（disconnect 2.5MB 切断）→ R：重试 = 新的一次下载，
+                # ④ 瞬态失败（fixture 下线编排）→ R：重试 = 新的一次下载，
                 # 连接累计从零重计（04-ui-conns-09 R 臂；QA v138 会话缺陷修复：
                 # 已探测任务引擎重启跳过 Probe 事件、Queued 臂清零不触发，
                 # requeue_failed 现显式清账本）
+                fx.stop()
                 assert app.wait_for("s 后重试", 120), \
-                    "disconnect 应触发瞬态失败并进入自动重试倒计时"
+                    "引擎重试梯耗尽（服务不可达）应触发瞬态失败并进入自动重试倒计时"
+                fx.start()
                 app.send("r")
                 assert app.wait_gone("s 后重试", 10), "R 应转出重试倒计时（重新排队）"
                 assert app.wait_for("下载中", 15), "R 后应重新开始下载"
@@ -717,6 +737,12 @@ class UiConnsSuite(Suite):
                     f"R 重试后连接累计应从零重计: 首读 {first_small}"
             finally:
                 app.graceful_quit()
+                if not fx.proc:
+                    try:
+                        fx.start()
+                    except Exception:
+                        pass
+                fx.stop()
 
     def _case_10(self):
         """QA-UC-10 明细可见性状态门槛：五态空明细 + 徽标 0/y 项（v1.34）；空面板滚轮穿透列表。"""

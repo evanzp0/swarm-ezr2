@@ -90,10 +90,9 @@ class TuiDisplaySuite(Suite):
         """QA-TD-02 五状态任务信息行文案逐字匹配。"""
         @self.case("QA-TD-02")
         def go(env: Env):
-            # 块粒度显示口径（速度按块完成跳变，见 TD-15 长注）：默认 1 MB 块
-            # 在 100KB/s 门控下首块 ~10s 才完成，非零速度读数窗很紧。配置缩小
-            # HTTP 块至 128 KB 使速度行更早非零；行文案模式不受块大小影响。
-            env.write_config("[http]\nblock_size_http = 131072\n")
+            # v1.66 同步（MDM 移植）：速度行为 EMA 连续读数（引擎 500ms 采样、
+            # tick 节拍显示），无块完成跳变概念（D83/D92）；门控 100KB/s 下
+            # 非零读数即时可见，行文案模式不变。
             app = EzrApp(env.home, save_dir=env.save_dir)
             try:
                 add_task_via_dialog(app, env, self._slow(env, "three-m.bin", 1))
@@ -136,7 +135,7 @@ class TuiDisplaySuite(Suite):
                 app.graceful_quit()
 
     def _case_03(self):
-        """QA-TD-03 下载中详情字段全集齐备（v1.11 起不含状态/速度）；分块行 1 MB/块；
+        """QA-TD-03 下载中详情字段全集齐备（v1.11 起不含状态/速度）；分块行动态分段（v1.66 同步 D83）；
         无「并发分块明细」段落（FR-01-81 修订二）与「状态」「速度」字段行
         （v1.11/FR-01-80 修订）；大小行无「（剩余」后缀（v1.12/FR-01-80 修订）。"""
         @self.case("QA-TD-03")
@@ -152,7 +151,7 @@ class TuiDisplaySuite(Suite):
                               "URL", "分块"):
                     assert_in(field, d, f"详情字段 {field}")
                 assert_not_in("保存", d, "旧字段名 保存 应已精简（v1.34/D42）")
-                assert_in("1 MB/块", d, "默认块大小")
+                assert_in("动态分段", d, "动态分段标签（v1.66 同步 D83，块语义退役）")
                 assert_in("支持断点续传", d, "续传标记")
                 assert_not_in("并发分块明细", d, "明细表应已移除（FR-01-81 修订二）")
                 assert_not_in("状态", d, "状态行应已移除（v1.11/FR-01-80）")
@@ -418,19 +417,23 @@ class TuiDisplaySuite(Suite):
                 assert app.wait_for("下载槽位", 20), "槽位栏应可见且任务获槽"
                 deadline = time.time() + 30
                 header = ""
+                text = ""
                 while time.time() < deadline:
                     app.pump(0.4)
-                    m = re.search(r"全局 ↓ ([1-9][\d.]* [KMG]?i?B/s)", app.text())
+                    text = app.text()
+                    m = re.search(r"全局 ↓ ([1-9][\d.]* [KMG]?i?B/s)", text)
                     if m:
                         header = m.group(0)
                         break
                 assert header, "头部 ↓ 应显示真实速度（非零）"
-                text = app.text()
+                # v1.66 同步：↑/并发与速度命中同帧采样（默认并发 8 下 3 任务
+                # ~5s 即完成，跨帧补采样会采到全完成态 并发 0）
                 m = re.search(r"↑ ([\d.]+ [KMG]?i?B/s)", text)
                 assert m and m.group(1) == "0 B/s", \
                     f"↑ 应恒为 0: {m.group(1) if m else '?'}"
                 m = re.search(r"并发 (\d+)", text)
-                assert m and 1 <= int(m.group(1)) <= 12, "头部并发应=活跃连接数（数据面）"
+                assert m and 1 <= int(m.group(1)) <= 24, \
+                    "头部并发应=活跃连接数（数据面；3 任务 × 默认并发 8 上界 24）"
             finally:
                 app.graceful_quit()
 
@@ -485,15 +488,15 @@ class TuiDisplaySuite(Suite):
         恢复后 EMA 平滑爬升（FR-01-17 修订）。"""
         @self.case("QA-TD-15")
         def go(env: Env):
-            # 块粒度显示口径：进度/速度按块完成跳变（默认 1 MB/块）。80KB/s
-            # 门控下首块需 ~13s，10s 采样窗内零进度、Sparkline 无采样点
-            # （TD-02 同口径注记）。两参数配合使 1s 节拍断言可稳定观察：
-            #   ① 配置缩小 HTTP 块至 128 KB → 块完成节奏连续（默认块下进度
-            #     每 ~13s 才跳一格）；配置文件是用户可达入口，端到端口径不变。
-            #   ② rate=30000：fixture ?speed 为每请求限速口径（3 连接聚合
-            #     ~90KB/s），3MB 需 ~34s——保证采样/暂停/恢复全程任务活跃
-            #     （80KB/s 时聚合 ~240KB/s，任务在暂停步前即完成，R 无法测）。
-            env.write_config("[http]\nblock_size_http = 131072\n")
+            # v1.66 同步（MDM 移植）：速度/进度为 EMA 与分段提交连续读数，无块
+            # 完成跳变概念（D83/D92）。rate=30000 沿用每请求限速口径：默认 8 连接
+            # 聚合 ~240KB/s → 3MB ≈13s；采样窗（10s + 6s）内任务保持活跃且
+            # 暂停/恢复步在完成前发生——若窗口不够可降 http_concurrency 拉长。
+            # v1.66 同步：http_concurrency=1 钉单连接（3MB@30KB/s ≈100s），
+            # 采样/暂停/恢复/爬升各窗全程活跃；默认 8 连接聚合 ~13s 会在
+            # 爬升窗前完成任务（恢复步采不到速度读数）
+            env.write_config(
+                "[http]\nhttp_concurrency = 1\n")
             app = EzrApp(env.home, save_dir=env.save_dir)
             try:
                 add_task_via_dialog(
@@ -630,6 +633,10 @@ class TuiDisplaySuite(Suite):
                 mult = {"": 1.0, "K": 1e3, "M": 1e6, "G": 1e9}[m.group(2)]
                 return float(m.group(1)) * mult
 
+            # v1.66 同步：http_concurrency=1 钉单连接（swap 3MB@200KB/s ≈15s，
+            # 沿本用例观察窗核算口径；默认 8 连接聚合 ~2s 采样前即完成）
+            env.write_config(
+                "[http]\nhttp_concurrency = 1\n")
             app = EzrApp(env.home, save_dir=env.save_dir)
             try:
                 add_task_via_dialog(
@@ -975,6 +982,10 @@ class TuiDisplaySuite(Suite):
         @self.case("QA-TD-20")
         def go(env: Env):
             # 20 个长活任务（>一屏）驱动列表滚动条
+            # v1.66 同步：http_concurrency=1 钉单连接（10KB/s 门控沿原口径，
+            # 默认 8 连接聚合 80KB/s 会使先添加任务在入列窗内提前完成）
+            env.write_config(
+                "[http]\nhttp_concurrency = 1\n")
             app = EzrApp(env.home, save_dir=env.save_dir)
             self._cur_app = app
             try:
@@ -1514,8 +1525,9 @@ class TuiDisplaySuite(Suite):
         下划线；点「失败」复制完整错误文案 + toast `已复制 失败原因`；点「路径」
         复制完整保存路径 + toast `已复制 保存路径`；URL/校验 同 QA-UC-18 口径；
         URL 值悬停无双下划线（break_links VS15 断链——静态单元格无叠加下划线）。
-        失败路径 = fixture redirect=20 链：产品 reqwest Policy::limited(10) →
-        「重定向次数超限」Fatal 即时失败（秒级，不涉 503 类 176s 重试链）。
+        失败路径 = fixture redirect=25 链：产品重定向上限 20（v1.65/D97③，MDM
+        MAX_REDIRECTS=浏览器 20；原 Policy::limited(10) 退役）→「重定向次数超限」
+        Fatal 即时失败（秒级，不涉 503 类 176s 重试链）。
         """
         @self.case("QA-TD-25")
         def go(env: Env):
@@ -1525,7 +1537,7 @@ class TuiDisplaySuite(Suite):
             self._cur_app = app
             try:
                 add_task_via_dialog(
-                    app, env, env.fixture.url("three-m.bin?redirect=20"),
+                    app, env, env.fixture.url("three-m.bin?redirect=25"),
                     ck_value=CK)
                 assert app.wait_for("已失败", 20), "重定向超限应秒级失败"
                 assert_not_in("任务 ID", app.text(), "旧「任务 ID」名退役")
@@ -1573,7 +1585,7 @@ class TuiDisplaySuite(Suite):
                 assert app.wait_for("已复制 url", 5)
                 payloads = app.osc52_payloads()
                 assert payloads and payloads[-1] == env.fixture.url(
-                    "three-m.bin?redirect=20"), \
+                    "three-m.bin?redirect=25"), \
                     f"OSC52 应为详情展示 URL: {payloads[-1:] if payloads else '[]'}"
                 assert app.wait_gone("已复制 url", 8)
                 pos = self._detail_row_span(app, "校验")
@@ -1853,6 +1865,10 @@ class TuiDisplaySuite(Suite):
             if file_bytes(streamy) is None:
                 with open(streamy, "wb") as f:
                     f.write(expected_content(QA_FILE_SIZES["five-m.bin"]))
+            # v1.66 同步：http_concurrency=1 钉单连接（对照任务 two-m@400KB/s
+            # 5s 内可观察 LT；默认 8 连接聚合会在 LT 采样前完成对照任务）
+            env.write_config(
+                "[http]\nhttp_concurrency = 1\n")
             app = EzrApp(env.home, save_dir=env.save_dir)
             self._cur_app = app
             try:

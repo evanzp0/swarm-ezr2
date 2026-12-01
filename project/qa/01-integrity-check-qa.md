@@ -1,5 +1,9 @@
 # QA 套件 · 01-integrity-check 完整性校验（期号 01；v1.17 清码重试不校验；v1.18 文件完整性直判收尾）
 
+> **v1.66 同步（QA runner 同步轮 20261201，coder）**：IC-09/12 请求日志断言改计数快照
+> 口径（MDM 引擎下 1MB@loopback 全程 <1s，时间窗过滤吞入下载相）；IC-11 同 RS-04 口径
+> （引擎重试吸收 + ≈2MB−64 覆叠续传 + 速度门控）；IC-12 变相「从头重下」证据 = 新探测
+> 请求（无 Range 完整 GET，FR-05-02；开区间字面量退役 D99③）。runner 实跑 12/12 绿。
 > 对应规格：`project/features/01-integrity-check.feature`（12 场景）。
 > 端到端 UI 层验证：TUI 状态/校验文案断言 + 磁盘伴随文件预置 + CLI 参数 + fixture 区间日志。
 

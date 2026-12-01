@@ -1113,3 +1113,8 @@ B 类快照（任务启动烘焙、sidecar 格式即引擎 D89）使 mode 断言
   （disk::check）、DestinationUnavailable（create_dir_all 失败）、DriveGone（From<io::Error>
   批次 3 已接）转为生产构造面；BotCheck/LinkExpired/BadState/ChecksumMismatch 等 MDM Error
   族完整移植但 ezr 无触发源（D96 不移植面），保留变体级 allow 附依据留 hardender/architect。
+
+## 遗留销项轮（20261201，coder）追加：直连热切与恢复学习态两处结构裁决
+- **引用消失直连热切 = 应用级「优雅暂停收尾即自动重排」而非引擎内端点热切**：MDM 引擎长连接（探测即数据流 + 段收尾续领）无块界重拨点，端点内热切（tuners.apply 只影响新拨号）对健康连接不可观察；引擎级「红拨」（net_stop cancel → 全员退场 → reset 重派）在 16KB/多 worker/ep watch 三重竞速下脆弱（本轮实录：net_stop 复位竞速 + task_stop 被应用 shutdown 携带 + respaw n id 超 quota 空转三坑）——应用级 pause（优雅落盘）+ redial_resume 登记 + PausedDone 即重排 = 全走已验证路径，直连请求亚秒级在案。**「状态切换类需求优先找已验证路径组合，慎造引擎内新令牌语义」**。
+- **恢复路径 Range 证据 = 逐响应重学习（MDM 对齐）**：resume Hub 初始 ranges=YES/advertised=true 是采集时点假设——norange 服务器上恢复段 200 分类被 per_node 的 advertised 捷径抢先（同 ETag 也命中）→ RangesUnavailable 梯耗尽 → 应用级重试循环。MDM 原语义（#136）：无通告服务器的 200 = 立即 NoRanges（fatal）而非一轮重试——恢复 Hub 初始 false/UNKNOWN + 分类 fallthrough learn NO → NoRanges → NoRanges 收口臂（allow_fallback 对恢复路径同 true）单流完成。**「台账证明采集时点，当前服务器状态必须重学习」**。
+- **暂停落台账语义三件套定稿**：暂停无条件落台账（批次 5 语义）+ NoRanges 回退臂清分段期种子台账 + 单流收口 finalize 删台账——norange 可续性裁决统一收敛到恢复探测，不在暂停侧做证据门控（单连接场景无证明机会，门控误伤实录：403 恢复测试实际 Completed）。

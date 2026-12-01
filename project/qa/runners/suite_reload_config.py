@@ -204,16 +204,20 @@ class ReloadConfigSuite(Suite):
             app = self._new_app(env)
             try:
                 assert app.wait_for("EZR Downloader", 6)
-                add_task_via_dialog(app, env, env.fixture.url(f"five-m.bin{SLOW}"))
+                # v1.66 同步：默认 8 连接聚合 480KB/s 下 5MB ≈10s——四段 reload
+                # 序列（含 3s toast 窗 ×4）会跨过任务生命周期；speed=20000 拉长
+                # 全程（≈31s）覆盖全部浮层 reload 观察窗
+                add_task_via_dialog(app, env,
+                                    env.fixture.url("five-m.bin?speed=20000"))
                 assert app.wait_for("下载中", 8)
                 assert_in("下载槽位 1/5", app.text(), "初值 5")
 
                 _reload(app, env, "[common]\ndownload_slots = 3\n")
-                assert app.wait_for("下载槽位 1/3", 3), "主界面 reload 即时生效"
+                assert app.wait_for("下载槽位 1/3", 6), "主界面 reload 即时生效"
 
                 open_add_dialog_via_cmd(app, DUMMY_URL)
                 _reload(app, env, "[common]\ndownload_slots = 8\n")
-                assert app.wait_for("下载槽位 1/8", 3), "添加对话框内 reload 生效"
+                assert app.wait_for("下载槽位 1/8", 6), "添加对话框内 reload 生效"
                 assert_in("添加任务：HTTP(S)", app.text(), "浮层不关闭")
                 app.send("esc")
                 app.pump(0.3)
@@ -221,7 +225,7 @@ class ReloadConfigSuite(Suite):
                 app.send("h")
                 assert app.wait_for("【全局】", 3)
                 _reload(app, env, "[common]\ndownload_slots = 4\n")
-                assert app.wait_for("下载槽位 1/4", 3), "帮助窗口内 reload 生效"
+                assert app.wait_for("下载槽位 1/4", 6), "帮助窗口内 reload 生效"
                 assert_in("【全局】", app.text(), "帮助窗不关闭")
                 app.send("esc")
                 app.pump(0.3)
@@ -229,7 +233,7 @@ class ReloadConfigSuite(Suite):
                 app.send("A")
                 assert app.wait_for("请输入命令或链接", 3)
                 _reload(app, env, "[common]\ndownload_slots = 6\n")
-                assert app.wait_for("下载槽位 1/6", 3), "命令窗口内 reload 生效"
+                assert app.wait_for("下载槽位 1/6", 6), "命令窗口内 reload 生效"
                 assert_in("请输入命令或链接", app.text(), "命令窗不关闭")
                 app.send("esc")
                 app.pump(0.3)
@@ -268,13 +272,13 @@ class ReloadConfigSuite(Suite):
     def _case_03(self):
         """download_slots 热加载双向：等待任务按列表顺序立即启动；收缩不抢占、不回收。
 
-        任务节奏注记：fixture ?speed 门控为每连接独立限速（块大小 1MB，四连接聚合
-        ≈ N×门控），门控取 80 KB/s 拉长单任务生命周期，保证 reload 时队列深度
-        （1 下载 2 等待）与 3/3 满槽窗口 ≥10s 可稳定观察。
+        任务节奏注记（v1.66 同步）：http_concurrency=1 钉单连接（默认 8 连接聚合
+        会使命令窗内任务在满槽观察窗前完成），门控 80 KB/s 沿原口径拉长单任务
+        生命周期，保证 reload 时队列深度（1 下载 2 等待）与 3/3 满槽窗口可稳定观察。
         """
         @self.case("QA-RC-03")
         def go(env: Env):
-            env.write_config("[common]\ndownload_slots = 1\n")
+            env.write_config("[common]\ndownload_slots = 1\n\n[http]\nhttp_concurrency = 1\n")
             app = self._new_app(env)
             try:
                 assert app.wait_for("EZR Downloader", 6)
@@ -306,35 +310,40 @@ class ReloadConfigSuite(Suite):
     def _case_04(self):
         """auto_retry 两相位热加载：首次失败按初值语义，热加载后下一次失败按新值语义。
 
-        断连参数注记：disconnect=65536（块内中截，截断点 < 残余片长恒为网络错误）
-        ——disconnect ≥ 残余片长时截断落在响应体末尾，请求完成与对端重置竞速，
-        失败判定非确定（实测 disconnect=1000000 重试轮可静默完成）；有进展重置
-        计数，不触发 max_retries 上限。
+        v1.66 同步（MDM 移植 D86/D93）：传输中断由引擎连接级重试吸收（有进展
+        重置），不再产生任务级失败——相位失败源改死端口 URL（探测梯耗尽 → 任务级
+        Transient，≈15s），任务级重试语义（倒计时/停等）随 auto_retry 热加载切换。
         """
         @self.case("QA-RC-04")
         def go(env: Env):
             env.write_config("[http]\nauto_retry = true\n")
             app = self._new_app(env)
             try:
-                add_task_via_dialog(app, env,
-                                    env.fixture.url("five-m.bin?disconnect=65536"))
-                assert app.wait_for("s 后重试", 20), \
-                    "初值 true：自动重试倒计时语义"
+                add_task_via_dialog(app, env, "http://127.0.0.1:1/dead.bin")
+                assert app.wait_for("s 后重试", 60), \
+                    "初值 true：引擎梯耗尽后任务级失败进入自动重试倒计时"
 
                 _reload(app, env, "[http]\nauto_retry = false\n")
-                assert app.wait_for("不自动重试", 40), \
+                assert app.wait_for("不自动重试", 60), \
                     "热加载后下一次失败判定按 false 语义（直接停等无倒计时）"
+                assert_not_in("s 后重试", app.text(), "false 相位无自动倒计时")
 
                 _reload(app, env, "[http]\nauto_retry = true\n")
                 app.send("r")
-                assert app.wait_for("s 后重试", 25), \
+                assert app.wait_for("s 后重试", 60), \
                     "热加载后重试路径按 true 语义恢复自动倒计时"
             finally:
                 app.graceful_quit()
 
     # -- QA-RC-05 -------------------------------------------------------------
     def _case_05(self):
-        """命名代理端点热切：存量连接不打断、新连接走新端点、任务完成字节完整。"""
+        """命名代理端点热切：存量连接不打断、新连接走新端点、任务完成字节完整。
+
+        v1.66 同步（MDM 移植 D86）：MDM 引擎长连接无块界重拨——端点热切的
+        「新连接经新端点」观察面以探测流断连重拨承载（disconnect=800000：
+        探测流每 800KB 被切，引擎级立即重拨；切换后的重拨经 pb 在案），
+        任务级无失败（有进展重置）。
+        """
         @self.case("QA-RC-05")
         def go(env: Env):
             pa = start_proxy(env, "rc05-p1", self._next_port())
@@ -347,7 +356,8 @@ class ReloadConfigSuite(Suite):
                 app = self._new_app(env)
                 try:
                     add_task_via_proxy(app, env,
-                                       env.fixture.url(f"five-m.bin{SLOW}"), 1)
+                                       env.fixture.url(
+                                           f"five-m.bin{SLOW}&disconnect=800000"), 1)
                     assert app.wait_for("下载中", 8)
                     deadline = time.time() + 20
                     while time.time() < deadline and not any(
@@ -402,11 +412,16 @@ class ReloadConfigSuite(Suite):
                     sub_a = os.path.join(env.save_dir, "a")
                     sub_b = os.path.join(env.save_dir, "b")
                     add_task_via_proxy(
-                        app, env, env.fixture.url("big-100m.bin?speed=300000"), 1,
+                        app, env, env.fixture.url("big-100m.bin?speed=200000"), 1,
                         save_dir=sub_a)
                     add_task_via_proxy(
-                        app, env, env.fixture.url("two-m.bin?speed=80000"), 2,
+                        app, env, env.fixture.url("two-m.bin?speed=20000"), 2,
                         save_dir=sub_b)
+                    # v1.66 同步：第二个任务获槽到 下载中 有 tick 延迟——
+                    # 有界等待（正向探测加窗），不以即时断言竞速
+                    deadline = time.time() + 12
+                    while time.time() < deadline and app.text().count("下载中") < 2:
+                        app.pump(0.2)
                     assert app.text().count("下载中") >= 2, "两任务均下载中"
                     deadline = time.time() + 20
                     while time.time() < deadline and not any(
@@ -415,6 +430,9 @@ class ReloadConfigSuite(Suite):
                     assert any("big-100m" in r["target"] for r in proxy_reqs(pa)), \
                         "p1 端点应在案（任务 a）"
 
+                    # v1.66 同步：直连重拨请求在 reload 后亚秒级到达（优雅暂停
+                    # 收尾即自动重排）——请求日志基线移到 reload 之前
+                    n_fix = len(env.fixture.requests())
                     _reload(app, env, proxies_toml([
                         {"name": "p2", "type": "http",
                          "ip": "127.0.0.1", "port": pb["port"]},
@@ -422,7 +440,6 @@ class ReloadConfigSuite(Suite):
                     assert_not_in("引用的代理已删除", app.text(),
                                   "引用消失不追加专属提示段（D82② M 段退役）")
                     self._registry_wait(app, env, "big-100m", "direct")
-                    n_fix = len(env.fixture.requests())
                     deadline = time.time() + 30
                     while time.time() < deadline and not any(
                             "big-100m" in r.get("path", "")
@@ -491,14 +508,20 @@ class ReloadConfigSuite(Suite):
 
     # -- QA-RC-07 -------------------------------------------------------------
     def _case_07(self):
-        """B 类快照键（block_size_http/http_concurrency/max_retries）：存量烘焙、新任务新值。"""
+        """B 类快照键（min_split_kib/http_concurrency/max_retries）：存量烘焙、新任务新值。
+
+        v1.66 同步（规格 12-reload-config v1.65/D97①）：B 类示例键 block_size_http
+        随 MDM 移植整键退役，改用 min_split_kib 承载同一语义；块大小展示面退役
+        （D83）——切分粒度烘焙值无 UI 展示，可观察面 = 并发徽标 + 重试上限行 +
+        动态分段标签。
+        """
         @self.case("QA-RC-07")
         def go(env: Env):
             env.write_config(
                 "[common]\n"
                 f'download_dir = "{env.save_dir}"\n'
                 "\n[http]\n"
-                "block_size_http = 1048576\n"
+                "min_split_kib = 256\n"
                 "http_concurrency = 4\n"
                 "max_retries = 5\n"
             )
@@ -507,7 +530,7 @@ class ReloadConfigSuite(Suite):
                 add_task_via_dialog(app, env, env.fixture.url(f"five-m.bin{SLOW}"))
                 assert app.wait_for("下载中", 8)
                 select_task_by_needle(app, "five-m")
-                assert_in("1 MB/块", detail_text(app), "任务 a 块大小烘焙值")
+                assert_in("动态分段", detail_text(app), "任务 a 动态分段标签（D83）")
                 b = conns_badge(app)
                 assert b is not None and b[1] == 4, \
                     f"任务 a 并发面板 y=4: {b}"
@@ -516,21 +539,20 @@ class ReloadConfigSuite(Suite):
                         "[common]\n"
                         f'download_dir = "{env.save_dir}"\n'
                         "\n[http]\n"
-                        "block_size_http = 2097152\n"
+                        "min_split_kib = 512\n"
                         "http_concurrency = 8\n"
                         "max_retries = 9\n")
 
+                # 任务 b：死端口 URL → 引擎探测梯耗尽 → 任务级 Transient 失败行
+                # N/9（烘焙上限可观察）；disconnect 中断已被引擎连接级重试吸收，
+                # 不再产生任务级失败行（D86）
                 add_task_via_dialog(app, env,
-                                    env.fixture.url("three-m.bin?disconnect=1200000"))
-                assert app.wait_for("1/9", 20), "任务 b 重试上限按新值烘焙（失败行 N/M）"
-                select_task_by_needle(app, "three-m")
-                assert_in("2 MB/块", detail_text(app), "任务 b 块大小按新值")
-                b = conns_badge(app)
-                assert b is not None and b[1] == 8, \
-                    f"任务 b 并发面板 y=8: {b}"
-
+                                    "http://127.0.0.1:1/three-m.bin")
+                assert app.wait_for("1/9", 30), "任务 b 重试上限按新值烘焙（失败行 N/M）"
+                # 任务 b 探测面失败（尺寸未知）→ 分块行显示 "-"（detail.rs
+                # total==0 形态）；其烘焙可观察面 = 失败行 N/9（上断言）
                 select_task_by_needle(app, "five-m")
-                assert_in("1 MB/块", detail_text(app), "任务 a 维持烘焙值")
+                assert_in("动态分段", detail_text(app), "任务 a 维持烘焙值（动态分段不变）")
 
                 open_add_dialog_via_cmd(app, DUMMY_URL)
                 assert re.search(r"并发\s*>\s*8\b", app.text()), "添加对话框并发预填 8"
@@ -541,7 +563,9 @@ class ReloadConfigSuite(Suite):
 
     # -- QA-RC-08 -------------------------------------------------------------
     def _case_08(self):
-        """C 类键（throttle_burst_secs/listen_port）：热加载固定文案无重启段、监听启动绑定一次。"""
+        """C 类键（upload_read_concurrency/listen_port）：热加载固定文案无重启段、
+        监听启动绑定一次（v1.66 同步规格 v1.65/D97①：throttle_burst_secs 随 MDM 移植
+        整键退役，C 类键集收窄为 listen_port / upload_read_concurrency）。"""
         @self.case("QA-RC-08")
         def go(env: Env):
             tr = MiniTracker(self._next_port(),
@@ -555,15 +579,14 @@ class ReloadConfigSuite(Suite):
                 torrent = _make_torrent(pay, f"http://127.0.0.1:{tr.port}/announce")
                 seeder = LtPeer("rc08-seed", self._next_port(), torrent, pay)
                 assert seeder.wait_total_done(4 * FSIZE, 25), "seeder 校验超时"
-                def bt_cfg(burst: str = "0.5", port: int = 51444) -> str:
+                def bt_cfg(read_conc: str = "128", port: int = 51444) -> str:
                     return (
                         "[common]\n"
                         f'download_dir = "{env.save_dir}"\n'
                         "task_max_download_speed = 200000\n"
-                        "\n[http]\n"
-                        f"throttle_burst_secs = {burst}\n"
                         "\n[bt]\n"
                         f'trackers = ["http://127.0.0.1:{tr.port}/announce"]\n'
+                        f"upload_read_concurrency = {read_conc}\n"
                         f"listen_port = {port}\n"
                     )
                 env.write_config(bt_cfg())
@@ -581,7 +604,7 @@ class ReloadConfigSuite(Suite):
                 assert rows and any(r["port"] == 51444 for r in rows), \
                     f"t1 announce 来源 = 51444: {[r['port'] for r in rows]}"
 
-                _reload(app, env, bt_cfg(burst="1.5"))
+                _reload(app, env, bt_cfg(read_conc="256"))
                 assert_not_in("重启", app.text(), "C 类改动不再呈现重启提示段（D81③）")
 
                 src = lambda n: os.path.join(pay, "root", "root", n)
@@ -596,7 +619,7 @@ class ReloadConfigSuite(Suite):
                     app.pump(0.5)
                 assert done, "t1 传输无异常（产物逐字节一致）"
 
-                _reload(app, env, bt_cfg(burst="1.5", port=51555))
+                _reload(app, env, bt_cfg(read_conc="256", port=51555))
                 app.send(CTRL_R)
                 assert app.wait_for(TOAST_OK, 3), "第三次 Ctrl+R（配置未变）固定文案"
                 assert_not_in("重启", app.text(), "无任何可选段")
@@ -811,11 +834,16 @@ class ReloadConfigSuite(Suite):
                     sub_a = os.path.join(env.save_dir, "a")
                     sub_b = os.path.join(env.save_dir, "b")
                     add_task_via_proxy(
-                        app, env, env.fixture.url("big-100m.bin?speed=300000"), 1,
+                        app, env, env.fixture.url("big-100m.bin?speed=200000"), 1,
                         save_dir=sub_a)
                     add_task_via_proxy(
-                        app, env, env.fixture.url("two-m.bin?speed=80000"), 2,
+                        app, env, env.fixture.url("two-m.bin?speed=20000"), 2,
                         save_dir=sub_b)
+                    # v1.66 同步：第二个任务获槽到 下载中 有 tick 延迟——
+                    # 有界等待（正向探测加窗），不以即时断言竞速
+                    deadline = time.time() + 12
+                    while time.time() < deadline and app.text().count("下载中") < 2:
+                        app.pump(0.2)
                     assert app.text().count("下载中") >= 2, "两任务均下载中"
                     deadline = time.time() + 20
                     while time.time() < deadline and not any(
@@ -824,6 +852,8 @@ class ReloadConfigSuite(Suite):
                     assert any("big-100m" in r["target"] for r in proxy_reqs(pa)), \
                         "p1 端点应在案（任务 a）"
 
+                    # v1.66 同步：直连重拨请求在 reload 后亚秒级到达——基线移到 reload 之前
+                    n_fix = len(env.fixture.requests())
                     _reload(app, env, proxies_toml([
                         {"name": "p1x", "type": "http",
                          "ip": "127.0.0.1", "port": pa["port"]},
@@ -833,7 +863,6 @@ class ReloadConfigSuite(Suite):
                     assert_not_in("引用的代理已删除", app.text(),
                                   "旧名消失不追加专属提示段（D82②③）")
                     self._registry_wait(app, env, "big-100m", "direct")
-                    n_fix = len(env.fixture.requests())
                     deadline = time.time() + 30
                     while time.time() < deadline and not any(
                             "big-100m" in r.get("path", "")

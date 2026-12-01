@@ -1,6 +1,12 @@
 # QA 套件 · 01-config-template 配置模板自动生成（期号 01 · v1.4/FR-01-85）
 
 > 对应规格：`project/features/01-config-template.feature`（5 场景）。
+> **v1.66 同步（QA runner 同步轮 20261201，coder；了结 v1.63/v1.64 登记的「runner 解析锚
+> 归 QA 轮」待办 + v1.65 同步面）**：MDM 完全移植四键退役（D97①）同步落地——钦定原文
+> v1.66 版实测 195 行（v1.65 注「165 行」为估计值，实测为准；37 键 + 3 表声明 + 40 取值
+> 范围注释，内嵌块与产品 config 模板逐字节一致，规格头部同步注记）；QA-CT-01 判据同步
+> （41 → 37 键、退役键不得在模板出现含注释态、min_split_kib=12、http_concurrency=8、
+> 详情动态分段标签）；runner 解析锚/键集断言同步适配并实跑验证（遗留②销项）。
 > **v1.64 同步（操作者裁决落实轮 20261127，phase-05 v1.2/D92）**：钦定文本 v1.64 版——
 > min_split_kib/block_size_http 两注释行整短语删除适用范围标注「仅 dynamic 模式适用」「仅
 > blocks 回退模式适用」（EZR 只有 dynamic 单形态，操作者裁决；注释行行内文本修订，行数
@@ -57,7 +63,7 @@
 
 | 用例 | 场景 | 操作 | 通过判据 |
 |---|---|---|---|
-| QA-CT-01 | 01-config-template-01 | 干净 HOME 启动 ezr（无 config.toml）后退出 | `<HOME>/.ezr/config.toml` 已生成；文件内容与钦定文本**逐字节一致**（整文本 `cmp` 比对，v1.13）；**v1.13 活跃模板判据**：3 个表声明行 `[common]`/`[http]`/`[bt]` 与 41 个键值行为活跃 TOML（无 `#` 前缀，v1.14：36 → 40 键；v1.51：40 → 42 键；v1.63/族A：42 → 41 键，scheduler 键随 blocks 引擎退役移除，D91），注释行（用途/取值范围注释、3 条 `# ===== … =====` 分隔头、`# 命名代理列表（可配置多个）` 一句头、双 `# [[common.proxy]]` 示例块、**[bt.seed_exit_rule] 做种退出条件子表注释块——含子表声明行整块 `#` 注释（v1.21/FR-02-40：share_ratio_gt/seeders_count_gt/seed_duration_m 三键全注释；v1.18：share_ratio_gt 取值范围注释含「保留 1 位小数」——D79① 细化；任一键取消注释 → default_seed_duration_m 失效）**）保持 `#` 注释；`tomllib` 解析生成的 config.toml 成功且解析值 = 代码常量默认逐键一致（download_slots=5、bt_concurrency=20、http_concurrency=8（v1.51）、block_size_http=1048576、min_split_kib=256（v1.51；v1.63/族A：scheduler 键退役不再入键集与解析断言，D91）、throttle_burst_secs=1.0（v1.51）、idle_eviction_secs=60 等全 41 键（v1.63/族A：42 → 41，D91），含 global/task_max_* 四限速键与 listen_port、default_seed_duration_m（v1.21 替代 seed_duration_secs））⇒ 解析结果与文件缺失一致；proxy 表不存在（示例块未激活，D63②）；启动行为与缺失文件一致（并发 8（v1.51）/槽位 5/动态分段默认引擎（v1.51）/重试 5/auto_retry 开/不限速/默认目录=用户下载目录） |
+| QA-CT-01 | 01-config-template-01 | 干净 HOME 启动 ezr（无 config.toml）后退出 | `<HOME>/.ezr/config.toml` 已生成；文件内容与钦定文本**逐字节一致**（整文本 `cmp` 比对，v1.13）；**v1.66 活跃模板判据**：3 个表声明行 `[common]`/`[http]`/`[bt]` 与 37 个键值行为活跃 TOML（无 `#` 前缀，v1.14：36 → 40 键；v1.51：40 → 42 键；v1.63/族A：42 → 41 键，D91；v1.65/MDM：41 → 37 键，block_size_http/throttle_burst_secs/throttle_sleep_ms/dns_race_grace_ms 四键随 MDM 完全移植整键退役，D97①），注释行（用途/取值范围注释、3 条 `# ===== … =====` 分隔头、`# 命名代理列表（可配置多个）` 一句头、双 `# [[common.proxy]]` 示例块、**[bt.seed_exit_rule] 做种退出条件子表注释块——含子表声明行整块 `#` 注释（v1.21/FR-02-40：share_ratio_gt/seeders_count_gt/seed_duration_m 三键全注释；v1.18：share_ratio_gt 取值范围注释含「保留 1 位小数」——D79① 细化；任一键取消注释 → default_seed_duration_m 失效）**）保持 `#` 注释；四退役键不得在模板出现（含注释态，v1.66）；`tomllib` 解析生成的 config.toml 成功且解析值 = 代码常量默认逐键一致（download_slots=5、bt_concurrency=20、http_concurrency=8、min_split_kib=12（v1.65/D97②）、idle_eviction_secs=60 等全 37 键（v1.65/MDM：41 → 37，D97①），含 global/task_max_* 四限速键与 listen_port、default_seed_duration_m（v1.21 替代 seed_duration_secs））⇒ 解析结果与文件缺失一致；proxy 表不存在（示例块未激活，D63②）；启动行为与缺失文件一致（并发 8/槽位 5/动态分段默认引擎（详情分块行「动态分段」标签，D83）/重试 5/auto_retry 开/不限速/默认目录=用户下载目录） |
 | QA-CT-02 | 01-config-template-02 | 预置 `[common]` 表 + `download_slots = 2` 的合法 config.toml → 记录字节与 mtime → 启动 ezr 添加 3 任务 | 文件字节级不变（cmp 一致）；槽位按 2 生效（队列栏「下载槽位 n/2」，第 3 个任务排队） |
 | QA-CT-03 | 01-config-template-03 | 预置损坏 config.toml（非法 TOML）→ 记录字节 → 启动 ezr（v1.13 行为翻转，FR-01-71 v1.39/D63①） | **ezr 拒绝启动**：进程以非零退出码退出、TUI 不进入；报错输出含配置文件路径与解析失败原因（含 TOML 错误位置/描述）；文件字节级不变（cmp 一致，不被重写不被模板覆盖）；将文件修复为合法 TOML 后再次启动正常进入 |
 | QA-CT-04 | 01-config-template-04 | 干净 HOME 预建 `~/.ezr` 目录并 `chmod 555` → 启动 ezr | 启动正常不报错；无 config.toml 生成（或生成失败不留半截文件）；行为全默认；退出后 `chmod 755` 清理 |

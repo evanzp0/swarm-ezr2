@@ -1,5 +1,14 @@
 # QA 套件 · 12-reload-config 配置热加载（期号 01，v1.54 新建；v1.55/v1.56/v1.57 修订）
 
+> **v1.66 同步（QA runner 同步轮 20261201，coder）**：RC-01 观察窗放宽 + 任务降速
+> （默认并发 8 聚合提速跨过任务生命周期）；RC-03 http_concurrency=1；RC-04 相位失败源
+> 改死端口 URL（引擎梯耗尽 → 任务级 Transient；传输中断已被引擎重试吸收 D86）；RC-05
+> 新端点观察面以探测流断连重拨承载（disconnect=800000，MDM 长连接无块界重拨）；
+> RC-06/14 直连重拨请求基线移至 reload 之前（直连请求亚秒级到达）+ 两任务断言加窗 +
+> 门控降速；RC-07 B 类示例键 block_size_http → min_split_kib（D97①）+ 失败行观察面；
+> RC-08 C 类键集 = upload_read_concurrency/listen_port（D97①）。产品配套：引用消失
+> 直连热切改「优雅暂停收尾即自动重排」（FR-01-119⑤/12-reload-config-06/14 直连来源
+> 亚秒级在案，任务级不中断不失败）。runner 实跑 14/14 绿。
 > 对应规格：`project/features/12-reload-config.feature`（14 场景）。
 > 需求依据：`project/mission/phase-01.md` FR-01-119、D81（操作者 ezr-reload-cfg.md 改动方案
 > 钦定 + 20261123 chat 指令；Inversion 阶段 1 受限退化沿 v1.45–v1.57 轮先例）。

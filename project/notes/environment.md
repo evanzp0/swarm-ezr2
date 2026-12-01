@@ -768,3 +768,10 @@ clone 多出历轮全部修复），begin 会话照常建立。
   `.tools/misterdownloadmanager` @ aeeb8789a10f6374f4aebe2637b28369491276f1 复位。
 - 磁盘账：全量回归（14 目标）+ clippy 峰值 66%（6.2G/9.9G），低于批次 4 的 73% 警戒线，
   未触发 incremental/deps 清理。
+
+## 遗留销项轮（20261201，coder）环境追加
+- rustup 双探针终选 USTC（文件带宽 2.27MB/s 实测 + dist 清单 200）；stable 1.100.1 + nightly 1.102.0-nightly (2be539647 2026-11-29)（与批次 4/5 同 commit 带）——nightly 为 rust-toolchain.toml 钉定自动路由，stable 通道另装 llvm-tools（lcov export 用，nightly 通道组件装齐但 find 未命中其 bin 目录）。
+- 工具链重建清单（本会话实测全量）：pyte/wcwidth/libtorrent 2.1.3（pip3，libtorrent 为 PC-13/RC-08 BT 用例依赖）+ cargo-mutants 27.1.0（cargo install ^27.1）+ PMD 7.29.0（ghfast.top 镜像 zip → .tools/pmd-bin-7.29.0，bin/pmd 需 chmod +x；TUNA github-release 路径 404）+ MDM 参考仓（ghfast.top fetch-by-SHA @ aeeb8789）。
+- 磁盘账：全量回归 + 插桩 CRAP 构建峰值 ~97%（链接 SIGBUS 一次 = 磁盘满伪失败——链接错误先查 df 再归因）+ cargo clean 后 45%；**回归完成即可 cargo clean**（归档只含源码）。
+- 后台进程回收实锤复证：fixture 后台进程跨调用存活不稳（回收概率性）——**长基准一律「拉起→使用→pkill」单调用一条龙**；泄漏的 ezr-fixture/mini_http_tracker 会占端口致AddrInUse——套件失败先 pkill 清场再归因。
+- MDM 引擎 headless 构建口径：path 依赖 + default-features=false（去 browser-connection/wreq）+ rustls ring 覆盖（aws-lc-sys 沙箱不可构建）+ CARGO_PROFILE_DEV_DEBUG=0（target 589M）；基准驱动 + ezr PTY 驱动双件套在 .work/tmp/bench/（会话级）。

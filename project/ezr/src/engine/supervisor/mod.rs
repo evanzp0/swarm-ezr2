@@ -328,9 +328,14 @@ pub(super) mod tests {
                     } else {
                         String::new()
                     };
+                    let accept_ranges = if opts.iter().any(|(k, _)| k == "norange") {
+                        ""
+                    } else {
+                        "Accept-Ranges: bytes\r\n"
+                    };
                     let _ = write!(
                     w,
-                    "HTTP/1.1 {status} OK\r\nAccept-Ranges: bytes\r\nETag: \"mock-{total}\"\r\nLast-Modified: Mon, 09 Feb 2026 08:00:00 GMT\r\n{cl}{cr}Connection: close\r\n\r\n"
+                    "HTTP/1.1 {status} OK\r\n{accept_ranges}ETag: \"mock-{total}\"\r\nLast-Modified: Mon, 09 Feb 2026 08:00:00 GMT\r\n{cl}{cr}Connection: close\r\n\r\n"
                 );
                     let slow = opts.iter().any(|(k, _)| k == "slow");
                     let hold = opts.iter().any(|(k, _)| k == "hold");
@@ -1032,12 +1037,17 @@ pub(super) mod tests {
     async fn sidecar_resume_continues_from_breakpoint() {
         let dir = crate::model::testenv::uniq_tmp_dir("ezr-e2e5");
         let total: u64 = 4 * 4096;
-        let url = mock_server(total, vec![]);
+        let url = mock_server(total, vec![("slow".into(), String::new())]);
         let mut content = vec![0u8; total as usize];
         fill(&mut content, 0);
         std::fs::write(dir.join("f.bin.downloading"), &content).unwrap();
         seed_dynamic_sidecar(&dir, total, &[(0, 6000)]);
-        let (_cmd_tx, mut rx, deadline) = launch_spec(sidecar_spec(5, &url, &dir, 2));
+        // v1.66：16KB 断点续传在全速 loopback 下微秒级完成，100ms 进度 tick
+        // 可能一次都不触发（select 竞速）——slow 桩（~530KB/s）+ 10ms 进度 tick
+        // 使下载跨越 ≥3 个 tick，断点续传的 Progress 观察确定化
+        let mut spec5 = sidecar_spec(5, &url, &dir, 2);
+        spec5.progress_tick_ms = 10;
+        let (_cmd_tx, mut rx, deadline) = launch_spec_with(spec5, throttle_free(), 40);
         let mut resumed_progress = None;
         loop {
             match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
@@ -1160,14 +1170,16 @@ pub(super) mod tests {
     async fn orphan_sidecar_match_resumes_and_adopts() {
         let dir = crate::model::testenv::uniq_tmp_dir("ezr-orphan-adopt");
         let total: u64 = 4 * 4096;
-        let url = mock_server(total, vec![]);
+        let url = mock_server(total, vec![("slow".into(), String::new())]);
         let mut content = vec![0u8; total as usize];
         fill(&mut content, 0);
         std::fs::write(dir.join("f.bin.downloading"), &content).unwrap();
         seed_dynamic_sidecar(&dir, total, &[(0, 6000)]);
+        // v1.66：同 sidecar_resume_continues 断点观察确定化（slow 桩 + 10ms tick）
         let mut spec = sidecar_spec(7, &url, &dir, 2);
         spec.resume_orphan = true;
-        let (_cmd_tx, mut rx, deadline) = launch_spec(spec);
+        spec.progress_tick_ms = 10;
+        let (_cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 40);
         let mut resumed_progress = None;
         loop {
             match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
@@ -1478,6 +1490,59 @@ pub(super) mod tests {
     }
 
     #[tokio::test]
+    async fn norange_resume_takes_fresh_path_and_completes() {
+        // norange 服务器上的台账恢复：resume 探测（bytes=0-0）回 200 = 无 Range
+        // 证据（§3 NO 学习）→ NoRanges 不可保臂（FR-05-12）删台账走 fresh 单流
+        // ——否则恢复走 Range 通道在 norange 服务器上 200→RangesUnavailable
+        // 无限循环永不完成（DE-03 实录）。
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-ss-norange-resume");
+        let total: u64 = 512 * 1024;
+        let url = mock_server(
+            total,
+            vec![
+                ("norange".into(), String::new()),
+                ("slow".into(), String::new()),
+            ],
+        );
+        let spec = spec_for(1, &url, dir.to_str().unwrap(), 1, None);
+        let (cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 40);
+        let mut pause_sent = false;
+        let mut paused = false;
+        while std::time::Instant::now() < deadline {
+            match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
+                Ok(Some(Evt::Progress { downloaded, .. }))
+                    if !pause_sent && downloaded >= 64 * 1024 =>
+                {
+                    let _ = cmd_tx.send(TaskCmd::Pause).await;
+                    pause_sent = true;
+                }
+                Ok(Some(Evt::PausedDone { .. })) => {
+                    paused = true;
+                    break;
+                }
+                Ok(Some(Evt::Failed { reason, .. })) => panic!("单流暂停前不应失败: {reason}"),
+                _ => {}
+            }
+        }
+        assert!(paused, "norange 单流应可暂停");
+        assert!(
+            Sidecar::load(dir.join("f.bin.ezr").to_str().unwrap()).is_some(),
+            "暂停台账应落盘（批次 5 语义；norange 不可续性由恢复探测裁决）"
+        );
+        drop(cmd_tx);
+        let mut spec2 = spec_for(1, &url, dir.to_str().unwrap(), 1, None);
+        spec2.keep_name = true;
+        let (_tx2, mut rx2, deadline2) = launch_spec_with(spec2, throttle_free(), 40);
+        let done = wait_download_done(&mut rx2, deadline2).await;
+        assert!(done, "norange 恢复应经 fresh 单流完成（不 200 循环）");
+        let data = std::fs::read(dir.join("f.bin")).expect("完成文件在位");
+        let mut expect = vec![0u8; total as usize];
+        fill(&mut expect, 0);
+        assert_eq!(data, expect, "恢复后文件字节完整");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
     async fn inplace_retry_absorbs_single_midstream_drop() {
         let dir = crate::model::testenv::uniq_tmp_dir("ezr-ss-resume");
         let total: u64 = 512 * 1024;
@@ -1603,7 +1668,11 @@ pub(super) mod tests {
     }
 
     #[tokio::test]
-    async fn resume_entry_without_range_preserves_progress() {
+    async fn resume_entry_norange_falls_back_single_stream_and_completes() {
+        // v1.66 同步（FR-05-12 NoRanges 收口臂对恢复路径同适用，D87②/D93 v1.63
+        // 口径退役）：norange 服务器上带台账恢复——恢复段请求 200 → NO →
+        // NoRanges → 探测流可保单流完成（原文件不截断、字节完整）；不再
+        // RangesUnavailable 梯耗尽 → 应用级自动重试无限循环（DE-03 实录）。
         let dir = crate::model::testenv::uniq_tmp_dir("ezr-ss-norange");
         let total: u64 = 2 * 1024 * 1024;
         let url = mock_server(total, vec![("norange".into(), String::new())]);
@@ -1611,33 +1680,25 @@ pub(super) mod tests {
         std::fs::write(dir.join("f.bin.downloading"), vec![0u8; total as usize]).unwrap();
         let spec = sidecar_spec(1, &url, &dir, 4);
         let (_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 60);
-        let mut reason: Option<String> = None;
-        while std::time::Instant::now() < deadline {
-            match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
-                Ok(Some(Evt::Failed { reason: r, .. })) => {
-                    reason = Some(r);
-                    break;
-                }
-                Ok(Some(Evt::DownloadDone { .. })) => {
-                    panic!("有断点时 200 探测不得静默截断重下（旧实现行为）");
-                }
-                Ok(Some(Evt::Invalidated { .. })) => panic!("服务端戳一致不得作废"),
-                _ => {}
-            }
-        }
-        let reason = reason.expect("应暂态失败保留断点");
+        let done = wait_download_done(&mut rx, deadline).await;
+        assert!(done, "norange 恢复应经单流收口完成（不无限重试）");
         assert!(
-            reason.contains("Range"),
-            "失败原因应说明 Range 未支持: {reason}"
+            !dir.join("f.bin.ezr").exists(),
+            "完成后台账删除（单流无台账）"
         );
-        assert!(dir.join("f.bin.ezr").exists(), "台账保留");
+        assert!(
+            !dir.join("f.bin.downloading").exists(),
+            "完成后 .downloading 应改名"
+        );
+        let data = std::fs::read(dir.join("f.bin")).expect("完成文件在位");
         assert_eq!(
-            std::fs::metadata(dir.join("f.bin.downloading"))
-                .unwrap()
-                .len(),
+            data.len() as u64,
             total,
-            "半成品文件不得被截断"
+            "单流收口后文件大小完整（原地补齐不截断）"
         );
+        let mut expect = vec![0u8; total as usize];
+        fill(&mut expect, 0);
+        assert_eq!(data, expect, "单流收口后字节完整");
         std::fs::remove_dir_all(&dir).ok();
     }
 

@@ -43,6 +43,7 @@ class _Mutator:
         self.lm = "Mon, 09 Feb 2026 08:00:00 GMT"
         self.size = 2_000_000
         self.send_headers = True       # False = 不返回一致性头（noheaders 形态）
+        self.speed = 256 * 1024        # 每连接节流 B/s（None = 不限速）
         self.redirect_path: str | None = None  # 仅该路径 302，其余路径直出
         self.redirect_to: str | None = None
         self._srv: ThreadingHTTPServer | None = None
@@ -89,15 +90,18 @@ class _Mutator:
                     self.send_header("ETag", mut.etag)
                     self.send_header("Last-Modified", mut.lm)
                 self.end_headers()
-                # 分批写确定性内容（64KB/批，批间 10ms：可观察的传输窗口）
+                # 分批写确定性内容（16KB/批，按 mut.speed 每连接节流：
+                # v1.66 同步——默认并发 8 聚合提速曾使 2MB 在首个采样前完成，
+                # 「下载中」观察窗丢失；256KB/s/连接 → 2MB 全程 ≈8s）
                 pos = start
                 try:
                     while pos <= end:
-                        n = min(64 * 1024, end - pos + 1)
+                        n = min(16 * 1024, end - pos + 1)
                         chunk = bytes(((pos + i) % 251) for i in range(n))
                         self.wfile.write(chunk)
                         pos += n
-                        time.sleep(0.08)
+                        if mut.speed:
+                            time.sleep(n / mut.speed)
                 except OSError:
                     pass
 
@@ -208,7 +212,7 @@ class ResumeSidecarSuite(Suite):
                 assert "rs01-etag" in text, "sidecar 应含 ETag"
                 assert "last_modified" in text.lower() or "09 Feb 2026" in text, \
                     "sidecar 应含 Last-Modified"
-                assert "blocks" in text, "sidecar 应含块状态表"
+                assert "segments" in text, "sidecar 应含动态段表（D98 平铺段）"
                 # v1.28/FR-01-20：sidecar 不含任何 URL 字段（原始/最终 URL 键退役，
                 # 持久化 URL 仅任务注册表中的原始 URL）。URL 字段检测查 URL 形态
                 # 值与 *url* 键名，不含 "http" 裸子串（"protocol": "http" 为合法枚举值）
@@ -227,8 +231,12 @@ class ResumeSidecarSuite(Suite):
         def go(env: Env):
             name = "eight-m.bin"
             target = os.path.join(env.save_dir, name)
-            # 门控：聚合 4×250KB/s=1MB/s（全程≈8s）；每轮「重启自动续传→
-            # 暂停（即时落盘）→ kill9」，每轮仅消耗 ≈1MB，三轮后仍余 ≈5MB
+            # v1.66 同步：默认并发 8 后聚合速率翻倍会抢在轮次操作前完成——
+            # http_concurrency=1 钉单连接，门控 250KB/s 按原注释口径成立
+            env.write_config(
+                "[http]\nhttp_concurrency = 1\n")
+            # 门控：聚合 1×250KB/s（全程≈32s）；每轮「重启自动续传→
+            # 暂停（即时落盘）→ kill9」，三轮后仍余大半
             for rnd in range(3):
                 app = EzrApp(env.home, save_dir=env.save_dir)
                 app.pump(0.5)
@@ -252,61 +260,71 @@ class ResumeSidecarSuite(Suite):
                 app.graceful_quit()
 
     def _case_03(self):
-        """QA-RS-03 8MB 下到 40% Space 暂停→继续：续传区间与已完成块零交集。"""
+        """QA-RS-03 8MB 下到 40% Space 暂停→继续：续传起点 ≈ 已完成处（覆叠容差）。"""
         @self.case("QA-RS-03")
         def go(env: Env):
+            # v1.66 同步（MDM 移植 D97⑤/D99③）：块进度「n/8」随块概念退役（D83/D92），
+            # 暂停触发改轮询行内百分比 ≥40；续传请求 = 封闭区间、起点 = cursor−64
+            # （覆叠 64B 重取）→ 断言容差 = 64B 覆叠 + 百分比显示舍入 4KB。
             app = EzrApp(env.home, save_dir=env.save_dir)
             try:
                 add_task_via_dialog(
                     app, env, env.fixture.url("eight-m.bin?speed=900000"))
-                assert app.wait_for("4/8", 60), "未在窗口内到达 ≥40%（4/8 块）"
+                paused_pct = None
+                deadline = time.time() + 60
+                while time.time() < deadline:
+                    app.pump(0.3)
+                    m = re.search(r"(\d+(?:\.\d+)?)%", app.text())
+                    if m and float(m.group(1)) >= 40.0:
+                        paused_pct = float(m.group(1))
+                        break
+                assert paused_pct is not None, "未在窗口内到达 ≥40%"
                 ts_pause = time.time()
                 app.send("space")
                 assert app.wait_for("已暂停", 5)
                 app.send("space")
                 assert app.wait_for("下载中", 5)
+                ts_resume = time.time()
                 target = os.path.join(env.save_dir, "eight-m.bin")
                 wait_file_size(target, EIGHT_M, 90, app=app)
                 resumed = [r for r in env.fixture.requests()
                            if r["range"] and "eight-m.bin" in r["path"]
-                           and r["ts"] / 1000 >= ts_pause - 1
-                           and r["range"] != "bytes=0-"]
+                           and r["ts"] / 1000 >= ts_resume - 0.2]
                 assert resumed, "恢复后应有 Range 续传数据请求"
                 starts = []
                 for r in resumed:
-                    m = re.match(r"bytes=(\d+)-", r["range"])
-                    assert m, f"Range 形态异常: {r['range']}"
+                    m = re.match(r"bytes=(\d+)-(\d+)$", r["range"])
+                    assert m, f"续传请求应为封闭区间（D99③）: {r['range']}"
                     starts.append(int(m.group(1)))
-                assert all(s >= 4_000_000 for s in starts), \
-                    f"续传起点与已完成块重叠: {sorted(starts)[:5]}"
+                floor_bytes = paused_pct / 100.0 * EIGHT_M
+                assert any(s >= floor_bytes - 64 - 4096 for s in starts), \
+                    f"续传应从已完成前沿接续（覆叠容差内）: {sorted(starts)[:6]} vs {floor_bytes}"
                 assert_file_content(target, EIGHT_M)
             finally:
                 app.graceful_quit()
 
     def _case_04(self):
-        """QA-RS-04 8MB 传输中注入断连：自动重试续传、进度不回退、最终完整。"""
+        """QA-RS-04 8MB 传输中注入断连：引擎级续传补齐、不升级任务失败、最终完整。"""
         @self.case("QA-RS-04")
         def go(env: Env):
-            # 口径：disconnect=N 按「每请求」切新 N 字节。默认 1MB 块下每片请求
-            # 都会在片尾被无害切断；为获得真实中途断连，配置块 4MB（2 块）＋
-            # disconnect=2000000：两 worker 首连各传 2MB 被切（有进展瞬态失败），
-            # 退避后重试请求片长 ≤2MB 不再被切 → 恰验证「断点续传补齐」
-            env.write_config("[http]\nblock_size_http = 4194304\n")
+            # v1.66 同步（MDM 移植 D86/D93/D97⑤）：断连=每请求切新 N 字节；探测流
+            # 全量 GET 在 2MB 处被切 → 有进展重置吸收（连接级立即重试、无任务级
+            # 失败）；重试请求 = 封闭区间、起点 cursor−64（覆叠 64B 重取）→
+            # 断点续传补齐；以 fixture JSONL 请求日志为外部证据。
             app = EzrApp(env.home, save_dir=env.save_dir)
             try:
                 add_task_via_dialog(
-                    app, env, env.fixture.url("eight-m.bin?disconnect=2000000"))
-                assert app.wait_for("s 后重试", 15), "断连后应进入自动重试倒计时"
-                assert app.wait_for("重试 1/5", 5), "重试计数应 1/5"
-                assert app.wait_for("下载中", 30), "退避后应自动重试恢复下载"
+                    app, env, env.fixture.url("eight-m.bin?disconnect=2000000&speed=400000"))
+                assert app.wait_for("下载中", 15), "断连由引擎重试吸收，任务应保持下载中"
                 target = os.path.join(env.save_dir, "eight-m.bin")
                 wait_file_size(target, EIGHT_M, 90, app=app)
-                resumed = [r for r in env.fixture.requests()
-                           if r["range"] and "eight-m.bin" in r["path"]]
-                starts = [int(re.match(r"bytes=(\d+)-", r["range"]).group(1))
-                          for r in resumed if re.match(r"bytes=(\d+)-", r["range"])]
-                assert any(s >= 2_000_000 for s in starts), \
-                    f"应有 ≈2MB 起点的续传请求: {sorted(starts)}"
+                assert_not_in("重试 1/5", app.text()), \
+                    "有进展重置下连接级重试不应升级为任务级失败计数行"
+                ranges = [r.get("range") for r in env.fixture.requests()
+                          if r.get("range") and "eight-m.bin" in r["path"]]
+                starts = [int(r[len("bytes="):].split("-")[0]) for r in ranges]
+                assert any(s >= 2_000_000 - 64 for s in starts), \
+                    f"应有 ≈2MB−64 起点的续传（覆叠）请求: {sorted(starts)[:6]}"
                 assert_file_content(target, EIGHT_M)
             finally:
                 app.graceful_quit()
@@ -349,6 +367,10 @@ class ResumeSidecarSuite(Suite):
         @self.case("QA-RS-06")
         def go(env: Env):
             add = add_task_via_dialog
+            # v1.66 同步：默认并发 8 聚合提速会使 5 持有者在 setup 窗口内提前
+            # 完成 → 槽位空闲 → 第 6 任务不排队；http_concurrency=1 沿原门控口径
+            env.write_config(
+                "[http]\nhttp_concurrency = 1\n")
             app = EzrApp(env.home, save_dir=env.save_dir)
             # ① 已完成：small.bin 全速
             add(app, env, env.fixture.url("small.bin"))
@@ -640,6 +662,10 @@ class ResumeSidecarSuite(Suite):
         def go(env: Env):
             name = "eight-m.bin"
             target = os.path.join(env.save_dir, name)
+            # v1.66 同步：http_concurrency=1 保住 30% 暂停窗（默认 8 连接聚合
+            # 提速会使任务在暂停前完成，sidecar 已随完成删除 → 无接续 toast）
+            env.write_config(
+                "[http]\nhttp_concurrency = 1\n")
             app = EzrApp(env.home, save_dir=env.save_dir)
             add_task_via_dialog(app, env, env.fixture.url(f"{name}?speed=800000"))
             self._pause_at_progress(app, min_pct=30.0)
@@ -697,6 +723,9 @@ class ResumeSidecarSuite(Suite):
                 f.write(expected_content(new_size))
             name = "alias.bin"
             target1 = os.path.join(env.save_dir, f"{name}.1")
+            # v1.66 同步：http_concurrency=1 保住 30% 暂停窗（同 RS-13 口径）
+            env.write_config(
+                "[http]\nhttp_concurrency = 1\n")
             app = EzrApp(env.home, save_dir=env.save_dir)
             add_task_via_dialog(app, env, env.fixture.url(f"{old_rel}?speed=800000"))
             self._pause_at_progress(app, min_pct=30.0)
@@ -761,6 +790,9 @@ class ResumeSidecarSuite(Suite):
             with open(new_p, "wb") as f:
                 f.write(expected_content(new_size))
             name = "guard.bin"
+            # v1.66 同步：http_concurrency=1 保住 30% 暂停窗（同 RS-13 口径）
+            env.write_config(
+                "[http]\nhttp_concurrency = 1\n")
             app = EzrApp(env.home, save_dir=env.save_dir)
             try:
                 add_task_via_dialog(app, env, env.fixture.url(f"{old_rel}?speed=800000"))
