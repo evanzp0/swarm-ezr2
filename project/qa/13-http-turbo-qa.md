@@ -15,6 +15,10 @@
 > six-pack/QA 轮。ezr 不做旧版本兼容（沿 v1.45/FR-02-35）；sidecar 平铺格式无迁移负担
 > （旧格式一律按无台账处理，D98）。
 
+> **v1.66 同步（pieces 分块显示轮 20261202，phase-05 v1.4/D101）**：QA-HT-02 增补切分对齐
+> 判据（全程段边界 = min_split 倍数：半分点向下对齐、前半不足向上对齐一档、无有效倍数不切
+> 分；4096 对齐常量退役）；QA-HT-03 增补切分点倍数判据；pieces 显示口径归
+> qa/05-ui-pieces-qa.md v1.66（D102/D103/D104）。其余用例不变。
 ## 环境前置
 
 - 伪终端驱动：按键注入、画面捕获、toast/浮层断言；每用例独立 EZR_HOME（隔离 config 与
@@ -42,8 +46,8 @@
 | 用例 | 场景 | 操作 | 通过判据 |
 |---|---|---|---|
 | QA-HT-01 | 13-http-turbo-01 | 默认配置下载 ten-m.bin 与 big-100m.bin（请求日志开） | 首请求无 Range 头且响应体流至完成（探测即数据流）；其余连接 `bytes=N-M` 封闭区间并发；详情分块行动态分段口径（`10.0 MB · 动态分段` 形态随进度推进）；两文件最终字节完整 |
-| QA-HT-02 | 13-http-turbo-02 | one-m.bin 并发 8 / twelve-m.bin 并发 8 下载（日志开） | 活跃连接峰值 ≥ 2（小文件自适应切分）/ ≥ 8（12 MB）；持段互不重叠；并发不超 8；完成字节完整 |
-| QA-HT-03 | 13-http-turbo-03 | stall-20m.bin 并发 4，对一条连接延迟应答 2 s | 空闲连接按 planner 规则接管（下一段未接收且 ≥ preempt_after 抢占，或最大剩余段对半切取上半）；fixture 见段内新封闭区间请求；任务不失败；最终完整 |
+| QA-HT-02 | 13-http-turbo-02 | one-m.bin 并发 8 / twelve-m.bin 并发 8 下载（日志开） | 活跃连接峰值 ≥ 2（小文件自适应切分）/ ≥ 8（12 MB）；持段互不重叠；并发不超 8；**全程段边界（fixture 请求区间起点并集）均为 min_split（12 KiB）倍数——半分点向下对齐、不足则向上对齐一档、无有效倍数不切分，D101**；完成字节完整 |
+| QA-HT-03 | 13-http-turbo-03 | stall-20m.bin 并发 4，对一条连接延迟应答 2 s | 空闲连接按 planner 规则接管（下一段未接收且 ≥ preempt_after 抢占，或最大剩余段对半切取上半）；fixture 见段内新封闭区间请求；**切分点为 min_split 倍数（D101）**；任务不失败；最终完整 |
 | QA-HT-04 | 13-http-turbo-04 | eight-m.bin 传输中断连 2 次 | 全程「下载中」，无「已失败」/倒计时/失败 toast；日志见同区间重请求（release 后重新认领）；最终字节完整 |
 | QA-HT-05 | 13-http-turbo-05 | flappy-always.bin 默认下载（auto_retry=true）与 auto_retry=false 各一轮 | true：6 次连接尝试耗尽后「已失败」→ 应用层 8→16→32→60 s 退避倒计时；false：直接停等无倒计时 |
 | QA-HT-06 | 13-http-turbo-06 | global_max_download_speed = 8 MiB/s / 20 MiB/s 下载 big-100m.bin；下载中改任务级限速一轮 | 稳态速度（≥3 s 滑动窗）落设定值 ±10%（±10% 口径沿 01-throttle-proxy）；改限速后速率按新值收敛（热改生效于在途等待） |

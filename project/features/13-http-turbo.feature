@@ -22,6 +22,10 @@
 #   13-http-turbo-19 主机连接上限学习与退役（v1.3 新增）
 #   13-http-turbo-20 网页应答拒收（GotWebPage，v1.3 新增）
 Feature: 13-http-turbo HTTP 引擎 MDM 完全移植（phase-05 v1.3：planner 动态分段 · 探测即数据流 · MDM 重试节奏 · Writer 流水线 · Limiter/DNS/主机上限）
+  v1.66 修订注（pieces 分块显示轮 20261202，phase-05 v1.4/D101）：场景 02/03 增补切分对齐
+  断言——动态切分边界必须是 min_split 的倍数（半分点向下对齐，前半不足则向上对齐一档，
+  无有效倍数不切分；4096 对齐常量退役）；段边界与显示块边界重合（显示网格无碎边，
+  pieces 显示口径见 features/05-ui-pieces v1.66）。
 
   期号 05。v1.3 依据 project/mission/phase-05.md（MDM 完全移植轮）与操作者 20261128
   chat 指令：废弃 ezr 原 HTTP 下载策略/算法/代码，完全移植 misterdownloadmanager
@@ -63,17 +67,18 @@ Feature: 13-http-turbo HTTP 引擎 MDM 完全移植（phase-05 v1.3：planner �
     When 以并发数 <concurrency> 添加并开始下载
     Then 实际活跃连接峰值 ≥ <min_conns> 且各连接持段互不重叠（并发连接面板与 fixture 日志，planner 不变量 FR-05-01）
     And 实际并发不超过 <concurrency>
+    And 全程任意时刻的段边界（fixture 请求区间起点并集）均为 <split> 的倍数（D101 切分对齐规则）
     And 下载完成后详情分块行显示 "<size> · 动态分段"（D83）且文件字节完整
 
     Examples:
-      | file         | concurrency | min_conns |
-      | one-m.bin    | 8           | 2         |
-      | twelve-m.bin | 8           | 8         |
+      | file         | concurrency | min_conns | split  |
+      | one-m.bin    | 8           | 2         | 12 KiB |
+      | twelve-m.bin | 8           | 8         | 12 KiB |
 
   Scenario: 13-http-turbo-03 慢连接段抢占（重指派 + 最大段对半切）
     Given fixture 文件 "stall-20m.bin" 支持且可对指定连接延迟应答 ≥ <stall>
     When 以并发数 4 添加并开始下载
-    Then 空闲连接按 planner 规则取得新工作：紧随其刚完成段的下一段在其 worker 未开始接收且等待 ≥ preempt_after 时被抢占（2×TTFB 下限 20 ms，FR-05-01②），或最大剩余段（含被延迟连接的未认领字节）被对半切分取得上半（FR-05-01③；fixture 出现段内新请求）
+    Then 空闲连接按 planner 规则取得新工作：紧随其刚完成段的下一段在其 worker 未开始接收且等待 ≥ preempt_after 时被抢占（2×TTFB 下限 20 ms，FR-05-01②），或最大剩余段（含被延迟连接的未认领字节）被对半切分取得上半（FR-05-01③；fixture 出现段内新请求）；切分点为 min_split 倍数，D101
     And 被延迟连接未认领字节逐步被其他连接封闭区间请求接管
     And 任务保持「下载中」不转「已失败」
     And 下载最终完成且文件字节完整

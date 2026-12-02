@@ -24,7 +24,12 @@ pub(super) fn mk(
         // HTTP 动态分段领用（FR-05-13/D99⑤）：恢复态（done>0）预推进 cursor
         // 形成部分段形态；已完成（remain=0）→ 单段全绿快照、无连接。
         let (conns, segs) = make_http_leases(total, done, conns, id as u64, done > 0);
-        let prefill: u64 = segs.iter().map(|(s, c, _)| c.saturating_sub(*s)).sum();
+        let skip = if done > 0 { 1 } else { 0 };
+        let prefill: u64 = segs
+            .iter()
+            .skip(skip)
+            .map(|(s, c, _)| c.saturating_sub(*s))
+            .sum();
         let downloaded = done.saturating_add(prefill).min(total);
         (conns, 0, segs, downloaded)
     };

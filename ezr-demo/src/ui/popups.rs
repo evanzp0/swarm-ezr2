@@ -6,7 +6,10 @@ use ratatui::{
     Frame,
 };
 
-use crate::app::{chunk_size_label, App, PieceState, SbKey, TaskState};
+use crate::app::{
+    chunk_size_label, http_chunk_state, http_frontier_chunk, App, PieceState, SbKey, TaskState,
+    HTTP_CHUNK_SIZE,
+};
 use crate::scrollable_panel::{ScrollablePanel, ScrollbarMode};
 
 use super::*;
@@ -25,23 +28,16 @@ const PIECES_W: u16 = 68;
 const PIECES_H: u16 = 20;
 
 pub(crate) fn draw_pieces(f: &mut Frame, app: &mut App, area: Rect) {
-    let (name, proto, meta, conc, x, y, states, is_bt) = {
+    let (name, proto, meta, conc, x, y, bt_states, segs, total, downloading, is_bt) = {
         let snap = app.sel_task().map(|t| {
             let (x, y, _plen) = t.chunk_info();
-            // 元信息行（与产品 ezr pieces.rs 同构，D99⑤）：BT = 块大小；
-            // HTTP = <已下载>/<总字节> · 动态分段（无块口径）。
-            let meta = if t.protocol.is_bt() {
-                format!("块大小 {}", chunk_size_label(t.protocol))
-            } else {
-                format!(
-                    "{}/{} · 动态分段",
-                    fmt_size(t.downloaded),
-                    fmt_size(t.total)
-                )
-            };
+            // 元信息行（与产品 ezr pieces.rs 同构，v1.66/D104）：分块显示单位 = min_split——
+            // BT = 块大小 256 KB；HTTP = 块大小 12 KiB（fmt(min_split) 二进制标签）。
+            let meta = format!("块大小 {}", chunk_size_label(t.protocol));
             // 「并发」= 实际并发连接数（与并发面板行数同口径），
             // 非任务设置的最高并发数（D99⑤）。
             let conc = app.conns_actual_of(t);
+            let bt = t.protocol.is_bt();
             (
                 t.name.clone(),
                 t.protocol,
@@ -49,8 +45,11 @@ pub(crate) fn draw_pieces(f: &mut Frame, app: &mut App, area: Rect) {
                 conc,
                 x,
                 y,
-                t.pieces(),
-                t.protocol.is_bt(),
+                if bt { Some(t.pieces()) } else { None },
+                t.segments.clone(),
+                t.total,
+                t.state == TaskState::Downloading,
+                bt,
             )
         });
         let Some(snap) = snap else {
@@ -122,13 +121,17 @@ pub(crate) fn draw_pieces(f: &mut Frame, app: &mut App, area: Rect) {
 
     if app.pieces_follow {
         app.pieces_follow = false;
-        // 前沿定位（与产品 ezr 同构）：首个非 Done 段所在行居中
-        // （非 x/cols 已完成计数口径）。
-        let frontier = states
-            .iter()
-            .position(|s| *s != PieceState::Done)
-            .unwrap_or(states.len())
-            / cols;
+        // 前沿定位（与产品 ezr 同构，v1.66/D103）：首个非 Done 分块所在行居中。
+        let bt_len = bt_states.as_ref().map_or(0, |v| v.len());
+        let frontier_chunk = if is_bt {
+            bt_states
+                .as_ref()
+                .and_then(|v| v.iter().position(|s| *s != PieceState::Done))
+                .unwrap_or(bt_len)
+        } else {
+            http_frontier_chunk(&segs, total, HTTP_CHUNK_SIZE) as usize
+        };
+        let frontier = frontier_chunk / cols;
         app.pieces_scroll = frontier.saturating_sub(grid_h / 2);
     }
     app.pieces_scroll = app.pieces_scroll.min(total_rows.saturating_sub(grid_h));
@@ -145,11 +148,10 @@ pub(crate) fn draw_pieces(f: &mut Frame, app: &mut App, area: Rect) {
         rows[1],
     );
 
-    // 元信息行（与产品 ezr pieces.rs 同构）：BT 单位「块」、HTTP 单位「段」。
-    let unit = if is_bt { "块" } else { "段" };
+    // 元信息行（v1.66/D104）：HTTP 与 BT 同构「块大小」口径，计数单位「块」。
     let meta = Span::styled(
         format!(
-            "  {} · {} · {x}/{y} {unit} · 并发 {}",
+            "  {} · {} · {x}/{y} 块 · 并发 {}",
             proto.label(),
             meta,
             conc
@@ -158,6 +160,8 @@ pub(crate) fn draw_pieces(f: &mut Frame, app: &mut App, area: Rect) {
     );
     f.render_widget(Paragraph::new(Line::from(vec![meta])), rows[2]);
 
+    // 行状态来源（v1.66/D102/D103）：BT = 全量网格；HTTP = 固定分块按可视窗口
+    // 从段快照派生（纯读、逐帧仅算可视范围，不触碰连接/调度）。
     let mut lines: Vec<Line> = Vec::with_capacity(grid_h);
     for r in 0..grid_h {
         let s = (start_row + r) * cols;
@@ -165,18 +169,41 @@ pub(crate) fn draw_pieces(f: &mut Frame, app: &mut App, area: Rect) {
             break;
         }
         let e = (s + cols).min(y);
-        let mut spans: Vec<Span> = Vec::new();
-        let mut run = states[s];
-        let mut run_at = s;
-        for (off, st) in states[s..e].iter().enumerate() {
-            let i = s + off;
-            if *st != run {
-                spans.push(piece_span(run, i - run_at));
-                run = *st;
-                run_at = i;
+        let row_states: &[PieceState] = if is_bt {
+            bt_states.as_deref().unwrap_or(&[]).get(s..e).unwrap_or(&[])
+        } else {
+            &[]
+        };
+        let spans: Vec<Span> = if is_bt {
+            let mut spans: Vec<Span> = Vec::new();
+            if !row_states.is_empty() {
+                let mut run = row_states[0];
+                let mut run_at = 0usize;
+                for (off, st) in row_states.iter().enumerate() {
+                    if *st != run {
+                        spans.push(piece_span(run, off - run_at));
+                        run = *st;
+                        run_at = off;
+                    }
+                }
+                spans.push(piece_span(run, row_states.len() - run_at));
             }
-        }
-        spans.push(piece_span(run, e - run_at));
+            spans
+        } else {
+            let mut spans: Vec<Span> = Vec::new();
+            let mut run = http_chunk_state(&segs, total, downloading, s as u64, HTTP_CHUNK_SIZE);
+            let mut run_at = s as u64;
+            for k in (s as u64)..(e as u64) {
+                let st = http_chunk_state(&segs, total, downloading, k, HTTP_CHUNK_SIZE);
+                if st != run {
+                    spans.push(piece_span(run, (k - run_at) as usize));
+                    run = st;
+                    run_at = k;
+                }
+            }
+            spans.push(piece_span(run, (e as u64 - run_at) as usize));
+            spans
+        };
         lines.push(Line::from(spans));
     }
     f.render_widget(Paragraph::new(lines), grid_view);

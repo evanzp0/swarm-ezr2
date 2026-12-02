@@ -1544,14 +1544,17 @@ mod phase5_sync_tests {
         let s = render_full(&mut app, 120, 40);
         assert!(s.contains("分块状态"), "弹窗标题: {s}");
         assert!(
-            s.contains(" · 动态分段 · "),
-            "pieces 元信息行动态分段口径: {s}"
+            s.contains(" · 块大小 12 KiB · "),
+            "pieces 元信息行 = 块大小 fmt(min_split) 口径（v1.66/D104）: {s}"
         );
         assert!(
-            s.contains(&format!("段 · 并发 {expected_conns}")),
-            "「并发」= 实际连接数（D99⑤，非设置值）: {s}"
+            s.contains(&format!("块 · 并发 {expected_conns}")),
+            "计数单位「块」且「并发」= 实际连接数（D99⑤，非设置值）: {s}"
         );
-        assert!(!s.contains("块大小"), "HTTP 弹窗无块大小口径: {s}");
+        assert!(
+            !s.contains(" · 动态分段 · "),
+            "HTTP 弹窗无动态分段口径（D104）: {s}"
+        );
     }
 
     #[test]
@@ -1563,8 +1566,8 @@ mod phase5_sync_tests {
         app.open_pieces();
         let s = render_full(&mut app, 120, 40);
         assert!(
-            s.contains("段 · 并发 0"),
-            "暂停任务「并发」= 0（无活跃连接）: {s}"
+            s.contains("块 · 并发 0"),
+            "暂停任务「并发」= 0（无活跃连接）且单位「块」（v1.66）: {s}"
         );
         let grid_line = s
             .lines()

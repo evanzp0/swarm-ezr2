@@ -411,8 +411,12 @@ impl App {
                                 let n = t.connections.len().max(1);
                                 let (conns, segs) =
                                     make_http_leases(t.total, t.downloaded, n, t.id as u64, true);
-                                let prefill: u64 =
-                                    segs.iter().map(|(s, c, _)| c.saturating_sub(*s)).sum();
+                                let skip = if t.downloaded > 0 { 1 } else { 0 };
+                                let prefill: u64 = segs
+                                    .iter()
+                                    .skip(skip)
+                                    .map(|(s, c, _)| c.saturating_sub(*s))
+                                    .sum();
                                 t.connections = conns;
                                 t.segments = segs;
                                 t.downloaded = t.downloaded.saturating_add(prefill).min(t.total);
