@@ -4,10 +4,12 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Paragraph};
 use ratatui::Frame;
 
-use super::btn::{clip_wide_at_edges, draw_button_row, draw_close_btn, overlay_rect};
+use super::btn::{clip_wide_at_edges, draw_button_row};
 use super::delete::draw_delete_dialog;
 use super::text::{pad_right, truncate, w};
-use super::{panel_border_style, panel_title_style, ACCENT, DIM, DIM2, FG, YELLOW};
+use super::{
+    panel_border_style, panel_title_style, popup_frame, PopupSlot, ACCENT, DIM, DIM2, FG, YELLOW,
+};
 use crate::app::{App, DialogKind, FieldWin};
 use crate::model::checksum::checksum_dropdown;
 use crate::textfield::TextInput;
@@ -171,24 +173,7 @@ fn draw_task_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: DialogKind) 
     } else {
         (" 修改任务：HTTP(S) ", 74, 11)
     };
-    let dlg = {
-        let r = overlay_rect(area, dw, dh, app.dlg_pos);
-        if app.dlg_pos.is_none() {
-            app.dlg_pos = Some((r.x, r.y));
-        }
-        app.dlg_area = Some(r);
-        r
-    };
-    f.render_widget(Clear, dlg);
-    clip_wide_at_edges(f, dlg);
-    let block = ratatui::widgets::Block::default()
-        .borders(ratatui::widgets::Borders::ALL)
-        .border_type(ratatui::widgets::BorderType::Rounded)
-        .border_style(panel_border_style(true))
-        .title(Span::styled(title, panel_title_style(true)));
-    let inner = block.inner(dlg);
-    f.render_widget(block, dlg);
-    app.popup_close_rect = draw_close_btn(f, app, dlg, w(title));
+    let inner = popup_frame(f, app, area, dw, dh, title, PopupSlot::Dialog);
     let min_h = if is_add { 10 } else { 8 };
     if inner.width < 24 || inner.height < min_h {
         return;

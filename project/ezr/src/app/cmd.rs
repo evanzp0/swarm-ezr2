@@ -70,7 +70,6 @@ impl App {
             url: TextInput::with_value(prefill),
             dir: TextInput::with_value(crate::model::config::default_save_dir_prefill(&self.cfg)),
             conns: TextInput::with_value(def_conns.to_string()),
-            conns_edited: false,
             down_limit: TextInput::with_value(super::dialogs::fmt_speed_limit(
                 self.cfg.task_max_download_speed,
             )),
@@ -79,22 +78,8 @@ impl App {
             )),
             down_prefill: self.cfg.task_max_download_speed,
             up_prefill: self.cfg.task_max_upload_speed,
-            ck_type: crate::model::checksum::CK_NONE,
-            ck_value: TextInput::new(),
-            ck_open: false,
-            ck_sel: crate::model::checksum::CK_NONE,
             proxy_sel: self.default_proxy_sel,
-            proxy_open: false,
-            sequential: false,
-            focus: 0,
-            task_name: String::new(),
-            task_id: None,
-            torrent: TextInput::new(),
-            bt_tree: Vec::new(),
-            bt_cursor: 0,
-            bt_scroll: 0,
-            bt_follow: true,
-            trackers: crate::multiline::MultiLineBuf::new(),
+            ..Dialog::blank()
         });
     }
 
@@ -396,15 +381,9 @@ mod cmd_confirm_tests {
 
     #[tokio::test]
     async fn confirm_tilde_torrent_path_expands_home() {
-        let Some(home) = crate::model::config::home_dir() else {
+        let Some(dir) = crate::app::testutil::uniq_home_dir("tilde") else {
             return;
         };
-        let ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis())
-            .unwrap_or(0);
-        let dir = home.join(format!(".ezr-tilde-{}-{ms}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
         let path = write_mini_torrent(&dir, "ok.torrent");
         assert!(std::path::Path::new(&path).is_file());
         let dirname = dir.file_name().unwrap().to_string_lossy().to_string();

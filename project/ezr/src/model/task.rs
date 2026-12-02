@@ -99,17 +99,11 @@ pub struct Task {
     pub etag: Option<String>,
     pub last_modified: Option<String>,
     pub has_slot: bool,
-    #[allow(dead_code)]
     pub upload_speed: f64,
-    #[allow(dead_code)]
     pub uploaded: u64,
-    #[allow(dead_code)]
     pub seeders: usize,
-    #[allow(dead_code)]
     pub peers: usize,
-    #[allow(dead_code)]
     pub tracker_seeds: Option<usize>,
-    #[allow(dead_code)]
     pub tracker_peers: Option<usize>,
     #[allow(dead_code)]
     pub seed_left: f64,

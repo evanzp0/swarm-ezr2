@@ -2507,4 +2507,73 @@ mod tests {
         assert!(!p.exists(), "失败路径不得留下半截文件");
         std::fs::remove_dir_all(&dir).ok();
     }
+
+    #[test]
+    fn speed_bool_and_list_error_arms_are_reachable() {
+        let e = Config::try_from_toml("[common]\ntask_max_download_speed = -5\n").unwrap_err();
+        assert!(e.contains("应为 ≥0 的限速值"), "{e}");
+        let e = Config::try_from_toml("[common]\ntask_max_download_speed = true\n").unwrap_err();
+        assert!(e.contains("无法识别的限速写法"), "{e}");
+        let e = Config::try_from_toml("[http]\nauto_retry = 3\n").unwrap_err();
+        assert!(e.contains("应为 true / false"), "{e}");
+        let e = Config::try_from_toml("[bt]\ntrackers = [1]\n").unwrap_err();
+        assert!(e.contains("应为字符串"), "{e}");
+    }
+
+    #[test]
+    fn proxy_warning_arms_are_reachable() {
+        let c = Config::try_from_toml(
+            "[[common.proxy]]\nname = \"\"\n\n[[common.proxy]]\nname = \"p\"\ntype = \"http\"\nip = \"1.2.3.4\"\nport = 70000\n",
+        )
+        .unwrap();
+        assert!(
+            c.warnings.iter().any(|w| w.contains("name 为空")),
+            "{:?}",
+            c.warnings
+        );
+        assert!(
+            c.warnings.iter().any(|w| w.contains("port 须为 1..=65535")),
+            "{:?}",
+            c.warnings
+        );
+    }
+
+    #[test]
+    fn expand_tilde_without_tilde_and_without_home_are_identity() {
+        assert_eq!(
+            expand_tilde_with("/abs/x", Some(Path::new("/h"))),
+            PathBuf::from("/abs/x")
+        );
+        assert_eq!(expand_tilde_with("~", None), PathBuf::from("~"));
+    }
+
+    #[test]
+    fn parse_speed_strict_integer_empty_num_and_non_finite_arms() {
+        let c = Config::try_from_toml("[common]\ntask_max_download_speed = \"512\"\n").unwrap();
+        assert_eq!(c.task_max_download_speed, 512, "整数字符串直取");
+        let e = Config::try_from_toml("[common]\ntask_max_download_speed = \"kib\"\n").unwrap_err();
+        assert!(e.contains("无法识别的限速写法"), "{e}");
+        let e =
+            Config::try_from_toml("[common]\ntask_max_download_speed = \"-1.5kib\"\n").unwrap_err();
+        assert!(e.contains("无法识别的限速写法"), "{e}");
+    }
+
+    #[test]
+    fn seed_exit_rule_empty_table_yields_none_rule() {
+        let c = Config::try_from_toml("[bt.seed_exit_rule]\n").unwrap();
+        assert!(
+            c.seed_exit_rule.is_none(),
+            "空表无任何配置项 \u{2192} 无退出规则"
+        );
+    }
+
+    #[test]
+    fn ensure_default_config_creates_dirs_and_is_idempotent() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-cfg-ensure");
+        let p = dir.join("nested").join("config.toml");
+        ensure_default_config(&p).unwrap();
+        assert!(p.is_file());
+        ensure_default_config(&p).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

@@ -1,39 +1,19 @@
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Clear, Paragraph};
+use ratatui::widgets::Paragraph;
 use ratatui::Frame;
 
 use crate::app::App;
-use crate::ui::btn::{button_spans, clip_wide_at_edges, draw_close_btn, overlay_rect};
+use crate::ui::btn::button_spans;
 use crate::ui::text::{truncate, w};
-use crate::ui::{panel_border_style, panel_title_style, RED};
+use crate::ui::{popup_frame, PopupSlot, RED};
 
 pub(crate) const ERR_W: u16 = 66;
 pub(crate) const ERR_H: u16 = 7;
 
-#[allow(dead_code)]
 pub(crate) fn draw_err(f: &mut Frame, app: &mut App, area: Rect) {
-    let dlg = {
-        let r = overlay_rect(area, ERR_W, ERR_H, app.err_pos);
-        if app.err_pos.is_none() {
-            app.err_pos = Some((r.x, r.y));
-        }
-        app.err_area = Some(r);
-        r
-    };
-    f.render_widget(Clear, dlg);
-    clip_wide_at_edges(f, dlg);
-
-    let block = ratatui::widgets::Block::default()
-        .borders(ratatui::widgets::Borders::ALL)
-        .border_type(ratatui::widgets::BorderType::Rounded)
-        .border_style(panel_border_style(true))
-        .title(Span::styled(" 错误 ", panel_title_style(true)));
-    let inner = block.inner(dlg);
-    f.render_widget(block, dlg);
-
-    app.popup_close_rect = draw_close_btn(f, app, dlg, w(" 错误 "));
+    let inner = popup_frame(f, app, area, ERR_W, ERR_H, " 错误 ", PopupSlot::Error);
     if inner.width < 20 || inner.height < 4 {
         app.err_btn_rect = None;
         return;

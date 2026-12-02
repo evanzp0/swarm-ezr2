@@ -1202,3 +1202,8 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 - **「Range 请求 200 → toast」类测试的前提 = 切分产生 Range 请求**：probe 裸 GET 200 只置 RANGES_UNKNOWN（不学习不发 toast），learn_ranges(false) + toast 在 range 请求分类处（request() 的 200 臂）——min_split 放大后小文件无切分 → 无 Range 请求 → toast 永不可达（mutation m015 实录：300KB→4MiB + 桩节奏 60ms→8ms 后绿）。夹具放大时同步复核**桩吞吐节奏 × 用例 deadline**（4 MiB @ 8 KiB/60ms ≈ 30s > 25s 窗，提速后 4.7s）。
 - **QA runner 断言的探测形态漂移先例（④ 臂两代形态）**：v148 注记「探测携 Range: bytes=0- → 0 字节恒 416 → 已失败 → D35 未探测臂」在 MDM 裸 GET 探测（phase-05 v1.3「探测即数据流」）后失效——0 字节资源 200 CL:0 → 任务立即已完成（probed && total == 0）→ 门槛第 4 臂「任务内容为空」端到端**可达**（feature 05 场景 06 ④ 现行口径）。runner 同步以**现行 feature 原文**为权威（qa 文档注记漂移交接 specifier/QA 复核）；完成信号用页签计数「已完成 (1)」防页签头「已完成 (0)」contains 假阳性（wait_for 全屏 contains 口径）。
 - **piece-big（2 GiB）套件的磁盘前置**：FR-05-11 预检 need = total−downloaded ≈ 2.1 GB，与 target/（4.6 GB）+ qa-run 临时目录同盘挤压——UP-04 两轮 F 空注记（harness 把非 AssertionError 异常吞为空 F）实为「磁盘空间不足」预检拒绝。**环境性 FAIL 先读快照任务详情「失败」行**（快照 6-14 行即错误原文），再谈断言；磁盘分层清理第三层 = build/<hash>/out 测试可执行物（nightly cargo 新布局，13 目标 ≈ 2.5 GB）+ incremental + qa-run 残留。
+
+
+## cleaner 重测账轮（2026-12-02）追加
+
+- testing.md — 集成套件挂载对账口径（#[path] 直挂 cfg(test) 模块按挂载面收编新增 src 测试：config(+6)/plan(+1) 在 hardening 双挂载计双份、其余套件 +9/+7/+0 按包含集；ledger 沿袭数与实测差值先按模块分布对账再定归属——v115 974 为多轮沿袭旧数、实测 1138，共享模块分布与 v147 逐模块一致证非回归）+ from_toml 级错误臂测试口径（toml 字符串值才走 parse_speed_strict：\"512\" 触发整数直取臂、\"kib\" 空数臂、\"-1.5kib\" 非有限臂；seed_exit_rule 空表=any_configured 假臂）+ 集成测试目标名以 tests/ 文件名为准（hardening_v115.rs 无 g_ 前缀，ledger 速记名≠目标名）

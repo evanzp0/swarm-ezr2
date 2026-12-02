@@ -4,7 +4,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Paragraph};
 use ratatui::Frame;
 
-use super::btn::{clip_wide_at_edges, dialog_rect, draw_close_btn};
+use super::btn::{clip_wide_at_edges, draw_close_btn, overlay_rect};
 use super::{panel_border_style, panel_title_style};
 use crate::app::App;
 
@@ -12,23 +12,10 @@ const ABOUT_W: u16 = 40;
 const ABOUT_H: u16 = 7;
 
 pub(super) fn draw_about(f: &mut Frame, app: &mut App, area: Rect) {
-    let rect = match app.about_pos {
-        Some((px, py)) => {
-            let dw = ABOUT_W.min(area.width);
-            let dh = ABOUT_H.min(area.height);
-            Rect {
-                x: px.min(area.width.saturating_sub(dw)),
-                y: py.min(area.height.saturating_sub(dh)),
-                width: dw,
-                height: dh,
-            }
-        }
-        None => {
-            let r = dialog_rect(area, ABOUT_W, ABOUT_H);
-            app.about_pos = Some((r.x, r.y));
-            r
-        }
-    };
+    let rect = overlay_rect(area, ABOUT_W, ABOUT_H, app.about_pos);
+    if app.about_pos.is_none() {
+        app.about_pos = Some((rect.x, rect.y));
+    }
     f.render_widget(Clear, rect);
     clip_wide_at_edges(f, rect);
     let block = Block::default()

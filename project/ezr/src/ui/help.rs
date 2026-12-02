@@ -4,7 +4,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Paragraph};
 use ratatui::Frame;
 
-use super::btn::{clip_wide_at_edges, dialog_rect, draw_close_btn};
+use super::btn::{clip_wide_at_edges, draw_close_btn, overlay_rect};
 use super::scrollable_panel::{ScrollablePanel, ScrollbarMode};
 use super::text::pad_right;
 use super::{panel_border_style, panel_title_style, ACCENT, FG, FOCUS_BORDER};
@@ -123,23 +123,10 @@ fn help_lines() -> Vec<Line<'static>> {
 }
 
 pub(super) fn draw_help(f: &mut Frame, app: &mut App, area: Rect) {
-    let rect = match app.help_pos {
-        Some((px, py)) => {
-            let dw = HELP_W.min(area.width);
-            let dh = HELP_H.min(area.height);
-            Rect {
-                x: px.min(area.width.saturating_sub(dw)),
-                y: py.min(area.height.saturating_sub(dh)),
-                width: dw,
-                height: dh,
-            }
-        }
-        None => {
-            let r = dialog_rect(area, HELP_W, HELP_H);
-            app.help_pos = Some((r.x, r.y));
-            r
-        }
-    };
+    let rect = overlay_rect(area, HELP_W, HELP_H, app.help_pos);
+    if app.help_pos.is_none() {
+        app.help_pos = Some((rect.x, rect.y));
+    }
     f.render_widget(Clear, rect);
     clip_wide_at_edges(f, rect);
     let block = Block::default()

@@ -20,7 +20,6 @@ pub(crate) mod testenv;
 pub enum Protocol {
     Http,
     Https,
-    #[allow(dead_code)]
     Bt,
 }
 
@@ -46,11 +45,9 @@ pub enum TaskState {
     Downloading,
     Paused,
     Verifying,
-    #[allow(dead_code)]
     PostProcessing,
     Completed,
     Failed,
-    #[allow(dead_code)]
     Seeding,
 }
 
@@ -126,57 +123,20 @@ pub use timefmt::unix_now;
 
 #[cfg(test)]
 pub(crate) fn sample_task() -> Task {
-    Task {
-        max_download_speed: 0,
-        max_upload_speed: 0,
-        id: 1,
-        name: "f.bin".to_string(),
-        protocol: Protocol::Http,
-        url: "http://x/f.bin".to_string(),
-        name_locked: false,
-        save_dir: "/dl".to_string(),
-        total: 0,
-        downloaded: 0,
-        speed: 0.0,
-        state: TaskState::Queued,
-        resumable: true,
-        dynamic: false,
-        probed: false,
-        connections: vec![],
-        chunk_done: 0,
-        done_blocks: Vec::new(),
-        partial_blocks: Vec::new(),
-        active_blocks: Vec::new(),
-        segments: Vec::new(),
-        block_size: 0,
-        concurrency: 4,
-        proxy: config::ProxyChoice::Direct,
-        retries: 0,
-        max_retries: 5,
-        made_progress: false,
-        retry_in: None,
-        fail_kind: None,
-        error: None,
-        invalidation_streak: 0,
-        checksum: None,
-        verify_ok: None,
-        etag: None,
-        last_modified: None,
-        has_slot: false,
-        upload_speed: 0.0,
-        uploaded: 0,
-        seeders: 0,
-        peers: 0,
-        tracker_seeds: None,
-        tracker_peers: None,
-        seed_left: 0.0,
-        seed_elapsed: 0.0,
-        availability: 0.0,
-        resume_orphan: false,
-        created: "2026-02-10 10:00".to_string(),
-        added_at: 0,
-        bt: None,
-    }
+    let mut t = Task::new_queued(
+        1,
+        "f.bin".to_string(),
+        Protocol::Http,
+        "http://x/f.bin".to_string(),
+        "/dl".to_string(),
+        4,
+        5,
+        None,
+        config::ProxyChoice::Direct,
+        0,
+    );
+    t.created = "2026-02-10 10:00".to_string();
+    t
 }
 
 #[cfg(test)]

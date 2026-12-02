@@ -39,23 +39,6 @@ impl App {
                     t.segments = sc.segments.iter().map(|&(s, c, _)| (s, c, c)).collect();
                 }
             }
-            if t.protocol.is_bt() {
-                if let Some(bt) = t.bt.clone() {
-                    let bt_path = crate::model::namegen::sidecar_path_of(&t.save_dir, &t.name);
-                    if let Some(pieces) = crate::model::BtSidecar::load_done(&bt_path) {
-                        let pieces: Vec<u32> = pieces
-                            .into_iter()
-                            .filter(|p| {
-                                u64::from(*p) * u64::from(bt.piece_length.max(1))
-                                    < bt.files.iter().map(|f| f.size).sum::<u64>()
-                            })
-                            .collect();
-                        t.downloaded = t.downloaded.max(bt.selected_bytes_of_pieces(&pieces));
-                        t.chunk_done = pieces.len() as u32;
-                        t.done_blocks = pieces;
-                    }
-                }
-            }
         }
         tasks
     }

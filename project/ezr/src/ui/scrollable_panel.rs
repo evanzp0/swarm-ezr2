@@ -7,11 +7,8 @@ use super::BORDER;
 use crate::scrollbar::{self, Arrow, Bar};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[allow(dead_code)]
 pub enum ScrollbarMode {
-    None,
     Vertical,
-    Horizontal,
     Both,
 }
 
@@ -23,7 +20,7 @@ impl ScrollbarMode {
 
     #[must_use]
     pub fn has_horizontal(self) -> bool {
-        matches!(self, ScrollbarMode::Horizontal | ScrollbarMode::Both)
+        matches!(self, ScrollbarMode::Both)
     }
 }
 

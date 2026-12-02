@@ -407,31 +407,13 @@ impl App {
     #[allow(dead_code)]
     pub fn open_add_dialog(&mut self) {
         self.set_dialog(Dialog {
-            kind: DialogKind::Add,
-            url: TextInput::new(),
             dir: TextInput::with_value(crate::model::config::default_save_dir_prefill(&self.cfg)),
-            conns: TextInput::new(),
-            conns_edited: false,
             down_limit: TextInput::with_value(fmt_speed_limit(self.cfg.task_max_download_speed)),
             up_limit: TextInput::with_value(fmt_speed_limit(self.cfg.task_max_upload_speed)),
             down_prefill: self.cfg.task_max_download_speed,
             up_prefill: self.cfg.task_max_upload_speed,
-            ck_type: CK_NONE,
-            ck_value: TextInput::new(),
-            ck_open: false,
-            ck_sel: CK_NONE,
             proxy_sel: self.default_proxy_sel,
-            proxy_open: false,
-            sequential: false,
-            focus: 0,
-            task_name: String::new(),
-            task_id: None,
-            torrent: TextInput::new(),
-            bt_tree: Vec::new(),
-            bt_cursor: 0,
-            bt_scroll: 0,
-            bt_follow: true,
-            trackers: crate::multiline::MultiLineBuf::new(),
+            ..Dialog::blank()
         });
     }
 
@@ -469,30 +451,18 @@ impl App {
         };
         self.set_dialog(Dialog {
             kind: DialogKind::Modify,
-            url: TextInput::new(),
-            dir: TextInput::new(),
             conns: TextInput::with_value(concurrency.to_string()),
-            conns_edited: false,
             down_limit: TextInput::with_value(fmt_speed_limit(cur_down)),
             up_limit: TextInput::with_value(fmt_speed_limit(cur_up)),
             down_prefill: cur_down,
             up_prefill: cur_up,
             ck_type,
             ck_value: TextInput::with_value(checksum.map(|c| c.value).unwrap_or_default()),
-            ck_open: false,
             ck_sel: ck_type,
             proxy_sel,
-            proxy_open: false,
-            sequential: false,
-            focus: 0,
             task_name: name,
             task_id: Some(id),
-            torrent: TextInput::new(),
-            bt_tree: Vec::new(),
-            bt_cursor: 0,
-            bt_scroll: 0,
-            bt_follow: true,
-            trackers: crate::multiline::MultiLineBuf::new(),
+            ..Dialog::blank()
         });
     }
 
@@ -503,30 +473,8 @@ impl App {
         };
         self.set_dialog(Dialog {
             kind: DialogKind::Delete,
-            url: TextInput::new(),
-            dir: TextInput::new(),
-            conns: TextInput::new(),
-            conns_edited: false,
-            down_limit: TextInput::new(),
-            up_limit: TextInput::new(),
-            down_prefill: 0,
-            up_prefill: 0,
-            ck_type: 0,
-            ck_value: TextInput::new(),
-            ck_open: false,
-            ck_sel: 0,
-            proxy_sel: 0,
-            proxy_open: false,
-            sequential: false,
-            focus: 0,
             task_name: t.name.clone(),
-            task_id: None,
-            torrent: TextInput::new(),
-            bt_tree: Vec::new(),
-            bt_cursor: 0,
-            bt_scroll: 0,
-            bt_follow: true,
-            trackers: crate::multiline::MultiLineBuf::new(),
+            ..Dialog::blank()
         });
     }
 }

@@ -1,6 +1,7 @@
-use ratatui::layout::{Constraint, Layout};
+use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Style};
-use ratatui::widgets::{Block, BorderType, Borders};
+use ratatui::text::Span;
+use ratatui::widgets::{Block, BorderType, Borders, Clear};
 use ratatui::Frame;
 
 use crate::app::App;
@@ -83,6 +84,51 @@ pub(super) fn panel_title_style(focused: bool) -> Style {
     } else {
         Style::default().fg(DIM)
     }
+}
+
+pub(super) enum PopupSlot {
+    Dialog,
+    Error,
+}
+
+pub(super) fn popup_frame(
+    f: &mut Frame,
+    app: &mut App,
+    area: Rect,
+    dw: u16,
+    dh: u16,
+    title: &str,
+    slot: PopupSlot,
+) -> Rect {
+    let dlg = match slot {
+        PopupSlot::Dialog => {
+            let r = btn::overlay_rect(area, dw, dh, app.dlg_pos);
+            if app.dlg_pos.is_none() {
+                app.dlg_pos = Some((r.x, r.y));
+            }
+            app.dlg_area = Some(r);
+            r
+        }
+        PopupSlot::Error => {
+            let r = btn::overlay_rect(area, dw, dh, app.err_pos);
+            if app.err_pos.is_none() {
+                app.err_pos = Some((r.x, r.y));
+            }
+            app.err_area = Some(r);
+            r
+        }
+    };
+    f.render_widget(Clear, dlg);
+    btn::clip_wide_at_edges(f, dlg);
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(panel_border_style(true))
+        .title(Span::styled(title, panel_title_style(true)));
+    let inner = block.inner(dlg);
+    f.render_widget(block, dlg);
+    app.popup_close_rect = btn::draw_close_btn(f, app, dlg, crate::textfield::w(title));
+    inner
 }
 
 const STATE_COLORS: [(TaskState, Color); 8] = [

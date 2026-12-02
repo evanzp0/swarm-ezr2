@@ -5,6 +5,12 @@ use crate::engine::Cmd;
 use crate::model::{BtFile, BtTaskData, Protocol, Task, TaskState};
 use crate::textfield::TextInput;
 
+fn trackers_buf(text: &str) -> crate::multiline::MultiLineBuf {
+    let mut tr = crate::multiline::MultiLineBuf::new();
+    tr.set_text(text);
+    tr
+}
+
 impl App {
     pub(crate) fn open_add_bt_dialog_with(&mut self, source: &str, meta: &TorrentMeta) {
         let files: Vec<BtFile> = meta
@@ -21,7 +27,6 @@ impl App {
             .join("\n");
         self.set_dialog(Dialog {
             kind: DialogKind::AddBt,
-            url: TextInput::new(),
             dir: TextInput::with_value(
                 self.cfg
                     .download_dir
@@ -29,7 +34,6 @@ impl App {
                     .unwrap_or_else(crate::model::config::default_download_dir),
             ),
             conns: TextInput::with_value(self.cfg.bt_concurrency.to_string()),
-            conns_edited: false,
             down_limit: TextInput::with_value(super::dialogs::fmt_speed_limit(
                 self.cfg.task_max_download_speed,
             )),
@@ -38,26 +42,12 @@ impl App {
             )),
             down_prefill: self.cfg.task_max_download_speed,
             up_prefill: self.cfg.task_max_upload_speed,
-            ck_type: crate::model::checksum::CK_NONE,
-            ck_value: TextInput::new(),
-            ck_open: false,
-            ck_sel: crate::model::checksum::CK_NONE,
             proxy_sel: self.default_proxy_sel,
-            proxy_open: false,
-            sequential: false,
-            focus: 0,
             task_name: meta.name.clone(),
-            task_id: None,
             torrent: TextInput::with_value(source),
             bt_tree: super::bt_tree::bt_build_tree(&files),
-            bt_cursor: 0,
-            bt_scroll: 0,
-            bt_follow: true,
-            trackers: {
-                let mut tr = crate::multiline::MultiLineBuf::new();
-                tr.set_text(&trackers_prefill);
-                tr
-            },
+            trackers: trackers_buf(&trackers_prefill),
+            ..Dialog::blank()
         });
     }
 
@@ -91,34 +81,19 @@ impl App {
 
         self.set_dialog(Dialog {
             kind: DialogKind::ModifyBt,
-            url: TextInput::new(),
-            dir: TextInput::new(),
             conns: TextInput::with_value(concurrency.to_string()),
-            conns_edited: false,
             down_limit: TextInput::with_value(super::dialogs::fmt_speed_limit(cur_down)),
             up_limit: TextInput::with_value(super::dialogs::fmt_speed_limit(cur_up)),
             down_prefill: cur_down,
             up_prefill: cur_up,
-            ck_type: crate::model::checksum::CK_NONE,
-            ck_value: TextInput::new(),
-            ck_open: false,
-            ck_sel: crate::model::checksum::CK_NONE,
             proxy_sel,
-            proxy_open: false,
             sequential: sequential_flag,
             focus: Dialog::bt_list_focus(DialogKind::ModifyBt),
             task_name: name,
             task_id: Some(id),
-            torrent: TextInput::new(),
             bt_tree: super::bt_tree::bt_build_tree(&files),
-            bt_cursor: 0,
-            bt_scroll: 0,
-            bt_follow: true,
-            trackers: {
-                let mut tr = crate::multiline::MultiLineBuf::new();
-                tr.set_text(&trackers_text);
-                tr
-            },
+            trackers: trackers_buf(&trackers_text),
+            ..Dialog::blank()
         });
     }
 
@@ -832,15 +807,9 @@ mod tests {
 
     #[tokio::test]
     async fn confirm_bt_stores_absolute_url_for_tilde_source() {
-        let Some(home) = crate::model::config::home_dir() else {
+        let Some(dir) = crate::app::testutil::uniq_home_dir("tilde-url") else {
             return;
         };
-        let ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis())
-            .unwrap_or(0);
-        let dir = home.join(format!(".ezr-tilde-url-{}-{ms}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
         let path = write_multi_torrent(&dir, "ok.torrent");
         let dirname = dir.file_name().unwrap().to_string_lossy().to_string();
         let input = format!("~/{dirname}/ok.torrent");
@@ -861,15 +830,9 @@ mod tests {
 
     #[tokio::test]
     async fn confirm_bt_dedup_uses_normalized_source() {
-        let Some(home) = crate::model::config::home_dir() else {
+        let Some(dir) = crate::app::testutil::uniq_home_dir("dedup") else {
             return;
         };
-        let ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis())
-            .unwrap_or(0);
-        let dir = home.join(format!(".ezr-dedup-{}-{ms}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
         let path = write_multi_torrent(&dir, "ok.torrent");
         let meta = parse_at(&path);
         let mut app = make_app("dedup");
@@ -1041,15 +1004,9 @@ mod tests {
 
     #[tokio::test]
     async fn confirm_add_tilde_torrent_path_expands_home() {
-        let Some(home) = crate::model::config::home_dir() else {
+        let Some(dir) = crate::app::testutil::uniq_home_dir("btdlg-tilde") else {
             return;
         };
-        let ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis())
-            .unwrap_or(0);
-        let dir = home.join(format!(".ezr-btdlg-tilde-{}-{ms}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
         let path = write_multi_torrent(&dir, "a.torrent");
         let meta = parse_at(&path);
         let dirname = dir.file_name().unwrap().to_string_lossy().to_string();

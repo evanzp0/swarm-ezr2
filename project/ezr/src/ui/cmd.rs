@@ -12,7 +12,6 @@ use crate::ui::{panel_border_style, panel_title_style};
 pub(crate) const CMD_W: u16 = 78;
 pub(crate) const CMD_H: u16 = 16;
 
-#[allow(dead_code)]
 pub(crate) fn draw_cmd(f: &mut Frame, app: &mut App, area: Rect) {
     let dw = CMD_W.min(area.width);
     let dh = CMD_H.min(area.height);

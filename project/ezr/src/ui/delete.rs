@@ -1,33 +1,16 @@
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Clear, Paragraph};
+use ratatui::widgets::Paragraph;
 use ratatui::Frame;
 
-use super::btn::{clip_wide_at_edges, draw_button_row, draw_close_btn, overlay_rect};
-use super::text::{truncate, w};
-use super::{panel_border_style, panel_title_style, DIM};
+use super::btn::draw_button_row;
+use super::text::truncate;
+use super::{popup_frame, PopupSlot, DIM};
 use crate::app::App;
 
 pub(super) fn draw_delete_dialog(f: &mut Frame, app: &mut App, area: Rect) {
-    let dlg = {
-        let r = overlay_rect(area, 66, 7, app.dlg_pos);
-        if app.dlg_pos.is_none() {
-            app.dlg_pos = Some((r.x, r.y));
-        }
-        app.dlg_area = Some(r);
-        r
-    };
-    f.render_widget(Clear, dlg);
-    clip_wide_at_edges(f, dlg);
-    let block = ratatui::widgets::Block::default()
-        .borders(ratatui::widgets::Borders::ALL)
-        .border_type(ratatui::widgets::BorderType::Rounded)
-        .border_style(panel_border_style(true))
-        .title(Span::styled(" 删除任务 ", panel_title_style(true)));
-    let inner = block.inner(dlg);
-    f.render_widget(block, dlg);
-    app.popup_close_rect = draw_close_btn(f, app, dlg, w(" 删除任务 "));
+    let inner = popup_frame(f, app, area, 66, 7, " 删除任务 ", PopupSlot::Dialog);
     if inner.width < 40 || inner.height < 5 {
         return;
     }

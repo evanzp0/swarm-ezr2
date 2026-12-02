@@ -226,4 +226,14 @@ mod tests {
             "末块零头未收口不计"
         );
     }
+
+    #[test]
+    fn fmt_block_size_generic_mb_and_state_guard_beyond_total() {
+        assert_eq!(fmt_block_size(3 << 20), "3 MB");
+        assert_eq!(
+            http_chunk_state(&[], 1024, true, 2, 512),
+            PieceState::Empty,
+            "k 超出总长 → Empty"
+        );
+    }
 }

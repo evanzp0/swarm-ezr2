@@ -255,4 +255,179 @@ mod tests {
         h.update(&m.info_bytes);
         assert_eq!(h.finalize().as_slice(), &m.infohash);
     }
+
+    fn dict(pairs: &[(&str, BValue)]) -> BValue {
+        BValue::Dict(
+            pairs
+                .iter()
+                .map(|(k, v)| (k.as_bytes().to_vec(), v.clone()))
+                .collect(),
+        )
+    }
+
+    fn meta_err(data: &[u8]) -> String {
+        match TorrentMeta::parse(data) {
+            Err(BtError::Meta(m)) => m,
+            other => panic!("期望 Meta 错误臂，实际: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn parse_error_arms_are_reachable() {
+        let pieces = BValue::Bytes(vec![0u8; 20]);
+
+        assert_eq!(
+            meta_err(&bencode::encode(&dict(&[(
+                "info",
+                dict(&[
+                    ("length", BValue::Int(1)),
+                    ("piece length", BValue::Int(16384)),
+                    ("pieces", pieces.clone()),
+                ]),
+            )]))),
+            "info 缺 name"
+        );
+
+        assert_eq!(
+            meta_err(&bencode::encode(&dict(&[(
+                "info",
+                dict(&[
+                    ("name", BValue::Bytes(b"a".to_vec())),
+                    ("length", BValue::Int(1)),
+                    ("piece length", BValue::Int(0)),
+                ]),
+            )]))),
+            "info 缺合法 piece length"
+        );
+
+        assert_eq!(
+            meta_err(&bencode::encode(&dict(&[(
+                "info",
+                dict(&[
+                    ("name", BValue::Bytes(b"a".to_vec())),
+                    ("piece length", BValue::Int(16384)),
+                ]),
+            )]))),
+            "info 缺 pieces"
+        );
+
+        assert_eq!(
+            meta_err(&bencode::encode(&dict(&[(
+                "info",
+                dict(&[
+                    ("name", BValue::Bytes(b"a".to_vec())),
+                    ("piece length", BValue::Int(16384)),
+                    ("pieces", pieces.clone()),
+                    ("length", BValue::Int(-1)),
+                ]),
+            )]))),
+            "单文件 length 为负"
+        );
+
+        assert_eq!(
+            meta_err(&bencode::encode(&dict(&[(
+                "info",
+                dict(&[
+                    ("name", BValue::Bytes(b"a".to_vec())),
+                    ("piece length", BValue::Int(16384)),
+                    ("pieces", pieces.clone()),
+                ]),
+            )]))),
+            "info 缺 length/files"
+        );
+
+        assert_eq!(
+            meta_err(&bencode::encode(&dict(&[(
+                "info",
+                dict(&[
+                    ("name", BValue::Bytes(b"a".to_vec())),
+                    ("piece length", BValue::Int(16384)),
+                    ("pieces", pieces.clone()),
+                    (
+                        "files",
+                        BValue::List(vec![dict(&[(
+                            "path",
+                            BValue::List(vec![BValue::Bytes(b"a".to_vec())]),
+                        )])]),
+                    ),
+                ]),
+            )]))),
+            "files 条目缺 length"
+        );
+
+        assert_eq!(
+            meta_err(&bencode::encode(&dict(&[(
+                "info",
+                dict(&[
+                    ("name", BValue::Bytes(b"a".to_vec())),
+                    ("piece length", BValue::Int(16384)),
+                    ("pieces", pieces.clone()),
+                    (
+                        "files",
+                        BValue::List(vec![dict(&[("length", BValue::Int(1))])])
+                    ),
+                ]),
+            )]))),
+            "files 条目缺 path"
+        );
+
+        assert_eq!(
+            meta_err(&bencode::encode(&dict(&[(
+                "info",
+                dict(&[
+                    ("name", BValue::Bytes(b"a".to_vec())),
+                    ("piece length", BValue::Int(16384)),
+                    ("pieces", pieces.clone()),
+                    (
+                        "files",
+                        BValue::List(vec![dict(&[
+                            ("length", BValue::Int(1)),
+                            ("path", BValue::List(vec![BValue::Int(1)])),
+                        ])]),
+                    ),
+                ]),
+            )]))),
+            "path 段非字节串"
+        );
+
+        assert_eq!(
+            meta_err(&bencode::encode(&dict(&[(
+                "info",
+                dict(&[
+                    ("name", BValue::Bytes(b"a".to_vec())),
+                    ("piece length", BValue::Int(16384)),
+                    ("pieces", pieces),
+                    ("files", BValue::List(vec![])),
+                ]),
+            )]))),
+            "files 为空"
+        );
+    }
+
+    #[test]
+    fn parse_accepts_announce_list_tiers_of_any_shape() {
+        let ok = TorrentMeta::parse(&bencode::encode(&dict(&[
+            ("announce", BValue::Bytes(b"http://t/announce".to_vec())),
+            (
+                "announce-list",
+                BValue::List(vec![
+                    BValue::List(vec![BValue::Bytes(b"http://t/1".to_vec())]),
+                    BValue::List(vec![BValue::Int(1)]),
+                    BValue::Int(2),
+                ]),
+            ),
+            (
+                "info",
+                dict(&[
+                    ("name", BValue::Bytes(b"a".to_vec())),
+                    ("piece length", BValue::Int(16384)),
+                    ("pieces", BValue::Bytes(vec![0u8; 20])),
+                    ("length", BValue::Int(1)),
+                ]),
+            ),
+        ])))
+        .unwrap();
+        assert_eq!(ok.announce.as_deref(), Some("http://t/announce"));
+        assert_eq!(ok.announce_list, vec!["http://t/1".to_string()]);
+    }
 }

@@ -1,10 +1,20 @@
 use super::{App, Dialog, DialogKind};
-use crate::textfield::TextInput;
 
 pub(crate) fn make_app_in(prefix: &str, tag: &str) -> App {
     let dir = crate::model::testenv::uniq_tmp_dir(&format!("{prefix}-{tag}"));
     let reg = dir.join("registry.json").to_string_lossy().into_owned();
     App::new(crate::model::config::Config::default(), reg)
+}
+
+pub(crate) fn uniq_home_dir(tag: &str) -> Option<std::path::PathBuf> {
+    let home = crate::model::config::home_dir()?;
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let dir = home.join(format!(".ezr-{tag}-{}-{ms}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    Some(dir)
 }
 
 pub(crate) fn dl_task(id: u32, name: &str) -> crate::model::Task {
@@ -32,30 +42,10 @@ pub(crate) fn seed_queued(app: &mut App, n: usize) {
 pub(crate) fn dialog(kind: DialogKind, focus: usize) -> Dialog {
     Dialog {
         kind,
-        url: TextInput::new(),
-        dir: TextInput::new(),
-        conns: TextInput::new(),
-        conns_edited: false,
-        down_limit: TextInput::new(),
-        up_limit: TextInput::new(),
-        down_prefill: 0,
-        up_prefill: 0,
-        ck_type: 4,
-        ck_value: TextInput::new(),
-        ck_open: false,
-        ck_sel: 4,
-        proxy_sel: 0,
-        proxy_open: false,
-        sequential: false,
         focus,
-        task_name: String::new(),
-        task_id: None,
-        torrent: TextInput::new(),
-        bt_tree: Vec::new(),
-        bt_cursor: 0,
-        bt_scroll: 0,
-        bt_follow: true,
-        trackers: crate::multiline::MultiLineBuf::new(),
+        ck_type: 4,
+        ck_sel: 4,
+        ..Dialog::blank()
     }
 }
 

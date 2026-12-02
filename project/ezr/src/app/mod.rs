@@ -154,6 +154,39 @@ pub struct Dialog {
     pub trackers: crate::multiline::MultiLineBuf,
 }
 
+impl Dialog {
+    #[must_use]
+    pub fn blank() -> Dialog {
+        Dialog {
+            kind: DialogKind::Add,
+            url: TextInput::new(),
+            dir: TextInput::new(),
+            conns: TextInput::new(),
+            conns_edited: false,
+            down_limit: TextInput::new(),
+            up_limit: TextInput::new(),
+            down_prefill: 0,
+            up_prefill: 0,
+            ck_type: crate::model::checksum::CK_NONE,
+            ck_value: TextInput::new(),
+            ck_open: false,
+            ck_sel: crate::model::checksum::CK_NONE,
+            proxy_sel: 0,
+            proxy_open: false,
+            sequential: false,
+            focus: 0,
+            task_name: String::new(),
+            task_id: None,
+            torrent: TextInput::new(),
+            bt_tree: Vec::new(),
+            bt_cursor: 0,
+            bt_scroll: 0,
+            bt_follow: true,
+            trackers: crate::multiline::MultiLineBuf::new(),
+        }
+    }
+}
+
 pub struct App {
     pub tasks: Vec<Task>,
     pub selected: usize,

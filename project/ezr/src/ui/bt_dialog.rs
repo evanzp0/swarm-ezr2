@@ -1,19 +1,18 @@
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph};
+use ratatui::widgets::Paragraph;
 use ratatui::Frame;
 
 use crate::app::{App, DialogKind, FieldWin, SbKey};
 use crate::textfield::TextInput;
-use crate::ui::btn::{button_spans, clip_wide_at_edges, draw_close_btn, overlay_rect};
+use crate::ui::btn::button_spans;
 use crate::ui::dialog::draw_dropdown;
 use crate::ui::multiline::draw_multi_line_input;
 use crate::ui::text::{fmt_size, pad_right, truncate, w};
 use crate::ui::tree::{draw_tree_panel, TreeRow};
-use crate::ui::{panel_border_style, panel_title_style, ACCENT, DIM, DIM2, GREEN, YELLOW};
+use crate::ui::{popup_frame, PopupSlot, ACCENT, DIM, DIM2, GREEN, YELLOW};
 
-#[allow(dead_code)]
 pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect) {
     let kind = app
         .dialog
@@ -38,26 +37,7 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect) {
     app.dlg_trackers_h_sb = None;
     app.dlg_trackers_area = None;
 
-    let dlg = {
-        let r = overlay_rect(area, dw, dh, app.dlg_pos);
-        if app.dlg_pos.is_none() {
-            app.dlg_pos = Some((r.x, r.y));
-        }
-        app.dlg_area = Some(r);
-        r
-    };
-    f.render_widget(Clear, dlg);
-    clip_wide_at_edges(f, dlg);
-
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(panel_border_style(true))
-        .title(Span::styled(title, panel_title_style(true)));
-    let inner = block.inner(dlg);
-    f.render_widget(block, dlg);
-
-    app.popup_close_rect = draw_close_btn(f, app, dlg, w(title));
+    let inner = popup_frame(f, app, area, dw, dh, title, PopupSlot::Dialog);
     let min_h = if is_add { 21 } else { 20 };
     if inner.width < 30 || inner.height < min_h {
         return;
