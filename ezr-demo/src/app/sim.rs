@@ -108,9 +108,11 @@ impl App {
                         }
                         t.downloaded = agg.min(t.total);
                     } else {
-                        // HTTP 动态分段（FR-05-13/D99⑤，与产品 planner 同构）：
+                        // HTTP 动态分段（FR-05-13/D99⑤/D106，与产品 planner 同构）：
                         // 完成的段 cursor 收口保留在快照中（Done 臂），连接再领取
                         // 下一未领段；无未领段可领时连接关闭；下载量逐帧累加。
+                        // 段快照 = (start, cursor, reserved)，段尾由平铺衔接派生；
+                        // 认领在写窗口与 cursor 逐帧由 sync_http_segments 同步。
                         let finished: Vec<usize> = t
                             .connections
                             .iter()
@@ -121,7 +123,9 @@ impl App {
                         for ci in finished {
                             let start0 = t.connections[ci].start;
                             if let Some(si) = t.segments.iter().position(|(s, _, _)| *s == start0) {
-                                t.segments[si].1 = t.segments[si].2;
+                                let end = http_segment_end(&t.segments, si, t.total);
+                                t.segments[si].1 = end;
+                                t.segments[si].2 = end;
                             }
                             let claimed: Vec<u64> = t
                                 .connections
@@ -129,14 +133,17 @@ impl App {
                                 .filter(|c2| c2.is_active() && c2.cap() > 0 && c2.done < c2.cap())
                                 .map(|c2| c2.start)
                                 .collect();
-                            let claim = t
-                                .segments
-                                .iter()
-                                .position(|(s, cur, e)| cur < e && !claimed.contains(s));
+                            let claim =
+                                t.segments.iter().enumerate().position(|(si, (s, cur, _))| {
+                                    *cur < http_segment_end(&t.segments, si, t.total)
+                                        && !claimed.contains(s)
+                                });
                             match claim {
                                 Some(si) => {
-                                    let (s0, _, e0) = t.segments[si];
+                                    let s0 = t.segments[si].0;
+                                    let e0 = http_segment_end(&t.segments, si, t.total);
                                     t.segments[si].1 = s0;
+                                    t.segments[si].2 = s0;
                                     let c = &mut t.connections[ci];
                                     c.start = s0;
                                     c.end = e0;
@@ -152,6 +159,7 @@ impl App {
                                 }
                             }
                         }
+                        t.sync_http_segments();
                         t.downloaded = t.downloaded.saturating_add(task_bytes).min(t.total);
                     }
 

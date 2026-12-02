@@ -32,7 +32,7 @@ pub(crate) fn draw_pieces(f: &mut Frame, app: &mut App, area: Rect) {
         let snap = app.sel_task().map(|t| {
             let (x, y, _plen) = t.chunk_info();
             // 元信息行（与产品 ezr pieces.rs 同构，v1.66/D104）：分块显示单位 = min_split——
-            // BT = 块大小 256 KB；HTTP = 块大小 12 KiB（fmt(min_split) 二进制标签）。
+            // BT = 块大小 256 KB；HTTP = 块大小 1.00 MiB（fmt(min_split) 二进制标签，v1.67/D105②）。
             let meta = format!("块大小 {}", chunk_size_label(t.protocol));
             // 「并发」= 实际并发连接数（与并发面板行数同口径），
             // 非任务设置的最高并发数（D99⑤）。

@@ -12,7 +12,7 @@
 #   13-http-turbo-10 稀疏预分配磁盘占用随进度增长
 #   13-http-turbo-11 kill -9 崩溃一致性续传
 #   13-http-turbo-12 blocks 回退开关旧行为【退役，留空不重排——v1.63/族A：blocks 引擎退役】
-#   13-http-turbo-13 config 键面严格校验（v1.3/D97：四退役键拒绝启动 + min_split_kib 默认 12）
+#   13-http-turbo-13 config 键面严格校验（v1.3/D97：四退役键拒绝启动 + min_split_kib 默认 1024，v1.67/D105）
 #   13-http-turbo-13b 调度模式烘焙于任务启动（B 类快照）【退役，留空不重排——v1.63/族A：scheduler 键退役】
 #   13-http-turbo-14 断点续传（封闭区间 + 64 B 覆叠校验 + 平铺台账）
 #   13-http-turbo-15 服务器不支持 Range 降级单流（探测流吸收收口）
@@ -22,6 +22,13 @@
 #   13-http-turbo-19 主机连接上限学习与退役（v1.3 新增）
 #   13-http-turbo-20 网页应答拒收（GotWebPage，v1.3 新增）
 Feature: 13-http-turbo HTTP 引擎 MDM 完全移植（phase-05 v1.3：planner 动态分段 · 探测即数据流 · MDM 重试节奏 · Writer 流水线 · Limiter/DNS/主机上限）
+  v1.67 修订注（min_split_kib 默认值改判轮 20261202，phase-05 v1.5/D97② v1.5/D105）：
+  min_split_kib 默认 12 → 1024（KiB，= 1 MiB，操作者钦定覆盖 MDM 默认值口径；合法域
+  正整数不变、非法拒绝启动不变；其余 planner 常量不受默认值影响）。连锁同步：场景 02
+  split 示例列改 1.00 MiB 且示例行换为可切分文件（1 MB/256 KB 级小文件在 1 MiB
+  min_split 下不可切分，小文件坡道臂由场景 16 承载）；场景 13 默认口径行 1024；
+  场景 16 重排为双臂（不可切分臂 + 切分回升臂）。pieces 显示面（块大小 1.00 MiB）见
+  features/05-ui-pieces v1.67。
   v1.66 修订注（pieces 分块显示轮 20261202，phase-05 v1.4/D101）：场景 02/03 增补切分对齐
   断言——动态切分边界必须是 min_split 的倍数（半分点向下对齐，前半不足则向上对齐一档，
   无有效倍数不切分；4096 对齐常量退役）；段边界与显示块边界重合（显示网格无碎边，
@@ -35,8 +42,9 @@ Feature: 13-http-turbo HTTP 引擎 MDM 完全移植（phase-05 v1.3：planner �
   修订要点（相对 v1.63 口径）：①分段请求改封闭区间 bytes=<from>-<to-1>（原开区间退役，
   D99③）；②探测 = 不带 Range 的完整 GET 即数据流（沿袭 = MDM）；③重试节奏 = MDM
   （5 次、首次立即、1 s 翻倍封顶 30 s、Retry-After 优先、有进展重置、link_dead 不重试，
-  D86/D93 退役）；④min_split 默认 12 KiB（D85/D97②）、启动坡道 64 KiB/连接、
-  align 4096、preempt_after = 2×TTFB 下限 20 ms；⑤限速 = MDM Limiter（burst 常量 1.0 s、
+  D86/D93 退役）；④min_split 默认 1024 KiB（v1.67/D97② v1.5/D105，v1.3 时的 12 KiB 随操作者裁决退役；
+  align 4096 已随 v1.66/D101 退役，切分对齐 = min_split 倍数）、启动坡道 64 KiB/连接、
+  preempt_after = 2×TTFB 下限 20 ms；⑤限速 = MDM Limiter（burst 常量 1.0 s、
   热改生效于在途等待；throttle_burst_secs/throttle_sleep_ms 键退役，D97①）；⑥慢连接剔除
   shed（2 s 宽限/4× 比率/2 s 剩余，限速时禁用）；⑦主机连接上限学习（Retired）；⑧sidecar
   = MDM 平铺段 (start,cursor,end) + validators（D98，旧格式一律按无台账处理）；⑨重定向
@@ -71,9 +79,9 @@ Feature: 13-http-turbo HTTP 引擎 MDM 完全移植（phase-05 v1.3：planner �
     And 下载完成后详情分块行显示 "<size> · 动态分段"（D83）且文件字节完整
 
     Examples:
-      | file         | concurrency | min_conns | split  |
-      | one-m.bin    | 8           | 2         | 12 KiB |
-      | twelve-m.bin | 8           | 8         | 12 KiB |
+      | file         | concurrency | min_conns | split    |
+      | five-m.bin   | 8           | 2         | 1.00 MiB |
+      | twelve-m.bin | 8           | 8         | 1.00 MiB |
 
   Scenario: 13-http-turbo-03 慢连接段抢占（重指派 + 最大段对半切）
     Given fixture 文件 "stall-20m.bin" 支持且可对指定连接延迟应答 ≥ <stall>
@@ -185,8 +193,8 @@ Feature: 13-http-turbo HTTP 引擎 MDM 完全移植（phase-05 v1.3：planner �
   Scenario: 13-http-turbo-13 config 键面严格校验
     # v1.3/D97① 修订：scheduler 退役沿袭（v1.63/D91）；block_size_http/throttle_burst_secs/
     # throttle_sleep_ms/dns_race_grace_ms 四键整键退役——config 已知表含任一键（任意值）
-    # → 拒绝启动并报错（未知键直接废弃，FR-02-35/D91 口径推广）；min_split_kib 默认 12
-    # （D97②），合法域正整数不变；顶层平铺旧格式（无表头）整体忽略口径不变
+    # → 拒绝启动并报错（未知键直接废弃，FR-02-35/D91 口径推广）；min_split_kib 默认 1024
+    # （v1.67/D97② v1.5/D105，v1.3 时的 12 改判退役），合法域正整数不变；顶层平铺旧格式（无表头）整体忽略口径不变
     # （01-persistence-config-12）。
     Given 配置文件预置 <config_part>
     When ezr 启动
@@ -194,7 +202,7 @@ Feature: 13-http-turbo HTTP 引擎 MDM 完全移植（phase-05 v1.3：planner �
 
     Examples:
       | config_part                                                | behavior                                   |
-      | [http] min_split_kib = 12                                  | 启动成功（默认口径）                       |
+      | [http] min_split_kib = 1024                                | 启动成功（默认口径）                       |
       | [http] min_split_kib = 64                                  | 启动成功（合法非默认值）                   |
       | [http] min_split_kib = 0                                   | 启动失败并报错（min_split_kib 非正数，FR-02-35） |
       | [http] min_split_kib = 12 与 block_size_http = "1 MB"      | 启动失败并报错（block_size_http 键退役 = 未知键，D97①/FR-02-35） |
@@ -238,13 +246,13 @@ Feature: 13-http-turbo HTTP 引擎 MDM 完全移植（phase-05 v1.3：planner �
     Given fixture 文件 <file> 名义大小 <size> 且支持 Range 请求
     When 以并发数 8 添加并开始下载
     Then 初始并发连接数 = min(8, ⌈<size> ÷ 64 KiB⌉)（至少 1，INITIAL_PIECE 坡道，FR-05-01；fixture 记录的并发到达数吻合）
-    And 后续经 planner 切分并发回升至上限 <conns_cap>（段仍可下探 min_split 12 KiB）
+    And 后续并发形态为 "<regime>"（切分回升臂 = 经 planner 切分活跃并发回升至 <conns_cap>、段边界 = min_split 1024 KiB 的倍数（D97② v1.5/D101）；不可切分臂 = 每半 < min_split 1024 KiB、planner 不切分，空闲连接收尾退出、由单连接完成下载）
     And 下载最终完成且文件字节完整
 
     Examples:
-      | file         | size    | conns_cap |
-      | quarter-m.bin | 256 KB | 4         |
-      | twelve-m.bin | 12 MB   | 8         |
+      | file          | size    | regime   | conns_cap |
+      | quarter-m.bin | 256 KB  | 不可切分 | 1         |
+      | twelve-m.bin  | 12 MB   | 切分回升 | 8         |
 
   Scenario: 13-http-turbo-17 引擎级 429 Retry-After 重试
     Given fixture 文件 "retry-429.bin" 支持且可对指定请求返回 429 并携带 Retry-After: <retry_after>

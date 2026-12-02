@@ -284,6 +284,20 @@ pub(super) fn demo_tasks() -> Vec<Task> {
             2_800_000.0,
             "2026-02-10 09:47",
         ),
+
+        mk(
+            15,
+            "feed-pack-24m.zip",
+            Protocol::Http,
+            "http://mirror.example-cdn.net/packs/feed-pack-24m.zip",
+            "/srv/downloads/feed-pack-24m.zip",
+            24 * HTTP_CHUNK_SIZE,
+            TaskState::Downloading,
+            8 * HTTP_CHUNK_SIZE,
+            4,
+            400_000.0,
+            "2026-02-10 10:24",
+        ),
     ];
 
     v[1].resumable = false;

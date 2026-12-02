@@ -1,7 +1,17 @@
-# 05 · HTTP 引擎 MDM 完全移植（第五期详细需求）(v1.4)
+# 05 · HTTP 引擎 MDM 完全移植（第五期详细需求）(v1.6)
 
-> 期号：**05**（分期模式；需求大纲见 `../mission.md` v1.66 修订注）。
+> 期号：**05**（分期模式；需求大纲见 `../mission.md` v1.68 修订注）。
 > 本文档是 05 的唯一需求详述依据：05 的 feature 与 QA 文档依本文生成，产出文件在文件名或头部标注期号 05（宪法第一章）。
+> **v1.6 修订注（pieces 在传窗口 bug 修复轮，specifier 规格轮 20261202；操作者 chat 指令「bug：通过 ezr-demo 观察到 http 任务的 pieces 窗口中的块显示不符合逻辑，比如『正在下载』的 block 和并发数不符，你仔细检查下 spec 和 ezr-demo 中不同状态的 block 是否符合逻辑，不符合逻辑的就把 spec、qa和 demo 修改正确」即 Inversion 阶段 1 答案；Inversion 受限退化沿 v1.45–v1.67 先例：chat 选择题面板不可用（IM 通道），操作者指令文本即阶段 1 答案；阶段 2 未触发——核查结论 = 规格四态映射（D103）本身自洽，缺陷在 demo 段快照实现把 reserved 实现为整段（未领段亦在传）且 cursor 不逐帧推进；残余微口径 2 项按源裁决登记 D106/D107（可回退，操作者否决窗口开放），选择题清单与受限项登记 handoff）：**
+>
+> **两项裁决**：
+> ①**pieces 在传窗口（D106）**：🟦 判定中的「在传」= 已认领在写（§2 段模型 reserved 语义——claim 写前认领，非整段预占）；在传窗口尺度 = 写前认领深度，demo 钉为「前沿所在显示块内」（reserved = min(段尾, 前沿块尾(cursor))）→ 每条活动连接至多点亮其写前沿所在 1 块，**🟦 块数 = 持有在传认领的活动连接数（≤ 并发）**；未领段（认领未发生）、已收口段（cursor = 段尾）与连接中（Connecting）reserved = cursor 无在传不亮 🟦；demo cursor 逐帧 = start + conn.done 推进（此前仅收口快照、前沿钉死段头，判废）。规格三层与 demo 同构修正（features/05 v1.68 场景 03 增补 🟦 计数约束断言 + qa/05 判据增补）。
+> ②**x/y 同源计数（D107）**：已完成分块数 x = 网格 🟩 计数**同源**（逐块字节覆盖判定，05-ui-pieces-01 既有「与网格同源」条款口径钉死）——含末块零头收口：完成态（已提交覆盖 [0, size)）x = y = ⌈size/分块⌉；demo 此前 Σ⌊(cursor−start)/分块⌋ 逐段下取整在末块零头（完成态 x = y−1）与续传跨段零头处漏计，判废；前沿定位同源改判（首个非 Done 块）。demo 修正 + qa/05 判据增补；产品端实现随下一 coder 轮同构。
+> **v1.5 修订注（min_split_kib 默认值改判轮，specifier 规格轮 20261202；操作者 chat 指令「执行 six-pack/specifier，修改需求：① config 中的 min_split_kib 默认值设为 1024。② 根据以上需求，修改 ezr-demo。」即 Inversion 阶段 1 答案；Inversion 受限退化沿 v1.45–v1.66 先例：chat 选择题面板不可用（IM 通道），操作者指令文本即阶段 1 答案；阶段 2 未触发——残余微口径 1 项按源裁决登记 D105（可回退，操作者否决窗口开放），选择题清单与受限项登记 handoff）：**
+>
+> **两项需求**：
+> ①**min_split_kib 默认值 12 → 1024（D97② v1.5 改判，D105 登记）**：`http.min_split_kib` 默认 12 KiB（MDM 默认值口径）退役，改默认 **1024**（KiB，= 1 MiB）——操作者钦定覆盖 MDM 默认值（移植 = 策略与算法语义移植，默认参数面属 ezr config 键面由操作者裁决，D97② v1.5）；合法域正整数不变、非法拒绝启动不变；其余 planner 常量（INITIAL_PIECE 64 KiB 坡道/preempt_after = 2×TTFB 下限 20 ms/retry 族/覆叠 64 B）不受默认值影响。连锁面：pieces 分块显示单位 = min_split（v1.4 双职责沿袭）→ 分块默认 = 1024 KiB = 1 MiB，元信息行块大小标签 = fmt(min_split) = `1.00 MiB`（D104 v1.5/D105②）；config 模板 min_split_kib 键值行 12 → 1024（注释行不变，行数 195/键数 37 不变）。
+> ②**ezr-demo 同构落地**：demo 分块常量镜像产品默认（D104 镜像条款沿袭）——`HTTP_CHUNK_SIZE` 12 KiB → 1024 KiB、块大小标签 → `1.00 MiB`、PTY 验证脚本与文档同步；产品端 ezr 实现归下一 coder 轮。
 > **v1.4 修订注（pieces 分块显示轮，specifier 规格轮 20261202；操作者 chat 指令「① http 下载任务（支持 range）， min_split_kib 除了作为动态分段调度切分下限外，还作为 pieces 窗口的分块显示单位，动态切分的边界应该是 min_split_kib 的倍数（对齐规则）。② pieces 窗口中的分块只是作为显示使用，不影响动态分段调度的切分逻辑，显示分块不会导致 http 重新建立连接。③ pieces 窗口中的分块有 4 种，未下载、正在下载、部分下载、已下载，都应该会使用到的，暂停和重启 ezr 都要正确显示这些分块。④ 根据以上需求，修改 ezr-demo。」即 Inversion 阶段 1 答案；Inversion 受限退化沿 v1.45–v1.65 先例：chat 选择题面板不可用（IM 通道），操作者指令文本即阶段 1 答案；阶段 2 未触发——残余微口径 4 项按源裁决登记 D101–D104（可回退，操作者 20261128 预授权「待办与遗留问题不需审批」沿袭 + 本轮指令第 4 条「遗留问题在 CHAT 中详细描述」），选择题清单与受限项登记 handoff）：**
 >
 > **三项需求**：
@@ -61,7 +71,8 @@
     ②IDM 重指派规则——抢占「紧随自己刚完成段之后、其 worker 尚未收到任何数据且已等待
     ≥ `preempt_after`」的段（被抢占 worker 的后续 claim 一律 `Lost`）；
     ③把**剩余最大的段**对半切分、取上半——切分点按 `reserved` 计（永不切走在写字节），
-    对齐 `ALIGN = 4096`（对齐后不足 min_split 则不对齐），两半均 ≥ `min_split` 才切，
+    切分点按 D101 对齐规则对齐到 min_split 的倍数（向下对齐、前半不足则向上对齐一档，
+    详见本节 min_split 条），两半均 ≥ `min_split` 才切，
     否则返回 None（worker 收尾退出）。切分选段按 `(unclaimed, Reverse(index))` 取最大。
   - `claim(w, pos, len)`：写前认领——pos ≠ reserved 或段已易主 → `Lost`；
     授予 `min(len, unclaimed)`，段被切短则授予更少（退款语义由调用方执行）。
@@ -77,8 +88,7 @@
   小文件不一次性开满并发（避免切碎与重复取数），后续切分仍可下探到 min_split。
   探测连接恒为 worker 0 且在其余连接生成前预占 0 段。
 - **preempt_after** = 2 × probe 首字节时延（TTFB），下限 20 ms。
-- **min_split**：初始 = config `http.min_split_kib`（KiB；**默认 12** = MDM 默认值/IDM ~12.6 KB，
-  原 256 退役，D97②）；尾段竞争时不再自适应降半（MDM 无此机制，v1.62 D85 的「自适应降半」退役）。
+- **min_split**：初始 = config `http.min_split_kib`（KiB；**默认 1024** = 1 MiB，D97② v1.5/D105：操作者 20261202 钦定，原 12（MDM 默认值/IDM ~12.6 KB）与更早的 256 退役；移植 = 策略与算法语义移植，默认参数面属 ezr config 键面由操作者裁决）；尾段竞争时不再自适应降半（MDM 无此机制，v1.62 D85 的「自适应降半」退役）。
   **双重职责（v1.4/D101）**：除作为动态分段调度的切分下限外，还作为 pieces 窗口的分块显示单位
   （FR-05-13 v1.3）——**切分边界必须是 min_split 的倍数**（对齐规则）：切分点 = 半分点向下对齐
   到 min_split 的倍数（对齐后前半 ≥ min_split 即用）；对齐后前半 < min_split → 向上对齐一档
@@ -280,8 +290,9 @@
   （首次立即、其后 1/2/4/8/16 s 翻倍封顶 30 s、Retry-After 优先——显示的 `<原因>` =
   失败分类 reason，节奏不改文案）；shed 即时重连表现为连接行回「正在连接...」。
 - **pieces 网格 v1.4（操作者钦定需求②③，D102/D103/D104）**：网格数据源从「动态段一格」改「**固定分块一格**」——分块大小 = `min_split_kib`（KiB→字节，B 类快照烘焙值；D104），块数 = ⌈size / 分块⌉，块 k = [k·分块, min((k+1)·分块, size))。四态按**字节覆盖**映射（D103）：🟩 已下载 = 整块均已落盘（每字节 ∈ 某段 [start,cursor)）；🟦 正在下载 = 块内有在传字节（∈ 活动段 [cursor,reserved)）且任务「下载中」（优先于 🟨，含已落盘前缀的块同样呈 🟦）；🟨 部分下载 = 块内有已落盘字节、未满且无在传（暂停/等待状态下沉冻结）；⬜ 未下载 = 无已落盘字节且无在传。暂停：认领全部释放（reserved 回退 cursor）→ 🟦 消失，在传块按落盘字节转 🟨 或无字节转 ⬜，🟩 不动；重启 ezr 续传：sidecar 段 (start,cursor,end) 恢复派生 → 🟨/🟩/⬜ 正确重现（开窗门槛沿 FR-01-106①/D35：未探测且 total 未知臂先行）。四态全部可出现且都必须正确显示（操作者钦定）。
+- **pieces 在传窗口与计数同源（v1.6，D106/D107）**：🟦 判定的「在传」= 已认领在写（§2 段模型 reserved——claim 写前认领，非整段预占）；在传窗口 = 写前认领深度（每活动连接的收发批窗），demo 钉为「前沿所在显示块内」（reserved = min(段尾, 前沿块尾(cursor))，cursor 逐帧 = start + conn.done 推进）→ **🟦 块数 = 持有在传认领的活动连接数（≤ 并发）**，未领段（认领未发生）、已收口段（cursor = 段尾）与连接中（Connecting）不产生 🟦；产品端 reserved 由 planner 真值承载（coder 轮实现面）。x = 已完成分块数与网格 🟩 计数**同源**（D107）：逐块字节覆盖判定、含末块零头收口（完成态 x = y = ⌈size/分块⌉）；打开定位前沿 = 首个非 Done 块（同源判定）。
 - **显示纯派生（D102）**：pieces 网格 = 段快照的纯读侧派生视图——不回写 planner、不触发任何新连接/Range 请求/探测/重连；打开与刷新窗口前后 fixture 连接数与请求计数不变；显示分块与切分逻辑零耦合（切分逻辑仅受 D101 对齐规则约束，与显示无关）。
-- **元信息行与计数（D104）**：`块大小 <min_split>`（fmt 二进制口径，如 `块大小 12 KiB`），计数单位「块」：x = 已完成分块数（整块已落盘计数）、y = ⌈size/分块⌉；HTTP 与 BT 同构呈现（BT = 沿 BT piece）。任务详情「分块」行 `<已下载>/<总字节> · 动态分段`（D83）**沿袭不变**——调度真相仍是动态分段，分块概念仅存在于显示面。
+- **元信息行与计数（D104）**：`块大小 <min_split>`（fmt 二进制口径，v1.5 现行示例 = `块大小 1.00 MiB`），计数单位「块」：x = 已完成分块数（整块已落盘计数，与网格 🟩 同源，D107）、y = ⌈size/分块⌉；HTTP 与 BT 同构呈现（BT = 沿 BT piece）。任务详情「分块」行 `<已下载>/<总字节> · 动态分段`（D83）**沿袭不变**——调度真相仍是动态分段，分块概念仅存在于显示面。
 - **并发面板活跃行口径沿袭**（FR-01-96 v1.34）：已断开行（Finished/Failed/Retired）不显示
   ——引擎六态在 ConnView 完整存在（单元/QA 可断言），UI 呈现面不变（D99④ 登记遗留）。
 - 其余 UI（任务行/头部仪表/速度统计/限速/代理/槽位）不变。
@@ -290,7 +301,7 @@
 
 ```toml
 [http]
-min_split_kib = 12            # 切分下限 + pieces 分块显示单位（KiB；默认 12 = MDM/IDM；D97②/D104）
+min_split_kib = 1024          # 切分下限 + pieces 分块显示单位（KiB；默认 1024 = 1 MiB；D97② v1.5/D105/D104）
 ```
 
 - **退役键（整键退役 = 未知键拒绝启动，沿 D91 先例）**：`block_size_http`（MDM 无块概念，
@@ -298,14 +309,15 @@ min_split_kib = 12            # 切分下限 + pieces 分块显示单位（KiB�
   `throttle_sleep_ms`、`dns_race_grace_ms`（MDM 固定常量）。
   沿 FR-02-35：config 任意已知表含上述键（任意值）→ 拒绝启动并报错；
   顶层平铺旧格式（无表头）整体忽略口径不变（01-persistence-config-12）。
-- **键值修订**：`min_split_kib` 默认 256 → **12**（合法域正整数不变，非法拒绝启动）。（同时是 pieces 分块显示单位，双职责；D104）
+- **键值修订**：`min_split_kib` 默认 256 → **12**（v1.3/D97②）→ **1024**（v1.5/D105：操作者 20261202 钦定，合法域正整数不变，非法拒绝启动）。（同时是 pieces 分块显示单位，双职责；D104）
 - **不变**：`http_concurrency`（默认 8、合法域 1–128 = MDM 引擎 clamp
   1..=MAX_CONNECTIONS_UNLOCKED；MDM 的 32 默认上限开关 many_connections 为应用层概念，
   ezr 无此开关，登记 D97⑧）；`max_retries`/`backoff_*`（应用层任务级重试族沿袭，
   与引擎连接级 5 次重试叠加关系 = 引擎耗尽才升级任务级）；B 类快照族口径沿袭
   （任务启动烘焙，热加载只影响新任务）。
 - **配置模板（FR-01-85）**：41 键 → **37 键**（退役 4 键各去三行式，行数 177 → 约 165，
-  估计值以实测为准）；`min_split_kib` 注释默认值与取值说明同步（12）。
+  估计值以实测为准）；`min_split_kib` 注释默认值与取值说明同步（v1.3：12；v1.5：1024——
+  键值行 12 → 1024，注释行「动态分段调度切分下限（KiB）」不变，行数 195/键数 37 不变，D105）。
 - 验收：13-http-turbo-13、01-config-template-01、01-persistence-config-04/12。
 
 ## 10. 验收标准
@@ -337,15 +349,18 @@ min_split_kib = 12            # 切分下限 + pieces 分块显示单位（KiB�
 | D94 | 「信息」列 | 三态映射沿袭有效；Retired 文案引擎层存在、UI 活跃行口径不可见（D99④） | v1.2 沿袭 |
 | **D95** | **移植总纲** | HTTP 引擎 = MDM crates/engine 策略与算法整体移植（面清单见 v1.3 修订注）；ezr 原 supervisor/throttle/dns/error 策略代码废弃；workers.rs blocks 本体删除 | 操作者 20261128 指令①「废弃…完全移植」 |
 | **D96** | **不移植面** | MDM 应用层与无 ezr 来源机制不移植：browserlike/UA 回落、sites 站点规则与 per-node 域名特殊化、unlock/debrid、FTP、POST 表单、request_cap（无来源，恒 None——相关代码臂不移植）、naming/destination/replace_existing/server_time（ezr 应用层自有）、事件日志 UI、repair/keep_state、remotezip、html 页面解析、PAC、网卡路由（Route）、allowed_certs、slow_disk（测试钩子除外）、endless keep（ezr 暂停语义保留，D96⑤）、自定义 DNS 服务器选择器（ezr 沿系统解析 + hosts） | 操作者 20261128 指令①「策略与算法」边界 + ezr 应用层职责保留 |
-| **D97** | **config 键面** | ①`block_size_http`/`throttle_burst_secs`/`throttle_sleep_ms`/`dns_race_grace_ms` 四键整键退役（含键 → 拒绝启动，D91 口径推广；顶层平铺旧格式忽略沿袭）；②`min_split_kib` 默认 12；③重定向上限 10 → 20（MDM）；④重试节奏常量（max_retries=5/retry_delay=1 s/封顶 30 s/Retry-After 5 min）为引擎值（ezr 应用层 auto_retry 退避族 8→60 s 不变、叠加在引擎耗尽之后）；⑤verify_overlap = 64 B 引擎值（无键）；⑥`http_concurrency` 1–128 沿袭（无 32 默认上限开关，D97⑧ 应用层差异登记） | MDM Options::default/MAX_REDIRECTS/limiter + D91 先例 + FR-05-05 沿袭 |
+| **D97** | **config 键面** | ①`block_size_http`/`throttle_burst_secs`/`throttle_sleep_ms`/`dns_race_grace_ms` 四键整键退役（含键 → 拒绝启动，D91 口径推广；顶层平铺旧格式忽略沿袭）；②`min_split_kib` 默认 12（**v1.5 改判：默认 1024** = 1 MiB，D105——移植 = 算法语义移植，默认参数面属 ezr config 键面由操作者裁决，MDM 默认值口径退役）；③重定向上限 10 → 20（MDM）；④重试节奏常量（max_retries=5/retry_delay=1 s/封顶 30 s/Retry-After 5 min）为引擎值（ezr 应用层 auto_retry 退避族 8→60 s 不变、叠加在引擎耗尽之后）；⑤verify_overlap = 64 B 引擎值（无键）；⑥`http_concurrency` 1–128 沿袭（无 32 默认上限开关，D97⑧ 应用层差异登记） | MDM Options::default/MAX_REDIRECTS/limiter + D91 先例 + FR-05-05 沿袭 + 操作者 20261202 指令①（v1.5） |
 | **D98** | **sidecar MDM 平铺格式** | segments = (start,cursor,end) 平铺（tiling 校验失败 = 无台账）；validators（ETag/LM/摘要族）入库；**URL 字段不入库**（FR-01-14/20 URL 权威模型沿袭，续传各连接从原始 URL 独立跟跳转）；全部旧格式台账 = 无台账处理（D90 扩面） | MDM state.rs/planner.resume + ezr FR-01-14/FR-01-20 沿袭 |
 | **D99** | **UI 呈现口径** | ①信息列三态文案不变、重试节奏随引擎（不改文案）；②shed 重连 = 行回「正在连接...」；③分段请求形态改封闭区间（请求日志断言面 `bytes=N-M`）；④Retired/Failed/Finished 引擎态存在、并发面板活跃行不显示（沿 FR-01-96 v1.34）；⑤pieces 网格 = 动态段（块语义退役）（v1.4 被 D102/D103/D104 取代） | MDM ConnStatus/SegmentView + ezr FR-01-96/D83/D94 沿袭 |
 | **D100** | **失败分类映射** | MDM Error 族 → ezr FailKind/UI reason：Fatal（Io/DiskFull/DriveGone/DestinationUnavailable/TooBigForDrive/FileChanged/NoRanges 不可保/BadState/Cancelled/ChecksumMismatch/TLS）；URL 失效（401/403/404/410/416/GotWebPage/BotCheck/Refused/LinkExpired）；Transient（Throttled/500/502/504/Http connect·timeout·body/ShortBody/Net 非 TLS）；SlowConnection = 即时重连非失败；探测面 4xx → URL 失效停等（QA-RB-07 沿袭） | MDM Error::is_fatal/transient/link_dead + ezr 失败分类沿袭 |
 | **D101** | **切分对齐规则** | 动态切分边界必须是 min_split 的倍数：切分点 = 半分点向下对齐到 min_split 倍数（前半 ≥ min_split 即用）；不足则向上对齐一档（后半 ≥ min_split 才用）；无有效倍数 → 不切分；4096 对齐常量整体退役 | 操作者 20261202 指令① + planner 移植版半分规则 |
 | **D102** | **显示纯派生** | pieces 网格 = 段快照纯读派生，不回写调度、不触发任何连接/Range/探测；窗口打开/刷新前后连接与请求计数不变 | 操作者 20261202 指令② |
 | **D103** | **四态字节覆盖映射** | 固定分块（= min_split）：整块落盘=🟩；在传字节且下载中=🟦（优先）；有落盘字节无在传=🟨；其余=⬜；暂停后 🟦 → 🟨/⬜；重启续传按 sidecar 段游标恢复 | 操作者 20261202 指令③ + FR-01-106③ 四态口径同构 |
-| **D104** | **显示口径** | 块大小标签 = fmt(min_split) 二进制（如 12 KiB）；x/y = 已完成分块数/⌈size/分块⌉，单位「块」；demo 常量 12 KiB 镜像产品默认（D97②）；详情「分块」行 D83 动态分段口径不变 | 源裁量（操作者未细化）+ FR-05-14 双职责注记 |
+| **D104** | **显示口径** | 块大小标签 = fmt(min_split) 二进制（v1.4 示例 12 KiB；v1.5 示例 **1.00 MiB** = 1024 KiB 二进制、MiB 段两位小数，D105②）；x/y = 已完成分块数/⌈size/分块⌉，单位「块」；demo 常量镜像产品默认（D97②：v1.4 镜像 12 KiB、v1.5 镜像 1024 KiB）；详情「分块」行 D83 动态分段口径不变 | 源裁量（操作者未细化）+ FR-05-14 双职责注记 + 操作者 20261202 指令①②（v1.5） |
+| **D105** | **min_split_kib 默认 1024 与显示连锁（v1.5 新增）** | ①`http.min_split_kib` 默认 12 → **1024**（KiB，= 1 MiB；操作者钦定覆盖 MDM 默认值口径——移植边界判据：MDM 移植面 = 策略与算法语义，config 键默认值属 ezr 键面由操作者裁决；合法域正整数不变、非法拒绝启动不变；INITIAL_PIECE/preempt/retry/覆叠等引擎常量不受默认值影响）；②pieces 显示连锁：分块 = min_split = 1024 KiB，块大小标签 = fmt(min_split) 二进制 MiB 段两位小数 = **`1.00 MiB`**（沿 fmt 二进制口径 KiB/MiB/GiB 家族，与 fmt_speed MiB 段同进制；fmt 函数化的实现选型归 coder，demo 用静态标签字面量）；③config 模板键值行 12 → 1024（注释行不变，行数 195/键数 37 不变）；④demo `HTTP_CHUNK_SIZE` = 1024·1024 镜像（D104 镜像条款沿袭） | 操作者 20261202 指令①「config 中的 min_split_kib 默认值设为 1024」+ 指令②「根据以上需求，修改 ezr-demo」 |
+| **D106** | **pieces 在传窗口（v1.6 新增）** | 🟦 判定「在传」= 已认领在写（§2 reserved 语义，claim 写前认领非整段预占）；窗口尺度 = 写前认领深度，demo = 前沿所在显示块内（reserved = min(段尾, 前沿块尾(cursor))，cursor 逐帧 = start + conn.done）→ **🟦 块数 = 持有在传认领的活动连接数（≤ 并发）**；未领段/已收口段/Connecting 无在传不亮 🟦；demo 段快照三元组 = (start, cursor, reserved)，段尾由平铺衔接派生（sidecar 持久化口径 (start,cursor,end) 不变）；产品端 reserved 由 planner 真值承载 | 操作者 20261202 bug 报告「正在下载的 block 和并发数不符」+ §2 段模型 + demo 根因核证（整段 reserved + 未领段亦在传 + cursor 不逐帧） |
+| **D107** | **x/y 同源计数（v1.6 新增）** | x = 已完成分块数 = 网格 🟩 计数同源：逐块字节覆盖判定（块 k 全字节 ∈ 已提交并集），含末块零头收口（完成态 x = y = ⌈size/分块⌉）；demo Σ⌊(cursor−start)/分块⌋ 逐段下取整判废（末块零头漏计 → 完成态 x = y−1；续传跨段零头漏计）；前沿定位同源改判（首个非 Done 块） | 05-ui-pieces-01「x/y 与网格同源」既有条款 + 操作者 20261202 bug 报告核查 |
 
 > 注：D83/D88/D90/D91/D94 沿袭有效；D84/D85/D86/D87②/D89/D92/D93 就此退役或被替代
-> （退役 = 条款不再约束实现，编号保留追溯）。本轮实现定义值（D95–D100）源裁决可回退，
+> （退役 = 条款不再约束实现，编号保留追溯）。本轮实现定义值（D95–D100、D101–D104、D105、D106–D107）源裁决可回退，
 > 操作者否决 = 以裁决文本 begin six-pack/specifier（沿 handoff 待批先例）。

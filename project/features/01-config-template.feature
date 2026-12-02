@@ -41,6 +41,11 @@
 # （退役事实以头部修订注为准，块内只保留模板正文）；min_split_kib 首行注释与产品模板
 # 逐字对齐（「# 动态分段调度切分下限（KiB）」）+ 块内两处多余空行移除。钦定原文 v1.66 版
 # （195 行）与产品生成的 config.toml 模板逐字节一致（本注随 sync 落盘，操作者否决窗口开放）。
+# v1.67 修订注（min_split_kib 默认值改判轮 20261202，phase-05 v1.5/D97② v1.5/D105）：
+# min_split_kib 默认 12 → 1024（KiB，= 1 MiB，操作者钦定覆盖 MDM 默认值口径）——模板键值行
+# 12 → 1024（注释行「# 动态分段调度切分下限（KiB）」与取值范围注释行不变；行数 195/键数 37
+# 不变，仅一处键值行修订）。钦定原文 v1.67 版（195 行）与产品生成的 config.toml 模板
+# 逐字节一致（产品端实现归下一 coder 轮，本注先行对齐规格面）。
 Feature: 01-config-template 配置模板自动生成
 
   期号 01。依据 project/mission/phase-01.md FR-01-85（v1.4 操作者指令）与 D17：
@@ -163,7 +168,7 @@ Feature: 01-config-template 配置模板自动生成
       | global_max_upload_speed      | global_max_upload_speed = 0             | 全局上传限速（BT 上传合计）                      | ≥0；支持 "2 MiB/s" / "500 KiB/s" / 整数 B/s |
       | task_max_download_speed      | task_max_download_speed = 0             | 新任务默认任务级下载限速                         | ≥0；支持 "2 MiB/s" / "500 KiB/s" / 整数 B/s |
       | task_max_upload_speed        | task_max_upload_speed = 0               | 新任务默认任务级上传限速                         | ≥0；支持 "2 MiB/s" / "500 KiB/s" / 整数 B/s |
-      | min_split_kib                | min_split_kib = 12                      | 动态分段调度初始切分粒度下限（KiB，v1.51 新增；v1.65/D97②：默认 256 → 12 = MDM/IDM） | 正整数（≥1）；0 或非法值拒绝启动 |
+      | min_split_kib                | min_split_kib = 1024                    | 动态分段调度初始切分粒度下限（KiB，v1.51 新增；v1.65/D97②：默认 256 → 12 = MDM/IDM；v1.67/D105：默认 12 → 1024 = 1 MiB，操作者钦定） | 正整数（≥1）；0 或非法值拒绝启动 |
       （v1.65 退役行：原 block_size_http 断言行——随键退役自 Examples 移除，D97①；行位保留追溯不重排）
       | http_concurrency             | http_concurrency = 8                    | 默认并发数（v1.51：默认 4 → 8）                  | 1–128 的整数；0 或越界拒绝启动（v1.51：上限 64 → 128） |
       | max_retries                  | max_retries = 5                         | 自动重试上限次数                                 | ≥1 的整数；0 或非法值拒绝启动               |
@@ -258,7 +263,7 @@ Feature: 01-config-template 配置模板自动生成
   
   # 动态分段调度切分下限（KiB）
   # 取值范围：正整数（≥1）；0 或非法值拒绝启动
-  min_split_kib = 12
+  min_split_kib = 1024
   
   # 默认并发数
   # 取值范围：1–128 的整数；0 或越界拒绝启动

@@ -206,3 +206,8 @@
 ；遗留销项轮（20261201 coder）环境：USTC 双探针终选 + 工具链重建全清单（pyte/libtorrent/PMD 7.29 ghfast 镜像/cargo-mutants）+ 磁盘链接 SIGBUS=满伪失败 + 后台回收概率性（长基准单调用一条龙）+ MDM headless 构建（ring 覆盖/DEBUG=0）
 ；遗留销项轮（20261201 coder）架构：直连热切=应用级暂停即重排（引擎级红拨三坑实录：net_stop 复位竞速/shutdown 携带 task_stop/respawn id 超 quota）+ 恢复学习态逐响应重学习（原 YES 钉死 = norange churn 根因）+ 暂停台账语义三件套；速度优化轮（20261201 coder）：外网死寂缺陷（兜底重连身份自增超配额→worker 自检自毁→spawn-exit 空转）修复 = supervise JoinSet 返回值携带 WorkerId + free 回收集 + take_id 纯函数三臂（复用≤配额/新额度/None 等热调）+ spawn_worker 包装；取证工程（/proc/net/tcp×fd inode 连接观测/python 明文取证代理/429seq+dropfirst mock 注入）；外网对表前 curl 对照复测基线（USTC abuse 限速实录）；http1_only 显式对齐 + ALPN 行为级双形态测试（内嵌 DER 证书）；「ezr 自有特性与移植语义组合出新缺陷」与「本地无法构造全员 Ok 退出」两教训（新增）
 - `architecture.md` —— 追加：20261202 pieces 分块显示轮要点（详见各文件本轮节）
+
+## pieces 在传窗口 bug 修复轮（20261202）追加
+- architecture.md — 🟦 在传窗口模型（D106：reserved = 认领在写非整段预占、demo 前沿块内窗口、cursor 逐帧同步 → 🟦 块数 = 持有在传认领的活动连接数）+ x/y 同源计数（D107：计数与渲染共享覆盖判定底座，Σfloor 逐段下取整两类漏计）+ 段快照三元组语义收敛（段尾派生、sidecar 口径不变）
+- testing.md — 新增 fixture 必须核查既有 PTY 脚本槽位腾挪算术（排队任务即时抢占释放槽位）+ 计数断言需单屏小 fixture 慢速观察窗 + x/y 完成态判据选非整倍文件 + 已完成任务在默认页签不可见（] 切「已完成」）
+- environment.md — bb 现存 ~/.local/bin 与 APS 仓库内两处（旧 .tools/bin/bb 记录失效）、PATH 不含时 export 或仓库内 ./bb

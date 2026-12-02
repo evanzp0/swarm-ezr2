@@ -1544,8 +1544,8 @@ mod phase5_sync_tests {
         let s = render_full(&mut app, 120, 40);
         assert!(s.contains("分块状态"), "弹窗标题: {s}");
         assert!(
-            s.contains(" · 块大小 12 KiB · "),
-            "pieces 元信息行 = 块大小 fmt(min_split) 口径（v1.66/D104）: {s}"
+            s.contains(" · 块大小 1.00 MiB · "),
+            "pieces 元信息行 = 块大小 fmt(min_split) 口径（v1.67/D105②）: {s}"
         );
         assert!(
             s.contains(&format!("块 · 并发 {expected_conns}")),

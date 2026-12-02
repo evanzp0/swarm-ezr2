@@ -1190,3 +1190,9 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 - **外网基准驱动**（.work/tmp/bench2/，会话级）：drive_net.py（getsize 采样，sparse 预分配下失效）、drive_net2.py（st_blocks 采样，fallocate 下失效）、drive_net3.py（UI 台账采样 + 并发页签快照 + 峰值显示口径）、netwatch.py（/proc/net/tcp × fd inode 连接级观测，无 root）、forensic_proxy.py（python 明文取证代理 + ezr 命名代理，记录请求头/Range/响应码/断开时机；ThreadingTCPServer 内嵌线程起）。**UI 台账是外网进度唯一可信源**（任务行「大小 x MB / y MB」详情行正则），UI 峰值显示（头部「峰值 ↓」）= 用户观察口径的对齐面。
 - **MDM headless 基准重建口径（ring 覆盖完整版）**：workspace Cargo.toml 四处——rustls aws-lc-rs→ring、tokio-rustls aws-lc-rs→ring、suppaftp tokio-rustls-aws-lc-rs→tokio-rustls-ring、hickory-resolver tls-aws-lc-rs,https-aws-lc-rs→tls-ring,https-ring（**https-ring 漏配 = ConnectionConfig::https 不存在编译错**）；构建 `cargo build -p mdm-engine --no-default-features`；驱动 = crates/engine/examples/bench.rs（`fetch(url, path, opts, progress)` 入口，总时长为核心对表指标）；对表前必须 curl 对照（USTC 对压测 IP 有 abuse 限速，基线漂移误判产品回归）。
 - **QA 分段跑**：大套件（TD 25 用例 ~10 分钟）600s 窗口不够——QA_ONLY 按 ID 段分组串跑，分段前必须**先数注册用例全集**（rg '@self.case'）避免漏跑（TD-26/27 漏跑实录）；编号跳空/退役用例（TD-04/14/16）QA_ONLY 点名也不出现属正常（未注册）。
+
+## pieces 在传窗口 bug 修复轮（20261202，specifier）追加
+
+- **新增 fixture 必须同步核查既有 PTY 脚本的槽位腾挪算术**：开机即 Downloading 的任务占槽，排队任务在槽位释放时**即时抢占**（删 N 个下载中任务 ≠ 净腾 N 槽）——本轮 feed-pack 占第 4 槽后 verify_v167 D 臂「两删腾一」失效（D1 恢复臂饿死 12s），改三删恢复。新 fixture 落地 = rg 全部 verify_*.py 的删除/恢复臂逐一复核。
+- **计数类断言需要确定性观察窗**：🟦 计数 == 并发 数的 PTY 断言必须用「全网格单屏可视」的小 fixture（24 块 < 341 块一屏，且慢速 400 KB/s 保证观察窗内不完成）——大文件任务视口只能看到 1-2 个前沿块，等式断言不可达；采样循环内不 rd 则样本同帧无意义。
+- **x/y 完成态判据必须选非整倍文件**：Σfloor 漏末块零头的回归杀手 = 完成态元信息 x/y（96.4 MB → 92/92 块，整倍文件 5 MiB → 5/5 两形态同值杀不掉）；已完成任务在默认「正在下载」页签不可见（filtered() 两页签制：0 = 非完成态、1 = Completed/Seeding），先 `]` 切「已完成」页签再选中。

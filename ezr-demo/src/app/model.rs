@@ -444,8 +444,8 @@ impl Task {
     }
 
     /// 分块口径（与产品 ezr Task::chunk_info 同构）：
-    /// BT = (已完成块数, 总块数, 块大小)；HTTP = (已完成段数, 总段数, 0)
-    /// ——动态分段无块大小口径（D83/FR-05-13）。
+    /// BT = (已完成块数, 总块数, 块大小)；HTTP = (已完成分块数, 总分块数, 分块字节)
+    /// （v1.66/D104 分块口径，x 与网格 🟩 计数同源，D107）。
     pub fn chunk_info(&self) -> (u32, u32, u64) {
         if self.protocol.is_bt() {
             let piece = chunk_size(self.protocol);
@@ -454,7 +454,7 @@ impl Task {
         }
         let cb = HTTP_CHUNK_SIZE;
         let y = chunk_total(self.total, cb);
-        let x = (http_chunk_done(&self.segments, cb) as u32).min(y);
+        let x = (http_chunk_done(&self.segments, self.total, cb) as u32).min(y);
         (x, y, cb)
     }
 
@@ -467,8 +467,8 @@ impl Task {
 
     /// 分块状态四色网格（与产品 ezr Task::pieces 同构）：
     /// BT = 全历史块网格（chunk_done 已完成 + 连接所在块 Active/Partial）；
-    /// HTTP = 动态段快照（FR-05-13/D99⑤）——Done/Active/Partial/Empty 逐段判定，
-    /// seg_end = 下一段 start（或 total），reserved > cursor 且下载中 = Active。
+    /// HTTP = 固定分块（= min_split，v1.66/D103/D104）字节覆盖映射四态，
+    /// 段快照 (start, cursor, reserved) 纯读派生（D102/D106）。
     pub fn pieces(&self) -> Vec<PieceState> {
         if self.protocol.is_bt() {
             let piece = chunk_size(self.protocol);
@@ -508,6 +508,36 @@ impl Task {
         (0..n)
             .map(|k| http_chunk_state(&self.segments, self.total, dl, k as u64, cb))
             .collect()
+    }
+
+    /// HTTP 段快照逐帧同步（D106）：cursor = start + conn.done（写前沿逐帧推进），
+    /// Connected 且未收口的连接认领在写窗口 = 前沿所在显示块内（reserved =
+    /// http_claim_window_end）；Connecting/已收口连接认领释放（reserved = cursor）。
+    /// 未领段、已收口段与 Closed 连接不产生在传。BT 零接触。
+    pub fn sync_http_segments(&mut self) {
+        if self.protocol.is_bt() {
+            return;
+        }
+        let updates: Vec<(u64, u64, u64)> = self
+            .connections
+            .iter()
+            .filter(|c| c.cap() > 0)
+            .map(|c| {
+                let cur = c.start + c.done.min(c.cap());
+                let res = if c.phase == ConnPhase::Connected && c.done < c.cap() {
+                    http_claim_window_end(cur, c.end)
+                } else {
+                    cur
+                };
+                (c.start, cur, res)
+            })
+            .collect();
+        for (start, cur, res) in updates {
+            if let Some(si) = self.segments.iter().position(|(s, _, _)| *s == start) {
+                self.segments[si].1 = cur;
+                self.segments[si].2 = res;
+            }
+        }
     }
 }
 
@@ -802,7 +832,7 @@ pub(super) fn bt_toggle_node(nodes: &mut [BtNode], path: &[usize]) {
     };
     if path.len() == 1 {
         if n.is_dir {
-            let on = !(n.selected && !n.partial);
+            let on = !n.selected || n.partial;
             bt_set_all(&mut n.children, on);
         } else {
             n.selected = !n.selected;
@@ -1085,7 +1115,7 @@ pub(super) fn default_conns(p: Protocol) -> usize {
     }
 }
 
-pub(crate) const HTTP_CHUNK_SIZE: u64 = 12 * 1024;
+pub(crate) const HTTP_CHUNK_SIZE: u64 = 1024 * 1024;
 const BT_CHUNK_SIZE: u64 = 256 * 1024;
 
 pub(super) fn chunk_size(p: Protocol) -> u64 {
@@ -1100,7 +1130,7 @@ pub fn chunk_size_label(p: Protocol) -> &'static str {
     if p.is_bt() {
         "256 KB"
     } else {
-        "12 KiB"
+        "1.00 MiB"
     }
 }
 
@@ -1228,9 +1258,39 @@ pub(super) fn make_chunk_conns_lease(
     (conns, x as u32)
 }
 
+/// 已提交字节区间并集（排序归并相邻/重叠区间，D107 同源计数底座）。
+fn http_committed_union(segs: &[(u64, u64, u64)]) -> Vec<(u64, u64)> {
+    let mut parts: Vec<(u64, u64)> = segs
+        .iter()
+        .filter_map(|&(start, cursor, reserved)| {
+            let cursor = cursor.clamp(start, reserved);
+            (cursor > start).then_some((start, cursor))
+        })
+        .collect();
+    parts.sort_unstable();
+    let mut merged: Vec<(u64, u64)> = Vec::with_capacity(parts.len());
+    for (lo, hi) in parts {
+        match merged.last_mut() {
+            Some(last) if last.1 >= lo => last.1 = last.1.max(hi),
+            _ => merged.push((lo, hi)),
+        }
+    }
+    merged
+}
+
+/// 块 k 的已提交覆盖判定：块区间 [k·cb, min((k+1)·cb, total)) 被并集完整覆盖。
+fn http_block_covered(merged: &[(u64, u64)], total: u64, k: u64, cb: u64) -> bool {
+    let a = k * cb;
+    let b = (a + cb).min(total);
+    if b <= a {
+        return false;
+    }
+    merged.iter().any(|&(lo, hi)| lo <= a && hi >= b)
+}
+
 /// HTTP 固定分块四态（v1.66/D103）：分块 = HTTP_CHUNK_SIZE，块内字节覆盖映射——
 /// 整块已落盘 = Done；在传字节（活动段 [cursor,reserved)）且下载中 = Active（优先）；
-/// 有落盘字节无在传 = Partial；其余 = Empty。段快照纯读派生（D102），不触碰连接。
+/// 有落盘字节无在传 = Partial；其余 = Empty。段快照纯读派生（D102/D106），不触碰连接。
 pub fn http_chunk_state(
     segs: &[(u64, u64, u64)],
     total: u64,
@@ -1269,31 +1329,44 @@ pub fn http_chunk_state(
     }
 }
 
-/// 已完成分块数（D104 计数 x）：Σ 整段内整块数（跨 cursor 块不计，后段无覆盖）。
-pub fn http_chunk_done(segs: &[(u64, u64, u64)], cb: u64) -> u64 {
-    segs.iter()
-        .map(|&(start, cursor, end)| cursor.clamp(start, end).saturating_sub(start) / cb)
-        .sum()
+/// 已完成分块数（D104 计数 x）：与网格 🟩 计数同源（D107）——已提交并集逐块
+/// 覆盖判定，含末块零头收口（完成态 x = ⌈total/cb⌉ = y）。
+pub fn http_chunk_done(segs: &[(u64, u64, u64)], total: u64, cb: u64) -> u64 {
+    let merged = http_committed_union(segs);
+    let y = chunk_total(total, cb) as u64;
+    (0..y)
+        .filter(|&k| http_block_covered(&merged, total, k, cb))
+        .count() as u64
 }
 
-/// 下载前沿分块号（打开定位）：首个非 Done 块；全部完成 = 总块数。
+/// 下载前沿分块号（打开定位）：首个非 Done 块（与网格同源判定，D107）；
+/// 全部完成 = 总块数。
 pub fn http_frontier_chunk(segs: &[(u64, u64, u64)], total: u64, cb: u64) -> u64 {
-    let mut base = 0u64;
-    for &(start, cursor, end) in segs {
-        let c = cursor.clamp(start, end);
-        let committed = (c - start) / cb;
-        if c < end {
-            return base + committed;
-        }
-        base += committed;
-    }
-    chunk_total(total, cb) as u64
+    let merged = http_committed_union(segs);
+    let y = chunk_total(total, cb) as u64;
+    (0..y)
+        .find(|&k| !http_block_covered(&merged, total, k, cb))
+        .unwrap_or(y)
 }
 
-/// HTTP 动态分段领用（与产品 ezr planner 段快照同构，FR-05-13/D99⑤）：
+/// 认领在写窗口（D106）：reserved = 前沿所在显示块尾，钳制段尾——
+/// 每条活动连接至多点亮其写前沿所在 1 块（🟦 块数 ≤ 活动连接数）。
+fn http_claim_window_end(cursor: u64, seg_end: u64) -> u64 {
+    ((cursor / HTTP_CHUNK_SIZE + 1) * HTTP_CHUNK_SIZE).min(seg_end)
+}
+
+/// 段尾（D106 段快照三元组不携带段尾）：下一段 start 或 total（平铺衔接不变量）。
+pub(super) fn http_segment_end(segs: &[(u64, u64, u64)], i: usize, total: u64) -> u64 {
+    segs.get(i + 1).map_or(total, |next| next.0)
+}
+
+/// HTTP 动态分段领用（与产品 ezr planner 段快照同构，FR-05-13/D99⑤/D106）：
 /// 剩余区间 [done, total) 均分为 2×并发 个段（末段吸收余数），
-/// 前 n 条连接各领一段；prefill = true 时领用段 cursor 预推进少量字节
-/// （恢复/暂停态快照形态，网格呈 🟨 部分段）。
+/// 前 n 条连接各领一段；段快照三元组 = (start, cursor, reserved)——
+/// 创建/领用时认领未发生（reserved = cursor，无在传），cursor 逐帧由
+/// sync_http_segments 推进并携认领在写窗口（前沿所在块内）；
+/// prefill = true 时领用段 cursor 预推进少量字节（恢复/暂停态已提交前缀，
+/// 网格呈 🟨 部分段）。未领段 = (s, s, s) 无在传（⬜）。
 /// 已完成（remain = 0）→ 段表 = [(0, total, total)] 单段全绿
 /// （evt DownloadDone 口径同构），无连接。
 pub(super) fn make_http_leases(
@@ -1319,10 +1392,7 @@ pub(super) fn make_http_leases(
     let cb = HTTP_CHUNK_SIZE;
     let n_seg = (n_conn as u64 * 2).min(remain / cb.max(1)).max(1);
     let step = (remain / n_seg / cb) * cb;
-    let mut segs: Vec<(u64, u64, u64)> = Vec::with_capacity(n_seg as usize + 1);
-    if done > 0 {
-        segs.push((0, done, done));
-    }
+    let mut bounds: Vec<(u64, u64)> = Vec::with_capacity(n_seg as usize);
     let mut s = done;
     for i in 0..n_seg {
         let e = if i + 1 == n_seg {
@@ -1330,17 +1400,20 @@ pub(super) fn make_http_leases(
         } else {
             s + step.max(cb)
         };
-        segs.push((s, s, e));
+        bounds.push((s, e));
         s = e;
     }
     let claim_bytes = if prefill { (remain / 8).max(1) } else { 0 };
     let partials = spread_bytes(claim_bytes, n_conn, step.max(1));
-    let prefix = if done > 0 { 1usize } else { 0 };
+    let mut segs: Vec<(u64, u64, u64)> = Vec::with_capacity(n_seg as usize + 1);
+    if done > 0 {
+        segs.push((0, done, done));
+    }
     let conns = (0..n_conn)
         .map(|i| {
-            let (start, _, end) = segs[i + prefix];
+            let (start, end) = bounds[i];
             let partial = partials[i].min(end.saturating_sub(start));
-            segs[i + prefix].1 = start + partial;
+            segs.push((start, start + partial, start + partial));
             Connection {
                 id: i + 1,
                 ip: pseudo_ip(seed, i),
@@ -1370,6 +1443,9 @@ pub(super) fn make_http_leases(
             }
         })
         .collect();
+    for (start, _) in bounds.iter().skip(n_conn) {
+        segs.push((*start, *start, *start));
+    }
     (conns, segs)
 }
 
@@ -1452,7 +1528,7 @@ mod http_leases_tests {
 
     #[test]
     fn leases_partition_remaining_range_and_claim_in_order() {
-        let total = 10_000_000u64;
+        let total = 16_000_000u64;
         let done = 4_000_000u64;
         let (conns, segs) = make_http_leases(total, done, 4, 7, false);
         assert_eq!(conns.len(), 4, "连接数 = 并发");
@@ -1465,9 +1541,14 @@ mod http_leases_tests {
         assert_eq!(segs[1].0, done, "段表自已下载前沿起");
         assert_eq!(
             *segs.last().unwrap(),
-            (segs.last().unwrap().0, segs.last().unwrap().1, total),
-            "末段吸收余数收口 total"
+            (
+                segs.last().unwrap().0,
+                segs.last().unwrap().1,
+                segs.last().unwrap().1
+            ),
+            "末段收口前 reserved = cursor（认领未发生，D106）"
         );
+        assert!(segs.last().unwrap().0 < total, "末段起点在 total 之前");
         for (i, c) in conns.iter().enumerate() {
             assert_eq!(c.id, i + 1, "连接 id 自 1 递增");
             assert_eq!(
@@ -1475,14 +1556,25 @@ mod http_leases_tests {
                 segs[i + 1].0,
                 "第 i 条连接领用第 i 段（前缀段除外）"
             );
-            assert_eq!(c.end, segs[i + 1].2, "领用段 reserved = 连接 end");
+            let seg_end = http_segment_end(&segs, i + 1, total);
+            assert_eq!(c.end, seg_end, "领用段段尾 = 平铺衔接派生（D106）");
         }
+        assert_eq!(
+            conns.last().unwrap().end,
+            segs[5].0,
+            "领用段段尾 = 平铺衔接派生"
+        );
+        assert_eq!(
+            http_segment_end(&segs, segs.len() - 1, total),
+            total,
+            "末段吸收余数收口 total（派生）"
+        );
         for w in segs.windows(2) {
-            assert_eq!(w[0].2, w[1].0, "段表连续无空洞（含前缀段衔接）");
+            assert!(w[1].0 > w[0].0, "段起点严格递增（平铺无空洞）");
         }
         assert!(
-            segs[1..].iter().all(|(s, cur, _)| cur == s),
-            "prefill=false 租用段全部 cursor=start（前缀段 cursor=end 已提交）"
+            segs[1..].iter().all(|(s, cur, res)| cur == s && res == s),
+            "prefill=false 全部段 (s, s, s)：cursor=start 且认领未发生（前缀段 cursor=end 已提交）"
         );
     }
 
@@ -1536,13 +1628,13 @@ mod http_leases_tests {
             "刚刚",
         );
         let cb = HTTP_CHUNK_SIZE;
-        // 手工段快照（字节覆盖映射 D103）：seg0 整块收口 / seg1 块1 前半落盘+后半在传 /
-        // seg2 块2 起始零头在传 / seg3 未领跨块 3-5。
+        // 手工段快照（字节覆盖映射 D103/D106）：seg0 整块收口 / seg1 块1 前半落盘
+        // + 认领窗口至前沿块尾 / seg2 块3 零头落盘 + 在传至块尾 / seg3 未领无在传。
         t.segments = vec![
             (0, cb, cb),
-            (cb, cb + cb / 2, 3 * cb),
+            (cb, cb + cb / 2, 2 * cb),
             (3 * cb, 3 * cb + 4096, 4 * cb),
-            (4 * cb, 4 * cb, 5 * cb),
+            (4 * cb, 4 * cb, 4 * cb),
         ];
         let v = t.pieces();
         assert_eq!(v.len(), 6, "网格 = 分块数 ⌈total/分块⌉");
@@ -1554,18 +1646,18 @@ mod http_leases_tests {
         );
         assert_eq!(
             v[2],
-            PieceState::Active,
-            "下载中零头块 🟦（有在传字节即算）"
+            PieceState::Empty,
+            "认领窗口止于前沿块尾：块2 无字节无在传 ⬜（整段在传判废，D106）"
         );
         assert_eq!(
             v[3],
             PieceState::Active,
-            "零头落盘块 🟦（4096 B 已落盘 + 在传）"
+            "零头落盘块 🟦（4096 B 已落盘 + 认领在写至块尾）"
         );
         assert_eq!(
             v[4],
-            PieceState::Active,
-            "租用段覆盖块 🟦（租用即有在传预算）"
+            PieceState::Empty,
+            "未领段无在传 ⬜（认领未发生不亮 🟦，D106）"
         );
         assert_eq!(v[5], PieceState::Empty, "无段覆盖块 ⬜（末块）");
         let (x, y, plen) = t.chunk_info();
@@ -1585,7 +1677,7 @@ mod http_leases_tests {
         assert_eq!(v[1], PieceState::Partial, "暂停后在传块按落盘前缀 🟨");
         assert_eq!(v[2], PieceState::Empty, "暂停后无落盘字节块 ⬜（在传不计）");
         assert_eq!(v[3], PieceState::Partial, "暂停后零头落盘块 🟨（4096 B）");
-        assert_eq!(v[4], PieceState::Empty, "暂停后租用未落盘块 ⬜");
+        assert_eq!(v[4], PieceState::Empty, "暂停后未领未落盘块 ⬜");
         assert_eq!(v[5], PieceState::Empty, "无覆盖块 ⬜");
     }
 
@@ -1609,29 +1701,268 @@ mod http_leases_tests {
         assert_eq!(v[1], PieceState::Done, "整块已提交 🟩");
         assert_eq!(v[2], PieceState::Partial, "跨 done 零头块 🟨");
         assert!(v[3..].iter().all(|s| *s == PieceState::Empty), "空块 ⬜");
-        let x = crate::app::http_chunk_done(&segs, cb);
-        assert_eq!(x, 2, "整块完成数 = 2（零头块不计）");
+        let x = crate::app::http_chunk_done(&segs, total, cb);
+        assert_eq!(x, 2, "整块完成数 = 2（零头块不计，与网格 🟩 同源）");
     }
 
     #[test]
     fn make_http_leases_aligns_fresh_tiling_to_chunk_multiples() {
-        // D101 对齐镜像：新开任务段表边界 = HTTP_CHUNK_SIZE 倍数（末段除外）。
+        // D101 对齐镜像：新开任务段表起点间距 = HTTP_CHUNK_SIZE 倍数（末段除外）；
+        // 段尾由平铺衔接派生（D106 三元组不携带段尾）。
         let total = 97 * HTTP_CHUNK_SIZE + 5_000;
+        let cb = HTTP_CHUNK_SIZE;
         let (_, segs) = crate::app::make_http_leases(total, 0, 4, 11, false);
         assert!(segs.len() >= 2);
-        for (s, _c, e) in segs.iter() {
-            assert_eq!(s % HTTP_CHUNK_SIZE, 0, "段起点 = 分块倍数");
-            if *e != total {
-                assert_eq!(e % HTTP_CHUNK_SIZE, 0, "非末段段终点 = 分块倍数");
-            }
-            assert!(e > s, "段非空");
+        assert_eq!(segs[0].0, 0, "新开任务首段起点 = 0");
+        for w in segs.windows(2) {
+            assert!(w[1].0 > w[0].0, "段起点严格递增");
+            assert_eq!(
+                (w[1].0 - w[0].0) % cb,
+                0,
+                "非末段段长（起点间距）= 分块倍数"
+            );
         }
-        let mut expect = 0u64;
-        for (s, _, e) in segs.iter() {
-            assert_eq!(*s, expect, "段平铺衔接");
-            expect = *e;
+        assert!(
+            segs.iter().all(|&(s, cur, res)| cur == s && res == s),
+            "新开任务全部段 (s, s, s)：无已提交、认领未发生"
+        );
+        let last_end = http_segment_end(&segs, segs.len() - 1, total);
+        assert_eq!(last_end, total, "末段段尾收口 total（派生）");
+    }
+
+    #[test]
+    fn active_blocks_match_active_connections_on_fresh_lease() {
+        // D106 核心：每条 Connected 连接认领在写窗口 = 前沿所在显示块内
+        // → 🟦 块数 = 持有在传认领的活动连接数（≤ 并发）。
+        let cb = HTTP_CHUNK_SIZE;
+        let total = 8 * cb;
+        let mut t = crate::app::demo::mk(
+            1,
+            "active-count.bin",
+            Protocol::Http,
+            "http://example.com/active-count.bin",
+            "/srv/downloads/active-count.bin",
+            total,
+            TaskState::Downloading,
+            0,
+            4,
+            9_000_000.0,
+            "刚刚",
+        );
+        t.sync_http_segments();
+        let v = t.pieces();
+        let active = v.iter().filter(|s| **s == PieceState::Active).count();
+        assert_eq!(active, 4, "🟦 块数 = 活动连接数（D106，原全网格 🟦 判废）");
+        assert_eq!(
+            v.iter().filter(|s| **s == PieceState::Empty).count(),
+            4,
+            "未领段 ⬜（2×并发 段表后半无在传）"
+        );
+    }
+
+    #[test]
+    fn sync_http_segments_advances_cursor_and_bounds_claim_window() {
+        let cb = HTTP_CHUNK_SIZE;
+        let total = 8 * cb;
+        let mut t = crate::app::demo::mk(
+            3,
+            "sync-frontier.bin",
+            Protocol::Http,
+            "http://example.com/sync-frontier.bin",
+            "/srv/downloads/sync-frontier.bin",
+            total,
+            TaskState::Downloading,
+            0,
+            4,
+            9_000_000.0,
+            "刚刚",
+        );
+        let starts: Vec<u64> = t.connections.iter().map(|c| c.start).collect();
+        for (i, c) in t.connections.iter_mut().enumerate() {
+            c.done = (i as u64 + 1) * cb / 4;
         }
-        assert_eq!(expect, total, "平铺恰好覆盖 [0, total)");
+        t.sync_http_segments();
+        for (i, c) in t.connections.iter().enumerate() {
+            let si = t
+                .segments
+                .iter()
+                .position(|(s, _, _)| *s == starts[i])
+                .unwrap();
+            let (s0, cur, res) = t.segments[si];
+            assert_eq!(s0, starts[i], "段归属不变");
+            assert_eq!(
+                cur,
+                c.start + c.done,
+                "cursor = start + conn.done（逐帧前沿）"
+            );
+            assert_eq!(res, s0 + cb, "reserved = 前沿块尾（认领窗口块内，D106）");
+            assert!(res <= c.end, "认领窗口不越段尾");
+        }
+        let frontier = crate::app::http_frontier_chunk(&t.segments, total, cb);
+        assert_eq!(frontier, 0, "前沿随 cursor 推进而非钉在段头");
+    }
+
+    #[test]
+    fn sync_http_segments_releases_claims_while_connecting() {
+        let cb = HTTP_CHUNK_SIZE;
+        let total = 4 * cb;
+        let mut t = crate::app::demo::mk(
+            4,
+            "connecting-release.bin",
+            Protocol::Http,
+            "http://example.com/connecting-release.bin",
+            "/srv/downloads/connecting-release.bin",
+            total,
+            TaskState::Downloading,
+            0,
+            2,
+            9_000_000.0,
+            "刚刚",
+        );
+        for c in t.connections.iter_mut() {
+            c.done = cb / 2;
+            c.phase = ConnPhase::Connecting;
+        }
+        t.sync_http_segments();
+        let v = t.pieces();
+        assert!(
+            v.iter().all(|s| *s != PieceState::Active),
+            "Connecting 认领释放：无 🟦（在传未发生）"
+        );
+        for c in t.connections.iter() {
+            let si = t
+                .segments
+                .iter()
+                .position(|(s, _, _)| *s == c.start)
+                .unwrap();
+            let (s0, cur, res) = t.segments[si];
+            assert_eq!(cur, s0 + cb / 2, "Connecting：cursor 保留已提交零头");
+            assert_eq!(res, cur, "Connecting：reserved = cursor（认领释放，D106）");
+        }
+        for c in t.connections.iter_mut() {
+            c.phase = ConnPhase::Connected;
+        }
+        t.sync_http_segments();
+        let v = t.pieces();
+        assert_eq!(
+            v.iter().filter(|s| **s == PieceState::Active).count(),
+            2,
+            "Connected 后认领回归：🟦 回归且 = 连接数"
+        );
+    }
+
+    #[test]
+    fn claim_window_stays_within_frontier_block() {
+        let cb = HTTP_CHUNK_SIZE;
+        let seg_end = 100 * cb;
+        for cur in [0u64, 1, cb - 1, cb, cb + 1, 3 * cb + 12345] {
+            let res = http_claim_window_end(cur, seg_end);
+            let block_end = (cur / cb + 1) * cb;
+            assert!(res > cur, "认领窗口非空: cur={cur}");
+            assert_eq!(
+                res,
+                block_end.min(seg_end),
+                "reserved = 前沿块尾钳段尾: cur={cur}"
+            );
+        }
+        assert_eq!(
+            http_claim_window_end(99 * cb, 100 * cb),
+            100 * cb,
+            "段尾在块内时 reserved = 段尾"
+        );
+    }
+
+    #[test]
+    fn chunk_done_counts_final_partial_block_when_complete() {
+        // D107：完成态 x = y（末块零头收口计入）；Σfloor 判废（原 x = y-1）。
+        let cb = HTTP_CHUNK_SIZE;
+        let total = 5 * cb + cb / 2;
+        let segs = vec![(0, total, total)];
+        assert_eq!(
+            crate::app::http_chunk_done(&segs, total, cb),
+            6,
+            "完成态 x = ⌈total/cb⌉ = 6（末块零头全落盘）"
+        );
+        assert_eq!(
+            crate::app::http_frontier_chunk(&segs, total, cb),
+            6,
+            "全绿前沿 = 总块数"
+        );
+        let (x, y, _) = crate::app::demo::mk(
+            8,
+            "done-partial.bin",
+            Protocol::Http,
+            "http://example.com/done-partial.bin",
+            "/srv/downloads/done-partial.bin",
+            total,
+            TaskState::Completed,
+            total,
+            1,
+            0.0,
+            "刚刚",
+        )
+        .chunk_info();
+        assert_eq!((x, y), (6, 6), "完成态元信息 x/y 同源（6/6 块）");
+    }
+
+    #[test]
+    fn chunk_done_matches_grid_done_count_across_shapes() {
+        // D107 同源性质：x = 网格 🟩 计数（任意段快照形态）。
+        type Segs = Vec<(u64, u64, u64)>;
+        let cb = HTTP_CHUNK_SIZE;
+        let shapes: Vec<(u64, Segs)> = vec![
+            (
+                6 * cb,
+                vec![
+                    (0, cb, cb),
+                    (cb, cb + cb / 2, 2 * cb),
+                    (3 * cb, 3 * cb + 4096, 4 * cb),
+                    (4 * cb, 4 * cb, 4 * cb),
+                ],
+            ),
+            (8 * cb, vec![(0, 2 * cb + cb / 2, 2 * cb + cb / 2)]),
+            (
+                8 * cb,
+                vec![(0, 5 * cb, 5 * cb), (5 * cb, 5 * cb + cb / 4, 6 * cb)],
+            ),
+            (
+                5 * cb + cb / 2,
+                vec![(0, 5 * cb, 5 * cb), (5 * cb, 5 * cb, 5 * cb + cb / 2)],
+            ),
+        ];
+        for (total, segs) in shapes {
+            let y = crate::app::chunk_total(total, cb);
+            let x = crate::app::http_chunk_done(&segs, total, cb);
+            let green = (0..y)
+                .filter(|&k| {
+                    crate::app::http_chunk_state(&segs, total, false, u64::from(k), cb)
+                        == PieceState::Done
+                })
+                .count() as u64;
+            assert_eq!(x, green, "x 与网格 🟩 计数同源（D107）: total={total}");
+        }
+    }
+
+    #[test]
+    fn resume_mid_block_progress_counts_cross_boundary_block() {
+        // D107：续传跨段零头——prefix 1.5 块 + 领用段再进 0.9 块 → 已提交 [0, 2.4 块)
+        // → 2 整块（Σfloor 判废：1 + 0 = 1）。
+        let cb = HTTP_CHUNK_SIZE;
+        let total = 8 * cb;
+        let segs = vec![
+            (0, 3 * cb / 2, 3 * cb / 2),
+            (3 * cb / 2, 3 * cb / 2 + 9 * cb / 10, 3 * cb),
+        ];
+        assert_eq!(
+            crate::app::http_chunk_done(&segs, total, cb),
+            2,
+            "跨段零头合计满块计入（同源扫描）"
+        );
+        assert_eq!(
+            crate::app::http_frontier_chunk(&segs, total, cb),
+            2,
+            "前沿 = 首个未满块"
+        );
     }
 
     #[test]

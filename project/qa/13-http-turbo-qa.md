@@ -18,6 +18,11 @@
 > **v1.66 同步（pieces 分块显示轮 20261202，phase-05 v1.4/D101）**：QA-HT-02 增补切分对齐
 > 判据（全程段边界 = min_split 倍数：半分点向下对齐、前半不足向上对齐一档、无有效倍数不切
 > 分；4096 对齐常量退役）；QA-HT-03 增补切分点倍数判据；pieces 显示口径归
+> **v1.67 同步（min_split_kib 默认值改判轮 20261202，phase-05 v1.5/D97② v1.5/D105）**：
+> min_split_kib 默认 12 → 1024（= 1 MiB，操作者钦定）——QA-HT-02 判据改 min_split（1024 KiB）
+> 倍数且示例行 one-m.bin → five-m.bin（1 MB 级小文件在 1 MiB min_split 下不可切分，其坡道
+> 形态归 QA-HT-16 不可切分臂）；QA-HT-13 默认口径值 1024；QA-HT-16 重排双臂（不可切分/切分
+> 回升）。其余用例不变。
 > qa/05-ui-pieces-qa.md v1.66（D102/D103/D104）。其余用例不变。
 ## 环境前置
 
@@ -46,7 +51,7 @@
 | 用例 | 场景 | 操作 | 通过判据 |
 |---|---|---|---|
 | QA-HT-01 | 13-http-turbo-01 | 默认配置下载 ten-m.bin 与 big-100m.bin（请求日志开） | 首请求无 Range 头且响应体流至完成（探测即数据流）；其余连接 `bytes=N-M` 封闭区间并发；详情分块行动态分段口径（`10.0 MB · 动态分段` 形态随进度推进）；两文件最终字节完整 |
-| QA-HT-02 | 13-http-turbo-02 | one-m.bin 并发 8 / twelve-m.bin 并发 8 下载（日志开） | 活跃连接峰值 ≥ 2（小文件自适应切分）/ ≥ 8（12 MB）；持段互不重叠；并发不超 8；**全程段边界（fixture 请求区间起点并集）均为 min_split（12 KiB）倍数——半分点向下对齐、不足则向上对齐一档、无有效倍数不切分，D101**；完成字节完整 |
+| QA-HT-02 | 13-http-turbo-02 | five-m.bin 并发 8 / twelve-m.bin 并发 8 下载（日志开） | 活跃连接峰值 ≥ 2（4.77 MiB 文件可切 2–4 段）/ ≥ 8（11.4 MiB 切满 8 段）；持段互不重叠；并发不超 8；**全程段边界（fixture 请求区间起点并集）均为 min_split（1024 KiB = 1 MiB）倍数——半分点向下对齐、不足则向上对齐一档、无有效倍数不切分，D101**；完成字节完整 |
 | QA-HT-03 | 13-http-turbo-03 | stall-20m.bin 并发 4，对一条连接延迟应答 2 s | 空闲连接按 planner 规则接管（下一段未接收且 ≥ preempt_after 抢占，或最大剩余段对半切取上半）；fixture 见段内新封闭区间请求；**切分点为 min_split 倍数（D101）**；任务不失败；最终完整 |
 | QA-HT-04 | 13-http-turbo-04 | eight-m.bin 传输中断连 2 次 | 全程「下载中」，无「已失败」/倒计时/失败 toast；日志见同区间重请求（release 后重新认领）；最终字节完整 |
 | QA-HT-05 | 13-http-turbo-05 | flappy-always.bin 默认下载（auto_retry=true）与 auto_retry=false 各一轮 | true：6 次连接尝试耗尽后「已失败」→ 应用层 8→16→32→60 s 退避倒计时；false：直接停等无倒计时 |
@@ -58,11 +63,11 @@
 | QA-HT-10 | 13-http-turbo-10 | sparse-g.bin（1 GiB）限速 64 MiB/s 下载至约 64 MB 后 Space 暂停，采样磁盘占用；Space 继续 | part 名义 1073741824 B 且 du/st_blocks ≪ 名义（随接收增长）；继续后完成且字节完整；若文件系统不支持稀疏则记 S（内嵌判据文案） |
 | QA-HT-11 | 13-http-turbo-11 | eight-m.bin 下载至 ≥2 MB 后 kill -9；重启续传 | sidecar 声称字节 ≤ 磁盘实际数据量（snapshot→flush→write）；从 sidecar 进度续传不从头；完成「SHA-256 校验成功」 |
 | QA-HT-12 | 13-http-turbo-12 | **（退役，不执行）** 原 blocks 回退开关用例随 blocks 引擎退役（v1.63/族A，D91）；v1.3 MDM 移植后引擎单形态（D95） | **（无判据）** 本用例退役留空不重排；执行时直接记 S 并注记「D91/D95 退役」 |
-| QA-HT-13 | 13-http-turbo-13 | 键面矩阵：min_split_kib=12/64/0；各含 block_size_http、throttle_burst_secs、throttle_sleep_ms、dns_race_grace_ms、scheduler 键的 config 启动 | 12/64 启动成功；0 拒绝启动（FR-02-35）；五个退役键（任意值）均拒绝启动并报错（D97①/D91） |
+| QA-HT-13 | 13-http-turbo-13 | 键面矩阵：min_split_kib=1024/64/0；各含 block_size_http、throttle_burst_secs、throttle_sleep_ms、dns_race_grace_ms、scheduler 键的 config 启动 | 1024/64 启动成功（默认口径/合法非默认）；0 拒绝启动（FR-02-35）；五个退役键（任意值）均拒绝启动并报错（D97①/D91） |
 | QA-HT-13b | 13-http-turbo-13b | **（退役，不执行）** 原调度模式烘焙用例随 scheduler 键退役失去 premise（v1.63/族A，D91） | **（无判据）** 本用例退役留空不重排；B 类快照键语义由 QA-RC-07（http_concurrency/min_split_kib/max_retries）继续承载，执行时直接记 S 并注记「D91 退役，行为归 QA-RC-07」 |
 | QA-HT-14 | 13-http-turbo-14 | eight-m.bin 下载至 ≥30% → Space 暂停 → Space 继续（日志开） | 续传请求 = 封闭区间 bytes=(cursor−64)-(end−1)（64 B 覆叠重取）；已提交字节零重复写入；进度从 sidecar 平铺台账值继续；最终完整 |
 | QA-HT-15 | 13-http-turbo-15 | norange-8m.bin 默认下载；同任务下载至有进度后暂停再继续 | 分段请求收 200 后静默退出不写入；toast「⚠ 服务器不支持断点续传，单线程下载: <name>」；探测流吸收收口（fixture 无对同文件的全量重发，首连接以既有数据流完成）；暂停后继续 = 从头重新下载（无台账） |
-| QA-HT-16 | 13-http-turbo-16 | quarter-m.bin(256 KB) 与 twelve-m.bin 并发 8 下载（日志开） | 初始并发 = min(8, ⌈size/64 KiB⌉)（256 KB → 4 条；12 MB → 8 条）；后续经切分回升至上限；两文件最终字节完整 |
+| QA-HT-16 | 13-http-turbo-16 | quarter-m.bin(256 KB) 与 twelve-m.bin 并发 8 下载（日志开） | 初始并发 = min(8, ⌈size/64 KiB⌉)（256 KB → 4 条；12 MB → 8 条）；quarter-m：每半 < min_split 1 MiB 不可切分 → 空闲连接收尾退出、单连接完成（v1.67 不可切分臂）；twelve-m：经切分活跃并发回升至 8、段边界 = min_split 倍数（切分回升臂）；两文件最终字节完整 |
 | QA-HT-17 | 13-http-turbo-17 | retry-429.bin：指定请求 429 + Retry-After: 1 s | 该连接等待 1 s 后重试；任务全程「下载中」；最终字节完整 |
 | QA-HT-18 | 13-http-turbo-18 | shed-20m.bin 并发 4：指定连接限速 64 KiB/s（其余全速、全局不限速） | 慢连接 ≥2 s 后被剔除重连（fixture 见其段区间新请求）；面板行回「正在连接...」；最终字节完整 |
 | QA-HT-19 | 13-http-turbo-19 | hostcap-8m.bin：第 3 条起连接一律 403；并发 2 下载；完成后同 host 第二任务 | 被拒连接 2 次观察后 Retired{host,2} 退场不耗重试；后续任务并发按学习上限收窄；两任务完成字节完整 |

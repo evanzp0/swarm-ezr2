@@ -14,13 +14,63 @@ chmod +x bin/ezr-tui-demo
 ## 目录结构
 
 - `bin/ezr-tui-demo` — 随包预编译的 release 二进制（x86-64 Linux, stripped；
-  已随变更记录 45 重建，与当前源码一致；如需自行构建见「重新构建」）
+  已随变更记录 47 重建，与当前源码一致；如需自行构建见「重新构建」）
 - `src/` — 全部源码（`src/ui.rs` 布局与渲染、`src/app.rs` 交互与模拟器）
 - `docs/` — 设计文档，含《ezr-demo UI界面及交互设计规范.md》（与实现同步维护）
 - `scripts/` — 回归/验证脚本（见下）
 - `Cargo.toml` / `Cargo.lock` — 构建清单
 
 ## 变更记录（相对上游）
+
+48. **pieces 在传窗口 bug 修复轮（操作者 20261202 bug 报告「http 任务的 pieces 窗口中的块显示
+    不符合逻辑，比如『正在下载』的 block 和并发数不符，仔细检查 spec 和 ezr-demo 中不同状态的
+    block 是否符合逻辑，不符合逻辑的就把 spec、qa 和 demo 修改正确」；phase-05 v1.6/D106/D107；
+    产品端 ezr 实现归下一 coder 轮）**
+    - **在传窗口修正（D106，本 bug 根因）**：🟦 判定的「在传」= 已认领在写（claim 写前认领，
+      非整段预占）——原实现 `make_http_leases` 把 reserved 建为整段（未领段亦整段在传）且
+      tick 不逐帧推进 cursor（仅收口快照）→ 下载中全网格 🟦 ≫ 并发数。修正：段快照三元组
+      = `(start, cursor, reserved)`（段尾由平铺衔接派生 = 下一段 start 或 total；sidecar 持久化
+      口径 (start,cursor,end) 不变）；认领在写窗口 = 前沿所在显示块内（`http_claim_window_end`
+      = min(段尾, 前沿块尾)），每条活动连接至多点亮其写前沿所在 **1 块 → 🟦 块数 = 持有在传
+      认领的活动连接数（≤ 并发）**；未领段、已收口段（cursor = 段尾）与连接中（Connecting，
+      认领未发生）无在传不亮 🟦；`Task::sync_http_segments` 逐帧 cursor = start + conn.done
+      推进（写前沿随下载移动，不再钉死段头）。
+    - **x/y 同源计数修正（D107）**：已完成分块数 x 改与网格 🟩 计数**同源**（已提交并集逐块
+      覆盖判定 + 归并扫描）——原 `Σ⌊(cursor−start)/分块⌋` 逐段下取整在末块零头（完成态
+      x = y−1）与续传跨段零头处漏计；完成态 x = y = ⌈size/分块⌉（如 ffmpeg 96.4 MB →
+      **92/92 块**，原 91/92 判废）；前沿定位 `http_frontier_chunk` 同源改判（首个非 Done 块）。
+    - **demo 种子任务**：新增 `feed-pack-24m.zip`（HTTP 下载中，24 MiB = 24 块、并发 4、
+      已下载 8 MiB、慢速 400 KB/s——全网格单屏可视的确定性观察窗，G 臂 🟦 计数 == 4 逐
+      连接点亮断言载体）。
+    - **测试与验证**：新增单测 7 项（🟦 块数 = 活动连接数 / cursor-reserved 同步与窗口钳段尾 /
+      Connecting 认领释放 / 认领窗口不越前沿块 / 完成态 x = y 含末块零头 / x 与网格 🟩 计数
+      同源多形态 / 续传跨段零头满块计入）；单测 **90P/0F**、clippy 零警告、fmt 无 diff；PTY
+      `scripts/verify_v168.py` **10 项全过**（G 臂 🟦 计数 vs 并发 + H 臂完成态 92/92 全绿 +
+      暂停臂复核）；`scripts/verify_v167.py` 回归全过（D 臂随 feed-pack 占槽同步为三删）。
+    - 文档同步：本变更记录 48 + docs 设计规范头部 v1.68 注 + §6.5 正文 v1.68 口径
+      （在传窗口/x-y 同源/残余 v1.63 文案清退）；需求依据 ezr mission v1.68 / phase-05 v1.6
+      （D106/D107）。
+
+47. **min_split_kib 默认值改判轮（操作者 20261202 指令「① config 中的 min_split_kib 默认值设为
+    1024。② 根据以上需求，修改 ezr-demo」；phase-05 v1.5/D97② v1.5/D105；产品端 ezr 实现归
+    下一 coder 轮）**
+    - **分块常量镜像产品默认（D104 镜像条款沿袭）**：`HTTP_CHUNK_SIZE` 12 KiB →
+      **1024 KiB（1 MiB）**（D105④；v1.66 的 12 KiB 镜像随产品默认改判退役，回归 v1.48
+      时代的 1 MiB/块口径）；合法域语义不变（正整数、非法拒绝启动由产品 config 层承载）。
+    - **pieces 元信息行块大小标签**：`chunk_size_label` HTTP = fmt(min_split) =
+      **`1.00 MiB`**（二进制 MiB 段两位小数，D105②；BT = 256 KB 零接触）；弹窗
+      `块大小 1.00 MiB · x/y 块 · 并发 N` 口径结构不变。
+    - **段表/网格连锁**：`make_http_leases` 新开任务段表分块对齐（D101 镜像）随常量生效
+      ——段边界 = 1 MiB 倍数；四态字节覆盖映射（D103）/纯派生（D102）/前沿定位/
+      已提交前缀段（重启恢复）逻辑零变化；demo 种子任务网格块数随 1 MiB 分块自然缩放
+      （ubuntu 6.21 GB → 5923 块、blender 328 MB → 313 块）。
+    - **测试与验证**：`leases_partition_remaining_range_and_claim_in_order` total 10 MB →
+      16 MB（保持「段数 = 1 前缀段 + 2×并发」断言在 1 MiB 分块下的成立前提）；
+      pieces 元信息行守卫测试断言改 `块大小 1.00 MiB`；单测 83P/0F、clippy 零警告
+      （含工具链 lint 基线恢复 nonminimal_bool）、fmt 无 diff；PTY
+      `scripts/verify_v167.py` 全过（四态网格/纯派生幂等/暂停臂/恢复臂/重启臂/BT 零接触）。
+    - 文档同步：本变更记录 47 + docs 设计规范头部 v1.67 注 + §6.5 v1.67 口径；
+      需求依据 ezr mission v1.67 / phase-05 v1.5（D105）。
 
 46. **pieces 分块显示轮（操作者 20261202 指令四需求；phase-05 v1.4 + phase-01 v1.58，D101–D104；产品端 ezr 实现归下一 coder 轮）**
     - **①切分对齐规则（D101）**：动态分段调度切分边界 = min_split 的倍数（半分点向下对齐、
