@@ -10,7 +10,13 @@
 规程口径同步基线：v1.30（四色图例行、↑↓/B 回归键）、v1.31（未探测臂
 !probed && total == 0 收窄）、v1.32（通用滚动条 ↑│║│↓、点击外部 = 无任何操作）、
 v1.35（弹窗 68×20/内框 66×18/内容八段、网格每行 31 块、一屏 341 块/11 行——
-QA v153-arch 交接批次同步；块大小口径沿 1 MB = 1024×1024，24 块计数不变）。
+QA v153-arch 交接批次同步；块大小口径沿 1 MB = 1024×1024，24 块计数不变）、
+v1.68（pieces 在传窗口 bug 修复轮 20261202，phase-05 v1.6/D106/D107：QA-UP-01
+元信息判据改 fmt(min_split) 二进制标签 1.00 MiB（D105②）+ x/24 与网格 🟩 同源
+断言（D107）；QA-UP-03 增补 🟦 块数 ≤ 并发 4 断言（D106 在传窗口：🟦 = 持有在传
+认领的活动连接数，原 bug 形态「整段在传 → 全网格 🟦 ≫ 并发」判废）+ x/网格 🟩
+同源断言；产品端实现 = 固定分块四态字节覆盖映射 + 写前沿块锚定在传，本轮
+coder 同步）。
 
 S 登记口径（环境判据，规程「通过准则」允许）：
 - UP-04 前沿行垂直居中落位的逐行断言、↓ 箭头按压高亮/余辉的单元格级色彩断言：
@@ -22,11 +28,13 @@ S 登记口径（环境判据，规程「通过准则」允许）：
 - UP-05 Ctrl+C 退出 + 重启回归臂：与 QA-TD-23（浮层内 Ctrl+C 直退）、
   QA-UC-11/12（重启后 ↑↓/B 守卫链）重复覆盖，本套件不再重复驱动（规程回归
   联动条款）。
-- UP-06 ④ 臂 E2E 不可达：门槛第 4 臂（probed && supports && total == 0）
-  需「已探测且 0 字节」——产品探测恒携 Range: bytes=0-，0 字节资源上按
-  RFC 7233 恒 416 → 探测失败 probed=false → D35 未探测臂先中（套件④臂
-  实测断言即此 toast）。第 4 臂由产品单测承载（pieces.rs 四拒绝臂单测，
-  v148 轮登记，规程 UP-06 判据同步修订）。
+- UP-06 ④ 臂可达性随探测形态演进：v148 轮探测携 Range: bytes=0-（0 字节
+  RFC 7233 恒 416 → D35 未探测臂，端到端不可达登记）；MDM 完全移植轮
+  （phase-05 v1.3）探测改裸 GET（探测即数据流）→ 0 字节资源 200 CL:0 →
+  任务立即已完成（probed && total == 0）→ 门槛第 4 臂「任务内容为空，
+  无分块信息」端到端可达（feature 05 场景 06 ④ 现行口径）。本轮 coder
+  同步 ④ 臂至现行规格；qa/05 文档 ④ 注记的探测形态描述漂移登记移交
+  （specifier/QA 轮复核）。
 """
 
 from __future__ import annotations
@@ -217,7 +225,7 @@ class PiecesSuite(Suite):
                     "底部图例行应显示四色说明（v1.30）"
                 assert_not_in("PgUp/PgDn 滚动 · Esc/P 关闭", text,
                               "旧快捷键提示行应已退役（v1.30）")
-                # 元信息：HTTP · 块大小 1 MB · x/24 块 · 并发 4
+                # 元信息：HTTP · 块大小 1.00 MiB · x/24 块 · 并发 4（v1.67/D105②）
                 meta = None
                 for y in range(ty + 1, ty + 5):
                     row = "".join(app.screen.buffer[y][c].data or ""
@@ -225,9 +233,14 @@ class PiecesSuite(Suite):
                     if "块大小" in row:
                         meta = row
                         break
-                assert meta is not None and re.search(
-                    r"HTTP · 块大小 1 MB · \d+/24 块 · 并发 4", meta), \
-                    f"元信息行应含 协议/块大小/x/24 块/并发 4: {meta!r}"
+                m = None if meta is None else re.search(
+                    r"HTTP · 块大小 1\.00 MiB · (\d+)/24 块 · 并发 4", meta)
+                assert m is not None, \
+                    f"元信息行应含 协议/块大小 1.00 MiB/x/24 块/并发 4: {meta!r}"
+                # x/24 与 pieces 网格 🟩 计数同源（v1.68/D107）
+                counts01 = self._grid_counts(app, ty, l, r)
+                assert int(m.group(1)) == counts01["🟩"], \
+                    f"元信息 x 与网格 🟩 计数同源（D107）: x={m.group(1)} 🟩={counts01}"
                 self._close_pieces(app)
                 app.graceful_quit()
                 # 56×16 窄终端：弹窗钳制为 56×16、四段完整
@@ -325,6 +338,22 @@ class PiecesSuite(Suite):
                 green_before = counts["🟩"]
                 assert counts["🟦"] >= 1, \
                     f"下载中应有在传块（🟦 优先于 🟨，含落盘零头）: {counts}"
+                # 🟦 块数 = 持有在传认领的活动连接数且 ≤ 并发 4（v1.68/D106 在传
+                # 窗口：在传 = 已认领在写，每活动连接至多点亮其写前沿所在显示块；
+                # 原 bug 形态「整段在传 → 全网格 🟦 ≫ 并发」判废）
+                assert counts["🟦"] <= 4, \
+                    f"🟦 块数应 ≤ 并发 4（D106 在传窗口）: {counts}"
+                meta3 = None
+                for y in range(ty + 1, ty + 5):
+                    row = "".join(app.screen.buffer[y][c].data or ""
+                                  for c in range(l + 1, r))
+                    if "块大小" in row:
+                        meta3 = row
+                        break
+                m3 = None if meta3 is None else re.search(
+                    r"块大小 1\.00 MiB · (\d+)/", meta3)
+                assert m3 is not None and int(m3.group(1)) == green_before, \
+                    f"元信息 x 与网格 🟩 同源（D107）: {m3 and m3.group(1)} vs {green_before}"
                 assert green_before >= 3, \
                     f"应有 ≥3 已完成块（规程：前 3 块 🟩）: {counts}"
                 assert self._legend_visible(app, ty, l, r), "图例恒显"
@@ -514,23 +543,28 @@ class PiecesSuite(Suite):
                     3), "不支持续传任务 P 应 toast"
                 assert self._span(app) is None, "弹窗不应打开"
                 app.graceful_quit()
-                # ④ 0 字节（swapsize=0）：实测终态为「已失败」——产品探测用
-                # Range: bytes=0-，0 字节资源上恒 416（RFC 7233：空文件任意
-                # 区间不可满足）→ probed=false → D35 未探测臂先中。门槛第 4 臂
-                # （total==0 且已探测）端到端不可达，由产品单测承载（pieces.rs
-                # 四拒绝臂单测）——规程 UP-06 ④ 判据已同步修订。
-                # （勿用 wait_for("已完成")：会误匹配页签头「已完成 (0)」）
+                # ④ 0 字节（swapsize=0）：MDM 探测即数据流（phase-05 v1.3）——
+                # 裸 GET 200 Content-Length: 0 → 任务立即已完成
+                # （probed=true, total=0）→ 门槛第 4 臂「任务内容为空，
+                # 无分块信息」端到端可达（feature 05 场景 06 ④ 现行口径；
+                # v148 轮的 Range 416 形态随探测改判退役）。
                 home, save = arm_env("a4")
                 app = EzrApp(home, save_dir=save)
                 self._cur_app = app
                 add_task_via_dialog(
                     app, env, env.fixture.url("five-m.bin?swapsize=0"),
                     save_dir=save)
-                assert app.wait_for("已失败", 10), "0 字节任务应到终态"
+                # 页签计数口径（「已完成 (1)」）避免误匹配页签头「已完成 (0)」
+                assert app.wait_for("已完成 (1)", 10), \
+                    "0 字节任务应立即完成（空内容 200 CL:0）"
+                app.pump(0.4)
+                app.send("]")
+                app.pump(0.4)
+                app.send("home")
                 app.pump(0.3)
                 app.send("p")
-                assert app.wait_for("任务尚未探测，暂无分块信息", 3), \
-                    "0 字节任务（探测 416 未遂）P 应 toast 未探测臂"
+                assert app.wait_for("任务内容为空，无分块信息", 3), \
+                    "空内容任务 P 应 toast 内容为空（门槛第 4 臂，feature 05 场景 06 ④）"
                 assert self._span(app) is None, "弹窗不应打开"
             finally:
                 app.graceful_quit()

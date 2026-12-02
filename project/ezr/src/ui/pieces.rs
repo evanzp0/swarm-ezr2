@@ -11,7 +11,7 @@ use super::{
     panel_border_style, panel_title_style, EMPTY, FG, FOCUS_BORDER, GREEN, LIGHT_BLUE, YELLOW,
 };
 use crate::app::{App, SbKey};
-use crate::model::chunk::fmt_block_size;
+use crate::model::chunk::{fmt_block_size, fmt_min_split_label};
 use crate::model::PieceState;
 
 const PIECES_W: u16 = 68;
@@ -29,18 +29,15 @@ fn piece_span(st: PieceState, n: usize) -> Span<'static> {
 }
 
 pub(super) fn draw_pieces(f: &mut Frame, app: &mut App, area: Rect) {
-    let (name, proto_label, meta, conc, x, y, states, is_bt) = {
+    let (name, proto_label, meta, conc, x, y, states) = {
         let snap = app.sel_task().map(|t| {
             let (x, y, plen) = t.chunk_info();
-            let meta = if t.protocol.is_bt() {
-                format!("块大小 {}", fmt_block_size(plen))
+            let label = if t.protocol.is_bt() {
+                fmt_block_size(plen)
             } else {
-                format!(
-                    "{}/{} · 动态分段",
-                    crate::model::sizefmt::fmt_size(t.downloaded),
-                    crate::model::sizefmt::fmt_size(t.total)
-                )
+                fmt_min_split_label(plen)
             };
+            let meta = format!("块大小 {label}");
             (
                 t.name.clone(),
                 t.protocol.label().to_string(),
@@ -51,7 +48,6 @@ pub(super) fn draw_pieces(f: &mut Frame, app: &mut App, area: Rect) {
                 x,
                 y,
                 t.pieces(),
-                t.protocol.is_bt(),
             )
         });
         let Some(snap) = snap else {
@@ -137,12 +133,8 @@ pub(super) fn draw_pieces(f: &mut Frame, app: &mut App, area: Rect) {
         },
     );
 
-    let unit = if is_bt { "块" } else { "段" };
     let meta = Span::styled(
-        format!(
-            "{} · {} · {}/{} {} · 并发 {}",
-            proto_label, meta, x, y, unit, conc
-        ),
+        format!("{} · {} · {x}/{y} 块 · 并发 {}", proto_label, meta, conc),
         Style::default().fg(super::DIM),
     );
     f.render_widget(
@@ -220,6 +212,7 @@ mod tests {
         t.probed = true;
         t.total = total;
         t.dynamic = true;
+        t.block_size = 1_048_576;
         t.concurrency = 4;
         t
     }
@@ -266,8 +259,8 @@ mod tests {
         assert!(rows[26].contains('╰'), "圆角底边框：{}", rows[26]);
         assert!(rows[9].contains("piece-dl8.bin"), "任务名：{}", rows[9]);
         assert!(
-            rows[10].contains("HTTP · 0 B/5.2 MB · 动态分段 · 0/5 段 · 并发 0"),
-            "元信息行动态口径（D99⑤，「并发」=实际连接数，无连接时为 0）：{}",
+            rows[10].contains("HTTP · 块大小 1.00 MiB · 0/5 块 · 并发 0"),
+            "元信息行块大小口径（D104/D105②，HTTP 与 BT 同构「块大小」，计数单位「块」；「并发」=实际连接数，无连接时为 0）：{}",
             rows[10]
         );
         assert!(rows[12].contains('⬜'), "网格行含未下载块：{}", rows[12]);
@@ -391,7 +384,7 @@ mod tests {
         assert!(rows[0].contains('╭'), "顶边框贴边");
         assert!(rows[0].contains("分块状态"));
         assert!(
-            rows[3].contains("HTTP · 0 B/5.2 MB · 动态分段"),
+            rows[3].contains("HTTP · 块大小 1.00 MiB"),
             "元信息完整（小终端同样用实际连接数口径；56 列内右侧可截断）: {}",
             rows[3]
         );

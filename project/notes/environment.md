@@ -779,3 +779,7 @@ clone 多出历轮全部修复），begin 会话照常建立。
 ## pieces 在传窗口 bug 修复轮（20261202，specifier）追加
 
 - **bb 现存两处、旧路径记录失效**：实测 ~/.local/bin/bb 与 .tools/Acceptance-Pipeline-Specification/bb 各一份；旧 notes 的「.tools/bin/bb」路径不存在（目录无 bin/）。PATH 不含 bb 时先 `export PATH="$HOME/.local/bin:<APS 仓库>:$PATH"` 或仓库内 `./bb` 直接调；APS 工具仍必须在 APS 仓库目录内调用（沿袭）。
+
+## pieces 在传窗口产品端实现轮（20261202 coder）追加
+- 镜像复测（全新 clone + 全新 rustup 安装轮）：USTC rustup dist 单路径最快（清单 0.117s + rustup-init dist 实测 3.77 MB/s）前台装齐 stable 1.100.1 + nightly 1.102.0（minimal + rustfmt + clippy）；bfsu/nju dist 路径 404（本轮）。GitHub 直连 8s 超时 → ghfast.top 前缀 clone APS 仓库秒过；bb 1.13.230 ghfast 直链一次成（**资产名 tar.gz 非 tar.bz2——下载前 expanded_assets 清单先查**，404 body 是 Not Found 文本别误判网络）；pip 装包 TUNA 403 → 阿里云镜像通（pyte 0.8.2）。
+- 磁盘分层清理第三层实录：nightly cargo 新布局测试可执行物落 target/debug/build/ezr/<hash>/out/（13 集成目标 ≈ 2.5 GB，Du 大头）+ incremental 1.4 GB——**全量测试绿之后**清 build/*/out 内容 + incremental + qa-run 残留，UP-04 的 2.1 GB 预检即过；磁盘满表象 = clippy「No space left on device（os error 28）」+ 测试目标编译失败，先 df + du 分层清理再归因（链接期 SIGBUS 同根因沿例）。

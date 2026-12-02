@@ -251,7 +251,7 @@ fn stub_206_trickle() -> std::net::SocketAddr {
                     head.push_str(&line);
                 }
             }
-            let total = 3_000_000u64;
+            let total = 4_194_304u64;
             let start = head
                 .to_ascii_lowercase()
                 .lines()

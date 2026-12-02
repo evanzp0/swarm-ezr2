@@ -29,7 +29,7 @@ pub const DEFAULT_UDP_BASE_TIMEOUT_SECS: u64 = 15;
 pub const DEFAULT_UDP_RETRIES: u32 = 3;
 pub const DEFAULT_SEED_DURATION_M: u64 = 30;
 pub const DEFAULT_PEER_CONNECTION_PROTOCOL: [&str; 2] = ["tcp", "webrtc"];
-pub const DEFAULT_MIN_SPLIT_KIB: u64 = 12;
+pub const DEFAULT_MIN_SPLIT_KIB: u64 = 1024;
 
 const RETIRED_HTTP_KEYS: [&str; 4] = [
     "block_size_http",
@@ -1081,7 +1081,7 @@ task_max_upload_speed = 0
 
 # 动态分段调度切分下限（KiB）
 # 取值范围：正整数（≥1）；0 或非法值拒绝启动
-min_split_kib = 12
+min_split_kib = 1024
 
 # 默认并发数
 # 取值范围：1–128 的整数；0 或越界拒绝启动
@@ -1254,7 +1254,7 @@ mod tests {
     fn missing_file_yields_defaults() {
         let c = Config::try_load(Path::new("/nonexistent/ezr/config.toml")).unwrap();
         assert_eq!(c, Config::default());
-        assert_eq!(c.min_split_kib, 12);
+        assert_eq!(c.min_split_kib, 1024);
         assert_eq!(c.download_slots, 5);
         assert_eq!(c.max_retries, 5);
         assert!(c.auto_retry);
@@ -1303,7 +1303,11 @@ mod tests {
 
     #[test]
     fn scheduler_and_min_split_kib_validation() {
-        assert_eq!(Config::default().min_split_kib, 12, "默认 12 KiB（D97②）");
+        assert_eq!(
+            Config::default().min_split_kib,
+            1024,
+            "默认 1024 KiB = 1 MiB（D97② v1.5/D105）"
+        );
         assert_eq!(
             Config::from_toml("[http]\nmin_split_kib = 512\n").min_split_kib,
             512
@@ -2199,7 +2203,7 @@ mod tests {
             "backoff_cap = 60.0",
             "progress_tick_ms = 100",
             "sidecar_flush_secs = 2",
-            "min_split_kib = 12",
+            "min_split_kib = 1024",
             "trackers = []",
             "peer_connection_protocol = [\"tcp\", \"webrtc\"]",
             "bt_concurrency = 20",

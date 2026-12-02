@@ -14,6 +14,11 @@ fn check_invariants(p: &Planner) {
             "{s:?}"
         );
         assert!(s.start < s.end, "no empty segments: {s:?}");
+        assert_eq!(
+            s.start % p.min_split,
+            0,
+            "段起点 = min_split 倍数（D101，split 是唯一段内边界创建点）"
+        );
         if let Some(w) = s.worker {
             assert!(workers.insert(w), "worker {w} holds two segments");
         }
@@ -158,10 +163,56 @@ fn split_shortens_the_owner_who_then_finishes_early() {
     p.assign(0, None).unwrap();
     assert_eq!(p.claim(0, 0, MB), Claim::Granted(MB));
     let a = p.assign(1, None).unwrap();
-    assert_eq!(a.from, MB + 7 * MB / 2 - (MB + 7 * MB / 2) % ALIGN);
+    assert_eq!(
+        a.from,
+        4 * MB,
+        "半分点 4.5 MB 向下对齐到 min_split 倍数（D101，4096 对齐退役）"
+    );
     p.commit(0, MB);
     assert_eq!(p.claim(0, MB, 100 * MB), Claim::Granted(a.from - MB));
     assert_eq!(p.commit(0, a.from), Some(a.from));
+    check_invariants(&p);
+}
+
+#[test]
+fn split_aligns_up_when_down_align_cuts_front_below_min_split() {
+    let mut p = Planner::new(3 * MB, MB);
+    p.assign(0, None).unwrap();
+    assert_eq!(p.claim(0, 0, 900_000), Claim::Granted(900_000));
+    let a = p.assign(1, None).unwrap();
+    assert_eq!(
+        a.from,
+        2 * MB,
+        "下对齐点 1 MB 使前半未认领 0.1 MB < min_split → 上对齐一档 2 MB（后半恰 1 MB，D101）"
+    );
+    check_invariants(&p);
+}
+
+#[test]
+fn no_split_when_up_align_breaks_back_min_split() {
+    let mut p = Planner::new(2_900_000, 1_000_000);
+    p.assign(0, None).unwrap();
+    assert_eq!(p.claim(0, 0, 900_000), Claim::Granted(900_000));
+    assert_eq!(
+        p.assign(1, None),
+        None,
+        "下对齐前半不足且上对齐后半不足 → 不切分（worker 收尾退出，D101）"
+    );
+    check_invariants(&p);
+}
+
+#[test]
+fn segment_starts_stay_min_split_multiples() {
+    let mut p = Planner::new(10 * MB, MB);
+    p.assign(0, None).unwrap();
+    p.assign(1, None).unwrap();
+    assert_eq!(p.claim(0, 0, 3 * MB), Claim::Granted(3 * MB));
+    p.commit(0, 2 * MB);
+    p.assign(2, None).unwrap();
+    p.release(1);
+    for s in p.segments() {
+        assert_eq!(s.start % MB, 0, "段起点 = min_split 倍数（D101 不变量）");
+    }
     check_invariants(&p);
 }
 

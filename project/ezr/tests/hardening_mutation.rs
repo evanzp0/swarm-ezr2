@@ -420,7 +420,7 @@ fn no_range_stub_addr(total: u64) -> std::net::SocketAddr {
                     break;
                 }
                 let _ = w.flush();
-                std::thread::sleep(std::time::Duration::from_millis(60));
+                std::thread::sleep(std::time::Duration::from_millis(8));
             }
         }
     });
@@ -442,7 +442,7 @@ async fn pump(app: &mut App, secs: u64, done: impl Fn(&App) -> bool) {
 async fn mut_norange_first_range_200_answer_emits_toast_then_fallback_completes() {
     let save = uniq_dir("ezr-mut-m015-save");
 
-    let addr = no_range_stub_addr(300_000);
+    let addr = no_range_stub_addr(4_194_304);
     let mut app = mk_app("m015");
     app.add_cli_task(
         format!("http://{addr}/f.bin"),

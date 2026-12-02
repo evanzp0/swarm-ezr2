@@ -144,6 +144,7 @@ impl From<&TaskSnapshot> for Task {
             partial_blocks: Vec::new(),
             active_blocks: Vec::new(),
             segments: Vec::new(),
+            block_size: 0,
             concurrency: s.concurrency,
             retries: s.retries,
             max_retries: s.max_retries,

@@ -211,3 +211,8 @@
 - architecture.md — 🟦 在传窗口模型（D106：reserved = 认领在写非整段预占、demo 前沿块内窗口、cursor 逐帧同步 → 🟦 块数 = 持有在传认领的活动连接数）+ x/y 同源计数（D107：计数与渲染共享覆盖判定底座，Σfloor 逐段下取整两类漏计）+ 段快照三元组语义收敛（段尾派生、sidecar 口径不变）
 - testing.md — 新增 fixture 必须核查既有 PTY 脚本槽位腾挪算术（排队任务即时抢占释放槽位）+ 计数断言需单屏小 fixture 慢速观察窗 + x/y 完成态判据选非整倍文件 + 已完成任务在默认页签不可见（] 切「已完成」）
 - environment.md — bb 现存 ~/.local/bin 与 APS 仓库内两处（旧 .tools/bin/bb 记录失效）、PATH 不含时 export 或仓库内 ./bb
+
+## pieces 在传窗口产品端实现轮（20261202 coder）追加
+- architecture.md — 产品端在传检测写前沿块锚定（D106 产品面实现定义值：批窗跨块与 any-overlap 的分叉、demo 等价性论证）+ block_size B 类快照烘焙三处收口（含恢复面）+ PieceState 迁居 chunk::plan（#[path] 挂载源文件依赖自足纪律）
+- testing.md — min_split 1 MiB 默认的夹具涟漪（多并发 stub ≥ 4 MiB 切分算术）+ Range-200-toast 测试前提（probe UNKNOWN 不学习、learn 在 range 分类处）+ ④ 臂探测形态两代漂移（MDM 裸 GET → 空内容臂可达、页签计数防假阳性）+ piece-big 磁盘前置与环境性 FAIL 先读快照错误行
+- environment.md — USTC dist 本轮最快（3.77MB/s 装齐 stable+nightly）+ ghfast.top clone/bb（资产名先查清单）+ pip 阿里云 + 磁盘第三层清理（build/<hash>/out 测试可执行物 2.5GB）

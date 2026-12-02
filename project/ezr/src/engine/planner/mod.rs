@@ -4,8 +4,6 @@ use serde::{Deserialize, Serialize};
 
 pub(crate) type WorkerId = u32;
 
-const ALIGN: u64 = 4096;
-
 pub(crate) const INITIAL_PIECE: u64 = 64 * 1024;
 pub(crate) const PREEMPT_TTFB: u32 = 2;
 pub(crate) const PREEMPT_MIN: Duration = Duration::from_millis(20);
@@ -188,9 +186,15 @@ impl Planner {
             return None;
         }
         let mut mid = seg.reserved + half;
-        let aligned = mid - mid % ALIGN;
-        if aligned >= seg.reserved + self.min_split {
-            mid = aligned;
+        let mid_dn = mid - mid % self.min_split;
+        if mid_dn >= seg.reserved + self.min_split {
+            mid = mid_dn;
+        } else {
+            let mid_up = mid_dn + self.min_split;
+            if mid_up + self.min_split > seg.end {
+                return None;
+            }
+            mid = mid_up;
         }
         let end = seg.end;
         self.segs[i].end = mid;

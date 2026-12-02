@@ -148,6 +148,7 @@ pub(crate) fn sample_task() -> Task {
         partial_blocks: Vec::new(),
         active_blocks: Vec::new(),
         segments: Vec::new(),
+        block_size: 0,
         concurrency: 4,
         proxy: config::ProxyChoice::Direct,
         retries: 0,

@@ -350,6 +350,16 @@ impl App {
         }
         let default_proxy_sel = 0;
         let tasks = Self::restore(&registry_path);
+        let bake = cfg.min_split_kib.saturating_mul(1024);
+        let tasks: Vec<_> = tasks
+            .into_iter()
+            .map(|mut t| {
+                if !t.protocol.is_bt() && t.block_size == 0 {
+                    t.block_size = bake;
+                }
+                t
+            })
+            .collect();
         let mut app = App {
             tasks,
             selected: 0,
@@ -758,7 +768,8 @@ mod tests {
         sc.save(&sidecar_path).unwrap();
         let tasks = App::restore(reg_path.to_str().unwrap());
         assert_eq!(tasks.len(), 1);
-        let t = &tasks[0];
+        let mut t = tasks.into_iter().next().unwrap();
+        t.block_size = 1_000;
         assert_eq!(
             t.segments,
             vec![
@@ -778,9 +789,14 @@ mod tests {
                 crate::model::PieceState::Done,
                 crate::model::PieceState::Done,
                 crate::model::PieceState::Partial,
+                crate::model::PieceState::Empty,
+                crate::model::PieceState::Empty,
+                crate::model::PieceState::Empty,
+                crate::model::PieceState::Empty,
+                crate::model::PieceState::Empty,
                 crate::model::PieceState::Empty
             ],
-            "完成段 🟩、零头段 🟨、未触碰段 ⬜（重启后 HTTP 分块不再全白）"
+            "固定分块四态（D103）：完成块 🟩、零头块 🟨、未触碰块 ⬜（重启后 HTTP 分块不再全白）"
         );
         assert_eq!(t.downloaded, 3_400);
         std::fs::remove_dir_all(&dir).unwrap();

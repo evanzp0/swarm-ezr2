@@ -62,6 +62,7 @@ impl App {
             }
             let choice = self.tasks[idx].proxy.clone();
             let endpoint = self.resolve_endpoint(&choice);
+            self.bake_block_size(idx);
             let spec = self.make_spec(&self.tasks[idx], endpoint);
             self.engine.send(Cmd::Start { spec }).await;
         }
@@ -381,6 +382,7 @@ impl App {
         }
         let choice = self.tasks[idx].proxy.clone();
         let endpoint = self.resolve_endpoint(&choice);
+        self.bake_block_size(idx);
         let spec = self.make_spec(&self.tasks[idx], endpoint);
         self.engine.send(Cmd::Start { spec }).await;
         if let Some(t) = self.tasks.iter_mut().find(|t| t.id == id) {

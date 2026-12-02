@@ -75,6 +75,10 @@ impl App {
         })
     }
 
+    pub(super) fn bake_block_size(&mut self, idx: usize) {
+        self.tasks[idx].block_size = self.cfg.min_split_kib.saturating_mul(1024);
+    }
+
     pub(super) fn make_spec(
         &self,
         t: &Task,
@@ -492,23 +496,17 @@ mod tick_tests {
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
         let v = app.tasks[0].pieces();
-        let lost: Vec<(u64, u64, u64)> = pre_done
+        let cb = app.tasks[0].block_size.max(1);
+        let pre_done_blocks =
+            crate::model::chunk::http_chunk_done(&pre_done, app.tasks[0].total, cb);
+        let done_after = v
             .iter()
-            .filter(|(s, c, _)| {
-                let seg_end = app.tasks[0]
-                    .segments
-                    .iter()
-                    .find(|(s2, _, _)| s2 > s)
-                    .map_or(app.tasks[0].total, |(s2, _, _)| *s2);
-                let idx = app.tasks[0].segments.iter().position(|(s2, _, _)| s2 == s);
-                match idx {
-                    Some(i) => v[i] != crate::model::PieceState::Done && *c >= seg_end,
-                    None => false,
-                }
-            })
-            .copied()
-            .collect();
-        assert!(lost.is_empty(), "暂停后绿段不得丢失: {lost:?}");
+            .filter(|s| **s == crate::model::PieceState::Done)
+            .count() as u64;
+        assert!(
+            done_after >= pre_done_blocks,
+            "暂停后完成块不得丢失（暂停前 {pre_done_blocks} 块 → 暂停后 {done_after} 块）"
+        );
         assert!(
             !v.contains(&crate::model::PieceState::Active),
             "暂停后不得有 🟦（下载中）"

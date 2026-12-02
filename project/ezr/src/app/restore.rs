@@ -130,14 +130,16 @@ mod hardening_restore {
         );
         assert_eq!(tasks[0].downloaded, 1_400, "downloaded = Σ(cursor-start)");
         assert!(tasks[0].dynamic, "恢复态标记动态口径");
-        let pieces = tasks[0].pieces();
+        let mut t = tasks.into_iter().next().unwrap();
+        t.block_size = 1_000;
+        let pieces = t.pieces();
         assert_eq!(
             pieces,
             vec![
                 crate::model::PieceState::Done,
                 crate::model::PieceState::Partial
             ],
-            "完成段 🟩、零头段 🟨（暂停态无在写）"
+            "固定分块四态（D103）：完成块 🟩、零头块 🟨（暂停态无在写）"
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }
