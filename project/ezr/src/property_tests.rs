@@ -2566,3 +2566,184 @@ proptest! {
         prop_assert_eq!(f(&beyond), f(&all), "越界片号贡献为零");
     }
 }
+
+mod planner_props {
+    use std::collections::HashSet;
+
+    use super::*;
+    use crate::engine::{initial_connections, Claim, Planner, WorkerId};
+
+    fn check_partition(p: &Planner, size: u64) -> Result<(), proptest::test_runner::TestCaseError> {
+        let segs = p.segments();
+        if size == 0 {
+            prop_assert!(segs.is_empty(), "零尺寸应无分段");
+            return Ok(());
+        }
+        let mut expect = 0u64;
+        let mut seen: HashSet<WorkerId> = HashSet::new();
+        for s in segs {
+            prop_assert_eq!(s.start, expect, "分段必须首尾相接");
+            prop_assert!(s.start <= s.cursor, "cursor 不得小于 start");
+            prop_assert!(s.cursor <= s.reserved, "reserved 不得小于 cursor");
+            prop_assert!(s.reserved <= s.end, "reserved 不得越过 end");
+            prop_assert!(s.end <= size, "分段不得越过文件末尾");
+            if let Some(w) = s.worker {
+                prop_assert!(seen.insert(w), "同一 worker 重复持有分段");
+            }
+            expect = s.end;
+        }
+        prop_assert_eq!(expect, size, "分段必须恰好覆盖 [0, size)");
+        prop_assert_eq!(
+            p.downloaded(),
+            segs.iter().map(|s| s.cursor - s.start).sum::<u64>(),
+            "downloaded 与分段和一致"
+        );
+        Ok(())
+    }
+
+    #[derive(Debug, Clone)]
+    enum Op {
+        Assign(u32),
+        Claim(u32, u64),
+        Commit(u32, u64),
+        Release(u32),
+        Absorb(u32),
+    }
+
+    fn arb_ops() -> impl proptest::strategy::Strategy<Value = Vec<Op>> {
+        (
+            1usize..40,
+            prop::collection::vec(
+                prop_oneof![
+                    (0u32..4).prop_map(Op::Assign),
+                    (0u32..4, 1u64..8192).prop_map(|(w, n)| Op::Claim(w, n)),
+                    (0u32..4, 1u64..65536).prop_map(|(w, d)| Op::Commit(w, d)),
+                    (0u32..4).prop_map(Op::Release),
+                    (0u32..4).prop_map(Op::Absorb),
+                ],
+                0..40,
+            ),
+        )
+            .prop_map(|(_, ops)| ops)
+    }
+
+    proptest! {
+        #![proptest_config(proptest::test_runner::Config::with_cases(256))]
+
+        #[test]
+        fn prop_planner_ops_conserve_partition(
+            size in 1u64..(1 << 16),
+            min_split in 1u64..8,
+            ops in arb_ops(),
+        ) {
+            let mut p = Planner::new(size, min_split);
+            for op in &ops {
+                match *op {
+                    Op::Assign(w) => {
+                        if let Some(a) = p.assign(w, None) {
+                            prop_assert!(a.from <= a.to && a.to <= size, "assign 范围越界");
+                        }
+                    }
+                    Op::Claim(w, n) => {
+                        if let Claim::Granted(g) = p.claim(w, claim_pos(&p, w), n) {
+                            prop_assert!(g <= n, "授予不得超过请求");
+                        }
+                    }
+                    Op::Commit(w, d) => {
+                        if let Some(s) = p.segments().iter().find(|s| s.worker == Some(w)) {
+                            let upto = (s.cursor + d).min(s.reserved);
+                            let before = s.cursor;
+                            let _ = p.commit(w, upto);
+                            let after = p.segments().iter().find(|s| s.worker == Some(w)).map(|s| s.cursor);
+                            if let Some(c) = after {
+                                prop_assert!(c >= before, "commit 不得使 cursor 倒退");
+                            }
+                        }
+                    }
+                    Op::Release(w) => p.release(w),
+                    Op::Absorb(w) => {
+                        let _ = p.absorb_next(w);
+                    }
+                }
+                check_partition(&p, size)?;
+            }
+            let saved = p.save();
+            let resumed = Planner::resume(size, min_split, &saved);
+            prop_assert!(resumed.is_ok(), "save→resume 必须可复原");
+            prop_assert_eq!(resumed.unwrap().downloaded(), p.downloaded(), "resume 后进度守恒");
+        }
+
+        #[test]
+        fn prop_planner_resume_then_complete(
+            size in 1u64..(1 << 16),
+            min_split in 1u64..8,
+            cut in 1u64..(1 << 16),
+        ) {
+            let mut p = Planner::new(size, min_split);
+            let w0: WorkerId = 0;
+            let a = p.assign(w0, None);
+            prop_assert!(a.is_some(), "初始分段必有可分配段");
+            let claim_len = cut.min(size);
+            if let Claim::Granted(g) = p.claim(w0, claim_pos(&p, w0), claim_len) {
+                let s = p.segments().iter().find(|s| s.worker == Some(w0)).unwrap();
+                let upto = (s.cursor + g).min(s.reserved);
+                let _ = p.commit(w0, upto);
+            }
+            let saved = p.save();
+            drop(p);
+            let mut r = Planner::resume(size, min_split, &saved).expect("合法存档必可恢复");
+            check_partition(&r, size)?;
+            let mut steps = 0usize;
+            while !r.is_complete() && steps < 512 {
+                steps += 1;
+                for w in 0u32..4 {
+                    if !r.holds(w) {
+                        let _ = r.assign(w, None);
+                    }
+                }
+                let mut progressed = false;
+                for w in 0u32..4 {
+                    if r.holds(w) {
+                        if let Some(s) = r.segments().iter().find(|s| s.worker == Some(w)) {
+                            let n = (s.end - s.reserved).clamp(1, 1 << 16);
+                            if let Claim::Granted(g) = r.claim(w, s.reserved, n) {
+                                let s = r.segments().iter().find(|s| s.worker == Some(w)).unwrap();
+                                let upto = (s.cursor + g).min(s.reserved);
+                                if r.commit(w, upto).is_some() || g > 0 {
+                                    progressed = true;
+                                }
+                            }
+                        }
+                    }
+                }
+                if !progressed {
+                    break;
+                }
+            }
+            check_partition(&r, size)?;
+            prop_assert!(r.is_complete(), "续传后持续认领/提交必须收尾（steps={steps}）");
+        }
+
+        #[test]
+        fn prop_initial_connections_bounded_and_monotone(
+            size1 in 0u64..(1 << 40),
+            size2 in 0u64..(1 << 40),
+            max in 1u32..=128,
+        ) {
+            let (lo, hi) = (size1.min(size2), size1.max(size2));
+            let a = initial_connections(lo, max);
+            let b = initial_connections(hi, max);
+            prop_assert!(a >= 1, "至少一条连接");
+            prop_assert!(a <= max, "不得超过上限");
+            prop_assert!(b >= a, "尺寸单调不减");
+        }
+    }
+
+    fn claim_pos(p: &Planner, w: WorkerId) -> u64 {
+        p.segments()
+            .iter()
+            .find(|s| s.worker == Some(w))
+            .map(|s| s.reserved)
+            .unwrap_or(u64::MAX)
+    }
+}

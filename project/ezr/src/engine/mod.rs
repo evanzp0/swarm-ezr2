@@ -4,6 +4,8 @@ mod fault;
 mod hosts;
 mod limiter;
 mod planner;
+#[cfg(test)]
+pub(crate) use planner::{initial_connections, Claim, Planner, WorkerId};
 mod supervisor;
 mod throttle;
 
@@ -175,12 +177,7 @@ pub enum Evt {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ConnActivity {
-    Connecting,
-    Receiving,
-    Retrying(String),
-}
+pub use crate::model::conns::ConnActivity;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ConnView {

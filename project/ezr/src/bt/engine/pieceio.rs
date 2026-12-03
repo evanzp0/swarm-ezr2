@@ -752,3 +752,665 @@ pub(super) fn uploaded_total(conns: &HashMap<usize, ConnStat>) -> u64 {
 pub(super) fn all_selected_done(done: &HashSet<u32>, pmap: &PieceMap) -> bool {
     !pmap.covered_pieces().is_empty() && pmap.covered_pieces().iter().all(|p| done.contains(p))
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::super::tests::*;
+    use super::*;
+    use crate::model::BtFile;
+
+    #[tokio::test]
+    async fn upload_read_plan_multi_file_reads_only_requested_slice() {
+        let files = vec![
+            BtFile {
+                path: "a.bin".into(),
+                size: 100,
+                selected: true,
+            },
+            BtFile {
+                path: "b.bin".into(),
+                size: 100,
+                selected: true,
+            },
+        ];
+        let pmap = PieceMap::new(&files, 64);
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-rpr");
+        let a: Vec<u8> = (0..100u32).map(|i| (i % 251) as u8).collect();
+        let b: Vec<u8> = (100..200u32).map(|i| (i % 251) as u8).collect();
+        std::fs::write(dir.join("a.bin"), &a).unwrap();
+        std::fs::write(dir.join("b.bin"), &b).unwrap();
+        let save_dir = dir.to_string_lossy().into_owned();
+        let plan = upload_read_plan(&pmap, &save_dir, 1, 32, 32).expect("跨文件区间可出读盘计划");
+        let out = read_upload_blocks(plan, 32).await.expect("跨文件区间可读");
+        let mut expect = Vec::new();
+        expect.extend_from_slice(&a[96..100]);
+        expect.extend_from_slice(&b[0..28]);
+        assert_eq!(out, expect, "仅读请求区间（piece1 全局 [96..128)）");
+        assert!(
+            upload_read_plan(&pmap, &save_dir, 1, 60, 8).is_none(),
+            "越界区间拒绝"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn save_bt_sidecar_full_persists_done_and_partial_blocks() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btsc-full");
+        let path = crate::model::namegen::sidecar_path_of(&dir.to_string_lossy(), "full.bin");
+        let mut done = HashSet::new();
+        done.insert(0);
+        let mut partial: PartialPieces = HashMap::new();
+        let mut blocks0 = BTreeMap::new();
+        blocks0.insert(0u32, vec![0xAA; 16]);
+        blocks0.insert(16384u32, vec![0xBB; 16]);
+        partial.insert(1, blocks0);
+        let mut blocks_done = BTreeMap::new();
+        blocks_done.insert(0u32, vec![0xCC; 16]);
+        partial.insert(0, blocks_done);
+        save_bt_sidecar_full(&path, &done, &partial);
+        let sc = crate::model::BtSidecar::load_full(&path).expect("sidecar 可读");
+        assert_eq!(sc.done_pieces, vec![0]);
+        assert_eq!(sc.partial_pieces.len(), 1, "done piece 的 partial 不导出");
+        let p1 = &sc.partial_pieces[0];
+        assert_eq!(p1.piece, 1);
+        assert_eq!(
+            p1.blocks.iter().map(|b| b.begin).collect::<Vec<_>>(),
+            vec![0, 16384]
+        );
+        assert_eq!(p1.blocks[0].decode_data().unwrap(), vec![0xAA; 16]);
+        assert_eq!(p1.blocks[1].decode_data().unwrap(), vec![0xBB; 16]);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn restore_sidecar_partial_writes_verified_and_filters_invalid() {
+        let piece_len = 3 * REQUEST_BLOCK_LEN as usize;
+        let data: Vec<u8> = (0..2 * piece_len).map(|i| (i % 211) as u8).collect();
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bt-restore");
+        let save_dir = dir.to_string_lossy().into_owned();
+        let meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
+        let files = vec![BtFile {
+            path: "r.bin".into(),
+            size: data.len() as u64,
+            selected: true,
+        }];
+        let pmap = PieceMap::new(&files, piece_len as u32);
+        let mut handles: HashMap<usize, tokio::fs::File> = HashMap::new();
+        handles.insert(
+            0,
+            open_selected_file_handle(&save_dir, &files[0])
+                .await
+                .unwrap(),
+        );
+
+        let blk = |piece: u32, idx: usize| {
+            crate::model::BtPartialBlock::encode_block(
+                (idx * REQUEST_BLOCK_LEN as usize) as u32,
+                &data[piece as usize * piece_len + idx * REQUEST_BLOCK_LEN as usize
+                    ..(piece as usize + 1) * piece_len],
+            )
+        };
+        let full0 = crate::model::BtPartialPiece {
+            piece: 0,
+            blocks: vec![blk(0, 0), blk(0, 1), blk(0, 2)],
+        };
+        let uncovered = crate::model::BtPartialPiece {
+            piece: 9,
+            blocks: vec![crate::model::BtPartialBlock::encode_block(0, &[1u8; 16])],
+        };
+        let misaligned = crate::model::BtPartialPiece {
+            piece: 1,
+            blocks: vec![crate::model::BtPartialBlock::encode_block(1, &[1u8; 16])],
+        };
+        let corrupt: crate::model::BtPartialPiece =
+            serde_json::from_str(r#"{"piece":1,"blocks":[{"begin":16384,"data_b64":"!!!"}]}"#)
+                .unwrap();
+        let mut done = HashSet::new();
+        done.insert(1);
+        let mut partial = PartialPieces::new();
+        let mut downloaded = 0u64;
+
+        restore_sidecar_partial(
+            &[full0, uncovered, misaligned, corrupt],
+            &pmap,
+            &meta,
+            &mut handles,
+            &mut done,
+            &mut partial,
+            &mut downloaded,
+        )
+        .await;
+
+        assert!(done.contains(&0), "完整且校验通过 → 直接落盘转 done");
+        assert_eq!(downloaded, selected_bytes_of_piece(&pmap, 0));
+        assert!(partial.is_empty(), "无效条目全部滤除，不进入 partial");
+        let buf = std::fs::read(format!("{save_dir}/r.bin")).unwrap();
+        assert_eq!(&buf[..piece_len], &data[..piece_len], "piece 0 数据落盘");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn restore_sidecar_partial_keeps_incomplete_for_resume() {
+        let piece_len = 3 * REQUEST_BLOCK_LEN as usize;
+        let data: Vec<u8> = (0..piece_len).map(|i| (i % 223) as u8).collect();
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bt-restore-inc");
+        let save_dir = dir.to_string_lossy().into_owned();
+        let meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
+        let files = vec![BtFile {
+            path: "i.bin".into(),
+            size: data.len() as u64,
+            selected: true,
+        }];
+        let pmap = PieceMap::new(&files, piece_len as u32);
+        let mut handles: HashMap<usize, tokio::fs::File> = HashMap::new();
+        handles.insert(
+            0,
+            open_selected_file_handle(&save_dir, &files[0])
+                .await
+                .unwrap(),
+        );
+        let entries = vec![crate::model::BtPartialPiece {
+            piece: 0,
+            blocks: vec![crate::model::BtPartialBlock::encode_block(
+                0,
+                &data[..REQUEST_BLOCK_LEN as usize],
+            )],
+        }];
+        let mut done = HashSet::new();
+        let mut partial = PartialPieces::new();
+        let mut downloaded = 7u64;
+
+        restore_sidecar_partial(
+            &entries,
+            &pmap,
+            &meta,
+            &mut handles,
+            &mut done,
+            &mut partial,
+            &mut downloaded,
+        )
+        .await;
+
+        assert!(done.is_empty(), "不完整 piece 不转 done");
+        assert_eq!(downloaded, 7, "未校验字节不计入 downloaded");
+        let blocks = partial.get(&0).expect("不完整 piece 留在 partial");
+        assert_eq!(blocks.len(), 1);
+        assert_eq!(blocks.get(&0).unwrap(), &data[..REQUEST_BLOCK_LEN as usize]);
+        let buf = std::fs::read(format!("{save_dir}/i.bin")).unwrap();
+        assert_eq!(
+            buf.len(),
+            data.len(),
+            "句柄打开即预分配全量（set_len 稀疏文件）"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn file_abs_path_single_layer_for_multi_file() {
+        // bug28①：rel 首段已含 torrent name（metainfo 解析保证：单文件 = name，
+        // 多文件 = name/…），落盘路径 = save_dir/rel，不得再叠加任务名（旧实现
+        // 多段 rel 拼成 save_dir/name/name/… 双层）。
+        assert_eq!(file_abs_path("/a", "b"), "/a/b");
+        assert_eq!(file_abs_path("/a", "b/sub/f.bin"), "/a/b/sub/f.bin");
+        assert_eq!(file_abs_path("/a", "b/sub/dir/f.bin"), "/a/b/sub/dir/f.bin");
+    }
+
+    fn reconf_spec_conns(inflight: &[(u32, u32)], cum_down: u64) -> ConnStat {
+        let (tx, _rx) = mpsc::channel::<PeerOut>(8);
+        let mut st = new_conn_stat("127.0.0.9:1000".into());
+        st.peer_out = tx;
+        st.cum_down = cum_down;
+        for (p, b) in inflight {
+            st.inflight
+                .insert((*p, *b), (16 * 1024, std::time::Instant::now()));
+        }
+        st
+    }
+
+    #[test]
+    fn shed_excess_conns_prefers_uninflight_then_least_downloaded() {
+        let mut conns = HashMap::new();
+        conns.insert(1usize, reconf_spec_conns(&[(0, 0), (0, 16384)], 1000));
+        conns.insert(2usize, reconf_spec_conns(&[], 5));
+        conns.insert(3usize, reconf_spec_conns(&[(1, 0)], 50));
+        let shed = shed_excess_conns(&conns, 1);
+        assert_eq!(shed, vec![2usize, 3usize], "先收无在飞、再收累计下载最少");
+        let shed = shed_excess_conns(&conns, 2);
+        assert_eq!(shed, vec![2usize], "目标 2 只收一条");
+        let shed = shed_excess_conns(&conns, 3);
+        assert!(shed.is_empty(), "未超额不收");
+    }
+
+    #[test]
+    fn cancel_inflight_not_covered_keeps_wanted_requests() {
+        let files = vec![
+            BtFile {
+                path: "a.bin".into(),
+                size: 200 * 1024,
+                selected: true,
+            },
+            BtFile {
+                path: "b.bin".into(),
+                size: 200 * 1024,
+                selected: false,
+            },
+        ];
+        let pmap = PieceMap::new(&files, 128 * 1024);
+        assert!(pmap.covers(0) && pmap.covers(1) && !pmap.covers(2) && !pmap.covers(3));
+        let (tx, _rx) = mpsc::channel::<PeerOut>(8);
+        let mut st = new_conn_stat("127.0.0.9:1000".into());
+        st.peer_out = tx;
+        for (p, b) in [(0u32, 0u32), (2u32, 0u32), (3u32, 16384u32)] {
+            st.inflight
+                .insert((p, b), (16 * 1024, std::time::Instant::now()));
+        }
+        let mut cancelled = Vec::new();
+        cancel_inflight_not_covered(&mut st, &pmap, &mut cancelled);
+        cancelled.sort_unstable();
+        assert_eq!(
+            cancelled,
+            vec![(2u32, 0u32), (3u32, 16384u32)],
+            "撤销集合 = 非覆盖 piece 的在飞请求（顺序不敏感）"
+        );
+        assert!(st.inflight.contains_key(&(0, 0)), "覆盖内请求保留");
+    }
+
+    #[test]
+    fn recompute_downloaded_follows_new_selection() {
+        let all = vec![
+            BtFile {
+                path: "a.bin".into(),
+                size: 100,
+                selected: true,
+            },
+            BtFile {
+                path: "b.bin".into(),
+                size: 100,
+                selected: true,
+            },
+        ];
+        let full = PieceMap::new(&all, 64);
+        let done: HashSet<u32> = [0u32, 1, 2, 3].into();
+        assert_eq!(
+            recompute_downloaded(&done, &full),
+            200,
+            "全选：四块全完成 = 200"
+        );
+        let shrunk_files = vec![
+            BtFile {
+                path: "a.bin".into(),
+                size: 100,
+                selected: true,
+            },
+            BtFile {
+                path: "b.bin".into(),
+                size: 100,
+                selected: false,
+            },
+        ];
+        let shrunk = PieceMap::new(&shrunk_files, 64);
+        assert_eq!(
+            recompute_downloaded(&done, &shrunk),
+            100,
+            "取消勾选 b.bin：仅计入 a.bin 覆盖的字节（64+36，重算口径与完成计数同源）"
+        );
+    }
+
+    #[test]
+    fn gap112_pieceio_bitfield_bytes_boundary_table() {
+        let mut done: HashSet<u32> = HashSet::new();
+        done.insert(0);
+        done.insert(1);
+        done.insert(7);
+        done.insert(8);
+        assert_eq!(bitfield_bytes(&done, 16), vec![0xC1, 0x80]);
+        assert!(bitfield_bytes(&HashSet::new(), 0).is_empty());
+        let mut oob: HashSet<u32> = HashSet::new();
+        oob.insert(99);
+        assert_eq!(bitfield_bytes(&oob, 16), vec![0, 0]);
+        assert_eq!(bitfield_bytes(&HashSet::new(), 9), vec![0, 0]);
+    }
+
+    #[test]
+    fn gap112_pieceio_save_bt_sidecar_plain_roundtrip() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-gap112-sc");
+        let path = dir.join("t.ezr");
+        let path_s = path.to_string_lossy().into_owned();
+        let mut done: HashSet<u32> = HashSet::new();
+        done.insert(1);
+        done.insert(3);
+        save_bt_sidecar(&path_s, &done);
+        let sc = crate::model::BtSidecar::load_full(&path_s).expect("sidecar 可回读");
+        let mut expect: Vec<u32> = vec![1, 3];
+        expect.sort_unstable();
+        assert_eq!(sc.done_pieces, expect);
+        let empty: HashSet<u32> = HashSet::new();
+        save_bt_sidecar(&path_s, &empty);
+        let sc2 = crate::model::BtSidecar::load_full(&path_s).expect("空 sidecar 可回读");
+        assert!(sc2.done_pieces.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn gap112_pieceio_selected_bytes_of_piece_counts_selected_only() {
+        let files_full = vec![BtFile {
+            path: "a.bin".into(),
+            size: 100,
+            selected: true,
+        }];
+        let pmap = PieceMap::new(&files_full, 64);
+        assert_eq!(selected_bytes_of_piece(&pmap, 0), 64);
+        assert_eq!(selected_bytes_of_piece(&pmap, 1), 36);
+        let files_mixed = vec![
+            BtFile {
+                path: "a.bin".into(),
+                size: 64,
+                selected: false,
+            },
+            BtFile {
+                path: "b.bin".into(),
+                size: 64,
+                selected: true,
+            },
+        ];
+        let pmap2 = PieceMap::new(&files_mixed, 64);
+        assert_eq!(selected_bytes_of_piece(&pmap2, 0), 0);
+        assert_eq!(selected_bytes_of_piece(&pmap2, 1), 64);
+    }
+
+    #[test]
+    fn gap112_pieceio_partial_piece_list_excludes_done_and_sorts() {
+        let mut partial: PartialPieces = HashMap::new();
+        partial.insert(3, BTreeMap::new());
+        partial.insert(1, BTreeMap::new());
+        partial.insert(2, BTreeMap::new());
+        let mut done: HashSet<u32> = HashSet::new();
+        done.insert(2);
+        assert_eq!(partial_piece_list(&partial, &done), vec![1, 3]);
+        assert_eq!(partial_piece_list(&partial, &HashSet::new()), vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn gap112_pieceio_inflight_piece_list_dedup_filters_sorts() {
+        let mut c1 = new_conn_stat("10.0.0.1:1".into());
+        let mut c2 = new_conn_stat("10.0.0.2:1".into());
+        let now = std::time::Instant::now();
+        c1.inflight.insert((0, 0), (16, now));
+        c1.inflight.insert((1, 0), (16, now));
+        c2.inflight.insert((1, 0), (16, now));
+        c2.inflight.insert((2, 0), (16, now));
+        let mut conns: HashMap<usize, ConnStat> = HashMap::new();
+        conns.insert(0, c1);
+        conns.insert(1, c2);
+        let mut done: HashSet<u32> = HashSet::new();
+        done.insert(2);
+        assert_eq!(inflight_piece_list(&conns, &done), vec![0, 1]);
+        assert_eq!(inflight_piece_list(&conns, &HashSet::new()), vec![0, 1, 2]);
+        assert_eq!(
+            inflight_piece_list(&HashMap::new(), &done),
+            Vec::<u32>::new()
+        );
+    }
+
+    #[test]
+    fn gap112_pieceio_uploaded_total_sums_all_conns() {
+        let mut c1 = new_conn_stat("10.0.0.1:1".into());
+        c1.cum_up = 5;
+        let mut c2 = new_conn_stat("10.0.0.2:1".into());
+        c2.cum_up = 7;
+        let mut conns: HashMap<usize, ConnStat> = HashMap::new();
+        conns.insert(0, c1);
+        conns.insert(1, c2);
+        assert_eq!(uploaded_total(&conns), 12);
+        assert_eq!(uploaded_total(&HashMap::new()), 0);
+    }
+
+    #[test]
+    fn gap112_pieceio_all_selected_done_requires_coverage_and_completion() {
+        let files = vec![BtFile {
+            path: "a.bin".into(),
+            size: 128,
+            selected: true,
+        }];
+        let pmap = PieceMap::new(&files, 64);
+        let mut done: HashSet<u32> = HashSet::new();
+        assert!(!all_selected_done(&done, &pmap));
+        done.insert(0);
+        assert!(!all_selected_done(&done, &pmap));
+        done.insert(1);
+        assert!(all_selected_done(&done, &pmap));
+        let files_none = vec![BtFile {
+            path: "a.bin".into(),
+            size: 64,
+            selected: false,
+        }];
+        let pmap_none = PieceMap::new(&files_none, 64);
+        let mut done_all: HashSet<u32> = HashSet::new();
+        done_all.insert(0);
+        assert!(!all_selected_done(&done_all, &pmap_none));
+    }
+
+    #[test]
+    fn gap112_pieceio_verify_piece_rejects_wrong_hash_and_out_of_range() {
+        let data: Vec<u8> = (0..128u32).map(|i| (i % 251) as u8).collect();
+        let meta = gap_meta(&data, 64);
+        assert!(verify_piece(&data[0..64], &meta, 0));
+        let mut bad = data[0..64].to_vec();
+        bad[0] ^= 0xFF;
+        assert!(!verify_piece(&bad, &meta, 0));
+        assert!(!verify_piece(&data[64..128], &meta, 0));
+        let n = meta.pieces.len() as u32;
+        assert!(!verify_piece(&data[0..64], &meta, n));
+    }
+
+    #[tokio::test]
+    async fn gap112_pieceio_read_verify_piece_from_disk_roundtrip() {
+        let data: Vec<u8> = (0..128u32).map(|i| (i % 251) as u8).collect();
+        let meta = gap_meta(&data, 64);
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-gap112-disk");
+        let file_path = dir.join("gap112.bin");
+        std::fs::write(&file_path, &data).unwrap();
+        let files = vec![BtFile {
+            path: "gap112.bin".into(),
+            size: 128,
+            selected: true,
+        }];
+        let pmap = PieceMap::new(&files, 64);
+        let fh = tokio::fs::File::open(&file_path).await.unwrap();
+        let mut handles: HashMap<usize, tokio::fs::File> = HashMap::new();
+        handles.insert(0, fh);
+        let buf = read_piece_from_disk(&handles, &pmap, 0)
+            .await
+            .expect("选中覆盖的 piece 可读");
+        assert_eq!(buf, data[0..64].to_vec());
+        assert!(verify_piece_from_disk(&handles, &pmap, 0, &meta).await);
+        std::fs::write(&file_path, vec![0u8; 128]).unwrap();
+        assert!(
+            !verify_piece_from_disk(&handles, &pmap, 0, &meta).await,
+            "盘上数据损坏 → 校验失败"
+        );
+        let empty: HashMap<usize, tokio::fs::File> = HashMap::new();
+        let err = read_piece_from_disk(&empty, &pmap, 0).await;
+        assert!(err.is_err(), "无选中文件句柄 → 读盘失败");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn gap112_pieceio_claimed_blocks_merges_inflight_and_partial() {
+        let mut c1 = new_conn_stat("10.0.0.1:1".into());
+        let mut c2 = new_conn_stat("10.0.0.2:1".into());
+        let now = std::time::Instant::now();
+        c1.inflight.insert((0, 0), (16, now));
+        c1.inflight.insert((1, 0), (16, now));
+        c2.inflight.insert((2, 0), (16, now));
+        let mut conns: HashMap<usize, ConnStat> = HashMap::new();
+        conns.insert(0, c1);
+        conns.insert(1, c2);
+        let mut partial: PartialPieces = HashMap::new();
+        let mut blocks = BTreeMap::new();
+        blocks.insert(100u32, vec![9u8]);
+        partial.insert(5, blocks);
+        let claimed = claimed_blocks(&conns, &partial);
+        assert!(claimed.contains(&(0, 0)));
+        assert!(claimed.contains(&(1, 0)));
+        assert!(claimed.contains(&(2, 0)));
+        assert!(claimed.contains(&(5, 100)));
+        assert_eq!(claimed.len(), 4);
+    }
+
+    #[tokio::test]
+    async fn gap112_pieceio_write_piece_to_files_roundtrip_multi_file() {
+        let data: Vec<u8> = (0..128u32).map(|i| (i % 251) as u8).collect();
+        let files = vec![
+            BtFile {
+                path: "a.bin".into(),
+                size: 64,
+                selected: true,
+            },
+            BtFile {
+                path: "b.bin".into(),
+                size: 64,
+                selected: true,
+            },
+        ];
+        let pmap = PieceMap::new(&files, 64);
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-gap112-wp");
+        let mut handles: HashMap<usize, tokio::fs::File> = HashMap::new();
+        for (fi, f) in files.iter().enumerate() {
+            let fh = open_selected_file_handle(&dir.to_string_lossy(), f)
+                .await
+                .expect("句柄可开");
+            handles.insert(fi, fh);
+        }
+        assert!(write_piece_to_files(&mut handles, &pmap, 0, &data[0..64]).await);
+        assert!(write_piece_to_files(&mut handles, &pmap, 1, &data[64..128]).await);
+        assert_eq!(
+            std::fs::read(dir.join("a.bin")).unwrap(),
+            data[0..64].to_vec()
+        );
+        assert_eq!(
+            std::fs::read(dir.join("b.bin")).unwrap(),
+            data[64..128].to_vec()
+        );
+        let mut empty: HashMap<usize, tokio::fs::File> = HashMap::new();
+        assert!(
+            write_piece_to_files(&mut empty, &pmap, 0, &data[0..64]).await,
+            "无句柄面为空操作返回真"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn gap112_pieceio_open_selected_file_handle_creates_parents_sets_len() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-gap112-open");
+        let f = BtFile {
+            path: "sub/dir/gap112.bin".into(),
+            size: 77,
+            selected: true,
+        };
+        let fh = open_selected_file_handle(&dir.to_string_lossy(), &f)
+            .await
+            .expect("父目录自动创建后句柄可开");
+        assert_eq!(fh.metadata().await.unwrap().len(), 77);
+        assert!(dir.join("sub/dir/gap112.bin").exists(), "父目录已创建");
+        drop(fh);
+        let f0 = BtFile {
+            path: "zero.bin".into(),
+            size: 0,
+            selected: true,
+        };
+        let fh0 = open_selected_file_handle(&dir.to_string_lossy(), &f0)
+            .await
+            .expect("零尺寸句柄可开");
+        assert_eq!(fh0.metadata().await.unwrap().len(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn gap112_pieceio_recompute_downloaded_sums_selected_bytes() {
+        let files = vec![BtFile {
+            path: "a.bin".into(),
+            size: 128,
+            selected: true,
+        }];
+        let pmap = PieceMap::new(&files, 64);
+        let mut done: HashSet<u32> = HashSet::new();
+        assert_eq!(recompute_downloaded(&done, &pmap), 0);
+        done.insert(0);
+        done.insert(1);
+        assert_eq!(recompute_downloaded(&done, &pmap), 128);
+    }
+
+    #[test]
+    fn gap112_pieceio_bitfield_bytes_boundary_i_eq_bytes() {
+        let mut done: HashSet<u32> = HashSet::new();
+        done.insert(16);
+        assert_eq!(bitfield_bytes(&done, 16), vec![0, 0]);
+    }
+
+    #[test]
+    fn gap112_pieceio_save_bt_sidecar_full_filters_done_and_roundtrips() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-gap112-scf");
+        let path = dir.join("t.ezr");
+        let path_s = path.to_string_lossy().into_owned();
+        let mut done: HashSet<u32> = HashSet::new();
+        done.insert(1);
+        let mut partial: PartialPieces = HashMap::new();
+        let mut b1 = BTreeMap::new();
+        b1.insert(0u32, vec![1u8, 2, 3]);
+        let mut b2 = BTreeMap::new();
+        b2.insert(0u32, vec![4u8, 5, 6]);
+        partial.insert(1, b1);
+        partial.insert(2, b2);
+        save_bt_sidecar_full(&path_s, &done, &partial);
+        let sc = crate::model::BtSidecar::load_full(&path_s).expect("full sidecar 可回读");
+        assert_eq!(sc.done_pieces, vec![1]);
+        let pieces: Vec<u32> = sc.partial_pieces.iter().map(|p| p.piece).collect();
+        assert_eq!(pieces, vec![2], "已完成 piece 的 partial 项被过滤");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn gap112_pieceio_write_piece_to_files_readonly_handle_reports_false() {
+        let data: Vec<u8> = (0..128u32).map(|i| (i % 251) as u8).collect();
+        let files = vec![BtFile {
+            path: "a.bin".into(),
+            size: 128,
+            selected: true,
+        }];
+        let pmap = PieceMap::new(&files, 64);
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-gap112-ro");
+        std::fs::write(dir.join("a.bin"), &data).unwrap();
+        let fh = tokio::fs::File::open(dir.join("a.bin")).await.unwrap();
+        let mut handles: HashMap<usize, tokio::fs::File> = HashMap::new();
+        handles.insert(0, fh);
+        assert!(
+            !write_piece_to_files(&mut handles, &pmap, 0, &data[0..64]).await,
+            "只读句柄写失败 → 返回 false"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn gap112_pieceio_open_selected_file_handle_zero_size_preserves_existing() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-gap112-open2");
+        let abs = dir.join("pre.bin");
+        std::fs::write(&abs, vec![7u8; 50]).unwrap();
+        let f = BtFile {
+            path: "pre.bin".into(),
+            size: 0,
+            selected: true,
+        };
+        let fh = open_selected_file_handle(&dir.to_string_lossy(), &f)
+            .await
+            .expect("句柄可开");
+        assert_eq!(
+            fh.metadata().await.unwrap().len(),
+            50,
+            "size=0 不得截断既有文件"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

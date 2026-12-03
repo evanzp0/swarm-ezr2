@@ -3,6 +3,7 @@ pub mod bt;
 pub mod checksum;
 pub mod chunk;
 pub mod config;
+pub mod conns;
 pub mod consistency;
 pub mod idgen;
 pub mod namegen;

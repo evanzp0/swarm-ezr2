@@ -788,3 +788,7 @@ clone 多出历轮全部修复），begin 会话照常建立。
 ## cleaner 重测账轮（2026-12-02）追加
 
 - environment.md — rustup rsproxy 直链 rustup-init 二进制+DIST_SERVER 一站前台装齐（stable 1.100.1+nightly 1.102.0 minimal+rustfmt/clippy/llvm-tools-preview，17MB/s；官方脚本 UPDATE_ROOT 双层路径 404 复现沿袭）+ 度量三件套装机（llvm-cov 0.9.2/mutants 27.1.0 ghfast.top 预编译直链落 ~/.cargo/bin、PMD 7.29.0 zip 落 .tools/pmd-bin-7.29.0，cpd -d --language rust --minimum-tokens 70 阳性对照 EXIT=4）+ 网关长调用取消恢复实例（clippy+全量 test 同调用超窗 context canceled：pkill 残留+git status 核对落盘完好+分块重跑无损）
+
+## architect 轮（20261202）：13 套件终验的磁盘预算
+- 全量终验（bin + 13 集成套件，DEBUG=0）target 峰值约 5.9G，沙箱 10G 盘跑完 13 套件后仅剩 ~139M——**套件批次间必须 cargo clean 或预清**，磁盘满的表象是 "No space left on device" 编译中断（本轮 engine_backfill 与 clippy 终验各中招一次）。度量类命令（PMD CPD / mutants --list）不产生构建产物，排在 cargo clean 之后即可。
+- nightly 1.102.0 + rsproxy 装机复测：rustup nightly --component rustfmt,clippy,llvm-tools-preview 经 RUSTUP_DIST_SERVER=rsproxy 正常；rustup self-update 检查对 rsproxy 报 504（release-stable.toml 缺失）属无害噪音。

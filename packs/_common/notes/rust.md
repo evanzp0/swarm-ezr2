@@ -145,7 +145,10 @@ group_imports = "StdExternalCrate"
   （入口 bin 顶部），不降低 `[lints]` 模板本身。
 - **`cargo fix` 会误删测试专用导入**：cfg(test) 代码使用的符号在非 test 编译下视为
   未使用，`cargo fix` 跑完可能删掉 `use` 导致测试编译失败——跑完 fix 必须再跑一次
-  `cargo test` 兜底（fix 的 diff 也要过目）。
+  `cargo test` 兜底（fix 的 diff 也要过目）。`--all-targets` 也不豁免：fix 按目标
+  独立推进，跨目标的 cfg(test) 引用在单目标 pass 中不可见，产品文件里仅测试引用的
+  导入照样被删（实测：bin pass 删掉 download.rs 测试模块专用导入，挂载 g_v147 时
+  编译炸）；fix 后以 `cargo build --all-targets` 复核再进流程。
 - **rustc 1.87+ 的 `u64::is_multiple_of`** 可替换 `x % m == 0`（clippy manual_is_multiple_of
   会提示）；`checked_div` 用于除数可能为 0 的展示算术。
 

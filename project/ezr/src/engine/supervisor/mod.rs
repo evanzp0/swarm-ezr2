@@ -253,6 +253,13 @@ pub(super) mod tests {
         }
     }
 
+    fn assert_file_filled(dir: &std::path::Path, total: u64, msg: &str) {
+        let data = std::fs::read(dir.join("f.bin")).unwrap();
+        let mut expect = vec![0u8; total as usize];
+        fill(&mut expect, 0);
+        assert_eq!(data, expect, "{msg}");
+    }
+
     pub(super) fn mock_server(total: u64, opts: Vec<(String, String)>) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap().to_string();
@@ -1488,10 +1495,7 @@ pub(super) mod tests {
         let spec = spec_for(9, &origin, dir.to_str().unwrap(), 2, None);
         let (_cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 60);
         pump_until_done(&mut rx, deadline).await;
-        let data = std::fs::read(dir.join("f.bin")).expect("完成文件在位");
-        let mut expect = vec![0u8; total as usize];
-        fill(&mut expect, 0);
-        assert_eq!(data, expect, "经重定向链路下载内容完整");
+        assert_file_filled(&dir, total, "经重定向链路下载内容完整");
         assert!(
             hits.load(Ordering::Relaxed) >= 2,
             "每个数据请求都从原始 URL 独立跟跳转（探测 1 + 数据请求 ≥1，got {}）",
@@ -1514,10 +1518,7 @@ pub(super) mod tests {
         let spec = sidecar_spec(10, &origin, &dir, 1);
         let (_cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 60);
         pump_until_done(&mut rx, deadline).await;
-        let data = std::fs::read(dir.join("f.bin")).expect("完成文件在位");
-        let mut expect = vec![0u8; total as usize];
-        fill(&mut expect, 0);
-        assert_eq!(data, expect, "续传后文件字节完整");
+        assert_file_filled(&dir, total, "续传后文件字节完整");
         assert_eq!(
             hits.load(Ordering::Relaxed),
             2,
@@ -1579,10 +1580,7 @@ pub(super) mod tests {
             }
         }
         assert!(done, "暂停恢复应完成");
-        let data = std::fs::read(dir.join("f.bin")).expect("完成文件在位");
-        let mut expect = vec![0u8; total as usize];
-        fill(&mut expect, 0);
-        assert_eq!(data, expect, "恢复后文件字节完整");
+        assert_file_filled(&dir, total, "恢复后文件字节完整");
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1632,10 +1630,7 @@ pub(super) mod tests {
         let (_tx2, mut rx2, deadline2) = launch_spec_with(spec2, throttle_free(), 40);
         let done = wait_download_done(&mut rx2, deadline2).await;
         assert!(done, "norange 恢复应经 fresh 单流完成（不 200 循环）");
-        let data = std::fs::read(dir.join("f.bin")).expect("完成文件在位");
-        let mut expect = vec![0u8; total as usize];
-        fill(&mut expect, 0);
-        assert_eq!(data, expect, "恢复后文件字节完整");
+        assert_file_filled(&dir, total, "恢复后文件字节完整");
         std::fs::remove_dir_all(&dir).ok();
     }
 

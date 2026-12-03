@@ -674,20 +674,24 @@ mod proxy_tests {
         (c, s)
     }
 
+    fn http_client_with_dispatch(auth: Auth) -> (std::net::TcpStream, tokio::task::JoinHandle<()>) {
+        let (client, server) = tcp_pair();
+        let log = log_quiet();
+        let server = to_tokio(server);
+        let h = tokio::spawn(async move { dispatch_http(server, &auth, log).await });
+        let client = client;
+        client
+            .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
+        (client, h)
+    }
+
     #[test]
     fn dispatch_http_forwards_rewrites_and_relays() {
         block_on(async {
             let (up_port, upstream) =
                 stub_upstream(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
-            let (client, server) = tcp_pair();
-            let log = log_quiet();
-            let server = to_tokio(server);
-            let no_auth: Auth = None;
-            let h = tokio::spawn(async move { dispatch_http(server, &no_auth, log).await });
-            let mut client = client;
-            client
-                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
-                .unwrap();
+            let (mut client, h) = http_client_with_dispatch(None);
             client
                 .write_all(
                     format!("GET http://127.0.0.1:{up_port}/f.bin HTTP/1.1\r\nHost: x\r\n\r\n")
@@ -714,15 +718,7 @@ mod proxy_tests {
     fn dispatch_connect_establishes_and_tunnels() {
         block_on(async {
             let (up_port, upstream) = stub_upstream(b"tunnel-ack");
-            let (client, server) = tcp_pair();
-            let log = log_quiet();
-            let server = to_tokio(server);
-            let no_auth: Auth = None;
-            let h = tokio::spawn(async move { dispatch_http(server, &no_auth, log).await });
-            let mut client = client;
-            client
-                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
-                .unwrap();
+            let (mut client, h) = http_client_with_dispatch(None);
             client
                 .write_all(format!("CONNECT 127.0.0.1:{up_port} HTTP/1.1\r\n\r\n").as_bytes())
                 .unwrap();
@@ -748,15 +744,7 @@ mod proxy_tests {
     #[test]
     fn dispatch_non_http_target_is_400() {
         block_on(async {
-            let (client, server) = tcp_pair();
-            let log = log_quiet();
-            let server = to_tokio(server);
-            let no_auth: Auth = None;
-            let h = tokio::spawn(async move { dispatch_http(server, &no_auth, log).await });
-            let mut client = client;
-            client
-                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
-                .unwrap();
+            let (mut client, h) = http_client_with_dispatch(None);
             client.write_all(b"GET ftp://h/x HTTP/1.1\r\n\r\n").unwrap();
             client.shutdown(std::net::Shutdown::Write).unwrap();
             let mut resp = Vec::new();
@@ -769,15 +757,7 @@ mod proxy_tests {
     #[test]
     fn dispatch_unreachable_upstream_is_502() {
         block_on(async {
-            let (client, server) = tcp_pair();
-            let log = log_quiet();
-            let server = to_tokio(server);
-            let no_auth: Auth = None;
-            let h = tokio::spawn(async move { dispatch_http(server, &no_auth, log).await });
-            let mut client = client;
-            client
-                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
-                .unwrap();
+            let (mut client, h) = http_client_with_dispatch(None);
             client
                 .write_all(b"GET http://127.0.0.1:1/x HTTP/1.1\r\n\r\n")
                 .unwrap();

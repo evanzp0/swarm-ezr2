@@ -11,7 +11,7 @@ use super::{
     MAGENTA, PINK, SEL_BG,
 };
 use crate::app::{App, Panel, SbKey};
-use crate::engine::ConnActivity;
+use crate::model::conns::ConnActivity;
 
 /// BT 九列数据宽（FR-02-33 v1.17：地址 18 / 标志 4 / 下载速度 12 / 上传速度 12 /
 /// 累计下载 10 / 累计上传 10 / 客户端 34 / 相关度 7 / 协议 8）。

@@ -737,3 +737,520 @@ pub(super) fn announce_url(u: &TrackerUrl) -> String {
         TrackerUrl::Udp(s) => s.clone(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+    use std::net::IpAddr;
+
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    use super::super::conn::{new_conn_stat, ConnStat, PeerCandidate};
+    use super::super::pieceio::fill_peer_slots;
+    use super::super::tests::*;
+    use super::*;
+    use crate::engine::Throttle;
+    use crate::model::BtFile;
+
+    /// 本地 ws announce 计数服务器：每收到一条 announce 回一条响应
+    /// （interval/min interval 可配），返回 ws:// 地址供会话连接。
+    pub(crate) async fn ws_announce_counter_server(
+        count: Arc<std::sync::atomic::AtomicUsize>,
+        interval: u32,
+        min_interval: u32,
+    ) -> String {
+        use futures::{SinkExt, StreamExt};
+        use tokio_tungstenite::tungstenite::Message;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let Ok((sock, _)) = listener.accept().await else {
+                return;
+            };
+            let Ok(mut ws) = tokio_tungstenite::accept_async(sock).await else {
+                return;
+            };
+            while let Some(Ok(msg)) = ws.next().await {
+                let Message::Text(t) = msg else {
+                    continue;
+                };
+                let Ok(req) = serde_json::from_str::<serde_json::Value>(&t) else {
+                    continue;
+                };
+                if req.get("action").and_then(|v| v.as_str()) != Some("announce") {
+                    continue;
+                }
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let resp = serde_json::json!({
+                    "action": "announce",
+                    "info_hash": req["info_hash"],
+                    "interval": interval,
+                    "min interval": min_interval,
+                    "complete": 1,
+                    "incomplete": 0,
+                    "peers": []
+                });
+                if ws.send(Message::Text(resp.to_string())).await.is_err() {
+                    break;
+                }
+            }
+        });
+        format!("ws://{addr}/announce")
+    }
+
+    pub(crate) fn ws_test_ctx(reannounce: Arc<tokio::sync::Notify>) -> AnnounceCtx {
+        AnnounceCtx {
+            infohash: [7u8; 20],
+            peer_id: [8u8; 20],
+            port: 6881,
+            client: reqwest::Client::new(),
+            numwant: 50,
+            live: Arc::new(std::sync::Mutex::new(LiveStats::default())),
+            completed_notify: Arc::new(tokio::sync::Notify::new()),
+            reannounce_notify: reannounce,
+            backoff_start_secs: 8,
+            backoff_cap_secs: 60,
+            udp_base_timeout_secs: 2,
+            udp_retries: 2,
+            signals: Arc::new(std::sync::Mutex::new(SignalState::default())),
+            rtc_tx: mpsc::channel(4).0,
+            transports: PeerTransports {
+                tcp: true,
+                webrtc: false,
+            },
+            rtc_retry_base_secs: 5,
+            rtc_retry_cap_secs: 60,
+        }
+    }
+
+    pub(crate) async fn wait_announce_count(count: &Arc<std::sync::atomic::AtomicUsize>, n: usize) {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while count.load(std::sync::atomic::Ordering::SeqCst) < n {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "announce 计数未达 {n}"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    #[tokio::test]
+    pub(crate) async fn ws_tracker_session_reannounces_immediately_on_grow_notify() {
+        // bug28③：扩容触发 reannounce_notify → ws 会话不等 interval（120s），
+        // 立即重发 announce（携带新 offers 重连 shed 的 peer）。
+        let count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let url = ws_announce_counter_server(count.clone(), 120, 0).await;
+        let reannounce = Arc::new(tokio::sync::Notify::new());
+        let sess = {
+            let reannounce = Arc::clone(&reannounce);
+            tokio::spawn(async move {
+                let ctx = ws_test_ctx(reannounce);
+                let (tx, _rx) = mpsc::channel::<TrackerReport>(32);
+                let _ = ws_tracker_session(&url, &ctx, &tx).await;
+            })
+        };
+        wait_announce_count(&count, 1).await;
+        let t1 = tokio::time::Instant::now();
+        reannounce.notify_waiters();
+        wait_announce_count(&count, 2).await;
+        assert!(
+            t1.elapsed() < Duration::from_secs(4),
+            "notify 后应立即 re-announce，实际 {:?}",
+            t1.elapsed()
+        );
+        sess.abort();
+    }
+
+    #[tokio::test]
+    pub(crate) async fn ws_tracker_session_reannounce_respects_min_interval() {
+        // min_interval=60：即使收到 notify，也不得早于 min_interval 提前 announce。
+        let count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let url = ws_announce_counter_server(count.clone(), 120, 60).await;
+        let reannounce = Arc::new(tokio::sync::Notify::new());
+        let sess = {
+            let reannounce = Arc::clone(&reannounce);
+            tokio::spawn(async move {
+                let ctx = ws_test_ctx(reannounce);
+                let (tx, _rx) = mpsc::channel::<TrackerReport>(32);
+                let _ = ws_tracker_session(&url, &ctx, &tx).await;
+            })
+        };
+        wait_announce_count(&count, 1).await;
+        reannounce.notify_waiters();
+        tokio::time::sleep(Duration::from_millis(2500)).await;
+        assert_eq!(
+            count.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "min_interval 未到不得提前 announce"
+        );
+        sess.abort();
+    }
+
+    #[tokio::test]
+    pub(crate) async fn fill_peer_slots_redials_immediately_when_no_connections() {
+        let spec = spec_for_fill_test(4);
+        let shared = shared_for_fill_test();
+        let (tx, mut rx) = mpsc::channel(8);
+        let peer_id = [0u8; 20];
+        let dl_flow = std::sync::Arc::new(DlFlow {
+            global: std::sync::Arc::new(Throttle::new(0)),
+            task: std::sync::Arc::new(Throttle::new(0)),
+        });
+        let mut conns: HashMap<usize, ConnStat> = HashMap::new();
+        let mut candidates: HashMap<(IpAddr, u16), PeerCandidate> = HashMap::new();
+        candidates.insert(
+            ("10.0.0.9".parse().unwrap(), 51413),
+            PeerCandidate {
+                fails: 5,
+                last_try: Some(std::time::Instant::now() - Duration::from_millis(1100)),
+            },
+        );
+        let mut next_conn = 0usize;
+        fill_peer_slots(
+            &spec,
+            &peer_id,
+            &tx,
+            &shared,
+            &mut conns,
+            &mut candidates,
+            &mut next_conn,
+            &dl_flow,
+        );
+        assert_eq!(
+            conns.len(),
+            1,
+            "零连接紧急重拨：深退避候选在 1s 后立即拨出（非紧急口径需 120s）"
+        );
+        let _ = rx.try_recv();
+    }
+
+    #[tokio::test]
+    pub(crate) async fn fill_peer_slots_respects_cooldown_when_connections_remain() {
+        let spec = spec_for_fill_test(4);
+        let shared = shared_for_fill_test();
+        let (tx, mut rx) = mpsc::channel(8);
+        let peer_id = [0u8; 20];
+        let dl_flow = std::sync::Arc::new(DlFlow {
+            global: std::sync::Arc::new(Throttle::new(0)),
+            task: std::sync::Arc::new(Throttle::new(0)),
+        });
+        let mut conns: HashMap<usize, ConnStat> = HashMap::new();
+        conns.insert(7, new_conn_stat("10.0.0.1:51413".into()));
+        let mut candidates: HashMap<(IpAddr, u16), PeerCandidate> = HashMap::new();
+        candidates.insert(
+            ("10.0.0.9".parse().unwrap(), 51413),
+            PeerCandidate {
+                fails: 5,
+                last_try: Some(std::time::Instant::now()),
+            },
+        );
+        let mut next_conn = 0usize;
+        fill_peer_slots(
+            &spec,
+            &peer_id,
+            &tx,
+            &shared,
+            &mut conns,
+            &mut candidates,
+            &mut next_conn,
+            &dl_flow,
+        );
+        assert_eq!(
+            conns.len(),
+            1,
+            "仍有连接时保持退避节奏，不因紧急口径提前重拨"
+        );
+        let _ = rx.try_recv();
+    }
+
+    #[tokio::test]
+    pub(crate) async fn fill_peer_slots_dials_same_ip_different_endpoint() {
+        let spec = spec_for_fill_test(4);
+        let shared = shared_for_fill_test();
+        let (tx, mut rx) = mpsc::channel(8);
+        let peer_id = [0u8; 20];
+        let dl_flow = std::sync::Arc::new(DlFlow {
+            global: std::sync::Arc::new(Throttle::new(0)),
+            task: std::sync::Arc::new(Throttle::new(0)),
+        });
+        let mut conns: HashMap<usize, ConnStat> = HashMap::new();
+        conns.insert(7, new_conn_stat("127.0.0.1:17920".into()));
+        let mut candidates: HashMap<(IpAddr, u16), PeerCandidate> = HashMap::new();
+        candidates.insert(
+            ("127.0.0.1".parse().unwrap(), 17903),
+            PeerCandidate {
+                fails: 0,
+                last_try: None,
+            },
+        );
+        let mut next_conn = 0usize;
+        fill_peer_slots(
+            &spec,
+            &peer_id,
+            &tx,
+            &shared,
+            &mut conns,
+            &mut candidates,
+            &mut next_conn,
+            &dl_flow,
+        );
+        assert_eq!(
+            conns.len(),
+            2,
+            "同 IP 不同端口的 seeder 候选不被已有连接阻断（反 60s 死区）"
+        );
+        let _ = rx.try_recv();
+    }
+
+    #[tokio::test]
+    pub(crate) async fn fill_peer_slots_skips_connected_endpoint() {
+        let spec = spec_for_fill_test(4);
+        let shared = shared_for_fill_test();
+        let (tx, mut rx) = mpsc::channel(8);
+        let peer_id = [0u8; 20];
+        let dl_flow = std::sync::Arc::new(DlFlow {
+            global: std::sync::Arc::new(Throttle::new(0)),
+            task: std::sync::Arc::new(Throttle::new(0)),
+        });
+        let mut conns: HashMap<usize, ConnStat> = HashMap::new();
+        conns.insert(7, new_conn_stat("127.0.0.1:17903".into()));
+        let mut candidates: HashMap<(IpAddr, u16), PeerCandidate> = HashMap::new();
+        candidates.insert(
+            ("127.0.0.1".parse().unwrap(), 17903),
+            PeerCandidate {
+                fails: 0,
+                last_try: None,
+            },
+        );
+        let mut next_conn = 0usize;
+        fill_peer_slots(
+            &spec,
+            &peer_id,
+            &tx,
+            &shared,
+            &mut conns,
+            &mut candidates,
+            &mut next_conn,
+            &dl_flow,
+        );
+        assert_eq!(
+            conns.len(),
+            1,
+            "同端点已有连接时不重复拨出（同一客户端单连接）"
+        );
+        let _ = rx.try_recv();
+    }
+
+    #[test]
+    fn gap112_trackpool_announce_url_passthrough_all_variants() {
+        assert_eq!(
+            announce_url(&TrackerUrl::Http("http://a/ann".into())),
+            "http://a/ann"
+        );
+        assert_eq!(
+            announce_url(&TrackerUrl::Ws("ws://b/ann".into())),
+            "ws://b/ann"
+        );
+        assert_eq!(
+            announce_url(&TrackerUrl::Udp("udp://c:80/ann".into())),
+            "udp://c:80/ann"
+        );
+    }
+
+    #[test]
+    fn gap112_trackpool_live_snapshot_reads_live_counters() {
+        let live = Arc::new(std::sync::Mutex::new(LiveStats::default()));
+        assert_eq!(live_snapshot(&live), (0, 0, 0));
+        {
+            let mut st = live.lock().unwrap();
+            st.uploaded = 11;
+            st.downloaded = 22;
+            st.left = 33;
+        }
+        assert_eq!(live_snapshot(&live), (11, 22, 33));
+    }
+
+    #[tokio::test]
+    async fn gap112_trackpool_spawn_stopped_announce_reaches_ws_server() {
+        let count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let url = gap_ws_announce_server(count.clone()).await;
+        let meta = gap_meta(&[0u8; 64], 64);
+        let files = vec![BtFile {
+            path: "gap112.bin".into(),
+            size: 64,
+            selected: true,
+        }];
+        let spec = gap_spec(meta, files, "/tmp/gap112-stopped");
+        let shared = Arc::new(EngineShared::for_test());
+        spawn_stopped_announce(
+            &[TrackerUrl::Ws(url)],
+            &spec,
+            &GAP112_PEER_ID,
+            6881,
+            &shared,
+            0,
+            0,
+            0,
+        );
+        gap_wait_count(&count, 1).await;
+    }
+
+    #[tokio::test]
+    async fn gap112_trackpool_spawn_outgoing_peer_live_endpoint_no_immediate_close() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let _accept = tokio::spawn(async move {
+            let _ = listener.accept().await;
+        });
+        let meta = gap_meta(&[0u8; 64], 64);
+        let files = vec![BtFile {
+            path: "gap112.bin".into(),
+            size: 64,
+            selected: true,
+        }];
+        let spec = gap_spec(meta, files, "/tmp/gap112-outgoing");
+        let (tx, mut rx) = mpsc::channel(8);
+        spawn_outgoing_peer(
+            7,
+            PeerAddr {
+                ip: "127.0.0.1".parse().unwrap(),
+                port,
+            },
+            &spec,
+            &GAP112_PEER_ID,
+            tx,
+            gap_dl_flow(),
+        );
+        let first = tokio::time::timeout(Duration::from_millis(2500), rx.recv()).await;
+        if let Ok(Some((_, PeerIn::Closed { reason }))) = first {
+            assert_ne!(reason, "连接失败", "活端点不得走连接失败臂");
+        }
+    }
+
+    #[tokio::test]
+    async fn gap112_trackpool_spawn_incoming_peer_emits_connected_on_handshake() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let meta = gap_meta(&[0u8; 64], 64);
+        let files = vec![BtFile {
+            path: "gap112.bin".into(),
+            size: 64,
+            selected: true,
+        }];
+        let spec = gap_spec(meta, files, "/tmp/gap112-incoming");
+        let (tx, mut rx) = mpsc::channel(8);
+        let keep = tokio::spawn(async move {
+            let mut cli = tokio::net::TcpStream::connect(addr).await.unwrap();
+            let mut hs = Vec::new();
+            hs.push(19u8);
+            hs.extend_from_slice(b"BitTorrent protocol");
+            hs.extend_from_slice(&[0u8; 8]);
+            hs.extend_from_slice(&spec.meta.infohash);
+            hs.extend_from_slice(&GAP112_REMOTE_ID);
+            let _ = cli.write_all(&hs).await;
+            tokio::time::sleep(Duration::from_secs(4)).await;
+            drop(cli);
+        });
+        let accepted = tokio::time::timeout(Duration::from_secs(3), listener.accept())
+            .await
+            .expect("接受入连超时")
+            .expect("accept 失败");
+        spawn_incoming_peer(
+            9,
+            accepted.0,
+            accepted.1,
+            &spec,
+            &GAP112_PEER_ID,
+            tx,
+            gap_dl_flow(),
+        );
+        let got = tokio::time::timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .expect("入连握手事件未达")
+            .expect("通道关闭");
+        let ok =
+            matches!(got, (_, PeerIn::Connected { peer_id, .. }) if peer_id == GAP112_REMOTE_ID);
+        assert!(ok, "入连握手事件应为 Connected 且对端 peer_id 回填");
+        keep.abort();
+    }
+
+    #[tokio::test]
+    async fn gap112_trackpool_ws_process_response_registers_swarm_and_skips_signals() {
+        let ctx = gap_announce_ctx();
+        let count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let url = gap_ws_announce_server(count).await;
+        let mut sess_ws = WsSession::connect(&url).await.expect("ws 会话可建立");
+        let resp = WsAnnounceResponse {
+            peer_ids: vec![[1u8; 20], [2u8; 20], ctx.peer_id],
+            answers: vec![WsSignal {
+                offer_id: "unknown-offer".into(),
+                sdp: "v=0".into(),
+                peer_id: [1u8; 20],
+            }],
+            offers_to_answer: vec![WsSignal {
+                offer_id: "unknown-offer-2".into(),
+                sdp: "v=0".into(),
+                peer_id: [2u8; 20],
+            }],
+            ..Default::default()
+        };
+        ws_process_response(&ctx, &mut sess_ws, &resp).await;
+        let st = ctx.signals.lock().unwrap();
+        assert!(
+            st.swarm_peers.contains(&[1u8; 20]) && st.swarm_peers.contains(&[2u8; 20]),
+            "响应 peer_ids 全量入 swarm 集"
+        );
+        assert!(
+            !st.swarm_peers.contains(&ctx.peer_id),
+            "自身从 swarm 集剔除"
+        );
+        assert!(st.pending_offers.is_empty(), "webrtc 关闭时捎带数组不处理");
+    }
+
+    #[tokio::test]
+    async fn gap112_trackpool_spawn_outgoing_peer_completes_handshake_connected() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let meta = gap_meta(&[0u8; 64], 64);
+        let infohash = meta.infohash;
+        let serve = tokio::spawn(async move {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                return;
+            };
+            let mut hs = [0u8; 68];
+            if sock.read_exact(&mut hs).await.is_err() {
+                return;
+            }
+            let _ = sock
+                .write_all(&gap_hs_bytes(&infohash, &GAP112_REMOTE_ID))
+                .await;
+            tokio::time::sleep(Duration::from_secs(3)).await;
+        });
+        let files = vec![BtFile {
+            path: "gap112.bin".into(),
+            size: 64,
+            selected: true,
+        }];
+        let spec = gap_spec(meta, files, "/tmp/gap112-outgoing2");
+        let (tx, mut rx) = mpsc::channel(8);
+        spawn_outgoing_peer(
+            7,
+            PeerAddr {
+                ip: "127.0.0.1".parse().unwrap(),
+                port,
+            },
+            &spec,
+            &GAP112_PEER_ID,
+            tx,
+            gap_dl_flow(),
+        );
+        let got = tokio::time::timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .expect("出连握手事件未达")
+            .expect("通道关闭");
+        let ok =
+            matches!(got, (_, PeerIn::Connected { peer_id, .. }) if peer_id == GAP112_REMOTE_ID);
+        assert!(ok, "出连握手完成应上报 Connected 且对端 peer_id 回填");
+        serve.abort();
+    }
+}

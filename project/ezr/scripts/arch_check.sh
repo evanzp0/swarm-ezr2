@@ -44,6 +44,9 @@ else
 fi
 
 # 规则 3【依赖方向】ui 不得直接触 engine（展示层经 app 间接消费引擎）
+# architect 本轮（2026-12-02）：ConnActivity（纯数据视图枚举）下沉 model/conns.rs，
+# engine 门面 re-export 保持既有路径，ui/conns.rs 改走 model——历史命中销除，
+# 修复后复跑全绿（依赖方向真修复，非豁免放宽）。
 hit=$(grep -rnE '^[[:space:]]*use[[:space:]]+crate::engine' src/ui/ --include='*.rs' || true)
 if [ -n "$hit" ]; then
   echo "[FAIL] ui 层出现对 engine 的直接依赖（应经 app）:"; echo "$hit"; fails=$((fails+1))

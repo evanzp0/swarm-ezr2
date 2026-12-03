@@ -1207,3 +1207,8 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 ## cleaner 重测账轮（2026-12-02）追加
 
 - testing.md — 集成套件挂载对账口径（#[path] 直挂 cfg(test) 模块按挂载面收编新增 src 测试：config(+6)/plan(+1) 在 hardening 双挂载计双份、其余套件 +9/+7/+0 按包含集；ledger 沿袭数与实测差值先按模块分布对账再定归属——v115 974 为多轮沿袭旧数、实测 1138，共享模块分布与 v147 逐模块一致证非回归）+ from_toml 级错误臂测试口径（toml 字符串值才走 parse_speed_strict：\"512\" 触发整数直取臂、\"kib\" 空数臂、\"-1.5kib\" 非有限臂；seed_exit_rule 空表=any_configured 假臂）+ 集成测试目标名以 tests/ 文件名为准（hardening_v115.rs 无 g_ 前缀，ledger 速记名≠目标名）
+
+## architect 轮（20261202）：Planner 属性测试 + 挂载套件计数不变性
+- **Planner（MDM 移植）状态机属性用「手写 op 序列折叠」而非 prop::state_machine**：生成 Vec<Op>（Assign/Claim/Commit/Release/Absorb）逐 op 折叠，每步断言分区不变式（分段首尾相接恰好覆盖 [0,size)、start≤cursor≤reserved≤end、worker 不重复持有、downloaded=Σ(cursor−start)），收尾做 save→resume 往返（Ok + 进度守恒）；再加「切一刀→存档→resume→持续认领/提交必收尾」的续传收敛属性。proptest 的 prop_assert! 在 helper fn 内使用时 helper 须返回 `Result<(), TestCaseError>`、调用点加 `?`，早退分支显式 `return Ok(())`。
+- **挂载套件测试计数对文件迁移不敏感**：集成套件 #[path] 挂载 bt/mod.rs 全树，产品文件内 cfg(test) 测试随挂载编译运行——同一子树内把测试 fn 从 A 文件搬到 B 文件，套件计数不变（模块路径变、计数不变），可放心做测试就近迁移；跨子树迁移或增删测试 fn 才动对账口径。
+- **Segment::unclaimed 是私有方法**：同 crate 的属性测试读不到，用字段运算（end−reserved）替代；pub(crate) struct 的私有方法对外部模块测试不可见是常态，属性测试写「字段级」断言更稳。

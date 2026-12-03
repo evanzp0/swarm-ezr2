@@ -423,3 +423,724 @@ pub(super) fn conn_views(
     let availability = distributed_copies(conns, covered, done);
     (views, availability)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::super::apply_choker;
+    use super::super::tests::*;
+    use super::*;
+    use crate::model::BtFile;
+
+    #[test]
+    fn picker_prefers_partial_piece_closest_to_completion() {
+        let mut partial: PartialPieces = HashMap::new();
+        partial.insert(3, BTreeMap::from([(0u32, vec![0u8; 16])]));
+        let has: HashSet<u32> = HashSet::from([1, 3]);
+        let done: HashSet<u32> = HashSet::new();
+        let visit = refill_visit_order(&has, &done, &partial, &[1, 3]);
+        assert_eq!(
+            visit.first(),
+            Some(&3),
+            "部分到达的 piece 优先（尽管它在缓存序中靠后）"
+        );
+    }
+
+    #[test]
+    fn idle_conn_without_progress_evicted_after_threshold() {
+        let now = std::time::Instant::now();
+        let mut st = new_conn_stat("10.0.0.9:1".into());
+        st.idle_check = (0, now - std::time::Duration::from_secs(61));
+        assert!(
+            idle_evict_due(&st, now, 60),
+            "零进度 60s 的连接到置换点（同 IP 无用 peer 挡住有价值 seeder 的根因）"
+        );
+        st.cum_down = 4096;
+        refresh_idle(&mut st, now);
+        assert!(!idle_evict_due(&st, now, 60), "有字节进账的连接不置换");
+        let stale_cum = st.cum_down;
+        st.idle_check = (stale_cum, now - std::time::Duration::from_secs(61));
+        assert!(
+            idle_evict_due(&st, now, 60),
+            "有历史进账但 60s 无新增的连接到置换点"
+        );
+        let fresh = new_conn_stat("10.0.0.9:2".into());
+        assert!(!idle_evict_due(&fresh, now, 60), "新连接不置换");
+    }
+
+    #[test]
+    fn inbound_admitted_blocks_same_endpoint_and_cap() {
+        let mut conns: HashMap<usize, ConnStat> = HashMap::new();
+        conns.insert(1, new_conn_stat("127.0.0.1:17903".into()));
+        let same_ep: (IpAddr, u16) = ("127.0.0.1".parse().unwrap(), 17903);
+        assert!(
+            !inbound_admitted(&conns, same_ep, 28),
+            "同端点已有连接时入连拒绝"
+        );
+        let same_ip_other_port: (IpAddr, u16) = ("127.0.0.1".parse().unwrap(), 55555);
+        assert!(
+            inbound_admitted(&conns, same_ip_other_port, 28),
+            "同 IP 不同端口入连放行（多客户端一台机/NAT 共享出口场景）"
+        );
+        let other: (IpAddr, u16) = ("10.0.0.8".parse().unwrap(), 1234);
+        assert!(inbound_admitted(&conns, other, 28), "不同 IP 入连放行");
+        assert!(!inbound_admitted(&conns, other, 1), "容量满时入连拒绝");
+        let unparseable = new_conn_stat("未知地址".into());
+        conns.insert(2, unparseable);
+        assert!(
+            inbound_admitted(&conns, other, 28),
+            "地址不可解析的既有连接不参与端点判定"
+        );
+    }
+
+    #[test]
+    fn picker_rarest_first_among_equally_partial() {
+        let files = vec![BtFile {
+            path: "a.bin".into(),
+            size: 320 * 1024,
+            selected: true,
+        }];
+        let pmap = PieceMap::new(&files, 32 * 1024);
+        let mut cache = PieceOrderCache::new();
+        cache.peer_gained(7);
+        cache.peer_gained(9);
+        cache.peer_gained(7);
+        cache.peer_gained(7);
+        cache.rebuild(&pmap);
+        let pos = |p: u32| cache.order.iter().position(|&x| x == p).unwrap();
+        assert!(
+            pos(9) < pos(7),
+            "稀有度低（副本少）的 piece 先选：9（1 份）在 7（3 份）前"
+        );
+    }
+
+    #[test]
+    fn jitter_is_deterministic_per_seed() {
+        assert_eq!(jitter(7, 42), jitter(7, 42), "同 (piece, seed) 键必须恒定");
+        assert_ne!(jitter(7, 1), jitter(7, 2), "不同种子应产生不同键");
+    }
+
+    #[test]
+    fn piece_order_cache_dirty_on_gain_and_loss() {
+        let files = vec![BtFile {
+            path: "a.bin".into(),
+            size: 64 * 1024,
+            selected: true,
+        }];
+        let pmap = PieceMap::new(&files, 32 * 1024);
+        let mut cache = PieceOrderCache::new();
+        assert!(cache.dirty, "初始即待重建");
+        cache.rebuild(&pmap);
+        assert!(!cache.dirty, "重建后干净");
+        assert!(cache.order.is_empty(), "无人报有的 piece 不进 order");
+        cache.peer_gained(1);
+        assert!(cache.dirty, "Have/Bitfield 报有必须标脏");
+        cache.rebuild(&pmap);
+        assert_eq!(cache.order, vec![1], "重建后纳入新报有 piece");
+        cache.peer_lost(1);
+        assert!(cache.dirty, "连接关闭失去报有必须标脏");
+        cache.rebuild(&pmap);
+        assert!(cache.order.is_empty(), "失去最后报有者后退出 order");
+    }
+
+    #[test]
+    fn piece_order_cache_sequential_mode_sorts_by_index() {
+        // FR-02-39/D76：顺序臂按 piece 索引升序线性领用，稀有度不再参与排序。
+        let files = vec![BtFile {
+            path: "a.bin".into(),
+            size: 96 * 1024,
+            selected: true,
+        }];
+        let pmap = PieceMap::new(&files, 32 * 1024);
+        let mut cache = PieceOrderCache::new();
+        cache.sequential = true;
+        for p in [2u32, 0, 1] {
+            cache.peer_gained(p);
+        }
+        cache.peer_gained(1);
+        cache.peer_gained(1);
+        cache.rebuild(&pmap);
+        assert_eq!(
+            cache.order,
+            vec![0, 1, 2],
+            "顺序臂按索引升序（与稀有度无关）"
+        );
+        cache.sequential = false;
+        cache.dirty = true;
+        cache.rebuild(&pmap);
+        let pos = |p: u32| cache.order.iter().position(|&x| x == p).unwrap();
+        assert!(
+            pos(1) > pos(0) && pos(1) > pos(2),
+            "取消勾选恢复 rarest-first（报有最多者最后领用）"
+        );
+    }
+
+    #[test]
+    fn piece_order_cache_rebuild_rarest_first() {
+        let files = vec![BtFile {
+            path: "a.bin".into(),
+            size: 96 * 1024,
+            selected: true,
+        }];
+        let pmap = PieceMap::new(&files, 32 * 1024);
+        let mut cache = PieceOrderCache::new();
+        for p in [0u32, 1, 2] {
+            cache.peer_gained(p);
+        }
+        cache.peer_gained(1);
+        cache.peer_gained(1);
+        cache.rebuild(&pmap);
+        let pos = |p: u32| cache.order.iter().position(|&x| x == p).unwrap();
+        assert_eq!(cache.order.len(), 3, "全部报有 piece 在 order 中");
+        assert!(
+            pos(0) < pos(1) && pos(2) < pos(1),
+            "副本最少的 piece 先于 3 副本的 piece"
+        );
+    }
+
+    #[test]
+    fn piece_order_cache_rebuild_is_permutation_of_covered() {
+        let files = vec![BtFile {
+            path: "a.bin".into(),
+            size: 256 * 1024,
+            selected: true,
+        }];
+        let pmap = PieceMap::new(&files, 32 * 1024);
+        let mut cache = PieceOrderCache::new();
+        for p in pmap.covered_pieces().iter().copied() {
+            cache.peer_gained(p);
+        }
+        cache.rebuild(&pmap);
+        let mut as_multiset = cache.order.clone();
+        as_multiset.sort_unstable();
+        assert_eq!(
+            as_multiset,
+            pmap.covered_pieces().to_vec(),
+            "重建结果是 covered pieces 的排列（比较器 total order，大输入不 panic）"
+        );
+    }
+
+    #[test]
+    fn refill_visit_order_partial_first_then_cache_order() {
+        let partial: PartialPieces = HashMap::from([
+            (
+                3u32,
+                BTreeMap::from([(0u32, vec![0u8; 16]), (16384u32, vec![0u8; 16])]),
+            ),
+            (5u32, BTreeMap::from([(0u32, vec![0u8; 16])])),
+        ]);
+        let done: HashSet<u32> = HashSet::from([9]);
+        let has: HashSet<u32> = HashSet::from([3, 5, 7, 9]);
+        let cache_order = vec![9u32, 7, 5, 3];
+        let visit = refill_visit_order(&has, &done, &partial, &cache_order);
+        assert_eq!(
+            visit,
+            vec![3, 5, 7],
+            "partial 优先（3 已收 2 块 > 5 的 1 块），缓存序跳过 partial/done"
+        );
+    }
+
+    #[test]
+    fn ema_target_floor_cap_and_rate_scaling() {
+        assert_eq!(
+            ema_target(0, 512),
+            2,
+            "零速率取下限 2（libtorrent min_request_queue）"
+        );
+        assert_eq!(ema_target(16_384, 512), 3, "3s × 16KiB/s ÷ 16KiB = 3");
+        assert_eq!(
+            ema_target(2_621_440, 512),
+            480,
+            "3s × 2.5MiB/s ÷ 16KiB = 480"
+        );
+        assert_eq!(ema_target(52_428_800, 512), 512, "高速率钳上限");
+        assert_eq!(ema_target(2_621_440, 64), 64, "上限钳制生效");
+        assert_eq!(ema_target(2_621_440, 1), 1, "极小上限不被抬升且不 panic");
+    }
+
+    #[test]
+    fn tick_pipeline_slow_start_grows_and_exits_at_plateau() {
+        let mut st = new_conn_stat("10.0.0.1:51413".into());
+        let mut t = std::time::Instant::now();
+        tick_pipeline(&mut st, t, 512);
+        assert_eq!(
+            st.pipe_target, 4,
+            "首个 tick 无进账不退 slow-start（初始深度 = libtorrent 成员初始化 4）"
+        );
+        assert!(st.pipe_slow_start);
+        t += Duration::from_secs(1);
+        st.cum_down = 300_000;
+        tick_pipeline(&mut st, t, 512);
+        assert!(
+            st.pipe_slow_start,
+            "首秒有进账但无上一秒样本不退 slow-start"
+        );
+        t += Duration::from_secs(1);
+        st.cum_down = 700_000;
+        tick_pipeline(&mut st, t, 512);
+        assert!(
+            st.pipe_slow_start,
+            "400KB > 300KB 仍在增长，slow-start 继续"
+        );
+        st.peer_choking = true;
+        t += Duration::from_secs(1);
+        st.cum_down = 703_000;
+        tick_pipeline(&mut st, t, 512);
+        assert!(
+            st.pipe_slow_start,
+            "choke 期间停滞不触发退出口径（对齐 libtorrent !m_peer_choked）"
+        );
+        st.peer_choking = false;
+        t += Duration::from_secs(1);
+        st.cum_down = 704_000;
+        tick_pipeline(&mut st, t, 512);
+        assert!(
+            !st.pipe_slow_start,
+            "未 choke 且增长停滞（1KB ≤ 3KB+5KB）退出 slow-start"
+        );
+        let ema_after = st.pipe_ema;
+        t += Duration::from_secs(1);
+        st.cum_down += 2_621_440;
+        tick_pipeline(&mut st, t, 512);
+        assert_eq!(
+            st.pipe_target,
+            ema_target(ema_after * 4 / 5 + 2_621_440 / 5, 512),
+            "退出后目标 = 3s × EMA ÷ 16KiB（整数均值口径同 libtorrent stat_channel）"
+        );
+    }
+
+    #[test]
+    fn tick_pipeline_ema_stable_under_ui_snapshot_resets() {
+        let mut st = new_conn_stat("10.0.0.1:51413".into());
+        st.pipe_slow_start = false;
+        st.pipe_ema = 2_621_440;
+        let mut t = std::time::Instant::now();
+        t += Duration::from_secs(1);
+        st.cum_down += 2_621_440;
+        tick_pipeline(&mut st, t, 512);
+        st.down_window = (st.cum_down, t);
+        assert_eq!(
+            st.pipe_target, 480,
+            "稳态 2.5MiB/s → 3s 队列深度 480；UI 快照重置 down_window 不影响管线口径"
+        );
+        t += Duration::from_secs(1);
+        tick_pipeline(&mut st, t, 512);
+        st.down_window = (st.cum_down, t);
+        assert_eq!(
+            st.pipe_target, 384,
+            "单秒断流只衰减 1/5（480→384），不再随 UI 窗口重置塌向下限"
+        );
+    }
+
+    #[test]
+    fn progress_emit_due_throttles_bursts() {
+        let t0 = std::time::Instant::now();
+        assert!(!progress_emit_due(t0, t0, 250), "刚发过不再发");
+        assert!(
+            !progress_emit_due(t0, t0 + Duration::from_millis(249), 250),
+            "249ms 内节流"
+        );
+        assert!(
+            progress_emit_due(t0, t0 + Duration::from_millis(250), 250),
+            "250ms 到点放行"
+        );
+    }
+
+    fn interested_conn(addr: &str, cum_down: u64) -> ConnStat {
+        let mut st = new_conn_stat(addr.to_string());
+        st.peer_interested = true;
+        st.cum_down = cum_down;
+        st.tit_prev = (0, std::time::Instant::now() - Duration::from_secs(10));
+        st
+    }
+
+    #[test]
+    fn conn_views_hides_pre_handshake_connections() {
+        // 回归：对方交叉拨入（我们出连的同时对方拨入）在握手完成前以同 IP
+        // 挂在 conns 里；渲染成行就是「同一 peer 两行」。并发 panel 只展示
+        // 已建立（握手完成、peer_id 已知）的连接。
+        let mut conns: HashMap<usize, ConnStat> = HashMap::new();
+        let mut established = new_conn_stat("10.0.0.7:51413".into());
+        established.peer_id = Some([7u8; 20]);
+        conns.insert(1, established);
+        let mut dialing = new_conn_stat("10.0.0.7:53111".into());
+        dialing.peer_id = None;
+        conns.insert(2, dialing);
+        let files = vec![BtFile {
+            path: "a.bin".into(),
+            size: 64 * 1024,
+            selected: true,
+        }];
+        let pmap = PieceMap::new(&files, 32 * 1024);
+        let (views, _availability) =
+            conn_views(&mut conns, pmap.covered_pieces(), &HashSet::new(), None);
+        assert_eq!(
+            views.len(),
+            1,
+            "握手未完成的连接不得出现在并发 panel（同 IP 两行根因）"
+        );
+        assert_eq!(views[0].addr, "10.0.0.7:51413", "保留的是已建立连接");
+    }
+
+    #[test]
+    fn conn_views_relevance_is_missing_overlap_ratio() {
+        // FR-02-36：qBt calcRelevance 同源 =（对端有 ∧ 本端缺失）÷（本端缺失总数）。
+        let covered: Vec<u32> = (0..8).collect(); // 8 piece
+        let mut conns: HashMap<usize, ConnStat> = HashMap::new();
+        let mut peer = new_conn_stat("10.0.0.1:6881".into());
+        peer.peer_id = Some([1u8; 20]);
+        // 对端持有 {0,1,2,3}；本端缺失全部 8 → 相关度 4/8 = 0.5
+        peer.has = covered[..4].iter().copied().collect();
+        conns.insert(1, peer);
+        let done = HashSet::new();
+        let (views, _) = conn_views(&mut conns, &covered, &done, None);
+        assert_eq!(views[0].relevance, 0.5, "对端有∧本端缺 ÷ 本端缺: 4/8");
+        // 本端已有 {0,1}（缺失 {2..8} 共 6）→ 交集 {2,3} = 2 → 2/6 ≈ 0.3333
+        let done: HashSet<u32> = [0u32, 1].into_iter().collect();
+        let (views, _) = conn_views(&mut conns, &covered, &done, None);
+        assert!(
+            (views[0].relevance - 2.0 / 6.0).abs() < 1e-9,
+            "缺失收缩后相关度 2/6: {}",
+            views[0].relevance
+        );
+        // 对端持有全部 → 1.0
+        let mut conns: HashMap<usize, ConnStat> = HashMap::new();
+        let mut full = new_conn_stat("10.0.0.2:6881".into());
+        full.peer_id = Some([2u8; 20]);
+        full.has = covered.iter().copied().collect();
+        conns.insert(1, full);
+        let (views, _) = conn_views(&mut conns, &covered, &HashSet::new(), None);
+        assert!((views[0].relevance - 1.0).abs() < 1e-9, "全持有 → 1.0");
+    }
+
+    #[test]
+    fn conn_views_relevance_zero_when_seeding() {
+        // FR-02-36：本端无缺失（做种/已完成下载）时相关度恒 0（分母 0）。
+        let covered: Vec<u32> = (0..2).collect();
+        let mut conns: HashMap<usize, ConnStat> = HashMap::new();
+        let mut peer = new_conn_stat("10.0.0.3:6881".into());
+        peer.peer_id = Some([3u8; 20]);
+        peer.has = [0u32].into_iter().collect();
+        conns.insert(1, peer);
+        let done: HashSet<u32> = covered.iter().copied().collect();
+        let (views, _) = conn_views(&mut conns, &covered, &done, None);
+        assert_eq!(views[0].relevance, 0.0, "做种中相关度恒 0");
+    }
+
+    #[test]
+    fn distributed_copies_follows_d74_formula() {
+        // FR-02-37/D74③：健康度 = 计数最小值 + 连接种子数
+        // +（计数超出最小值的 piece 数 ÷ 总 piece 数）。
+        // 场景：2 piece；本端无、1 个种子（全持有）、1 个普通 peer 持有 piece 0。
+        //   计数（非种子 peer + 本端）：piece0 = 1、piece1 = 0 → min 0；种子 1；
+        //   超出 min 的 piece 数 = 1 → 健康度 = 0 + 1 + 1/2 = 1.5。
+        let covered: Vec<u32> = (0..2).collect();
+        let mut conns: HashMap<usize, ConnStat> = HashMap::new();
+        let mut seed = new_conn_stat("10.0.0.1:6881".into());
+        seed.peer_id = Some([1u8; 20]);
+        seed.has = covered.iter().copied().collect();
+        let mut half = new_conn_stat("10.0.0.2:6881".into());
+        half.peer_id = Some([2u8; 20]);
+        half.has = [0u32].into_iter().collect();
+        conns.insert(1, seed);
+        conns.insert(2, half);
+        let avail = distributed_copies(&conns, &covered, &HashSet::new());
+        assert!((avail - 1.5).abs() < 1e-9, "种子 1 + 覆盖分数 0.5: {avail}");
+        // 本端持有 piece1（计数 piece0=1、piece1=1）→ min 1；种子 1；
+        // 超出 min 的 piece 数 0 → 1 + 1 + 0 = 2.0。
+        let done: HashSet<u32> = [1u32].into_iter().collect();
+        let avail = distributed_copies(&conns, &covered, &done);
+        assert!((avail - 2.0).abs() < 1e-9, "本端持有抬升最小值: {avail}");
+    }
+
+    #[test]
+    fn distributed_copies_excludes_pre_handshake_and_counts_local_have() {
+        // 握手未完成连接不计入（与并发 panel 显示口径一致）；covered 空 → 0。
+        let covered: Vec<u32> = vec![0];
+        let mut conns: HashMap<usize, ConnStat> = HashMap::new();
+        let mut dialing = new_conn_stat("10.0.0.4:6881".into());
+        dialing.peer_id = None;
+        dialing.has = [0u32].into_iter().collect();
+        conns.insert(1, dialing);
+        let avail = distributed_copies(&conns, &covered, &HashSet::new());
+        assert!((avail - 0.0).abs() < 1e-9, "位图未知连接不计入: {avail}");
+        let empty: Vec<u32> = Vec::new();
+        assert_eq!(distributed_copies(&conns, &empty, &HashSet::new()), 0.0);
+        // 做种（本端全持有）无连接：min 1 + 种子 0 + 0 = 1.0。
+        let done: HashSet<u32> = covered.iter().copied().collect();
+        let avail = distributed_copies(&HashMap::new(), &covered, &done);
+        assert!((avail - 1.0).abs() < 1e-9, "纯做种基线健康度 1.0: {avail}");
+    }
+
+    #[test]
+    fn conn_flags_decision_table_covers_all_eight_flags() {
+        let covered = [0u32, 1, 2];
+        let mut done = HashSet::new();
+        done.insert(0u32);
+        done.insert(1u32);
+        done.insert(2u32);
+        let dl_done: HashSet<u32> = done.clone();
+
+        assert_eq!(
+            flags_case(
+                1,
+                &covered,
+                &HashSet::new(),
+                false,
+                true,
+                false,
+                &[0, 1],
+                false,
+                None
+            ),
+            "D",
+            "D = 未 choke ∧ 我方有未完成需求"
+        );
+        assert_eq!(
+            flags_case(
+                1,
+                &covered,
+                &HashSet::new(),
+                true,
+                true,
+                false,
+                &[0, 1],
+                false,
+                None
+            ),
+            "d",
+            "d = choke ∧ 我方有未完成需求"
+        );
+        assert_eq!(
+            flags_case(1, &covered, &dl_done, true, false, true, &[], false, None),
+            "U",
+            "U = 对方 interested ∧ 我方未 choke（对方 choke 且我方无需求，避免 K/? 并入）"
+        );
+        assert_eq!(
+            flags_case(1, &covered, &dl_done, true, true, true, &[], false, None),
+            "u",
+            "u = 对方 interested ∧ 我方 choke"
+        );
+        assert_eq!(
+            flags_case(
+                1,
+                &covered,
+                &dl_done,
+                true,
+                false,
+                true,
+                &[],
+                false,
+                Some(1)
+            ),
+            "UO",
+            "O = 乐观槽命中（池 = interested 对端，必伴随 U；qBt 图例序 U 在 O 前）"
+        );
+        assert_eq!(
+            flags_case(1, &covered, &dl_done, true, true, false, &[], true, None),
+            "I",
+            "I = 入连方向"
+        );
+        assert_eq!(
+            flags_case(1, &covered, &dl_done, false, true, false, &[], false, None),
+            "K",
+            "K = 未 choke ∧ 我方无未完成需求"
+        );
+        assert_eq!(
+            flags_case(1, &covered, &dl_done, true, false, false, &[], false, None),
+            "?",
+            "? = 我方未 choke ∧ 对方无 interest"
+        );
+    }
+
+    #[test]
+    fn conn_flags_multi_flag_ordering_and_mutual_exclusions() {
+        let covered = [0u32, 1, 2];
+        let all_done: HashSet<u32> = [0u32, 1, 2].into_iter().collect();
+
+        assert_eq!(
+            flags_case(
+                1,
+                &covered,
+                &HashSet::new(),
+                false,
+                false,
+                true,
+                &[0, 1],
+                false,
+                None
+            ),
+            "DU",
+            "下载互惠连接 = DU（qBt 图例序）"
+        );
+        assert_eq!(
+            flags_case(
+                1,
+                &covered,
+                &HashSet::new(),
+                false,
+                false,
+                true,
+                &[0, 1],
+                false,
+                Some(1)
+            ),
+            "DUO",
+            "乐观槽互惠连接 = DUO（O 尾接）"
+        );
+        assert_eq!(
+            flags_case(
+                1,
+                &covered,
+                &HashSet::new(),
+                true,
+                false,
+                true,
+                &[],
+                true,
+                None
+            ),
+            "UI",
+            "做种入连上传中 = UI"
+        );
+        assert_eq!(
+            flags_case(
+                1,
+                &covered,
+                &HashSet::new(),
+                false,
+                false,
+                true,
+                &[0, 1],
+                true,
+                Some(1)
+            ),
+            "DUOI",
+            "极值组合 = DUOI 四枚（D+U+O+I）"
+        );
+        assert_eq!(
+            flags_case(1, &covered, &all_done, false, false, false, &[], true, None),
+            "IK?",
+            "做种入连互不 choke 且双方无兴趣 = IK?（qBt 图例序 I 在 K/? 前）"
+        );
+        assert_eq!(
+            flags_case(
+                1,
+                &covered,
+                &HashSet::new(),
+                true,
+                true,
+                true,
+                &[0, 1],
+                true,
+                None
+            ),
+            "duI",
+            "被 choke 候选源入连 = duI（小写互斥对）"
+        );
+    }
+
+    #[test]
+    fn conn_flags_empty_renders_dash_and_independent_flags_coexist() {
+        let covered = [0u32, 1, 2];
+        let mut done = HashSet::new();
+        done.insert(0u32);
+        done.insert(1u32);
+        done.insert(2u32);
+        let all_done: HashSet<u32> = done;
+
+        assert_eq!(
+            flags_case(
+                1,
+                &covered,
+                &HashSet::new(),
+                true,
+                true,
+                false,
+                &[],
+                false,
+                None
+            ),
+            "-",
+            "刚建立双方均 choke 且无 interest 的新连接 = -（空值占位）"
+        );
+        assert_eq!(
+            flags_case(
+                1,
+                &covered,
+                &all_done,
+                false,
+                false,
+                false,
+                &[],
+                false,
+                None
+            ),
+            "K?",
+            "K 与 ? 条件独立可并存（对方未 choke 我方且我方无需求 + 我方未 choke 且对方无兴趣）"
+        );
+    }
+
+    #[tokio::test]
+    async fn choker_unchoke_top_rate_interested_and_one_optimistic() {
+        let mut conns: HashMap<usize, ConnStat> = HashMap::new();
+        for (i, down) in [10_000u64, 8_000, 6_000, 4_000, 2_000, 0]
+            .iter()
+            .enumerate()
+        {
+            conns.insert(
+                i + 1,
+                interested_conn(&format!("10.0.0.{}:1", i + 1), *down),
+            );
+        }
+        let mut cursor = 0usize;
+        let slot = apply_choker(&mut conns, false, false, 4, None, &mut cursor).await;
+        let unchoked: Vec<usize> = conns
+            .iter()
+            .filter(|(_, st)| !st.am_choking)
+            .map(|(id, _)| *id)
+            .collect();
+        assert_eq!(unchoked.len(), 4 + 1, "4 固定槽 + 1 乐观槽");
+        for id in 1..=4usize {
+            assert!(
+                !conns[&id].am_choking,
+                "下载最快的 interested peer 获得上传槽"
+            );
+        }
+        assert_eq!(slot, Some(5), "乐观槽在剩余 interested 池中轮转");
+        assert!(!conns[&5].am_choking);
+        assert!(conns[&6].am_choking, "零速率 peer 仅在轮到乐观槽时放行");
+    }
+
+    #[tokio::test]
+    async fn choker_chokes_previously_unchoked_not_interested_peer() {
+        let mut conns: HashMap<usize, ConnStat> = HashMap::new();
+        let mut st = new_conn_stat("10.0.0.1:1".to_string());
+        st.am_choking = false;
+        conns.insert(1, st);
+        let mut cursor = 0usize;
+        apply_choker(&mut conns, false, false, 4, None, &mut cursor).await;
+        assert!(
+            conns[&1].am_choking,
+            "不 interested 的 peer 被回收上传槽（发 Choke）"
+        );
+    }
+
+    #[tokio::test]
+    async fn choker_seeding_unchoke_everyone() {
+        let mut conns: HashMap<usize, ConnStat> = HashMap::new();
+        for i in 1..=3usize {
+            let mut st = new_conn_stat(format!("10.0.0.{i}:1"));
+            st.am_choking = true;
+            conns.insert(i, st);
+        }
+        let mut cursor = 0usize;
+        let slot = apply_choker(&mut conns, true, false, 4, None, &mut cursor).await;
+        assert_eq!(slot, None, "做种态无乐观槽");
+        assert!(
+            conns.values().all(|st| !st.am_choking),
+            "做种全量 unchoke（D58）"
+        );
+    }
+}

@@ -1,0 +1,590 @@
+use std::collections::HashMap;
+use std::pin::pin;
+use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use reqwest::header::RANGE;
+use reqwest::Response;
+use tokio::sync::{mpsc, watch, Notify};
+
+use super::*;
+use crate::engine::error::EngineFailure;
+use crate::engine::fault::{self, Error as Fault};
+use crate::engine::planner::{self, Planner, SavedSegment};
+use crate::engine::supervisor::{emit, sidecar_path, Flow, PausedState};
+use crate::engine::{Evt, TaskCmd, TaskSpec};
+use crate::model::consistency::{self, Consistency, ServerStamp};
+use crate::model::namegen::DOWNLOADING_EXT;
+use crate::model::sidecar::Sidecar;
+use crate::model::ProxyEndpoint;
+
+pub(super) struct Launch {
+    pub(super) spec: TaskSpec,
+    pub(super) shared: Arc<crate::engine::EngineShared>,
+    pub(super) evt: mpsc::Sender<Evt>,
+    pub(super) cmd_rx: mpsc::Receiver<TaskCmd>,
+    pub(super) tuners: Tuners,
+    pub(super) task_stop: StopTok,
+    pub(super) net_stop: StopTok,
+    pub(super) quota_rx: watch::Receiver<usize>,
+    pub(super) ep_rx: watch::Receiver<Arc<Option<ProxyEndpoint>>>,
+    pub(super) sc_path: String,
+}
+
+impl Launch {
+    pub(super) fn sidecar_pair(&self) -> Option<(Sidecar, String)> {
+        self.spec
+            .sidecar
+            .clone()
+            .zip(self.spec.sidecar_path.clone())
+    }
+
+    pub(super) fn expected(&self) -> Option<crate::model::Checksum> {
+        self.spec
+            .expected_algo
+            .zip(self.spec.expected_value.clone())
+            .map(|(algo, value)| crate::model::Checksum { algo, value })
+    }
+
+    pub(super) fn sidecar_task(&self) -> crate::model::sidecar::SidecarTask {
+        crate::model::sidecar::SidecarTask {
+            id: self.spec.id,
+            added_at: self.spec.added_at,
+            save_dir: self.spec.save_dir.clone(),
+            concurrency: self.spec.concurrency,
+            protocol: self.spec.protocol,
+        }
+    }
+}
+
+pub(super) fn name_for(launch: &Launch, head: &Head, final_url: &str) -> String {
+    if launch.spec.sidecar.is_some() || launch.spec.keep_name {
+        launch.spec.name.clone()
+    } else {
+        let base = crate::model::namegen::derive_name(
+            head.cd_name.as_deref(),
+            Some(final_url),
+            &launch.spec.url,
+        );
+        crate::model::namegen::dedupe(&base, |n| {
+            crate::model::namegen::exists_on_disk(&launch.spec.save_dir, n)
+        })
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn build_hub(
+    launch: &Launch,
+    name: String,
+    sc_path: String,
+    size: u64,
+    file: std::fs::File,
+    validators: Validators,
+    advertised: bool,
+    ranges: u8,
+    web_page_ok: bool,
+    probe_etag: Option<String>,
+    probe_lm: Option<String>,
+    content_type: Option<String>,
+) -> Arc<Hub> {
+    let parsed: Option<url::Url> = launch.spec.url.parse().ok();
+    let host = parsed
+        .as_ref()
+        .and_then(|u| u.host_str().map(str::to_owned));
+    Arc::new(Hub {
+        id: launch.spec.id,
+        url: launch.spec.url.clone(),
+        name,
+        host,
+        sc_path,
+        save_dir: launch.spec.save_dir.clone(),
+        size,
+        file: Arc::new(file),
+        direct: direct_client(&launch.spec.url).unwrap_or_else(|| launch.shared.client.clone()),
+        shared: Arc::clone(&launch.shared),
+        planner: Mutex::new(None),
+        validators: Mutex::new(validators),
+        conns: Mutex::new(Vec::new()),
+        conn_span: Mutex::new(HashMap::new()),
+        conn_bytes: Mutex::new(HashMap::new()),
+        held: AtomicU64::new(0),
+        received: AtomicU64::new(0),
+        best_speed: AtomicU64::new(0),
+        link: Mutex::new(LinkMeter::default()),
+        disk_held: Mutex::new(None),
+        digest_learned: Notify::new(),
+        single_pos: AtomicU64::new(0),
+        ranges: AtomicU8::new(ranges),
+        advertised,
+        web_page_ok,
+        probe_etag,
+        probe_lm,
+        task_dl: Arc::clone(&launch.tuners.task_dl),
+        global_dl: Arc::clone(launch.shared.http_dl()),
+        host_limits: Arc::clone(launch.shared.host_limits()),
+        ep: launch.ep_rx.clone(),
+        quota: launch.quota_rx.clone(),
+        evt: launch.evt.clone(),
+        expected: launch.expected(),
+        sidecar_task: launch.sidecar_task(),
+        content_type,
+    })
+}
+
+pub(super) async fn probe_once(
+    stop: StopTok,
+    shared: Arc<crate::engine::EngineShared>,
+    ep_rx: watch::Receiver<Arc<Option<ProxyEndpoint>>>,
+    url: String,
+    range: Option<String>,
+) -> Result<(Response, Duration), Fault> {
+    let attempt = || {
+        let mut ep_rx = ep_rx.clone();
+        let ep = (*ep_rx.borrow_and_update()).clone();
+        let client = match ep.as_ref() {
+            Some(ep) => shared.client_for(Some(ep)),
+            None => direct_client(&url).unwrap_or_else(|| shared.client.clone()),
+        };
+        let mut req = identity_get(&client, &url);
+        if let Some(r) = &range {
+            req = req.header(RANGE, r.clone());
+        }
+        async move { req.send().await.map_err(Fault::from) }
+    };
+    first_try(&stop, attempt).await
+}
+
+pub(super) fn stop_flow(
+    stopped: Option<bool>,
+    downloaded: u64,
+    snapshot: Sidecar,
+    sc_path: &str,
+) -> Flow {
+    match stopped {
+        Some(true) | None => Flow::Cancelled,
+        Some(false) => Flow::Paused(PausedState {
+            downloaded,
+            sidecar: Some(snapshot),
+            sidecar_path: sc_path.to_owned(),
+        }),
+    }
+}
+
+pub(super) async fn finalize(hub: &Hub, total: u64) -> Flow {
+    let _ = hub.file.set_len(total);
+    let _ = hub.file.sync_all();
+    let dl = std::path::Path::new(&hub.save_dir).join(format!("{}{DOWNLOADING_EXT}", hub.name));
+    let final_path = std::path::Path::new(&hub.save_dir).join(&hub.name);
+    if hub.expected.is_none() {
+        let _ = tokio::fs::rename(&dl, &final_path).await;
+        let _ = Sidecar::remove(&hub.sc_path);
+    } else if hub.planner.lock().expect("planner 锁").is_some() {
+        let sc = hub.sidecar_snapshot();
+        let _ = save_sidecar(hub, &sc).await;
+    } else {
+        let _ = Sidecar::remove(&hub.sc_path);
+    }
+    let _ = emit(&hub.evt, Evt::DownloadDone { id: hub.id, total }).await;
+    Flow::Completed
+}
+
+pub(super) async fn seg_to_flow(
+    launch: &mut Launch,
+    hub: Arc<Hub>,
+    seg: SegOut,
+    total: u64,
+    allow_fallback: bool,
+) -> Flow {
+    let downloaded = hub.with_planner(|p| p.downloaded());
+    match (seg.result, seg.stopped) {
+        (Ok(()), None) => finalize(&hub, total).await,
+        (_, Some(stop)) => {
+            let snapshot = hub.sidecar_snapshot();
+            let _ = save_sidecar(&hub, &snapshot).await;
+            stop_flow(Some(stop), downloaded, snapshot, &hub.sc_path)
+        }
+        (Err(Fault::NoRanges), None) if allow_fallback => {
+            *hub.planner.lock().expect("planner 锁") = None;
+            hub.conns.lock().expect("conns 锁").clear();
+            let _ = Sidecar::remove(&hub.sc_path);
+            match probe_once(
+                launch.task_stop.clone(),
+                Arc::clone(&launch.shared),
+                launch.ep_rx.clone(),
+                launch.spec.url.clone(),
+                None,
+            )
+            .await
+            {
+                Ok((resp, _)) => run_single(launch, hub, resp, Some(total)).await,
+                Err(e) => {
+                    let snapshot = hub.sidecar_snapshot();
+                    let _ = save_sidecar(&hub, &snapshot).await;
+                    Flow::Failed(
+                        to_failure(&e),
+                        downloaded > 0,
+                        Some((snapshot, hub.sc_path.clone())),
+                    )
+                }
+            }
+        }
+        (Err(e), None) => {
+            let snapshot = hub.sidecar_snapshot();
+            let _ = save_sidecar(&hub, &snapshot).await;
+            Flow::Failed(
+                to_failure(&e),
+                downloaded > 0,
+                Some((snapshot, hub.sc_path.clone())),
+            )
+        }
+    }
+}
+
+pub(super) async fn fresh(launch: &mut Launch) -> Flow {
+    let passthrough = launch.sidecar_pair();
+    let (resp, ttfb) = {
+        let fut = probe_once(
+            launch.task_stop.clone(),
+            Arc::clone(&launch.shared),
+            launch.ep_rx.clone(),
+            launch.spec.url.clone(),
+            None,
+        );
+        match probe_with_cmds(fut, &mut launch.cmd_rx, &launch.tuners, &launch.task_stop).await {
+            Ok(got) => got,
+            Err(ProbeGate::Interrupted) => return Flow::Cancelled,
+            Err(ProbeGate::Failed(e)) => {
+                return Flow::Failed(to_failure(&e), false, passthrough);
+            }
+        }
+    };
+    let final_url = resp.url().to_string();
+    let head = head_of(&resp);
+    let size = match head.status {
+        200 => head.len,
+        206 => match parse_content_range(resp.headers()) {
+            Ok((0, _, total)) => total,
+            Ok((start, ..)) => {
+                return Flow::Failed(
+                    EngineFailure::network(format!(
+                        "服务器发送了异常区间（probe started at {start}）"
+                    )),
+                    false,
+                    passthrough,
+                );
+            }
+            Err(_) => {
+                return Flow::Failed(
+                    EngineFailure::network("服务器发送了异常区间（探测应答缺少 Content-Range）"),
+                    false,
+                    passthrough,
+                );
+            }
+        },
+        s => {
+            return Flow::Failed(
+                EngineFailure::http(s, head.retry_after.map(|d| d.as_secs_f64())),
+                false,
+                passthrough,
+            );
+        }
+    };
+    let advertised = head.status == 206 || head.accept_ranges;
+    let name = name_for(launch, &head, &final_url);
+    let sc_path = sidecar_path(&launch.spec.save_dir, &name);
+    launch.sc_path = sc_path.clone();
+    let ranges = if head.status == 206 {
+        fault::RANGES_YES
+    } else {
+        fault::RANGES_UNKNOWN
+    };
+    if !emit(
+        &launch.evt,
+        Evt::Probed {
+            id: launch.spec.id,
+            name: name.clone(),
+            total: size.unwrap_or(0),
+            resumable: advertised && size.is_some(),
+            etag: head.etag.clone(),
+            last_modified: head.last_modified.clone(),
+            dynamic: true,
+        },
+    )
+    .await
+    {
+        return Flow::Cancelled;
+    }
+    let dir = std::path::PathBuf::from(&launch.spec.save_dir);
+    if tokio::fs::create_dir_all(&dir).await.is_err() {
+        return Flow::Failed(
+            EngineFailure::fatal(format!("目标目录不可用（{}）", dir.display())),
+            false,
+            passthrough,
+        );
+    }
+    if let Some(sz) = size {
+        if let Err(e) = crate::engine::supervisor::disk::preflight(&dir, sz).await {
+            return Flow::Failed(to_failure(&e), false, passthrough);
+        }
+    }
+    let dl_path = dir.join(format!("{name}{DOWNLOADING_EXT}"));
+    let std_file = match tokio::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&dl_path)
+        .await
+    {
+        Ok(f) => f.into_std().await,
+        Err(e) => {
+            return Flow::Failed(
+                EngineFailure::fatal(format!("无法创建目标文件（{e}）")),
+                false,
+                None,
+            );
+        }
+    };
+    if let Some(size) = size {
+        if let Err(e) = crate::engine::supervisor::sparse::preallocate(&std_file, &dl_path, size) {
+            return Flow::Failed(
+                EngineFailure::fatal(format!("无法预分配文件（{e}）")),
+                false,
+                None,
+            );
+        }
+    }
+    let host_of_final = url::Url::parse(&final_url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_owned));
+    let hub = build_hub(
+        launch,
+        name,
+        sc_path,
+        size.unwrap_or(0),
+        std_file,
+        Validators::from_response(
+            head.etag.clone(),
+            head.last_modified.clone(),
+            host_of_final.as_deref(),
+        ),
+        advertised,
+        ranges,
+        mime_is_page(head.content_type.as_deref()),
+        head.etag.clone(),
+        head.last_modified.clone(),
+        head.content_type.clone(),
+    );
+    let Some(size) = size else {
+        return run_single(launch, hub, resp, None).await;
+    };
+    {
+        let mut p = Planner::new(size, launch.spec.min_split.max(1));
+        p.set_preempt_after(planner::ramp_preempt_after(ttfb));
+        *hub.planner.lock().expect("planner 锁") = Some(p);
+    }
+    let seg = run_segmented(hub.clone(), launch, Some(resp), None).await;
+    seg_to_flow(launch, hub, seg, size, true).await
+}
+
+pub(super) async fn run_single(
+    launch: &mut Launch,
+    hub: Arc<Hub>,
+    body: Response,
+    _total: Option<u64>,
+) -> Flow {
+    let mut fut = pin!(single_stream(&hub, body, &launch.task_stop));
+    let mut stop_cancel: Option<bool> = None;
+    let end = loop {
+        tokio::select! {
+            r = &mut fut => break r,
+            cmd = launch.cmd_rx.recv() => match cmd {
+                Some(TaskCmd::Reconfigure { concurrency, endpoint, .. }) => {
+                    launch.tuners.apply(concurrency, endpoint);
+                }
+                Some(TaskCmd::Pause) => {
+                    stop_cancel = Some(false);
+                    launch.task_stop.cancel();
+                }
+                Some(TaskCmd::Cancel) | None => {
+                    stop_cancel = Some(true);
+                    launch.task_stop.cancel();
+                }
+            },
+        }
+    };
+    match end {
+        SingleEnd::Done(pos) => finalize(&hub, pos).await,
+        SingleEnd::Stopped(pos) => match stop_cancel {
+            Some(true) | None => Flow::Cancelled,
+            Some(false) => Flow::Paused(PausedState {
+                downloaded: pos,
+                sidecar: None,
+                sidecar_path: hub.sc_path.clone(),
+            }),
+        },
+        SingleEnd::Failed(e) => Flow::Failed(
+            to_failure(&e),
+            hub.single_pos.load(Ordering::Relaxed) > 0,
+            None,
+        ),
+    }
+}
+
+pub(super) async fn resume(launch: &mut Launch) -> Option<Flow> {
+    let (sc, sc_path) = launch.sidecar_pair()?;
+    launch.sc_path = sc_path.clone();
+    let ledger = Some((sc.clone(), sc_path.clone()));
+    let (resp, _ttfb) = {
+        let fut = probe_once(
+            launch.task_stop.clone(),
+            Arc::clone(&launch.shared),
+            launch.ep_rx.clone(),
+            launch.spec.url.clone(),
+            Some("bytes=0-0".to_string()),
+        );
+        match probe_with_cmds(fut, &mut launch.cmd_rx, &launch.tuners, &launch.task_stop).await {
+            Ok(got) => got,
+            Err(ProbeGate::Interrupted) => return Some(Flow::Cancelled),
+            Err(ProbeGate::Failed(e)) => {
+                return Some(Flow::Failed(to_failure(&e), false, ledger));
+            }
+        }
+    };
+    let head = head_of(&resp);
+    let probed_total = match head.status {
+        206 => content_range_total(resp.headers()).unwrap_or(0),
+        200 => head.len.unwrap_or(0),
+        s => {
+            return Some(Flow::Failed(
+                EngineFailure::http(s, head.retry_after.map(|d| d.as_secs_f64())),
+                false,
+                ledger,
+            ));
+        }
+    };
+    if probed_total == 0 && sc.size > 0 {
+        return Some(Flow::Failed(
+            EngineFailure::network("探测响应缺少 Content-Length，暂无法核验断点，保留断点稍后重试"),
+            false,
+            ledger,
+        ));
+    }
+
+    let probed_stamp = ServerStamp {
+        etag: head.etag.clone(),
+        last_modified: head.last_modified.clone(),
+        size: (probed_total > 0).then_some(probed_total),
+    };
+    match consistency::check(&sc.stamp(), &probed_stamp) {
+        Consistency::Valid if sc.size != probed_total => {
+            return Some(orphan_or_invalid(launch));
+        }
+        Consistency::Invalidated | Consistency::MissingStamp => {
+            return Some(orphan_or_invalid(launch));
+        }
+        Consistency::Valid => {}
+    }
+    let name = launch.spec.name.clone();
+    let tiles: Vec<SavedSegment> = sc
+        .segments
+        .iter()
+        .map(|&(s, c, e)| SavedSegment {
+            start: s,
+            cursor: c,
+            end: e,
+        })
+        .collect();
+    let mut planner = match Planner::resume(sc.size, launch.spec.min_split.max(1), &tiles) {
+        Ok(p) => p,
+        Err(_) => return None,
+    };
+    planner.set_preempt_after(planner::ramp_preempt_after(Duration::ZERO));
+    if !emit(
+        &launch.evt,
+        Evt::Probed {
+            id: launch.spec.id,
+            name: name.clone(),
+            total: sc.size,
+            resumable: true,
+            etag: sc.validators.etag.clone(),
+            last_modified: sc.validators.last_modified.clone(),
+            dynamic: true,
+        },
+    )
+    .await
+    {
+        return Some(Flow::Cancelled);
+    }
+    let dir = std::path::PathBuf::from(&launch.spec.save_dir);
+    let _ = tokio::fs::create_dir_all(&dir).await;
+    let dl_path = dir.join(format!("{name}{DOWNLOADING_EXT}"));
+    let std_file = match tokio::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&dl_path)
+        .await
+    {
+        Ok(f) => f.into_std().await,
+        Err(e) => {
+            return Some(Flow::Failed(
+                EngineFailure::fatal(format!("无法打开断点文件（{e}）")),
+                sc.downloaded > 0,
+                ledger,
+            ));
+        }
+    };
+    if std_file
+        .metadata()
+        .map(|m| m.len() != sc.size)
+        .unwrap_or(true)
+    {
+        return Some(Flow::Failed(
+            EngineFailure::fatal("断点文件大小与台账不符"),
+            sc.downloaded > 0,
+            ledger,
+        ));
+    }
+    let seed = sc.validators.clone();
+    let hub = build_hub(
+        launch,
+        name,
+        sc_path,
+        sc.size,
+        std_file,
+        Validators {
+            etag: seed.etag,
+            etag_host: seed.etag_host,
+            last_modified: seed.last_modified,
+            digests: seed.digests,
+            by_digest: seed.by_digest,
+        },
+        // v1.66（D95/MDM 对齐）：恢复路径的 Range 证据逐响应重学习（§3 三态
+        // 学习）——台账证明的是采集时点，当前服务器状态不预设（原 YES/true 钉死
+        // 使 norange 恢复 200 分类走 per_node/YES 臂 → RangesUnavailable 梯耗尽
+        // → 应用级自动重试无限循环，DE-03 实录；UNKNOWN 下 200 → NO → NoRanges
+        // → NoRanges 收口臂单流完成/重启）
+        false,
+        fault::RANGES_UNKNOWN,
+        false,
+        sc.validators.etag.clone(),
+        sc.validators.last_modified.clone(),
+        sc.content_type.clone(),
+    );
+    *hub.planner.lock().expect("planner 锁") = Some(planner);
+    let total = sc.size;
+    let seg = run_segmented(hub.clone(), launch, None, Some(sc)).await;
+    // v1.66：NoRanges 收口臂（FR-05-12）对恢复路径同适用——norange 服务器上
+    // 恢复段请求 200 → NO → NoRanges → 探测流可保单流完成/不可保单流重启，
+    // 不再 200→RangesUnavailable 重试梯耗尽 → 应用级自动重试无限循环（DE-03 实录）
+    Some(seg_to_flow(launch, hub, seg, total, true).await)
+}
+
+pub(super) fn orphan_or_invalid(launch: &Launch) -> Flow {
+    if launch.spec.resume_orphan {
+        Flow::OrphanRedirect
+    } else {
+        Flow::Invalidated
+    }
+}

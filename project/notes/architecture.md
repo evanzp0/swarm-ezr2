@@ -1143,3 +1143,10 @@ B 类快照（任务启动烘焙、sidecar 格式即引擎 D89）使 mode 断言
 ## cleaner 重测账轮（2026-12-02）追加
 
 - architecture.md — ui 弹窗脚手架单点化 popup_frame（overlay_rect 定位+pos 回填+Clear/clip/block/close-btn 五步一体、PopupSlot 分派 dlg/err 槽位，四位收编；about/help 拖拽定位=overlay_rect+is_none 回填两行式非独立 helper）+ Dialog::blank() 零参基座与 `..` struct update 字段差异表（15 差异位；open_modify_dialog 漏 kind 缺陷由 dialog_keys 路由测试捕获——基座工厂收编时 kind 差异位必须逐一核对）+ restore.rs 双 BT 块死代码形态（前块 continue 收尾后同迭代第二 is_bt 块不可达：lcov 0 命中+控制流双证据，MDM 移植合并残留）+ sample_task 委托 new_queued+created 覆写（fixture 与构造器单点化的字段等价核对法）+ 陈旧 suppressor 审计判据（rg 全引用面读写分类+删除后 clippy 复核：ScrollbarMode::None/Horizontal 借 allow 删除显形为真死变体）
+
+## architect 轮（20261202）：download.rs 机械分模块 + bt/engine 测试巨石按域迁移 + ConnActivity 下沉
+- **拆分带可见性标定的机械分模块配方**：子文件头部放「修正为 crate:: 绝对路径的原 use 块 + `use super::*;`」，顶层条目统一加 `pub(super)`（模块内等价可见性，不扩外部 API），struct 字段与 impl 方法也要 pub(super) 化（父模块定义的 struct 私有字段对子模块可见，但兄弟模块不可见；impl 方法私有同理）；unused import 用 `cargo fix --allow-dirty --all-targets` 修剪后必须全目标重编兜底（见 rust.md cargo fix 条款）。共享常量留 mod.rs，子模块经 `use super::*` glob 取用。
+- **同 crate 测试迁移的可见性陷阱**：兄弟文件测试模块经 `use super::super::tests::*` glob 只能取到 tests 内 `pub(crate)` 项——私有 helper 对兄弟子树不可见（可见性=定义模块+子孙）。共享测试夹具要么留在 tests 并 pub(crate)（make_meta 先例 + 门面 re-export），要么随测试走。cfg(test) 门必须与 mod 行紧邻：在「#[cfg(test)] + mod X {」之间插入行会把门劫持给插入物、X 裸奔进产品编译。
+- **嵌套 mod 判定先看缩进**：`mod tests` 内嵌套 mod 是缩进形态；`mod gap112_backfill_tests {`/`mod seeding_tests {` 顶格写在 tests 块外，是兄弟块——按嵌套假设做行级搬运会把代码插错作用域（本轮实测踩中并修复）。
+- **纯数据视图枚举的下沉修复法**：arch_check 规则命中 ui 直引 engine 类型时，正解是把纯数据枚举下沉 model + engine 门面 re-export（既有 `engine::X` 路径全部保持），ui 改走 model——依赖方向真修复；改规则豁免/白名单是放宽真规则（engineering.md「误报压力」条款禁止）。
+- **多 bin 自包含设计是 b64 双份的根因**：无 lib target，各 bin 是独立 crate（`crate::` 不跨 bin），ezr-proxy 内嵌 b64、clipboard 内嵌 b64_encode 各自自洽；收敛须先立 lib target，而 lib 化会把 `#[cfg(test)] mod property_tests` 从 bin 挪到 lib、重排 1225 bin 测试对账口径——登记为独立架构裁决项，不与清理轮混做。
