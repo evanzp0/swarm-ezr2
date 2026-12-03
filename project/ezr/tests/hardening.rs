@@ -22,12 +22,18 @@ mod bt;
 mod bt_vocab_hard;
 #[path = "hardening/checksum_hard.rs"]
 mod checksum_hard;
+#[path = "hardening/chunk_plan_hard.rs"]
+mod chunk_plan_hard;
 #[path = "hardening/config_fallback.rs"]
 mod config_fallback;
+#[path = "hardening/engine_rate_hard.rs"]
+mod engine_rate_hard;
 #[path = "hardening/model/mod.rs"]
 mod model;
 #[path = "hardening/namegen_hard.rs"]
 mod namegen_hard;
+#[path = "hardening/planner_hard.rs"]
+mod planner_hard;
 #[path = "hardening/speed_evict.rs"]
 mod speed_evict;
 #[path = "hardening/speed_window.rs"]

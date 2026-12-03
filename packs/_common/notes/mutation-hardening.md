@@ -172,3 +172,9 @@
   在副本上对代表性位点做一次活体 `cargo check` 取得报错码即为终态，无需逐个重跑。
 - **变异账目文件不进归档**：mutants.out（outcomes/caught/logs/diff）是会话运行时产物；
   归档与交接只带账目数字与复现命令。
+
+## 8. 轮询续跑的 missed 空转与滤选桥接（cargo-mutants 27.1.0 实录追加，协议语言无关）
+
+- **--iterate 只跳过 caught/unviable，missed/timeout 每次调用全量重跑**：missed 累积超过单调用窗口处理量（每突变体 ≈ 增量构建 + 滤选测试时长）时，轮询续跑会整窗空转、不推进新突变体。处置三选一：①分文件跑（missed 按文件隔离不互串）；②`--re '^<file>:(<行号交替>|…):'` 正则圈定未处理位点跳过已判 missed；③把杀手测试并入测试命令让 missed 就地转 caught 后自然跳过。outcomes.json 每轮重写，跨轮累计账目以 caught.txt/missed.txt/timeout.txt/unviable.txt/previously_caught.txt（跨轮累积 caught）文件并集重建。
+- **多滤选串需 nextest 桥接**：cargo test 只接受一个 TESTNAME 位置参数，多个 libtest 滤选串放 `--` 之后会被 cargo-mutants 原样前插而 cargo 报错。用 `--test-tool nextest`（原生多位置滤选）+ **`--cargo-arg=--test <套件>` 必须进 build 选择器**——缺它套件二进制不构建，nextest 全 skip 伪绿（零 missed 假象）。滤选子串按测试全路径做子串匹配，路径中间段（如 `chunk::plan::tests`）不含窄滤选串时用宽滤选。
+- **宽滤选与属性测试隔离的兼容**：滤选串按子串命中，模块名前缀（如 `planner`）会连带命中 `property_tests::planner_props`——engineering.md「属性测试与常规验证分开」条款下，改用含 `::tests` 或 `*_hard` 的滤选串即可把属性测试排除在变异被测命令之外。

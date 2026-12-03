@@ -792,3 +792,13 @@ clone 多出历轮全部修复），begin 会话照常建立。
 ## architect 轮（20261202）：13 套件终验的磁盘预算
 - 全量终验（bin + 13 集成套件，DEBUG=0）target 峰值约 5.9G，沙箱 10G 盘跑完 13 套件后仅剩 ~139M——**套件批次间必须 cargo clean 或预清**，磁盘满的表象是 "No space left on device" 编译中断（本轮 engine_backfill 与 clippy 终验各中招一次）。度量类命令（PMD CPD / mutants --list）不产生构建产物，排在 cargo clean 之后即可。
 - nightly 1.102.0 + rsproxy 装机复测：rustup nightly --component rustfmt,clippy,llvm-tools-preview 经 RUSTUP_DIST_SERVER=rsproxy 正常；rustup self-update 检查对 rsproxy 报 504（release-stable.toml 缺失）属无害噪音。
+
+## hardender 变异加固轮（20261203，新沙箱重建）追加
+
+- **镜像分层选型实录（本轮定版）**：rustup-init 本体与 stable 安装 = 阿里云最快（13.5MB/s，测速口径 dist/channel-rust-stable.toml range 请求）但 **nightly 清单落后两周+**（1.98.0 缺 map_or_default 等 2026 间稳定 API → E0658 编译失败）——nightly 必须换 TUNA（清单 2026-12-01 = 1.102.0-nightly，与上游交接环境对齐）。判据：stable 用阿里云、nightly/组件用 TUNA，RUSTUP_DIST_SERVER 逐命令切换。
+- lld 符号链接桥是硬前提（新沙箱必建）：`ln -sf <nightly>/lib/rustlib/x86_64-unknown-linux-gnu/bin/rust-lld ~/.local/bin/ld.lld` + `~/.cargo/config.toml` `[target.x86_64-unknown-linux-gnu] rustflags=["-C","link-arg=-fuse-ld=lld"]` + PATH 含 ~/.local/bin——无桥时 BFD ld 在 4G 内存沙箱链接巨石测试二进制 SIGBUS（collect2: ld terminated with signal 7）。
+- 磁盘分层预算实测（本轮）：13 套件 target 5.8G + llvm-cov 插桩构建另 ~1.5G + cargo-mutants scratch（/tmp）~2G——**mutation/coverage/全量套件三阶段不可并存**，阶段间 cargo clean；SIGBUS 与 os error 28 都是磁盘满伪失败（先 df 再归因，沿例第三次复现）。
+- cargo-mutants 轮询续跑实录：`--iterate` 只跳过 caught/unviable，**missed/timeout 每次调用全量重跑**——missed 累积 > 单调用窗口处理量（约 40-60 个 × 9s）时轮询空转不推进（R4b 61 missed 卡死实录）；处置 = 分文件跑 + `--re '^<file>:(行号|行号|…):'` 正则圈定未处理位点，或直接换含杀手套件的测试命令让 missed 就地转 caught。输出轮转 mutants.out.old 只保一轮，账目以 caught.txt/missed.txt/timeout.txt/unviable.txt/previously_caught.txt **并集**为准（previously_caught 是跨轮累积 caught）。
+- cargo-mutants 多滤选桥接：cargo 只接受一个 TESTNAME 位置参数，多滤选串必须落 libtest——`--test-tool nextest`（0.9.x 原生多滤选）+ `--cargo-arg=--test <套件>` 进 **build** 选择器（缺它套件二进制不构建，nextest 0 跑全 skip 伪绿）；滤选子串按测试全路径匹配（`model::chunk::plan::tests` 不含 `chunk::tests`，宽滤选才命中）。
+- PMD 7.29.0 cpd 输出为**文本格式**（"Found a N line (M tokens) duplication"），非旧版 XML——组数/token 聚合按文本正则；zip 解压后 bin/pmd 需 chmod +x。
+- llvm-cov 函数级 CRAP 口径复刻：lcov FN:<行>,<符号> 起始行排序后按「本函数起始行 ≤ DA 行 < 下一起始行」归属（rust.md 条款的实现模板），BRDA 同区间归属，comp = BRDA 数 − taken 数 + 1；bin 口径实测 94.0% / CRAP>30 零热点。

@@ -1212,3 +1212,11 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 - **Planner（MDM 移植）状态机属性用「手写 op 序列折叠」而非 prop::state_machine**：生成 Vec<Op>（Assign/Claim/Commit/Release/Absorb）逐 op 折叠，每步断言分区不变式（分段首尾相接恰好覆盖 [0,size)、start≤cursor≤reserved≤end、worker 不重复持有、downloaded=Σ(cursor−start)），收尾做 save→resume 往返（Ok + 进度守恒）；再加「切一刀→存档→resume→持续认领/提交必收尾」的续传收敛属性。proptest 的 prop_assert! 在 helper fn 内使用时 helper 须返回 `Result<(), TestCaseError>`、调用点加 `?`，早退分支显式 `return Ok(())`。
 - **挂载套件测试计数对文件迁移不敏感**：集成套件 #[path] 挂载 bt/mod.rs 全树，产品文件内 cfg(test) 测试随挂载编译运行——同一子树内把测试 fn 从 A 文件搬到 B 文件，套件计数不变（模块路径变、计数不变），可放心做测试就近迁移；跨子树迁移或增删测试 fn 才动对账口径。
 - **Segment::unclaimed 是私有方法**：同 crate 的属性测试读不到，用字段运算（end−reserved）替代；pub(crate) struct 的私有方法对外部模块测试不可见是常态，属性测试写「字段级」断言更稳。
+
+## hardender 变异加固轮（20261203）追加
+
+- **Planner 语义快照（加固测试设计输入）**：assign 三段优先级 = ①open 且 start==after 精确匹配（give 全段）→ ②preempt（start==after 且他人持有、非 receiving、空闲达窗）→ ③**仅当无 open 段时**才走 max_by_key 分裂（half<min_split 拒分）；give 统一重置 reserved=cursor、receiving=false；fresh() 头段无主——新 worker 首个 assign 拿全文件、头段留无主，claim 按「首个 worker==Some 的段」定位。加固测试断言流：fresh→assign(1)→claim→assign(2)（此时才分裂）。
+- **paused-time 确定性断言替代毫秒窗口**（limiter/refund 类）：`#[tokio::test(start_paused = true)]` + `advance()` + `Poll::Pending/Ready` 探针（Waker::noop() 手工 poll）——比 elapsed 窗口断言（如 750..760ms）抗抖动；cap 边界类（rate+1 vs rate×1.0）必须先 advance 越过 cap 再 poll，earned<cap 时 cap 突变体不可区分。refund 不 notify 在途 waiter，只能影响下一次 take——退款语义测试一律「refund 后再 acquire」形态。f64 cap 突变（×1.0→/1.0）在 BURST_SECS 常量 1.0 下恒等价（const-fold 等价类）。
+- **timeout 类突变体确定性杀灭模板**：while 条件/减法方向突变致 acquire 挂死 → `tokio::time::timeout(2s, acquire(N)).await.expect(...)` 真实时钟包装（正确路径毫秒级完成、突变体超时即红），比逐 ms 窗口断言稳。
+- **chunk/plan 语义**：fmt_block_size 分支序 = ==MB → ==BT_CHUNK_SIZE → (≥MB && 多倍) → (≥KB && 多倍) → B；0 是 MB/KB 的「多倍数」但被 ≥ 门拦下（`&&`→`||` 突变体令 0 → "0 MB"，一测即杀）。http_chunk_state inflight 条件 = reserved>cursor && cursor/cb==k（reserved==cursor 全领段不算在传）；http_committed_union 零宽段（cursor==start）经唯一消费点 http_block_covered 不可观察 = 等价。dhi>dlo 的 `>=` 突变体等号分支 `done += 0` 贡献为零 = 等价（死差异类：累加无副作用）。
+- **可见性受限存活体的处置边界**：模块私有 fn（如 dns::reachable_first 的 len<2 短路臂）被 `#[path]` 挂载的集成测试不可达（Rust 私有仅子孙可见），在不放宽产品可见性的前提下集成侧无杀灭路径——如记录为真存活（非等价）+ 精确杀灭配方（暴露测试缝或 cfg(test) 内补测），移交架构轮裁决，不硬造等价论证。
