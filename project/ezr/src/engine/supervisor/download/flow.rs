@@ -17,7 +17,6 @@ use crate::engine::{Evt, TaskCmd, TaskSpec};
 use crate::model::consistency::{self, Consistency, ServerStamp};
 use crate::model::namegen::DOWNLOADING_EXT;
 use crate::model::sidecar::Sidecar;
-use crate::model::ProxyEndpoint;
 
 pub(super) struct Launch {
     pub(super) spec: TaskSpec,
@@ -28,7 +27,7 @@ pub(super) struct Launch {
     pub(super) task_stop: StopTok,
     pub(super) net_stop: StopTok,
     pub(super) quota_rx: watch::Receiver<usize>,
-    pub(super) ep_rx: watch::Receiver<Arc<Option<ProxyEndpoint>>>,
+    pub(super) ep_rx: watch::Receiver<SharedEndpoint>,
     pub(super) sc_path: String,
 }
 
@@ -129,16 +128,17 @@ pub(super) fn build_hub(
         expected: launch.expected(),
         sidecar_task: launch.sidecar_task(),
         content_type,
+        rerouted_at: Mutex::new(None),
     })
 }
 
 pub(super) async fn probe_once(
     stop: StopTok,
     shared: Arc<crate::engine::EngineShared>,
-    ep_rx: watch::Receiver<Arc<Option<ProxyEndpoint>>>,
+    ep_rx: watch::Receiver<SharedEndpoint>,
     url: String,
     range: Option<String>,
-) -> Result<(Response, Duration), Fault> {
+) -> Result<((Response, SharedEndpoint), Duration), Fault> {
     let attempt = || {
         let mut ep_rx = ep_rx.clone();
         let ep = (*ep_rx.borrow_and_update()).clone();
@@ -150,7 +150,7 @@ pub(super) async fn probe_once(
         if let Some(r) = &range {
             req = req.header(RANGE, r.clone());
         }
-        async move { req.send().await.map_err(Fault::from) }
+        async move { req.send().await.map_err(Fault::from).map(|resp| (resp, ep)) }
     };
     first_try(&stop, attempt).await
 }
@@ -217,7 +217,7 @@ pub(super) async fn seg_to_flow(
             )
             .await
             {
-                Ok((resp, _)) => run_single(launch, hub, resp, Some(total)).await,
+                Ok(((resp, _probe_ep), _)) => run_single(launch, hub, resp, Some(total)).await,
                 Err(e) => {
                     let snapshot = hub.sidecar_snapshot();
                     let _ = save_sidecar(&hub, &snapshot).await;
@@ -243,7 +243,7 @@ pub(super) async fn seg_to_flow(
 
 pub(super) async fn fresh(launch: &mut Launch) -> Flow {
     let passthrough = launch.sidecar_pair();
-    let (resp, ttfb) = {
+    let ((resp, probe_ep), ttfb) = {
         let fut = probe_once(
             launch.task_stop.clone(),
             Arc::clone(&launch.shared),
@@ -384,7 +384,7 @@ pub(super) async fn fresh(launch: &mut Launch) -> Flow {
         p.set_preempt_after(planner::ramp_preempt_after(ttfb));
         *hub.planner.lock().expect("planner 锁") = Some(p);
     }
-    let seg = run_segmented(hub.clone(), launch, Some(resp), None).await;
+    let seg = run_segmented(hub.clone(), launch, Some((resp, probe_ep)), None).await;
     seg_to_flow(launch, hub, seg, size, true).await
 }
 
@@ -400,8 +400,8 @@ pub(super) async fn run_single(
         tokio::select! {
             r = &mut fut => break r,
             cmd = launch.cmd_rx.recv() => match cmd {
-                Some(TaskCmd::Reconfigure { concurrency, endpoint, .. }) => {
-                    launch.tuners.apply(concurrency, endpoint);
+                Some(TaskCmd::Reconfigure { concurrency, endpoint, max_download_speed }) => {
+                    launch.tuners.apply(concurrency, endpoint, max_download_speed);
                 }
                 Some(TaskCmd::Pause) => {
                     stop_cancel = Some(false);
@@ -436,7 +436,7 @@ pub(super) async fn resume(launch: &mut Launch) -> Option<Flow> {
     let (sc, sc_path) = launch.sidecar_pair()?;
     launch.sc_path = sc_path.clone();
     let ledger = Some((sc.clone(), sc_path.clone()));
-    let (resp, _ttfb) = {
+    let ((resp, _probe_ep), _ttfb) = {
         let fut = probe_once(
             launch.task_stop.clone(),
             Arc::clone(&launch.shared),

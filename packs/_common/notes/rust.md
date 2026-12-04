@@ -151,6 +151,16 @@ group_imports = "StdExternalCrate"
   编译炸）；fix 后以 `cargo build --all-targets` 复核再进流程。
 - **rustc 1.87+ 的 `u64::is_multiple_of`** 可替换 `x % m == 0`（clippy manual_is_multiple_of
   会提示）；`checked_div` 用于除数可能为 0 的展示算术。
+- **tokio watch `Receiver::clone` 继承原接收者的 version，原接收者不更新则克隆永远滞后**：
+  `Receiver::clone` 逐字段复制 `self.version`（已见代数），且 `borrow_and_update`/`changed`
+  只推进「被调用的那个接收者」的 version——共享状态 version 由 `Sender::send` 递增。
+  若宿主长期持有某 receiver 但所有读取都走它的克隆（典型：struct 字段存 receiver，
+  方法里 `self.rx.clone()` 后再 `borrow_and_update`），宿主自身的 version 永远停在初值，
+  之后再从它克隆出的接收者继承滞后 version → `changed()` 每次立即返回 Ok。
+  两种事故形态：①「等下一次变更」的等待全部瞬时分节拍失效（退避/轮询节奏塌缩）；
+  ②select! 分支里「值没变就等变更」的循环 `clone→changed()` 瞬回 → 忙旋转吃满一个执行线程。
+  正解：用作 `changed()` 等待的接收者在创建时同步代数——`let mut rx = host.rx.clone(); rx.borrow_and_update();`
+  （值比较门不依赖代数、不受此坑影响，`borrow()` 读到的总是当前值）。
 
 ## 7. 测试与变异度量
 

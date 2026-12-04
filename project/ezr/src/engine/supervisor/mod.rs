@@ -1967,4 +1967,369 @@ pub(super) mod tests {
         assert!(!dir.join("f.bin.ezr").exists(), "收尾后台账删除");
         std::fs::remove_dir_all(&dir).ok();
     }
+
+    fn proxy_ep(url: &str, user: Option<&str>, pass: Option<&str>) -> ProxyEndpoint {
+        ProxyEndpoint {
+            url: url.to_string(),
+            kind: crate::model::config::ProxyKind::Socks5,
+            username: user.map(str::to_string),
+            password: pass.map(str::to_string),
+        }
+    }
+
+    async fn wait_conns(
+        rx: &mut mpsc::Receiver<Evt>,
+        deadline: std::time::Instant,
+        want: impl Fn(usize) -> bool,
+    ) -> Option<(u64, usize)> {
+        while std::time::Instant::now() < deadline {
+            match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
+                Ok(Some(Evt::Progress {
+                    downloaded, conns, ..
+                })) => {
+                    if want(conns.len()) {
+                        return Some((downloaded, conns.len()));
+                    }
+                }
+                Ok(Some(Evt::Failed { reason, .. })) => panic!("不应失败: {reason}"),
+                Err(_) => panic!("等待连接数超时"),
+                _ => {}
+            }
+        }
+        None
+    }
+
+    #[tokio::test]
+    async fn reconfigure_reincrease_after_downgrade_spawns_again() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-hot-reinc");
+        let total: u64 = 64 * 1024 * 1024;
+        let url = mock_server(total, vec![("slow".into(), String::new())]);
+        let spec = spec_for(1, &url, dir.to_str().unwrap(), 8, None);
+        let (cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 60);
+        wait_conns(&mut rx, deadline, |n| n == 8)
+            .await
+            .expect("初始 8 并发应全部到位");
+        cmd_tx
+            .send(TaskCmd::Reconfigure {
+                concurrency: 2,
+                endpoint: None,
+                max_download_speed: 0,
+            })
+            .await
+            .unwrap();
+        wait_conns(&mut rx, deadline, |n| n <= 2)
+            .await
+            .expect("下调应即时收缩到 ≤2");
+        cmd_tx
+            .send(TaskCmd::Reconfigure {
+                concurrency: 8,
+                endpoint: None,
+                max_download_speed: 0,
+            })
+            .await
+            .unwrap();
+        let peak = wait_conns(&mut rx, deadline, |n| n >= 5)
+            .await
+            .map(|(_, n)| n)
+            .expect("调低再调回 8 后连接数必须重新上升（高水位不再残留）");
+        assert!(peak >= 5, "再升级后应出现 ≥5 连接（实测 {peak}）");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn reconfigure_task_limit_slows_within_burst_window() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-hot-limit");
+        let total: u64 = 24 * 1024 * 1024;
+        let url = mock_server(total, vec![]);
+        let mut spec = spec_for(1, &url, dir.to_str().unwrap(), 2, None);
+        spec.task_max_download_speed = 0;
+        let (cmd_tx, mut rx, _deadline) = launch_spec_with(spec, throttle_free(), 40);
+        let mut base: u64 = 0;
+        while base < 1024 * 1024 {
+            match tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv()).await {
+                Ok(Some(Evt::Progress { downloaded, .. })) => base = downloaded,
+                Ok(Some(Evt::Failed { reason, .. })) => panic!("不应失败: {reason}"),
+                Err(_) => panic!("等待不限速下载进度超时"),
+                _ => {}
+            }
+        }
+        cmd_tx
+            .send(TaskCmd::Reconfigure {
+                concurrency: 2,
+                endpoint: None,
+                max_download_speed: 100_000,
+            })
+            .await
+            .unwrap();
+        let mut grew: u64 = 0;
+        let mut last = base;
+        let window = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while std::time::Instant::now() < window {
+            if let Ok(Some(Evt::Progress { downloaded, .. })) =
+                tokio::time::timeout(std::time::Duration::from_millis(400), rx.recv()).await
+            {
+                grew = grew.max(downloaded.saturating_sub(last));
+                last = last.max(downloaded);
+            }
+        }
+        assert!(
+            grew <= 600 * 1024,
+            "限速 100KB/s 下 3s 窗口增量应 ≤600KB（含 1s 桶容量），实测 {grew} B"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    async fn socks5_handle_conn(
+        mut s: tokio::net::TcpStream,
+        user: &str,
+        pass: &str,
+        targets: &StubTargets,
+    ) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut hdr = [0u8; 2];
+        if s.read_exact(&mut hdr).await.is_err() {
+            return;
+        }
+        let mut methods = vec![0u8; hdr[1] as usize];
+        if s.read_exact(&mut methods).await.is_err() {
+            return;
+        }
+        if s.write_all(&[5, 2]).await.is_err() {
+            return;
+        }
+        let mut uh = [0u8; 2];
+        if s.read_exact(&mut uh).await.is_err() {
+            return;
+        }
+        let mut uname = vec![0u8; uh[1] as usize];
+        let mut plen = [0u8; 1];
+        if s.read_exact(&mut uname).await.is_err() || s.read_exact(&mut plen).await.is_err() {
+            return;
+        }
+        let mut pw = vec![0u8; plen[0] as usize];
+        if s.read_exact(&mut pw).await.is_err() {
+            return;
+        }
+        if uname != user.as_bytes() || pw != pass.as_bytes() {
+            let _ = s.write_all(&[1, 1]).await;
+            return;
+        }
+        let _ = s.write_all(&[1, 0]).await;
+        let mut creq = [0u8; 4];
+        if s.read_exact(&mut creq).await.is_err() {
+            return;
+        }
+        let host = match creq[3] {
+            1 => {
+                let mut a = [0u8; 4];
+                if s.read_exact(&mut a).await.is_err() {
+                    return;
+                }
+                format!("{}.{}.{}.{}", a[0], a[1], a[2], a[3])
+            }
+            3 => {
+                let mut l = [0u8; 1];
+                if s.read_exact(&mut l).await.is_err() {
+                    return;
+                }
+                let mut d = vec![0u8; l[0] as usize];
+                if s.read_exact(&mut d).await.is_err() {
+                    return;
+                }
+                String::from_utf8_lossy(&d).into_owned()
+            }
+            _ => return,
+        };
+        let mut p = [0u8; 2];
+        if s.read_exact(&mut p).await.is_err() {
+            return;
+        }
+        let port = u16::from_be_bytes(p);
+        targets
+            .lock()
+            .expect("targets 锁")
+            .push(format!("{host}:{port}"));
+        if s.write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0]).await.is_err() {
+            return;
+        }
+        let Ok(mut out) = tokio::net::TcpStream::connect((host.as_str(), port)).await else {
+            return;
+        };
+        let _ = tokio::io::copy_bidirectional(&mut s, &mut out).await;
+    }
+
+    type StubTargets = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
+
+    fn socks5_stub(user: &str, pass: &str) -> (u16, StubTargets, tokio::task::JoinHandle<()>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let targets = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let worker_targets = std::sync::Arc::clone(&targets);
+        let (user, pass) = (user.to_string(), pass.to_string());
+        listener
+            .set_nonblocking(true)
+            .expect("stub listener nonblocking");
+        let handle = tokio::spawn(async move {
+            let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+            while let Ok((s, _)) = listener.accept().await {
+                let targets = Arc::clone(&worker_targets);
+                let user = user.clone();
+                let pass = pass.clone();
+                tokio::spawn(async move {
+                    socks5_handle_conn(s, &user, &pass, &targets).await;
+                });
+            }
+        });
+        (port, targets, handle)
+    }
+
+    fn url_port(url: &str) -> String {
+        url.split("127.0.0.1:")
+            .nth(1)
+            .and_then(|rest| rest.split('/').next())
+            .expect("fixture 端口")
+            .to_string()
+    }
+
+    #[tokio::test]
+    async fn reconfigure_dead_proxy_stalls_in_place_without_churn() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-hot-deadpx");
+        let total: u64 = 32 * 1024 * 1024;
+        let url = mock_server(total, vec![("slow".into(), String::new())]);
+        let spec = spec_for(1, &url, dir.to_str().unwrap(), 4, None);
+        let (cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 60);
+        wait_conns(&mut rx, deadline, |n| n == 4)
+            .await
+            .expect("初始 4 并发");
+        cmd_tx
+            .send(TaskCmd::Reconfigure {
+                concurrency: 4,
+                endpoint: Some(proxy_ep("socks5://127.0.0.1:9", Some("u"), Some("p"))),
+                max_download_speed: 0,
+            })
+            .await
+            .unwrap();
+        let mut stall_from: Option<u64> = None;
+        let mut window_end = std::time::Instant::now() + std::time::Duration::from_secs(8);
+        let mut min_conns = usize::MAX;
+        while std::time::Instant::now() < window_end {
+            match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
+                Ok(Some(Evt::Progress {
+                    downloaded, conns, ..
+                })) => {
+                    min_conns = min_conns.min(conns.len());
+                    if stall_from.is_none()
+                        && std::time::Instant::now()
+                            < window_end - std::time::Duration::from_secs(7)
+                    {
+                        continue;
+                    }
+                    let sf = *stall_from.get_or_insert(downloaded);
+                    assert!(
+                        downloaded <= sf + 500 * 1024,
+                        "死代理后字节应停滞（基线 {sf} → {downloaded}）"
+                    );
+                    assert_eq!(conns.len(), 4, "死代理期间连接数不得增减");
+                }
+                Ok(Some(Evt::Failed { reason, .. })) => {
+                    panic!("观测窗内任务不应失败（重试梯应维持连接）: {reason}")
+                }
+                Ok(Some(Evt::DownloadDone { .. })) => panic!("死代理下不得完成"),
+                Err(_) => {}
+                _ => {}
+            }
+        }
+        let stalled = stall_from.is_some();
+        assert!(stalled, "切换后应观测到停滞窗");
+        assert_eq!(min_conns, 4, "全程连接数恒 4");
+        cmd_tx
+            .send(TaskCmd::Reconfigure {
+                concurrency: 4,
+                endpoint: None,
+                max_download_speed: 0,
+            })
+            .await
+            .unwrap();
+        window_end = deadline;
+        let mut done = false;
+        while std::time::Instant::now() < window_end {
+            match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
+                Ok(Some(Evt::DownloadDone { .. })) => {
+                    done = true;
+                    break;
+                }
+                Ok(Some(Evt::Failed { reason, .. })) => panic!("切回直连后应恢复下载: {reason}"),
+                _ => {}
+            }
+        }
+        assert!(done, "切回直连后任务应完成");
+        assert_file_filled(&dir, total, "代理往返后内容守恒");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn reconfigure_socks5_proxy_reroutes_existing_connections() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-hot-s5px");
+        let total: u64 = 32 * 1024 * 1024;
+        let url = mock_server(total, vec![("slow".into(), String::new())]);
+        let fx_port = url_port(&url);
+        let (px_port, targets, _px) = socks5_stub("u", "p");
+        let spec = spec_for(1, &url, dir.to_str().unwrap(), 4, None);
+        let (cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 60);
+        wait_conns(&mut rx, deadline, |n| n == 4)
+            .await
+            .expect("初始 4 并发");
+        cmd_tx
+            .send(TaskCmd::Reconfigure {
+                concurrency: 4,
+                endpoint: Some(proxy_ep(
+                    &format!("socks5://127.0.0.1:{px_port}"),
+                    Some("u"),
+                    Some("p"),
+                )),
+                max_download_speed: 0,
+            })
+            .await
+            .unwrap();
+        let saw_tunnel = wait_conns(&mut rx, deadline, |n| n >= 3).await.is_some() && {
+            let t0 = std::time::Instant::now();
+            while t0.elapsed() < std::time::Duration::from_secs(5) {
+                if !targets.lock().expect("targets 锁").is_empty() {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+            !targets.lock().expect("targets 锁").is_empty()
+        };
+        assert!(
+            saw_tunnel,
+            "切换代理 5s 内应有存量连接经 socks5 重新请求（targets={:?}）",
+            targets.lock().expect("targets 锁")
+        );
+        let want = format!("127.0.0.1:{fx_port}");
+        assert!(
+            targets
+                .lock()
+                .expect("targets 锁")
+                .iter()
+                .any(|t| t.contains(&want)),
+            "socks5 CONNECT 目标应为 fixture（{want}）: {:?}",
+            targets.lock().expect("targets 锁")
+        );
+        let mut done = false;
+        while std::time::Instant::now() < deadline {
+            match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
+                Ok(Some(Evt::DownloadDone { .. })) => {
+                    done = true;
+                    break;
+                }
+                Ok(Some(Evt::Failed { reason, .. })) => panic!("经代理应完成下载: {reason}"),
+                _ => {}
+            }
+        }
+        assert!(done, "热切 socks5 后任务应经代理完成");
+        assert_file_filled(&dir, total, "经 socks5 的内容守恒");
+        _px.abort();
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

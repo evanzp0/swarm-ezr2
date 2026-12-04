@@ -18,13 +18,14 @@ pub(super) fn request_end(hub: &Hub, id: WorkerId, from: u64) -> Option<u64> {
 pub(super) async fn worker(
     hub: Arc<Hub>,
     id: WorkerId,
-    mut first: Option<Response>,
+    mut first: Option<(Response, SharedEndpoint)>,
     net_stop: StopTok,
     task_stop: StopTok,
 ) -> Result<(), Fault> {
     let mut after = None;
     let mut failures = 0u32;
     let mut at_last_failure = 0u64;
+    let mut ep_wake = hub.ep_wake_receiver();
     loop {
         if task_stop.stopped() || net_stop.stopped() {
             hub.with_planner(|p| p.release(id));
@@ -63,9 +64,21 @@ pub(super) async fn worker(
             a.written.min(VERIFY_OVERLAP)
         };
         let result = match first.take() {
-            Some(body) if a.from == 0 => {
+            Some((body, body_ep)) if a.from == 0 => {
                 let to = request_end(&hub, id, 0).unwrap_or(a.to);
-                receive_all(&hub, id, Some(body), 0, to, 0, whole, &net_stop, &task_stop).await
+                receive_all(
+                    &hub,
+                    id,
+                    Some(body),
+                    body_ep,
+                    0,
+                    to,
+                    0,
+                    whole,
+                    &net_stop,
+                    &task_stop,
+                )
+                .await
             }
             Some(_) => Err(Fault::BadRange(
                 "probe segment no longer starts at 0".into(),
@@ -73,7 +86,16 @@ pub(super) async fn worker(
             None => {
                 let to = request_end(&hub, id, a.from).unwrap_or(a.to);
                 receive_all(
-                    &hub, id, None, a.from, to, overlap, whole, &net_stop, &task_stop,
+                    &hub,
+                    id,
+                    None,
+                    hub.ep_snapshot(),
+                    a.from,
+                    to,
+                    overlap,
+                    whole,
+                    &net_stop,
+                    &task_stop,
                 )
                 .await
             }
@@ -110,7 +132,7 @@ pub(super) async fn worker(
                 let (working, receiving) =
                     hub.with_planner(|p| (p.active_workers(), p.receiving_workers()));
                 let others = working > 0;
-                if e.refused() && others {
+                if e.refused() && others && !hub.reroute_guard_hot() {
                     let host = hub.host.clone().unwrap_or_default();
                     let cap = hub.host_limits.refused(&host, receiving as u32);
                     let capped = matches!(cap, Some(cap) if working as u32 >= cap);
@@ -139,8 +161,14 @@ pub(super) async fn worker(
                 let reason = to_failure(&e).reason;
                 hub.conn(id, |c| c.activity = ConnActivity::Retrying(reason));
                 if let Some(delay) = fault::retry_wait(failures, &e) {
-                    cancellable(&task_stop, tokio::time::sleep(delay)).await?;
+                    tokio::select! {
+                        out = cancellable(&task_stop, tokio::time::sleep(delay)) => {
+                            out?;
+                        }
+                        _ = ep_wake.changed() => {}
+                    }
                 }
+                ep_wake = hub.ep_wake_receiver();
             }
         }
     }
@@ -150,6 +178,7 @@ pub(super) async fn receive_all(
     hub: &Hub,
     id: WorkerId,
     mut body: Option<Response>,
+    body_ep: SharedEndpoint,
     from: u64,
     to: u64,
     overlap: u64,
@@ -157,13 +186,34 @@ pub(super) async fn receive_all(
     net_stop: &StopTok,
     task_stop: &StopTok,
 ) -> Result<Option<u64>, Fault> {
-    let b = match body.take() {
-        Some(b) => b,
-        None => request(hub, from - overlap, to, task_stop).await?,
+    let (b, ep) = match body.take() {
+        Some(b) => (b, body_ep),
+        None => {
+            let (b, ep) = request(hub, from - overlap, to, task_stop).await?;
+            (b, ep)
+        }
     };
-    match receive(hub, id, b, from, to, overlap, whole, net_stop, task_stop).await? {
+    match receive(
+        hub, id, b, ep, from, to, overlap, whole, net_stop, task_stop,
+    )
+    .await?
+    {
         Received::Complete(end) => Ok(Some(end)),
         Received::Lost => Ok(None),
+    }
+}
+
+async fn ep_reroute(ep: &watch::Receiver<SharedEndpoint>, body_ep: &SharedEndpoint) {
+    let mut rx = ep.clone();
+    rx.borrow_and_update();
+    loop {
+        let current = rx.borrow().clone();
+        if current != *body_ep {
+            return;
+        }
+        if rx.changed().await.is_err() {
+            return;
+        }
     }
 }
 
@@ -177,12 +227,13 @@ pub(super) async fn request(
     from: u64,
     to: u64,
     task_stop: &StopTok,
-) -> Result<Response, Fault> {
+) -> Result<(Response, SharedEndpoint), Fault> {
     let sent = hub
         .validators
         .lock()
         .expect("validators 锁")
         .if_range(hub.host.as_deref());
+    let body_ep = hub.ep_snapshot();
     let client = hub.client();
     let mut req = identity_get(&client, &hub.url).header(RANGE, format!("bytes={from}-{}", to - 1));
     if let Some(v) = &sent {
@@ -239,7 +290,7 @@ pub(super) async fn request(
                     to - 1
                 )));
             }
-            Ok(resp)
+            Ok((resp, body_ep))
         }
     }
 }
@@ -248,6 +299,7 @@ pub(super) async fn receive(
     hub: &Hub,
     id: WorkerId,
     mut body: Response,
+    body_ep: SharedEndpoint,
     from: u64,
     to: u64,
     mut verify: u64,
@@ -265,6 +317,7 @@ pub(super) async fn receive(
             Chunk(Result<Option<bytes::Bytes>, reqwest::Error>),
             Quota,
             Stop,
+            Ep,
         }
         let gate = tokio::select! {
             _ = either_stop(net_stop, task_stop) => Gate::Stop,
@@ -275,12 +328,19 @@ pub(super) async fn receive(
                     continue;
                 }
             }
+            _ = ep_reroute(&hub.ep, &body_ep) => Gate::Ep,
             n = body.chunk() => Gate::Chunk(n),
         };
         let next = match gate {
             Gate::Quota => {
                 drop(body);
                 out.finish(&mut pace).await?;
+                return Ok(Received::Lost);
+            }
+            Gate::Ep => {
+                drop(body);
+                out.finish(&mut pace).await?;
+                hub.mark_reroute();
                 return Ok(Received::Lost);
             }
             Gate::Stop => {

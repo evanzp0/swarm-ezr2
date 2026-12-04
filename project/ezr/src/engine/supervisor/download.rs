@@ -40,6 +40,9 @@ const SYNC_BYTES_MAX: u64 = 64 << 20;
 const SYNC_BYTES_MIN: u64 = 1 << 20;
 const SYNC_EVERY: Duration = Duration::from_secs(30);
 const FIRST_SYNC_RATE: u64 = 150 << 20;
+const REROUTE_GUARD: Duration = Duration::from_secs(15);
+
+type SharedEndpoint = Arc<Option<ProxyEndpoint>>;
 
 const BATCH: usize = 256 * 1024;
 const WRITE_MAX: usize = 4 << 20;
@@ -96,6 +99,7 @@ struct Hub {
     sidecar_task: crate::model::sidecar::SidecarTask,
     content_type: Option<String>,
     single_pos: AtomicU64,
+    rerouted_at: Mutex<Option<Instant>>,
 }
 
 impl Hub {
@@ -112,6 +116,29 @@ impl Hub {
         let mut quota_rx = self.quota.clone();
         let q = *quota_rx.borrow_and_update();
         q.clamp(1, 128)
+    }
+
+    fn ep_snapshot(&self) -> SharedEndpoint {
+        let mut ep_rx = self.ep.clone();
+        let ep = (*ep_rx.borrow_and_update()).clone();
+        ep
+    }
+
+    fn ep_wake_receiver(&self) -> watch::Receiver<SharedEndpoint> {
+        let mut rx = self.ep.clone();
+        rx.borrow_and_update();
+        rx
+    }
+
+    fn mark_reroute(&self) {
+        *self.rerouted_at.lock().expect("reroute 锁") = Some(Instant::now());
+    }
+
+    fn reroute_guard_hot(&self) -> bool {
+        self.rerouted_at
+            .lock()
+            .expect("reroute 锁")
+            .is_some_and(|t| t.elapsed() < REROUTE_GUARD)
     }
 
     fn with_planner<T>(&self, f: impl FnOnce(&mut Planner) -> T) -> T {
@@ -320,14 +347,15 @@ where
 #[derive(Clone)]
 struct Tuners {
     quota_tx: watch::Sender<usize>,
-    ep_tx: watch::Sender<Arc<Option<ProxyEndpoint>>>,
+    ep_tx: watch::Sender<SharedEndpoint>,
     task_dl: Arc<Limiter>,
 }
 
 impl Tuners {
-    fn apply(&self, concurrency: usize, endpoint: Option<ProxyEndpoint>) {
+    fn apply(&self, concurrency: usize, endpoint: Option<ProxyEndpoint>, max_speed: u64) {
         let _ = self.quota_tx.send(concurrency.clamp(1, 128));
         let _ = self.ep_tx.send(Arc::new(endpoint));
+        self.task_dl.set((max_speed > 0).then_some(max_speed));
     }
 }
 
@@ -337,11 +365,11 @@ enum ProbeGate {
 }
 
 async fn probe_with_cmds(
-    fut: impl Future<Output = Result<(Response, Duration), Fault>>,
+    fut: impl Future<Output = Result<((Response, SharedEndpoint), Duration), Fault>>,
     cmd_rx: &mut mpsc::Receiver<TaskCmd>,
     tuners: &Tuners,
     task_stop: &StopTok,
-) -> Result<(Response, Duration), ProbeGate> {
+) -> Result<((Response, SharedEndpoint), Duration), ProbeGate> {
     let mut fut = pin!(fut);
     loop {
         tokio::select! {
@@ -350,8 +378,8 @@ async fn probe_with_cmds(
                 Err(e) => Err(ProbeGate::Failed(e)),
             },
             cmd = cmd_rx.recv() => match cmd {
-                Some(TaskCmd::Reconfigure { concurrency, endpoint, .. }) => {
-                    tuners.apply(concurrency, endpoint);
+                Some(TaskCmd::Reconfigure { concurrency, endpoint, max_download_speed }) => {
+                    tuners.apply(concurrency, endpoint, max_download_speed);
                 }
                 _ => {
                     task_stop.cancel();
@@ -471,7 +499,7 @@ async fn save_state(hub: &Hub, saved: &mut Option<Sidecar>, synced: &mut Synced,
 
 async fn segmented(
     hub: Arc<Hub>,
-    first: Option<Response>,
+    first: Option<(Response, SharedEndpoint)>,
     task_stop: StopTok,
     net_stop: StopTok,
     cmd_rx: &mut mpsc::Receiver<TaskCmd>,
@@ -496,8 +524,8 @@ async fn segmented(
         tokio::select! {
             r = &mut supervise_fut => break r,
             cmd = cmd_rx.recv() => match cmd {
-                Some(TaskCmd::Reconfigure { concurrency, endpoint, .. }) => {
-                    tuners.apply(concurrency, endpoint);
+                Some(TaskCmd::Reconfigure { concurrency, endpoint, max_download_speed }) => {
+                    tuners.apply(concurrency, endpoint, max_download_speed);
                 }
                 Some(TaskCmd::Pause) => {
                     stopped = Some(false);
@@ -549,7 +577,7 @@ fn progress_evt(hub: &Hub) -> Evt {
 
 async fn supervise(
     hub: Arc<Hub>,
-    first: Option<Response>,
+    first: Option<(Response, SharedEndpoint)>,
     net_stop: StopTok,
     task_stop: StopTok,
 ) -> Result<(), Fault> {
@@ -559,14 +587,14 @@ async fn supervise(
     let mut set: JoinSet<(WorkerId, Result<(), Fault>)> = JoinSet::new();
     let mut free: Vec<WorkerId> = Vec::new();
     let mut next_id: WorkerId = 1;
-    if let Some(body) = first {
+    if let Some((body, body_ep)) = first {
         hub.with_planner(|p| {
             p.assign(1, None);
         });
         set.spawn(spawn_worker(
             hub.clone(),
             1,
-            Some(body),
+            Some((body, body_ep)),
             net_stop.clone(),
             task_stop.clone(),
         ));
@@ -588,14 +616,15 @@ async fn supervise(
         ));
         next_id += 1;
     }
-    let mut spawned_upto = max;
-    let start_quota = hub.quota_now() as u32;
+    // 配额高水位：跟随 quota 下降（升→降→升回同额度时必须能重新触发补 spawn），
+    // 初始值取当前配额而非坡道值——坡道只约束启动拨号，不阻止后续热升。
+    let mut spawned_upto = hub.quota_now() as u32;
     let mut quota_rx = hub.quota.clone();
     let mut last_err = None;
     loop {
         let quota = hub.quota_now() as u32;
         let cap = hub.host_limits.cap(&host).map_or(quota, |c| c.min(quota));
-        if cap > spawned_upto && quota > start_quota {
+        if cap > spawned_upto {
             while !task_stop.stopped() && !net_stop.stopped() {
                 let Some(id) = take_id(&mut free, &mut next_id, cap as usize) else {
                     break;
@@ -608,8 +637,8 @@ async fn supervise(
                     task_stop.clone(),
                 ));
             }
-            spawned_upto = cap;
         }
+        spawned_upto = cap;
         let joined = tokio::select! {
             j = set.join_next() => match j {
                 Some(j) => j,
@@ -668,7 +697,7 @@ async fn supervise(
 async fn spawn_worker(
     hub: Arc<Hub>,
     id: WorkerId,
-    first: Option<Response>,
+    first: Option<(Response, SharedEndpoint)>,
     net_stop: StopTok,
     task_stop: StopTok,
 ) -> (WorkerId, Result<(), Fault>) {
@@ -779,7 +808,7 @@ pub(super) async fn download(
     evt_tx: &mpsc::Sender<Evt>,
 ) -> Flow {
     let (quota_tx, quota_rx) = watch::channel(spec.concurrency.clamp(1, 128));
-    let (ep_tx, ep_rx) = watch::channel(Arc::new(spec.proxy_endpoint.clone()));
+    let (ep_tx, ep_rx) = watch::channel(Arc::new(spec.proxy_endpoint.clone()) as SharedEndpoint);
     let task_dl = Arc::new(Limiter::new(
         (spec.task_max_download_speed > 0).then_some(spec.task_max_download_speed),
     ));
@@ -810,7 +839,7 @@ pub(super) async fn download(
 async fn run_segmented(
     hub: Arc<Hub>,
     launch: &mut Launch,
-    first: Option<Response>,
+    first: Option<(Response, SharedEndpoint)>,
     saved: Option<Sidecar>,
 ) -> SegOut {
     segmented(
@@ -1079,6 +1108,7 @@ mod tests {
                 protocol: crate::model::Protocol::Http,
             },
             content_type: None,
+            rerouted_at: Mutex::new(None),
         }
     }
 
