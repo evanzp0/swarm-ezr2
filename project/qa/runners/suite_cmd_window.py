@@ -262,7 +262,9 @@ class CmdWindowSuite(Suite):
                 m = re.search(r"URL\s*>\s*(\S[^│]*?)(?:\s{2,}|│|$)", text)
                 assert m and URL_EXAMPLE in (m.group(1) or ""), \
                     f"URL 字段应预填输入: {text[:400]!r}"
-                assert re.search(r"并发\s*>\s*4\b", text), "并发应自动回填 4"
+                # v1.51/v1.62 同步（FR-05-05）：HTTP 默认并发 4 → 8，对话框
+                # URL 预填（命令窗口分流）时并发自动回填默认 8
+                assert re.search(r"并发\s*>\s*8\b", text), "并发应自动回填 8（FR-05-05）"
                 app.send("esc")
                 assert app.wait_gone("添加任务：HTTP(S)", 3), "Esc 应关闭对话框"
 

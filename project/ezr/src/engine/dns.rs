@@ -373,6 +373,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn gap215_reachable_first_reranks_three_candidates_race_winner() {
+        // 杀灭 dns.rs:215:18 `ips.len() < 2` -> `>`（可见性受限存活体，遗留③
+        // 配方）：len==3 候选下突变体提前返回不竞速，胜者不重排至首位。
+        // 3 候选 = 2 个 TEST-NET 不可达 + 1 个 listener；唯一可达者在竞速
+        // 中胜出后必须重排到首位（host 用唯一名防 winners 记忆串扰）。
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            loop {
+                if listener.accept().await.is_err() {
+                    return;
+                }
+            }
+        });
+        let live = ip4(127, 0, 0, 1);
+        let ips = reachable_first(
+            "qa-gap215.test",
+            vec![ip4(192, 0, 2, 1), ip4(192, 0, 2, 2), live],
+            port,
+        )
+        .await;
+        assert_eq!(ips.first(), Some(&live), "竞速胜者应重排至首位");
+        assert_eq!(ips.len(), 3, "候选数不变（重排非过滤）");
+    }
+
+    #[tokio::test]
     async fn a_listening_address_wins_over_a_dead_one() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();

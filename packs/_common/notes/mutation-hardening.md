@@ -178,3 +178,9 @@
 - **--iterate 只跳过 caught/unviable，missed/timeout 每次调用全量重跑**：missed 累积超过单调用窗口处理量（每突变体 ≈ 增量构建 + 滤选测试时长）时，轮询续跑会整窗空转、不推进新突变体。处置三选一：①分文件跑（missed 按文件隔离不互串）；②`--re '^<file>:(<行号交替>|…):'` 正则圈定未处理位点跳过已判 missed；③把杀手测试并入测试命令让 missed 就地转 caught 后自然跳过。outcomes.json 每轮重写，跨轮累计账目以 caught.txt/missed.txt/timeout.txt/unviable.txt/previously_caught.txt（跨轮累积 caught）文件并集重建。
 - **多滤选串需 nextest 桥接**：cargo test 只接受一个 TESTNAME 位置参数，多个 libtest 滤选串放 `--` 之后会被 cargo-mutants 原样前插而 cargo 报错。用 `--test-tool nextest`（原生多位置滤选）+ **`--cargo-arg=--test <套件>` 必须进 build 选择器**——缺它套件二进制不构建，nextest 全 skip 伪绿（零 missed 假象）。滤选子串按测试全路径做子串匹配，路径中间段（如 `chunk::plan::tests`）不含窄滤选串时用宽滤选。
 - **宽滤选与属性测试隔离的兼容**：滤选串按子串命中，模块名前缀（如 `planner`）会连带命中 `property_tests::planner_props`——engineering.md「属性测试与常规验证分开」条款下，改用含 `::tests` 或 `*_hard` 的滤选串即可把属性测试排除在变异被测命令之外。
+
+## 9. 单突变体定向实证与滤选口径封账（cargo-mutants 27.1.0，语言无关）
+
+- **定向单点实证**：`cargo mutants -f <file> -F '<file>:<line>' -o <work> -j 1 --no-shuffle --iterate -- <测试滤选>`——`-F`/`--re` 是 examine 正则（按 file:line 圈定突变体，不必全文件扫描）；`--iterate` 复用同一 -o 目录做断点续跑与追加轮。
+- **窄滤选假 MISSED 与宽滤选封账**：只挂新杀灭测试的窄滤选下，同点位其他杀手测试不参战 → 历轮已杀突变体显 MISSED（账目噪音非真存活）；处置 = `--iterate` 同输出目录换宽滤选（全模块测试名前缀）重跑，MISSED 就地转 caught——定向实证账目 = 分滤选两段跑的并集；MISSED 先按滤选面归因再入账，禁止把窄滤选 MISSED 直接登记为真存活。
+- **杀灭实证执行序**：先人工三态实证（pristine PASS → 手工注入突变 FAIL → 恢复 PASS）定杀灭力，再 cargo-mutants 定向跑收编正式账目（caught.txt）——手工注入只作证据不作账，账面以工具产出为准。

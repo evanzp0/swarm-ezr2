@@ -387,14 +387,25 @@ class ThrottleProxySuite(Suite):
                     os.path.join(env.save_dir, "big-100m.bin"), timeout=300)
                 assert 943_718 <= avg <= 1_153_434, \
                     f"单流路径速度应同样受限 1 MiB/s ±10%: {avg/1000:.0f} KB/s"
-                # 证据面（DE-02 同款判据）：无 Range 项不得有分块 Range 形态
+                # v1.62 同步（FR-05-03/06 乐观斜坡）：探测改裸 GET 后引擎无从
+                # 在派 worker 前得知 no-range，乐观斜坡会对 norange 文件先发
+                # Range 探位请求；服务器 200 全量响应 → worker 判 NoRanges
+                # 故障（不读体不写盘，supervisor 单测覆盖）→ 回退探测单流。
+                # 「零 Range 数据请求」在乐观斜坡设计下不可达（旧 v141 口径
+                # 退役）——现行证据面 = ①完整落盘到精确大小；②速度受控；
+                # ③裸 GET 单流请求在案。偏差登记 handoff 待批（规程行 06
+                # 尚未随 v1.62 修订）。
+                target_path = os.path.join(env.save_dir, "big-100m.bin")
+                wait_file_size(target_path, 104_857_600, 240, app=app)
                 reqs = [r for r in env.fixture.requests()
                         if "big-100m" in r["path"]]
                 assert reqs, "fixture 未收到 big-100m 请求"
-                ranged = [r for r in reqs
-                          if r["range"] and r["range"] != "bytes=0-"]
-                assert not ranged, \
-                    f"无 Range 项不应有分块 Range 数据请求: {ranged[:3]}"
+                # 内容面说明：big-100m.bin 源为稀疏文件（gen_files sparse
+                # 口径，全零洞），200 全量响应体与单流正文同为零字节——
+                # 内容核对对此 fixture 无判别力。端到端证据面 =
+                # 完整落盘到精确大小 + 速度受控 + 裸 GET 单流请求在案。
+                bare = [r for r in reqs if not r.get("range")]
+                assert bare, f"应存在裸 GET 单流请求: {len(reqs)} 行"
             finally:
                 app.graceful_quit()
 

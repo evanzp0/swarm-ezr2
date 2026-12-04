@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """verify_ezr.py — pty 自动化回归验证（Task 19 口径：M1 规则失败分类 + 指数退避）。
 
-分块口径（20261201 ezr v1.66 UI/交互同步轮）：BT = 块口径（256 KB/块，
+分块口径（20261201 ezr v1.66 UI/交互同步轮 + 20261202 v1.68 pieces 在传窗口修复轮）：BT = 块口径（256 KB/块，
 总块数 = ceil(total/块大小)，与并发数解耦）；HTTP = 动态分段（FR-05-13/D83/D99⑤，
 MDM planner 段快照同构）：详情分块行 = <已下载>/<总字节> · 动态分段（无块大小
-口径），pieces 弹窗元信息 = <协议> · <dl>/<total> · 动态分段 · x/y 段 · 并发 <实际
-连接数>，网格 = 段快照四色（分配即算：下载中 reserved>cursor 一律 🟦）。HTTP
+口径），pieces 弹窗（v1.68/D103–D107 同步）：元信息 = <协议> · 块大小 <fmt(min_split)
+二进制标签：HTTP 1.00 MiB / BT 256 KB，D105②> · x/y 块 · 并发 <实际连接数>，
+网格 = 固定分块（= min_split）逐块字节覆盖四态（D103），🟦 = 持有在传认领的
+活动连接数且 ≤ 并发（D106 在传窗口：未领段/已收口段/连接中无在传不亮 🟦，
+v1.66「分配即算」口径退役），x 与网格 🟩 计数同源（D107，完成态 x = y）。HTTP
 并发面板四列 = 序号/下载速度/累计下载/信息（FR-05-13 v1.2/D94，信息 = 正在
 连接... / 正在接收数据... / 正在重试：<原因> 三态，内容宽 47）。命令窗口磁力
 链接分流臂退役（D59：错误窗口「暂不支持该类型的链接」），.torrent 路径不可读
@@ -111,17 +114,22 @@ MDM planner 段快照同构）：详情分块行 = <已下载>/<总字节> · �
                         等待中带断点分块进度 x>0 非从零）；
                         R2 反路径——「删除任务及本地文件」后同名 URL 再添加
                         → 无接续（toast 无断点字样，普通添加）。
-场景 S（pieces 弹窗）：P 快捷键分块状态弹窗（仅支持分块下载的任务：
-                        BT / 支持断点续传的 HTTP(S)）：
+场景 S（pieces 弹窗，v1.68 D105②/D106/D107 同步）：P 快捷键分块状态弹窗
+                        （仅支持分块下载的任务：BT / 支持断点续传的 HTTP(S)）：
                         ubuntu（下载中）按 P → 弹窗标题「分块状态」/任务名/
-                        元信息（HTTPS · 块大小 1 MB · x/y 块 · 并发 8；
-                        无图例计数行、无任务状态、无分页/总块数提示），
-                        网格含 🟩/🟦/⬜，🟦 数 = 并发 8；Esc 关闭回列表；
-                        blender（已暂停）→ 网格含 🟨、无 🟦
-                        （非「下载中」不显示 🟦 口径）；
+                        元信息（HTTPS · 块大小 1.00 MiB · x/5923 块 · 并发 8，
+                        D105②；无动态分段/段口径、无图例计数行、无任务状态、
+                        无分页/总块数提示），网格含 🟩（前沿定位前缀入窗）/
+                        🟦/⬜（未领段不亮，D106），🟦 ≤ 并发 8；Esc 关闭回列表；
+                        ffmpeg（已完成）→ 92/92 块 · 并发 0、网格全 🟩 = x = y = 92
+                        （D107 末块零头收口）；blender（已暂停）→ 138/313 块 ·
+                        并发 0、网格含 🟨、无 🟦、🟩 = x = 138（D107 同源）；
                         media-assets（服务器不支持断点续传）→ P 拒绝
                         （无弹窗 + toast「不支持分块下载」）；
-                        sintel（BT 下载中）→ 块大小 256 KB、含 🟦；
+                        feed-pack-24m（下载中 24 块全可见）→ 10/24 块 · 并发 4、
+                        x = 🟩 = 10（D107）、🟦 = 4 = 并发（D106 每连接至多 1 块）、
+                        四色计数和 = 24；sintel（BT 下载中，down×9）→
+                        BT · 块大小 256 KB · x/15984 块 · 并发 12、含 🟦 = 12 = 并发；
                         再按 P 关闭（toggle）；End 跳末页（末页全 ⬜）。
 
 用法：python3 scripts/verify_ezr.py [场景集合，默认 abcdefhjklmnopqrs；g 为 150s 长跑可单独运行]
@@ -1280,7 +1288,21 @@ def scenario_r():
 
 
 def scenario_s():
-    print("\n== 场景 S：P pieces 分块弹窗（四态色块 / 功能门槛 / 滚动 / 关闭）==")
+    print("\n== 场景 S：P pieces 分块弹窗（v1.68 四态色块 / D105\u00b2 块大小标签 / D106 在传窗口 / D107 同源）==")
+
+    def grid_counts(rows):
+        """网格四色计数（排除含「未下载」字样的图例行）"""
+        grid = [r for r in rows if "未下载" not in r]
+        return (
+            grid,
+            sum(r.count("\U0001f7e9") for r in grid),
+            sum(r.count("\U0001f7e6") for r in grid),
+            sum(r.count("\U0001f7e8") for r in grid),
+            sum(r.count("\u2b1c") for r in grid),
+        )
+
+    def meta_row(rows):
+        return next((r for r in rows if "块大小" in r and "并发" in r), "")
 
     # 第一段：ubuntu（HTTPS 支持续传，下载中，8 并发）按 P → 弹窗打开
     samples1, _ = run(120, 44, 6.0, keys=["p"], key_delay_frac=0.3)
@@ -1289,28 +1311,27 @@ def scenario_s():
     check("S1 P 打开 pieces 弹窗（标题「分块状态」）",
           "分块状态" in text1)
     check("S2 弹窗含任务名（ubuntu）", "ubuntu-24.04.2" in text1)
-    meta1 = next((r for r in rows1 if "动态分段" in r and "并发" in r), "")
-    check("S3 元信息（HTTPS · <dl>/<total> · 动态分段 · x/y 段 · 并发 8）",
-          "HTTPS" in meta1 and "动态分段" in meta1
-          and re.search(r"\d+/\d+ 段", meta1) is not None
-          and "并发 8" in meta1
-          and "块大小" not in meta1,
+    meta1 = meta_row(rows1)
+    m1 = re.search(r"HTTPS \u00b7 块大小 1\.00 MiB \u00b7 (\d+)/5923 块 \u00b7 并发 8", meta1)
+    check("S3 元信息 = HTTPS · 块大小 1.00 MiB · x/5923 块 · 并发 8（D105\u00b2 fmt(min_split) 二进制标签，5923 = 6.21GB\u00f71MiB；无动态分段/段计数）",
+          m1 is not None and "动态分段" not in meta1
+          and re.search(r"\d+/\d+ 段", meta1) is None,
           meta1.strip()[:60])
     check("S4 图例计数行已删除（无「已完成 N」计数样式）",
           re.search(r"已完成 \d+", text1) is None)
-    check("S5 下载中快照网格无 🟩（段粒度大，短窗内无段收口）",
-          not any("🟩" in r for r in rows1 if "未下载" not in r))
-    check("S6 下载中任务含 🟦（分配了并发下载）", "🟦" in text1)
-    check("S7 下载中快照网格无 ⬜（分配即算：reserved>cursor 一律在传，qBt 同源）",
-          not any("⬜" in r for r in rows1 if "未下载" not in r))
-    # 图例行含 1 处 🟦：统计时排除图例行（以「未下载」文字标识）
-    n_act1 = sum(r.count("🟦") for r in rows1 if "未下载" not in r)
-    check("S8 在传段数 = 段快照总数（2×并发 = 16，分配即算）", n_act1 == 16, f"🟦×{n_act1}")
+    grid1, g1, b1, _y1, w1 = grid_counts(rows1)
+    check("S5 下载中网格含 \U0001f7e9（前沿定位使已落盘前缀行入窗，D103 字节覆盖口径）",
+          g1 > 0, f"\U0001f7e9\u00d7{g1}")
+    check("S6 下载中任务含 \U0001f7e6（活动连接写前沿点亮）", b1 > 0)
+    check("S7 下载中网格含 \u2b1c（未领段不亮在传，v1.66「分配即算」退役，D106）",
+          w1 > 0, f"\u2b1c\u00d7{w1}")
+    check("S8 \U0001f7e6 块数 \u2264 并发 8（D106 在传窗口：每活动连接至多点亮其写前沿所在 1 块）",
+          1 <= b1 <= 8, f"\U0001f7e6\u00d7{b1}")
     check("S9 底部图例行替代快捷键提示（需求修订）",
           "已下载" in text1 and "未下载" in text1
           and "Esc/P 关闭" not in text1)
     check("S9b 底部分页数/总块数提示已删除",
-          re.search(r"第 \d+–\d+ 块", text1) is None
+          re.search(r"第 \d+\u2013\d+ 块", text1) is None
           and re.search(r"共 \d+ 块", text1) is None
           and re.search(r"共 \d+ 段", text1) is None)
 
@@ -1321,37 +1342,35 @@ def scenario_s():
     check("S10 Esc 关闭弹窗回列表（任务列表可见）",
           "分块状态" not in text2 and "[HTTPS]" in text2)
 
-    # 第二段 b：] 切已完成页签 + down 选中 ffmpeg（已完成 HTTP）→ P：
-    # DownloadDone 单段全绿快照（evt 同构）：1/1 段、网格 🟩、并发 0
+    # 第二段 b：] 切已完成页签 + down 选中 ffmpeg（已完成 HTTPS）→ P：
+    # 92/92 块 · 并发 0（96.4MB\u00f71MiB 末块零头收口），网格全 \U0001f7e9 = x = y（D107）
     samples2b, _ = run(120, 44, 5.0, keys=["]", "down", "p"], key_delay_frac=0.3)
     rows2b = samples2b[-1][1]
     text2b = "\n".join(rows2b)
-    meta2b = next((r for r in rows2b if "动态分段" in r and "并发" in r), "")
-    check("S10b 已完成 HTTP 任务弹窗（ffmpeg·单段全绿）",
+    meta2b = meta_row(rows2b)
+    check("S10b 已完成 HTTPS 任务弹窗（ffmpeg · 92/92 块 · 并发 0，D105\u00b2 块大小标签）",
           "ffmpeg-master" in text2b and "分块状态" in text2b
-          and "1/1 段" in meta2b and "并发 0" in meta2b,
-          meta2b.strip()[:60] if meta2b else "not found")
-    check("S10c 已完成任务网格含 🟩（单段全绿快照）",
-          any("🟩" in r for r in rows2b if "未下载" not in r))
+          and re.search(r"HTTPS \u00b7 块大小 1\.00 MiB \u00b7 92/92 块 \u00b7 并发 0", meta2b) is not None,
+          meta2b.strip()[:60])
+    _grid2b, g2b, _b2b, _y2b, _w2b = grid_counts(rows2b)
+    check("S10c 已完成任务网格全 \U0001f7e9 = x = y = 92（D107 同源，含末块零头收口）",
+          g2b == 92, f"\U0001f7e9\u00d7{g2b}")
 
-    # 第三段：blender（已暂停，支持续传，冻结零头；正在下载页签序位 3）→ P：
-    # 🟨 有、🟦 无（非「下载中」状态任何块都不显示 🟦）
+    # 第三段：blender（已暂停，支持续传，prefill 冻结零头；正在下载页签行 4）→ P：
+    # 138/313 块 · 并发 0；\U0001f7e8 有、\U0001f7e6 无（非「下载中」任何块都不显示 \U0001f7e6）
     samples3, _ = run(120, 44, 5.0, keys=["down"] * 3 + ["p"], key_delay_frac=0.12)
     rows3 = samples3[-1][1]
     text3 = "\n".join(rows3)
     check("S11 已暂停任务弹窗（blender）",
           "blender-4.5" in text3 and "分块状态" in text3)
-    # 图例行含四色色块：网格断言需排除图例行（以「未下载」文字标识）
-    grid3 = [r for r in rows3 if "未下载" not in r]
-    check("S12 已暂停任务网格无 🟦（非下载中不显示正在下载）",
-          not any("🟦" in r for r in grid3))
-    check("S13 冻结在传零头显示 🟨（部分下载）", "🟨" in text3)
-    meta3 = next((r for r in rows3 if "动态分段" in r and "并发" in r), "")
-    check("S14 元信息行不含任务状态（「· 已暂停」已删除）且为段口径",
-          "已暂停" not in meta3 and "HTTP" in meta3
-          and re.search(r"\d+/\d+ 段", meta3) is not None
-          and "并发 0" in meta3,
-          meta3.strip()[:60] if meta3 else "not found")
+    grid3, g3, b3, y3, _w3 = grid_counts(rows3)
+    check("S12 已暂停任务网格无 \U0001f7e6（非下载中不显示正在下载）", b3 == 0)
+    check("S13 冻结在传零头显示 \U0001f7e8（部分下载）", y3 > 0, f"\U0001f7e8\u00d7{y3}")
+    meta3 = meta_row(rows3)
+    check("S14 元信息 = HTTP · 块大小 1.00 MiB · 138/313 块 · 并发 0（无任务状态字、无段口径）且 \U0001f7e9 = x = 138（D107 同源）",
+          re.search(r"HTTP \u00b7 块大小 1\.00 MiB \u00b7 138/313 块 \u00b7 并发 0", meta3) is not None
+          and "已暂停" not in meta3 and g3 == 138,
+          f"{meta3.strip()[:60]} \U0001f7e9\u00d7{g3}")
 
     # 第四段：media-assets（HTTP 服务器不支持断点续传）→ P 拒绝：无弹窗 + toast
     samples4, _ = run(120, 44, 5.0, keys=["down", "p"], key_delay_frac=0.2)
@@ -1362,29 +1381,53 @@ def scenario_s():
     check("S17 toast「不支持分块下载（服务器不支持断点续传）」",
           "不支持分块下载" in text4_all and "断点续传" in text4_all)
 
-    # 第五段：sintel（BT 下载中）→ 块大小 256 KB、含 🟦
+    # 第五段：feed-pack-24m（HTTP 下载中，24 MiB \u00f7 1 MiB = 24 块全可见，4 并发）
+    # → D105\u00b2/D106/D107 金标准：x=\U0001f7e9=10（同源）、\U0001f7e6=4=并发（每连接至多 1 块）、
+    # 四色计数和 = 24（全块可见，窗口不裁剪）
     samples5, _ = run(120, 44, 6.0, keys=["down"] * 10 + ["p"], key_delay_frac=0.12)
     rows5 = samples5[-1][1]
     text5 = "\n".join(rows5)
+    meta5 = meta_row(rows5)
+    check("S15a feed-pack 弹窗（HTTP · 块大小 1.00 MiB · 10/24 块 · 并发 4，y = 24 MiB\u00f71 MiB）",
+          "feed-pack-24m" in text5 and "分块状态" in text5
+          and re.search(r"HTTP \u00b7 块大小 1\.00 MiB \u00b7 (\d+)/24 块 \u00b7 并发 4", meta5) is not None,
+          meta5.strip()[:60])
+    grid5, g5, b5, y5, w5 = grid_counts(rows5)
+    check("S15b x 与网格 \U0001f7e9 计数同源同值 = 10（D107，24 块全可见）",
+          g5 == 10 and re.search(r"块大小 1\.00 MiB \u00b7 10/24 块", meta5) is not None,
+          f"x=\U0001f7e9={g5}")
+    check("S15c \U0001f7e6 = 4 = 并发（D106 每活动连接至多点亮写前沿 1 块）且四色计数和 = 24（全块可见）",
+          b5 == 4 and g5 + b5 + y5 + w5 == 24,
+          f"\U0001f7e9{g5}+\U0001f7e6{b5}+\U0001f7e8{y5}+\u2b1c{w5}")
+
+    # 第六段：sintel（BT 下载中，down\u00d79 = 列表行 10）→ 块大小 256 KB、
+    # x/15984 块 · 并发 12、含 \U0001f7e6=12=并发（BT 全量网格每活动连接所在块点亮，D106）
+    samples6, _ = run(120, 44, 6.0, keys=["down"] * 9 + ["p"], key_delay_frac=0.12)
+    rows6 = samples6[-1][1]
+    text6 = "\n".join(rows6)
+    meta6 = meta_row(rows6)
+    m6 = re.search(r"BT \u00b7 块大小 256 KB \u00b7 (\d+)/15984 块 \u00b7 并发 12", meta6)
     check("S18 BT 任务弹窗（sintel）",
-          "sintel-4k" in text5 and "分块状态" in text5)
-    check("S19 BT 块大小 256 KB", "块大小 256 KB" in text5,
-          next((r.strip()[:60] for r in rows5 if "块大小" in r), "not found"))
-    check("S20 BT 下载中含 🟦", "🟦" in text5)
+          "sintel-4k" in text6 and "分块状态" in text6)
+    check("S19 BT 块大小 256 KB · x/15984 块 · 并发 12（4.19GB\u00f7256KB = 15984）",
+          m6 is not None, meta6.strip()[:60])
+    grid6, _g6, b6, _y6, _w6 = grid_counts(rows6)
+    check("S20 BT 下载中含 \U0001f7e6", b6 > 0)
+    check("S20b \U0001f7e6 = 12 = 并发（D106 BT 全量网格：每活动连接所在块点亮）",
+          b6 == 12, f"\U0001f7e6\u00d7{b6}")
 
-    # 第六段：再按 P 关闭（toggle 语义，q/Q 同为关闭）
-    samples6, _ = run(120, 44, 4.0, keys=["p", "p"], key_delay_frac=0.2)
+    # 第七段：再按 P 关闭（toggle 语义，q/Q 同为关闭）
+    samples7, _ = run(120, 44, 4.0, keys=["p", "p"], key_delay_frac=0.2)
     check("S21 再次按 P 关闭弹窗",
-          "分块状态" not in "\n".join(samples6[-1][1]))
+          "分块状态" not in "\n".join(samples7[-1][1]))
 
-    # 第七段：sintel（BT 15984 块）→ End 跳末页（末页远离下载前沿，
-    # 整屏应只剩 ⬜ 未下载块；图例行含四色块，排除后仅看网格）
-    samples7, _ = run(120, 44, 5.0, keys=["end", "p", "end"], key_delay_frac=0.15)
-    text7 = "\n".join(samples7[-1][1])
-    grid7 = [r for r in samples7[-1][1] if "未下载" not in r]
-    check("S22 End 跳到末页（末页远离前沿：全 ⬜、无 🟩/🟦/🟨）",
-          "⬜" in text7 and not any(
-              c in r for r in grid7 for c in ("🟩", "🟦", "🟨")))
+    # 第八段：sintel（BT 15984 块）→ End 跳末页（末页远离下载前沿，
+    # 整屏应只剩 \u2b1c 未下载块；图例行含四色块，排除后仅看网格）
+    samples8, _ = run(120, 44, 5.0, keys=["down"] * 9 + ["p", "end"], key_delay_frac=0.15)
+    text8 = "\n".join(samples8[-1][1])
+    grid8, g8, b8, y8, _w8 = grid_counts(samples8[-1][1])
+    check("S22 End 跳到末页（末页远离前沿：全 \u2b1c、无 \U0001f7e9/\U0001f7e6/\U0001f7e8）",
+          "\u2b1c" in text8 and g8 == 0 and b8 == 0 and y8 == 0)
 
 
 if __name__ == "__main__":

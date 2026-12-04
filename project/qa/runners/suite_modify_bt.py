@@ -360,7 +360,11 @@ class ModifyBtSuite(Suite):
         远大于轮询间隔）：完成序由调度决定非索引序（实测 b→c→a→d），
         门控取「恰 2 文件字节级完成」态，取消一个未完成文件。
         偏差注记（QA 终验轮 20261112）：列表进度断言按 v1.49 口径 —— 明细行尺寸对
-        已退役，重算证据 = 任务行[状态]徽标后总字节（1.6 MB）+ 进度百分数（66.7%）。"""
+        已退役，重算证据 = 任务行[状态]徽标后总字节（1.6 MB）+ 进度百分数。
+        QA 终验轮 20261204 同步：列表百分数为地板到 0.1% 口径（task_lines.rs
+        display_percent 文档注释 + 单测 33.3% 锚钉死，防 99.96% 四舍五入
+        误显 100.0%）——2/3 文件完成 = 66.666…% → 地板 66.6%（旧
+        四舍五入锚 66.7% 退役）。"""
         @self.case("QA-MB-03")
         def go(env: Env):
             tr_port = self._next_port()
@@ -431,14 +435,14 @@ class ModifyBtSuite(Suite):
                 while time.time() < deadline:
                     rows = app.display_rows()
                     bt_row = next((r for r in rows if "[下载中]" in r), "")
-                    if "1.6 MB" in bt_row and "66.7%" in "\n".join(rows):
+                    if "1.6 MB" in bt_row and "66.6%" in "\n".join(rows):
                         saw = True
                         break
                     app.pump(0.4)
                 assert saw, (
-                    "total 应按选中集合重算且任务行即时更新（[下载中] 徽标后 1.6 MB + 进度 66.7%；"
-                    "v1.49 口径：明细行 1.0/1.6 MB 尺寸对已退役，任务行[状态]徽标后"
-                    "单空格显示总字节；与 08-modify-bt-qa.md QA-MB-03 v1.49 锚点对齐口径一致）")
+                    "total 应按选中集合重算且任务行即时更新（[下载中] 徽标后 1.6 MB + 进度 66.6%；"
+                    "百分数地板到 0.1% 口径（display_percent 单测 33.3% 锚），"
+                    "任务行[状态]徽标后单空格显示总字节）")
                 assert _cycle_to_visible(app, "下载中", 6), \
                     "剩余未完文件应保持下载中"
                 _confirm_modify_files(app, [(cancel_target, True)])

@@ -16,7 +16,9 @@ v1.15 同步（QA v138 会话）：新增 QA-01-18（仅添加按钮，FR-01-103
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -253,11 +255,24 @@ class AddTaskSuite(Suite):
                 app.graceful_quit()
 
     def _case_06(self):
-        """QA-01-06 并发字段 留空/0/65/abc：均建任务且下载中并发 4。"""
+        """QA-01-06 并发字段 留空/0/abc：均建任务且默认并发 8 生效。
+
+        v1.51/v1.62 同步（FR-05-05：默认 4→8、范围 1–64→1–128）。可达成
+        主链断言口径（规程标题“回退默认 8” + 实现 conns_from_input +
+        planner_hard 加固测试三方一致）：任务建成功 + 注册表落盘
+        concurrency = 8 + 数据面活跃连接 > 0（下载中）。
+
+        偏差登记（handoff 待批）：①规程行 06 “头部数据面显示「并发 8」”
+        在 5 MB 文件下不可达——v1.62 动态分段斜坡（assign 對最大段对半
+        + min_split 钳制）使小文件初始仅 3–5 活跃连接且下载完成前难达
+        上限（planner_hard 已钉死该斜坡行为为预期）；②Gherkin 场景
+        06 “详情显示并发数 8” 措辞沿 v1.14/FR-01-100（详情行无并发）
+        已陈旧；③边界值 129 经对话框不可达（CAP_CONNS_DIGITS = 2，
+        逐字输入重启录入后 = "9"）。
+        """
         @self.case("QA-01-06")
         def go(env: Env):
-            import re
-            for idx, conns in enumerate(("", "0", "65", "abc")):
+            for idx, conns in enumerate(("", "0", "abc")):
                 app = EzrApp(env.home, save_dir=env.save_dir)
                 try:
                     add_task_via_dialog(
@@ -266,10 +281,27 @@ class AddTaskSuite(Suite):
                             f"five-m.bin?swapsize={5000000 + idx}&speed=400000"),
                         conns=conns)
                     assert app.wait_for("下载中", 8), f"conns={conns!r} 应建任务"
-                    # 头部「并发 4」= 活跃连接数（v1.13 数据面口径）；门控下
-                    # 4 worker 持续活跃，断言窗口内出现即验证配置并发生效
-                    assert app.wait_for("并发 4", 15), \
-                        f"conns={conns!r} 头部应显示并发 4（配置默认生效）"
+                    # 数据面活跃连接 > 0（下载中，v1.13 数据面口径；轮询
+                    # 正则因 wait_for 仅支持字面量，用有界轮询窗口）
+                    deadline = time.time() + 15.0
+                    active = False
+                    while time.time() < deadline:
+                        app.pump(0.1)
+                        if re.search(r"并发 [1-9]", app.text()):
+                            active = True
+                            break
+                    assert active, \
+                        f"conns={conns!r} 头部应显示活跃并发（数据面）"
+                    # 默认并发 8 生效 = 注册表落盘 concurrency（磁盘产物，
+                    # harness 端到端口径允许）；数据面全量 8 活跃受斜坡
+                    # 语义限制不在小文件窗口内断言（偏差已登记）
+                    reg = os.path.join(env.home, ".ezr", "state", "registry.json")
+                    assert file_bytes(reg) is not None, "注册表应落盘"
+                    data = json.loads(open(reg, encoding="utf-8").read())
+                    tasks = data.get("tasks", [])
+                    assert tasks and tasks[0].get("concurrency") == 8, \
+                        f"conns={conns!r} 默认并发应回退 8（FR-05-05），实得 " \
+                        f"{tasks[0].get('concurrency') if tasks else '无任务'}"
                     app.graceful_quit()
                 except Exception:
                     app.graceful_quit()
@@ -556,10 +588,13 @@ class AddTaskSuite(Suite):
                     "small.bin" not in text, "不应创建任务"
 
     def _case_14(self):
-        """QA-01-14 CLI -c 0/65/abc：非零退出+并发数非法报错；无任务创建。"""
+        """QA-01-14 CLI -c 0/129/abc：非零退出+并发数非法报错；无任务创建。
+
+        v1.51/v1.62 同步：范围 1–128 后边界值 65 → 129（规程现行口径）。
+        """
         @self.case("QA-01-14")
         def go(env: Env):
-            for cval in ("0", "65", "abc"):
+            for cval in ("0", "129", "abc"):
                 r = self._cli(env, env.fixture.url("small.bin"),
                               "-d", env.save_dir, "-c", cval)
                 assert r.returncode != 0, f"-c {cval} 应非零退出"
@@ -756,9 +791,10 @@ class AddTaskSuite(Suite):
     def _case_19(self):
         """QA-01-19（v1.30/FR-01-01 注记）URL 输入自动回填默认并发与 Esc 取消。
 
-        规程口径：开框并发留空 → 逐字输入合法 URL → 并发字段自动回填 4
-        （HTTP 默认；BT 20 为 phase-02 预留）→ 手动改 6 后继续改 URL 不再被
-        回填（仅未手动改过时同步）→ Esc 关闭对话框且无任务创建。
+        规程口径：开框并发留空 → 逐字输入合法 URL → 并发字段自动回填 8
+        （HTTP 默认，v1.51/v1.62 FR-05-05：默认 4→8；BT 20 为 phase-02
+        预留）→ 手动改 6 后继续改 URL 不再被回填（仅未手动改过时同步）
+        → Esc 关闭对话框且无任务创建。
         """
         @self.case("QA-01-19")
         def go(env: Env):
@@ -766,11 +802,11 @@ class AddTaskSuite(Suite):
             app = EzrApp(env.home, save_dir=env.save_dir)
             try:
                 open_add_dialog_via_cmd(app, DUMMY_URL)
-                # 逐字输入合法 URL（type_text 即逐字注入）：并发自动回填 4
+                # 逐字输入合法 URL（type_text 即逐字注入）：并发自动回填 8
                 app.type_text(env.fixture.url("small.bin"))
                 app.pump(0.3)
-                assert re.search(r"并发\s*>\s*4\b", app.text()), \
-                    "URL 输入后并发应自动回填 4（v1.30/FR-01-01）"
+                assert re.search(r"并发\s*>\s*8\b", app.text()), \
+                    "URL 输入后并发应自动回填 8（v1.51/FR-05-05）"
                 # 手动改 6：URL → 保存到 → 并发，退格清回填值再输入
                 app.send("tab", "tab")  # URL0 → 保存到1 → 并发2
                 app.send("bs")

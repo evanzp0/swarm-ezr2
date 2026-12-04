@@ -11,6 +11,8 @@ features/01-config-template.feature 场景 01 注释块）——本套件运行�
 
 from __future__ import annotations
 
+import json
+import re
 import time
 
 import os
@@ -113,7 +115,7 @@ class ConfigTemplateSuite(Suite):
                 assert len(active) == 40, \
                     f"v1.66 活跃行 = 37 键值 + 3 表声明，实得 {len(active)}"
                 # 37 键示例值与默认值口径逐一相符（v1.66：MDM 移植四键退役，
-                # http_concurrency 默认 8（v1.62）、min_split_kib 默认 12（D97②））
+                # http_concurrency 默认 8（v1.62）、min_split_kib 默认 1024（v1.67/D105 改判））
                 text = "\n".join(body)
                 for key_line in ("download_dir = \"\"",
                                  "download_slots = 5",
@@ -121,7 +123,7 @@ class ConfigTemplateSuite(Suite):
                                  "global_max_upload_speed = 0",
                                  "task_max_download_speed = 0",
                                  "task_max_upload_speed = 0",
-                                 "min_split_kib = 12",
+                                 "min_split_kib = 1024",
                                  "http_concurrency = 8",
                                  "max_retries = 5",
                                  "auto_retry = true",
@@ -166,13 +168,30 @@ class ConfigTemplateSuite(Suite):
                 assert_not_in("代理自身走 TLS", text, "无三类型语义注释行")
                 # 行为与缺失文件一致（默认值生效）：槽位 5
                 assert_in("下载槽位 0/5", app.text(), "默认槽位 5")
-                # 添加任务验证并发 8 / 动态分段（v1.66：块概念随 MDM 移植退役 D83/D97①）
+                # 添加任务验证默认并发 8 / 动态分段（v1.66：块概念随 MDM 移植退役 D83/D97①）
+                # 偏差登记（handoff 待批）：头部「并发 8」全量活跃在 5 MB
+                # 文件下不可达（v1.62 动态分段斜坡 + min_split 钳制，
+                # planner_hard 钉死为预期行为）——改为注册表落盘
+                # concurrency = 8 验证默认生效，头部只验活跃 > 0
                 add_task_via_dialog(
                     app, env, env.fixture.url("five-m.bin?speed=900000"))
                 assert app.wait_for("下载中", 8), "任务应下载（启动不受模板影响）"
                 d = detail_text(app)
-                # v1.14：详情类型行无并发数，默认并发 8 经头部数据面字段核验
-                assert app.wait_for("并发 8", 15), "默认并发 8（头部数据面）"
+                # v1.14：详情类型行无并发数；默认并发 8 经注册表落盘核验
+                deadline = time.time() + 15.0
+                active = False
+                while time.time() < deadline:
+                    app.pump(0.1)
+                    if re.search(r"并发 [1-9]", app.text()):
+                        active = True
+                        break
+                assert active, "头部应显示活跃并发（数据面）"
+                import json as _json
+                reg = os.path.join(env.home, ".ezr", "state", "registry.json")
+                with open(reg, encoding="utf-8") as _f:
+                    _tasks = _json.load(_f).get("tasks", [])
+                assert _tasks and _tasks[0].get("concurrency") == 8, \
+                    "默认并发 8（FR-05-05，注册表落盘核验）"
                 assert_in("动态分段", d, "动态分段标签（D83，块语义退役）")
             finally:
                 app.graceful_quit()

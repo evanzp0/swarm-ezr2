@@ -303,9 +303,19 @@ class ModifyTaskSuite(Suite):
                     app.pump(0.2)
                     _confirm(app, tabs=1)     # 代理3 → 确认4
                     assert app.wait_for("任务参数已更新", 3), "切代理应立即生效"
-                    # 新请求出现在 proxy-a 日志（有界重试窗）
+                    # v1.62 同步（动态分段长连接语义）：热切代理经 Reconfigure
+                    # watch 通道下发（Hub::client() 每请求读当前端点），但
+                    # 已建连接持旧 socket 持续流式传输，100 MB 大文件的
+                    # 下一次新连接（段耗尽/抢占）远超 8 s——旧块引擎的
+                    # 「新块即新请求」窗口不可达。确定性重连触发 = 暂停→
+                    # 恢复（重连全量走新端点），偏差登记 handoff 待批
+                    # （规程行 03 尚未随 v1.62 修订）。
+                    app.send("space")
+                    assert app.wait_for("已暂停", 3), "暂停以触发重连"
+                    app.send("space")
+                    assert app.wait_for("下载中", 8), "恢复后应重新请求"
                     hit = False
-                    deadline = time.time() + 8.0
+                    deadline = time.time() + 10.0
                     while time.time() < deadline:
                         app.pump(0.2)
                         if len(proxy_reqs(px)) > n0:
@@ -313,7 +323,6 @@ class ModifyTaskSuite(Suite):
                             break
                         time.sleep(0.1)
                     assert hit, "切代理后 proxy-a 日志应出现新请求"
-                    n1 = len(proxy_reqs(px))
                     # proxy-a → 直连
                     _open_modify(app)
                     app.send(*(["tab"] * 4))  # 并发0→…→代理4（v1.38 五行几何）
@@ -324,11 +333,23 @@ class ModifyTaskSuite(Suite):
                     app.pump(0.2)
                     _confirm(app, tabs=1)
                     assert app.wait_for("任务参数已更新", 3), "切回直连应立即生效"
-                    time.sleep(4.0)           # 观察窗：任务仍在途，日志不应再增长
-                    app.pump(1.0)
-                    n2 = len(proxy_reqs(px))
-                    assert n2 == n1, \
-                        f"切回直连后 proxy-a 日志不应增长（{n1} → {n2}）"
+                    # 同上：切回直连后以暂停→恢复触发重连，恢复后请求走直连
+                    # ——proxy-a 日志不再增长（有界观察窗）
+                    app.send("space")
+                    assert app.wait_for("已暂停", 3), "暂停以触发重连"
+                    app.send("space")
+                    assert app.wait_for("下载中", 8), "恢复后应重新请求"
+                    n1 = len(proxy_reqs(px))
+                    deadline = time.time() + 5.0
+                    grew = False
+                    while time.time() < deadline:
+                        app.pump(0.2)
+                        if len(proxy_reqs(px)) > n1:
+                            grew = True
+                            break
+                        time.sleep(0.1)
+                    assert not grew, \
+                        f"切回直连后 proxy-a 日志不应增长（{n1} → 之后仍有新增）"
                     assert_in("下载中", app.text(), "切回直连后应继续下载")
                 finally:
                     code = app.graceful_quit(timeout=10)
@@ -526,6 +547,10 @@ class ModifyTaskSuite(Suite):
                 assert app.wait_for("任务参数已更新", 3), "修改应立即生效"
                 code = app.graceful_quit(timeout=10)
                 assert code == 0, f"Q 优雅退出码 0，得到 {code}"
+                # 基线在重启前采集：退出前任务全直连（0 行），重启续传的
+                # 新连接在「下载中」首帧观测前即已发出——若在恢复断言后
+                # 采基线会把续传请求计入基线，10s 增长窗必空（本会话实录）
+                n0 = len(proxy_reqs(px))
                 # 重启：参数还原（详情 + 对话框预填），按新参数续传（经 proxy-a）
                 app = EzrApp(env.home, save_dir=env.save_dir)
                 self._cur_app = app
@@ -535,10 +560,9 @@ class ModifyTaskSuite(Suite):
                     # v1.14：详情类型行无并发数，并发还原经头部数据面字段核验
                     assert app.wait_for("并发 3", 15), "并发 3 应还原（头部数据面）"
                     assert_in("校验", d, "校验行应还原")
-                    n0 = len(proxy_reqs(px))
-                    hit = False
+                    hit = len(proxy_reqs(px)) > n0
                     deadline = time.time() + 10.0
-                    while time.time() < deadline:
+                    while not hit and time.time() < deadline:
                         app.pump(0.2)
                         if len(proxy_reqs(px)) > n0:
                             hit = True
@@ -551,8 +575,13 @@ class ModifyTaskSuite(Suite):
                     assert_in("proxy-a（http）", text, "对话框代理预填")
                     app.send("esc")
                     app.pump(0.3)
+                    # app= 泵参数（QA-MT-08 本轮 QA 轮修订）：阻塞式轮询会塞满
+                    # PTY 输出缓冲使被测应用停摆（harness wait_file_size 契约与
+                    # MT-04 调用同形态）——v1.62 代理续传时序下 90s 窗口被停摆
+                    # 吞掉，实测 F 两连；传 app 后复跑 ~20s 到位。
                     wait_file_size(
-                        os.path.join(env.save_dir, "twelve-m.bin"), TWELVE_M, 90)
+                        os.path.join(env.save_dir, "twelve-m.bin"), TWELVE_M, 90,
+                        app=app)
                     assert_file_content(
                         os.path.join(env.save_dir, "twelve-m.bin"), TWELVE_M)
                 finally:

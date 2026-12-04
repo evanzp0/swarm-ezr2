@@ -222,3 +222,8 @@
 - testing.md — 集成套件挂载对账口径（#[path] 直挂 cfg(test) 模块按挂载面收编新增 src 测试：config(+6)/plan(+1) 在 hardening 双挂载计双份、其余套件 +9/+7/+0 按包含集；ledger 沿袭数与实测差值先按模块分布对账再定归属——v115 974 为多轮沿袭旧数、实测 1138，共享模块分布与 v147 逐模块一致证非回归）+ from_toml 级错误臂测试口径（toml 字符串值才走 parse_speed_strict：\"512\" 触发整数直取臂、\"kib\" 空数臂、\"-1.5kib\" 非有限臂；seed_exit_rule 空表=any_configured 假臂）+ 集成测试目标名以 tests/ 文件名为准（hardening_v115.rs 无 g_ 前缀，ledger 速记名≠目标名）
 - environment.md — rustup rsproxy 直链 rustup-init 二进制+DIST_SERVER 一站前台装齐（stable 1.100.1+nightly 1.102.0 minimal+rustfmt/clippy/llvm-tools-preview，17MB/s；官方脚本 UPDATE_ROOT 双层路径 404 复现沿袭）+ 度量三件套装机（llvm-cov 0.9.2/mutants 27.1.0 ghfast.top 预编译直链落 ~/.cargo/bin、PMD 7.29.0 zip 落 .tools/pmd-bin-7.29.0，cpd -d --language rust --minimum-tokens 70 阳性对照 EXIT=4）+ 网关长调用取消恢复实例（clippy+全量 test 同调用超窗 context canceled：pkill 残留+git status 核对落盘完好+分块重跑无损）
 ；hardender 变异加固轮（20261203）：环境分层镜像定版（stable 阿里云/nightly TUNA）+ lld 桥硬前提 + 磁盘三阶段不相容 + cargo-mutants missed 空转与轮转账目并集口径 + nextest 多滤选桥接（environment.md）；planner/chunk 语义快照、paused-time 确定性断言模板、timeout 杀灭模板、可见性受限存活体处置边界（testing.md）
+
+## QA 终验轮（20261203）追加
+- testing.md — 可见性受限存活体 cfg(test) 杀灭闭环（唯一 host 防 winners 串扰 + 3 候选双锚断言 + 人工三态先证后定向收编）+ 定向 cargo-mutants -F 单点实证与窄滤选假 MISSED 宽滤选封账（账目=分滤选两段并集）+ PTY 探针先探后写法（双轮稳态值钉死、时间推进值结构断言、强断言落全块可见小 fixture、列表增项键序漂移重验）+ qa/05 ④ 臂注记改判双依据法（源码链路核证 + 套件实测，旧口径退役留痕） + wait_file_size 漏传 app= 停摆陷阱（阻塞式轮询冻住被测应用、快照状态≠轮询期状态的判读陷阱、v1.62 时序移位咬合沿袭缺陷、先查泵再查产品）
+- environment.md — 工具输出显示层吞显第 3 形态（`![meta]` 吞显为 `eta` 假损坏，od -c 字节转储为权威、编译器结论优先）+ 定向实证/探针/构建成本实测（mut 单点两段 ~6 分钟、demo release 1m12s、PTY 探针双轮 ~3 分钟/轮，峰值磁盘 82%）
+；mutation-hardening.md §9（跨项目）：单突变体定向实证（-F examine 正则 + --iterate 原目录续跑）与窄滤选假 MISSED 宽滤选封账（MISSED 先归因再入账、禁登记窄滤选 MISSED 为真存活）+ 人工三态作证据不作账（账面以工具产出为准）

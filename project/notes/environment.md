@@ -802,3 +802,8 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - cargo-mutants 多滤选桥接：cargo 只接受一个 TESTNAME 位置参数，多滤选串必须落 libtest——`--test-tool nextest`（0.9.x 原生多滤选）+ `--cargo-arg=--test <套件>` 进 **build** 选择器（缺它套件二进制不构建，nextest 0 跑全 skip 伪绿）；滤选子串按测试全路径匹配（`model::chunk::plan::tests` 不含 `chunk::tests`，宽滤选才命中）。
 - PMD 7.29.0 cpd 输出为**文本格式**（"Found a N line (M tokens) duplication"），非旧版 XML——组数/token 聚合按文本正则；zip 解压后 bin/pmd 需 chmod +x。
 - llvm-cov 函数级 CRAP 口径复刻：lcov FN:<行>,<符号> 起始行排序后按「本函数起始行 ≤ DA 行 < 下一起始行」归属（rust.md 条款的实现模板），BRDA 同区间归属，comp = BRDA 数 − taken 数 + 1；bin 口径实测 94.0% / CRAP>30 零热点。
+
+## QA 终验轮（20261203）追加
+
+- **工具输出显示层吞显陷阱（第 3 形态实锤）**：`![meta]`（markdown 图片语法形态）在代理渲染层被吞显为 `eta`（真实字节 `vec![meta]` 显形 `vec!eta`）→ 假「源码损坏」误判（同族：ttp] 伪象、`[/]` 序列）；cargo check 通过与肉眼损坏矛盾时，以 `od -c` 字节转储为权威证据先验字节再归因——显示层不是证据层，编译器结论优先于肉眼转写。
+- **定向单点实证成本实测**：cargo-mutants -F 圈定 215 行 5 突变体两段跑（窄滤选→宽滤选 --iterate 续跑）合计 ~6 分钟（baseline 160s 一次 + 每突变体 7-11s）；demo release 构建 1m12s（lto stripped 1.9MB）；PTY 探针双轮 ~3 分钟/轮（9 段 run()）——先探后写总成本显著低于断言试错循环，磁盘三阶段纪律下 release 构建与 mut 账目并存无压力（本轮峰值 82%）。

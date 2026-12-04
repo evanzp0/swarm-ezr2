@@ -303,8 +303,28 @@ class DownloadEngineSuite(Suite):
                 origin_rows = [r for r in reqs
                                if r["path"].split("redirect=")[-1].split("&")[0] == "2"
                                and r.get("range")]
-                assert len(origin_rows) >= 2, \
-                    f"探测与分块请求均应从原始 URL 独立发起: {len(origin_rows)}"
+                # v1.62 同步（FR-05-03 probe 连接复用 + FR-05-06 动态分段斜坡）：
+                # 探测 = 裸 GET（无 Range），worker #0 复用探测连接；分块 worker
+                # 各自从原始 URL 独立发起带 Range 请求，重定向链每跳均重发
+                # Range 头（fixture 日志逐跳记行）。3 MB 文件斜坡下仅 1 条
+                # 独立 Range worker 链（min_split 钳制），v1.28 的「带 Range
+                # 入口 ≥ 2」块计数门槛随之退役——现行语义 =
+                # ①至少 1 条从原始 URL 进入的 Range 链（独立发起证据）；
+                # ②Range 行逐跳等量（2/1/0 各跳行数相等 = 每条分块链均
+                # 自原始 URL 进入，无共享探测落点/无直落中间跳或终点的
+                # 分块请求）。偏差登记 handoff 待批（规程行 08 尚未随
+                # v1.62 修订，仍为 v1.28 块口径）。
+                def _hop(r):
+                    return r["path"].split("redirect=")[-1].split("&")[0]
+                ranged_by_hop = {h: [r for r in reqs if r.get("range") and _hop(r) == h]
+                                 for h in ("2", "1", "0")}
+                assert len(origin_rows) >= 1, \
+                    f"应存在从原始 URL 独立发起的分块 Range 链: {len(origin_rows)}"
+                assert len(ranged_by_hop["1"]) == len(origin_rows) \
+                    == len(ranged_by_hop["0"]), \
+                    f"分块链应全部自原始 URL 进入（逐跳等量）: " \
+                    f"hop2={len(origin_rows)} hop1={len(ranged_by_hop['1'])} " \
+                    f"hop0={len(ranged_by_hop['0'])}"
                 assert_file_content(target, 3_000_000)
             finally:
                 app.graceful_quit()
