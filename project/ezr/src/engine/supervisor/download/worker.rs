@@ -144,6 +144,7 @@ pub(super) async fn worker(
                 if e.link_dead() {
                     let reason = to_failure(&e).reason;
                     hub.conn(id, |c| c.activity = ConnActivity::Retrying(reason));
+                    hub.drop_conn(id);
                     return if others { Ok(()) } else { Err(e) };
                 }
                 let received = hub.conn_bytes_of(id);
@@ -156,6 +157,7 @@ pub(super) async fn worker(
                     let others = hub.with_planner(|p| p.active_workers()) > 0;
                     let reason = to_failure(&e).reason;
                     hub.conn(id, |c| c.activity = ConnActivity::Retrying(reason));
+                    hub.drop_conn(id);
                     return if others { Ok(()) } else { Err(e) };
                 }
                 let reason = to_failure(&e).reason;

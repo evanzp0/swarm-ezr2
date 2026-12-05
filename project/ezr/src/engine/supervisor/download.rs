@@ -616,16 +616,19 @@ async fn supervise(
         ));
         next_id += 1;
     }
-    // 配额高水位：跟随 quota 下降（升→降→升回同额度时必须能重新触发补 spawn），
-    // 初始值取当前配额而非坡道值——坡道只约束启动拨号，不阻止后续热升。
-    let mut spawned_upto = hub.quota_now() as u32;
     let mut quota_rx = hub.quota.clone();
     let mut last_err = None;
+    let mut hot = false;
     loop {
         let quota = hub.quota_now() as u32;
-        let cap = hub.host_limits.cap(&host).map_or(quota, |c| c.min(quota));
-        if cap > spawned_upto {
-            while !task_stop.stopped() && !net_stop.stopped() {
+        let learned_cap = hub.host_limits.cap(&host).map_or(quota, |c| c.min(quota));
+        let cap = if hot {
+            learned_cap
+        } else {
+            learned_cap.min(planner::initial_connections(size, learned_cap))
+        };
+        if set.len() < cap as usize && hub.with_planner(|p| p.can_grow()) {
+            while !task_stop.stopped() && !net_stop.stopped() && set.len() < cap as usize {
                 let Some(id) = take_id(&mut free, &mut next_id, cap as usize) else {
                     break;
                 };
@@ -638,13 +641,13 @@ async fn supervise(
                 ));
             }
         }
-        spawned_upto = cap;
         let joined = tokio::select! {
             j = set.join_next() => match j {
                 Some(j) => j,
                 None => break,
             },
             _ = quota_rx.changed() => {
+                hot = true;
                 continue;
             }
         };
@@ -683,7 +686,9 @@ async fn supervise(
                     // 全部已回收身份都超出当前配额且无新额度：等配额热调
                     // （并发提高）或任务停止，空转 spawn 只会立即自毁。
                     tokio::select! {
-                        _ = quota_rx.changed() => {}
+                        _ = quota_rx.changed() => {
+                            hot = true;
+                        }
                         _ = stopped(&task_stop) => return Err(Fault::Cancelled),
                     }
                 }

@@ -142,6 +142,19 @@ impl Planner {
         self.segs.iter().filter(|s| s.worker.is_some()).count()
     }
 
+    pub(crate) fn can_grow(&self) -> bool {
+        self.segs
+            .iter()
+            .any(|s| s.worker.is_none() && s.unclaimed() > 0)
+            || self
+                .segs
+                .iter()
+                .enumerate()
+                .max_by_key(|(i, s)| (s.unclaimed(), std::cmp::Reverse(*i)))
+                .and_then(|(_, s)| split_point(s, self.min_split))
+                .is_some()
+    }
+
     pub(crate) fn receiving_workers(&self) -> usize {
         self.segs
             .iter()
@@ -181,21 +194,7 @@ impl Planner {
             .iter()
             .enumerate()
             .max_by_key(|(i, s)| (s.unclaimed(), std::cmp::Reverse(*i)))?;
-        let half = seg.unclaimed() / 2;
-        if half < self.min_split {
-            return None;
-        }
-        let mut mid = seg.reserved + half;
-        let mid_dn = mid - mid % self.min_split;
-        if mid_dn >= seg.reserved + self.min_split {
-            mid = mid_dn;
-        } else {
-            let mid_up = mid_dn + self.min_split;
-            if mid_up + self.min_split > seg.end {
-                return None;
-            }
-            mid = mid_up;
-        }
+        let mid = split_point(seg, self.min_split)?;
         let end = seg.end;
         self.segs[i].end = mid;
         self.segs.insert(i + 1, fresh(mid, end, Some(w)));
@@ -313,6 +312,21 @@ fn fresh(start: u64, end: u64, worker: Option<WorkerId>) -> Segment {
         worker,
         receiving: false,
         given_at: worker.map(|_| Instant::now()),
+    }
+}
+
+fn split_point(seg: &Segment, min_split: u64) -> Option<u64> {
+    let half = seg.unclaimed() / 2;
+    if half < min_split {
+        return None;
+    }
+    let mid = seg.reserved + half;
+    let mid_dn = mid - mid % min_split;
+    if mid_dn >= seg.reserved + min_split {
+        Some(mid_dn)
+    } else {
+        let mid_up = mid_dn + min_split;
+        (mid_up + min_split <= seg.end).then_some(mid_up)
     }
 }
 

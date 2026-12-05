@@ -361,6 +361,46 @@ fn ramp_preempt_after_doubles_ttfb_with_floor() {
     assert_eq!(ramp_preempt_after(Duration::ZERO), PREEMPT_MIN);
 }
 
+#[test]
+fn can_grow_mirrors_assign_appetite() {
+    let mut p = Planner::new(100 * MB, MB);
+    assert!(p.can_grow(), "无主整段可领");
+    p.assign(1, None).unwrap();
+    assert!(p.can_grow(), "整段在手仍可对半切");
+    p.claim(1, 0, u64::from(u32::MAX));
+    p.commit(1, 100 * MB);
+    assert!(!p.can_grow(), "全部提交后无可派工作");
+    assert_eq!(p.assign(2, None), None, "与 can_grow 同步收口");
+
+    let mut q = Planner::new(3 * MB, MB);
+    q.assign(1, None).unwrap();
+    assert!(q.assign(2, None).is_some());
+    assert!(q.assign(3, None).is_some());
+    assert_eq!(q.assign(4, None), None, "每半不足 min_split 后拒绝切分");
+    assert!(!q.can_grow(), "满持且不可切 = 不可增员");
+    check_invariants(&q);
+
+    let mut s = Planner::new(100 * MB, MB);
+    s.assign(1, None).unwrap();
+    assert!(s.make_single(1));
+    assert!(!s.can_grow(), "单流模式禁切禁增员");
+
+    let saved = vec![
+        SavedSegment {
+            start: 0,
+            cursor: MB,
+            end: 50 * MB,
+        },
+        SavedSegment {
+            start: 50 * MB,
+            cursor: 50 * MB,
+            end: 100 * MB,
+        },
+    ];
+    let r = Planner::resume(100 * MB, MB, &saved).unwrap();
+    assert!(r.can_grow(), "恢复后的无主段可领");
+}
+
 #[derive(Clone, Debug)]
 enum Op {
     Assign(u32),

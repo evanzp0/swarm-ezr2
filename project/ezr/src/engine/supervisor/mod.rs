@@ -265,6 +265,7 @@ pub(super) mod tests {
         let addr = listener.local_addr().unwrap().to_string();
         let conn_seq = Arc::new(AtomicU32::new(0));
         let opts = Arc::new(opts);
+        let started = std::time::Instant::now();
         std::thread::spawn(move || {
             for conn in listener.incoming().flatten() {
                 let seq = conn_seq.fetch_add(1, Ordering::Relaxed);
@@ -335,6 +336,17 @@ pub(super) mod tests {
                     let noclen = opts.iter().any(|(k, _)| k == "noclen");
                     let drophalf = opts.iter().any(|(k, _)| k == "drophalf");
                     let droponce = opts.iter().any(|(k, _)| k == "droponce");
+                    if let Some(ms) = opts
+                        .iter()
+                        .find(|(k, _)| k == "dropuntil_ms")
+                        .and_then(|(_, v)| v.parse::<u64>().ok())
+                    {
+                        if range_header.is_some()
+                            && started.elapsed() < std::time::Duration::from_millis(ms)
+                        {
+                            return;
+                        }
+                    }
                     let (start, end, status) = match range_header
                         .as_deref()
                         .and_then(|v| v.strip_prefix("bytes="))
@@ -2033,6 +2045,42 @@ pub(super) mod tests {
             .map(|(_, n)| n)
             .expect("调低再调回 8 后连接数必须重新上升（高水位不再残留）");
         assert!(peak >= 5, "再升级后应出现 ≥5 连接（实测 {peak}）");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn regrow_converges_after_late_worker_exits() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-hot-regrow");
+        let total: u64 = 300 * 1024 * 1024;
+        let url = mock_server(
+            total,
+            vec![
+                ("slow".into(), String::new()),
+                ("dropuntil_ms".into(), "16500".into()),
+            ],
+        );
+        let spec = spec_for(1, &url, dir.to_str().unwrap(), 2, None);
+        let (cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 90);
+        wait_conns(&mut rx, deadline, |n| n == 2)
+            .await
+            .expect("初始 2 并发应到位");
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        cmd_tx
+            .send(TaskCmd::Reconfigure {
+                concurrency: 8,
+                endpoint: None,
+                max_download_speed: 0,
+            })
+            .await
+            .unwrap();
+        let grew = wait_conns(&mut rx, deadline, |n| n >= 8).await;
+        assert!(grew.is_some(), "上调 8 后连接行应随补 spawn 全部出现");
+        tokio::time::sleep(std::time::Duration::from_millis(16_500)).await;
+        let recovered = wait_conns(&mut rx, deadline, |n| n >= 8).await;
+        assert!(
+            recovered.is_some(),
+            "窗内拨号失败的 worker 梯耗尽晚退场（≈15s）后，回池身份必须被回补 spawn 收敛到 8（赤字不得搁浅）"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
