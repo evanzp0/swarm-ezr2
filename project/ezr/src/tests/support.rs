@@ -1,0 +1,126 @@
+pub(crate) fn read_request_head(c: &std::net::TcpStream) -> String {
+    use std::io::{BufRead, BufReader};
+    let mut head = String::new();
+    let mut reader = BufReader::new(c);
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).unwrap_or(0) == 0 {
+            break;
+        }
+        if line == "\r\n" || line == "\n" {
+            break;
+        }
+        head.push_str(&line);
+    }
+    head
+}
+
+pub(crate) fn drain_request_head(c: &std::net::TcpStream) {
+    use std::io::{BufRead, BufReader};
+    let mut r = BufReader::new(c.try_clone().expect("try_clone"));
+    let mut line = String::new();
+    while r.read_line(&mut line).unwrap_or(0) > 0 {
+        if line == "\r\n" {
+            break;
+        }
+        line.clear();
+    }
+}
+
+fn stub_per_conn(
+    response: &'static [u8],
+    after: impl Fn(&mut std::net::TcpStream) + Clone + Send + 'static,
+) -> std::net::SocketAddr {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let addr = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for conn in listener.incoming().flatten() {
+            let after = after.clone();
+            std::thread::spawn(move || {
+                use std::io::Write;
+                let mut c = conn;
+                drain_request_head(&c);
+                let _ = c.write_all(response);
+                let _ = c.flush();
+                after(&mut c);
+            });
+        }
+    });
+    addr
+}
+
+pub(crate) fn stub_trickle() -> std::net::SocketAddr {
+    stub_per_conn(
+        b"HTTP/1.1 200 OK\r\nContent-Length: 1000000\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
+        |c| {
+            use std::io::Write;
+            for _ in 0..100 {
+                let _ = c.write_all(&[9u8; 200]);
+                let _ = c.flush();
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        },
+    )
+}
+
+pub(crate) fn stub_serve(
+    mut handler: impl FnMut(&mut std::net::TcpStream, &str) + Send + 'static,
+) -> std::net::SocketAddr {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for c in listener.incoming().flatten() {
+            let mut c = c;
+            let head = read_request_head(&c);
+            handler(&mut c, &head);
+        }
+    });
+    addr
+}
+
+pub(crate) fn stub_always_500() -> std::net::SocketAddr {
+    stub_per_conn(
+        b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        |_| {},
+    )
+}
+
+pub(crate) async fn pump(
+    app: &mut crate::app::App,
+    secs: u64,
+    done: impl Fn(&crate::app::App) -> bool,
+) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+    while std::time::Instant::now() < deadline {
+        app.tick().await;
+        if done(app) {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
+pub(crate) async fn add_task_and_wait(
+    cfg: crate::model::config::Config,
+    reg: &std::path::Path,
+    dir: &std::path::Path,
+    addr: std::net::SocketAddr,
+    target: crate::model::TaskState,
+) -> crate::app::App {
+    let mut a = crate::app::App::new(cfg, reg.to_string_lossy().into_owned());
+    a.add_cli_task(
+        format!("http://{addr}/f.bin"),
+        Some(dir.to_string_lossy().into_owned()),
+        Some(1),
+        None,
+    );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while std::time::Instant::now() < deadline {
+        a.tick().await;
+        if a.tasks[0].state == target {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    a
+}

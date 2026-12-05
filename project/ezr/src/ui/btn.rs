@@ -163,3 +163,46 @@ pub(super) fn draw_close_btn(
     );
     Some(r)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clip_right_edge_fills_orphan_half_cell() {
+        use ratatui::buffer::Buffer;
+        let mut buf = Buffer::empty(Rect {
+            x: 0,
+            y: 0,
+            width: 10,
+            height: 1,
+        });
+        let i2 = buf.index_of(2, 0);
+        let i3 = buf.index_of(3, 0);
+        buf.content[i2].set_symbol("中");
+        buf.content[i3].set_symbol("");
+        super::clip_right_edge(&mut buf, 2, 0);
+        assert_eq!(
+            buf.content[buf.index_of(3, 0)].symbol(),
+            " ",
+            "孤立半格必须补空格（mutant 整体替换为 () 后保持空）"
+        );
+        let mut buf2 = Buffer::empty(Rect {
+            x: 0,
+            y: 0,
+            width: 10,
+            height: 1,
+        });
+        let j3 = buf2.index_of(3, 0);
+        buf2.content[j3].set_symbol("x");
+        super::clip_right_edge(&mut buf2, 2, 0);
+        assert_eq!(buf2.content[j3].symbol(), "x", "非空符号不补写");
+        let mut buf3 = Buffer::empty(Rect {
+            x: 0,
+            y: 0,
+            width: 10,
+            height: 1,
+        });
+        super::clip_right_edge(&mut buf3, 9, 0);
+    }
+}

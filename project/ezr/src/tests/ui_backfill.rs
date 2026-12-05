@@ -1,162 +1,54 @@
-#![allow(missing_docs)]
-#![allow(clippy::multiple_crate_versions)]
-#![allow(clippy::pedantic)]
-#![allow(clippy::nursery)]
-#![allow(
-    clippy::cognitive_complexity,
-    clippy::too_many_lines,
-    clippy::too_many_arguments
-)]
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_precision_loss,
-    clippy::cast_sign_loss,
-    clippy::cast_possible_wrap
-)]
-#![allow(dead_code)]
-#![allow(clippy::duplicate_mod)]
-#![allow(unused_imports)]
-
-pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-01");
-
-#[path = "../src/app/mod.rs"]
-mod app;
-#[path = "../src/bt/mod.rs"]
-mod bt;
-#[path = "../src/engine/mod.rs"]
-mod engine;
-#[path = "../src/model/mod.rs"]
-mod model;
-#[path = "../src/multiline.rs"]
-mod multiline;
-#[path = "../src/scrollbar.rs"]
-mod scrollbar;
-#[path = "../src/textfield.rs"]
-mod textfield;
-#[path = "../src/ui/mod.rs"]
-mod ui;
-
-use app::{Dialog, DialogKind};
 use crossterm::event::{KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use model::config::Config;
-use model::{Connection, Protocol, Task, TaskState};
 use ratatui::layout::Rect;
-use ui::testfx::{make_app_in, render_full, row_strings, task_in};
 
-mod chart_fix {
-    #[allow(clippy::items_after_test_module)]
-    pub mod chart {
-        include!("gen/chart_stripped.rs");
+use crate::app::DialogKind;
+use crate::model::{Connection, Protocol, Task, TaskState};
+use crate::ui::testfx::{make_app_in, render_full, row_strings, task_in};
 
-        pub fn cols(hist: &[u64], w: usize, h: usize) -> Vec<usize> {
-            chart_columns(hist, w, h)
-        }
-
-        pub fn draw_iso(f: &mut ratatui::Frame, a: &crate::app::App, area: Rect) {
-            draw_chart(f, a, area)
-        }
-    }
-    pub const LIGHT_BLUE: ratatui::style::Color = ratatui::style::Color::Rgb(122, 185, 242);
-}
-
-mod clip_fix {
-    pub mod clipboard {
-        include!("gen/clipboard_stripped.rs");
-    }
-    #[allow(dead_code)]
-    pub struct App {
-        pub last_copied: Option<String>,
-        pub clipboard: Option<arboard::Clipboard>,
-    }
-}
-
-mod btn_fix {
-    pub mod text {
-        pub(crate) use crate::ui::w;
-    }
-    use ratatui::style::Color;
-
-    pub(crate) use crate::scrollbar::DIM2;
-    pub(crate) use crate::ui::panel_border_style;
-    pub const ACCENT: Color = Color::Cyan;
-    pub const FG: Color = Color::Rgb(198, 208, 212);
-    pub const RED: Color = Color::Rgb(226, 92, 84);
-    pub mod btn {
-        include!("gen/btn_stripped.rs");
-        pub fn clip_right(buf: &mut ratatui::buffer::Buffer, xr: u16, y: u16) {
-            clip_right_edge(buf, xr, y)
-        }
-    }
-}
-
-mod detail_fix {
-    pub mod text {
-        pub(crate) use crate::ui::text::{break_links_deep, link_break_spans};
-        pub(crate) use crate::ui::{fmt_size, pad_right, truncate, w};
-    }
-    use ratatui::style::Color;
-
-    pub(crate) use crate::ui::{panel_border_style, panel_title_style};
-    pub const DIM: Color = Color::Rgb(126, 141, 147);
-    pub const FG: Color = Color::Rgb(198, 208, 212);
-    pub const GREEN: Color = Color::Green;
-    pub const LIGHT_BLUE: Color = Color::Rgb(122, 185, 242);
-    pub const RED: Color = Color::Rgb(226, 92, 84);
-    pub const YELLOW: Color = Color::Rgb(228, 178, 62);
-    pub fn state_color(s: crate::model::TaskState) -> Color {
-        use crate::model::TaskState::*;
-        match s {
-            Queued => YELLOW,
-            Downloading | Verifying | PostProcessing => LIGHT_BLUE,
-            Paused => Color::White,
-            Completed => GREEN,
-            Failed => RED,
-            Seeding => Color::Rgb(214, 112, 214),
-        }
-    }
-    pub mod detail {
-        pub fn hot(inner: Rect, line_idx: usize) -> Option<Rect> {
-            let y = inner.y + line_idx as u16;
-            (y < inner.y + inner.height).then(|| Rect {
-                x: inner.x + 2,
-                y,
-                width: 9,
-                height: 1,
-            })
-        }
-        include!("gen/detail_stripped.rs");
-    }
-}
-
-fn assert_fixture_matches(product: &str, fixture: &str) {
-    let src = std::fs::read_to_string(product).unwrap_or_else(|e| panic!("read {product}: {e}"));
-    let fix = std::fs::read_to_string(fixture).unwrap_or_else(|e| panic!("read {fixture}: {e}"));
-    let mut n = 0;
-    for l in src.lines() {
-        if l.starts_with("//!") {
-            n += 1;
-        } else {
-            break;
-        }
-    }
-    let expect: String = src.lines().skip(n).collect::<Vec<_>>().join("\n");
-    let actual: String = fix.lines().collect::<Vec<_>>().join("\n");
-    assert_eq!(
-        expect, actual,
-        "剥头副本漂移：{fixture} 与 {product} 不一致（重新生成）"
-    );
+fn hot(inner: Rect, line_idx: usize) -> Option<Rect> {
+    let y = inner.y + line_idx as u16;
+    (y < inner.y + inner.height).then(|| Rect {
+        x: inner.x + 2,
+        y,
+        width: 9,
+        height: 1,
+    })
 }
 
 #[test]
-fn gen_fixtures_match_product_sources() {
-    assert_fixture_matches("src/ui/chart.rs", "tests/gen/chart_stripped.rs");
-    assert_fixture_matches("src/app/clipboard.rs", "tests/gen/clipboard_stripped.rs");
-    assert_fixture_matches("src/ui/detail.rs", "tests/gen/detail_stripped.rs");
-    assert_fixture_matches("src/ui/btn.rs", "tests/gen/btn_stripped.rs");
+fn hot_rect_boundary_line_exclusive() {
+    let inner = Rect {
+        x: 3,
+        y: 5,
+        width: 20,
+        height: 6,
+    };
+    assert_eq!(
+        hot(inner, 5),
+        Some(Rect {
+            x: 5,
+            y: 10,
+            width: 9,
+            height: 1
+        }),
+        "行号 5 < 高度 6 → 设热区（正控；x = 内框 +2，v1.34 padding）"
+    );
+    assert!(
+        hot(inner, 6).is_none(),
+        "行号 == 高度 → 不设（mutant <= 误设）"
+    );
+    assert!(hot(inner, 9).is_none(), "行号超出更多 → 不设");
+    let tiny = Rect {
+        x: 0,
+        y: 0,
+        width: 12,
+        height: 1,
+    };
+    assert!(hot(tiny, 1).is_none(), "h=1 时行号 1 越界")
 }
 
 fn sample_task(id: u32, name: &str) -> Task {
-    let mut t = model::sample_task();
+    let mut t = crate::model::sample_task();
     t.id = id;
     t.name = name.to_string();
     t
@@ -172,8 +64,8 @@ fn queued_task(id: u32, name: &str, url: &str, dir: &str) -> Task {
         4,
         3,
         None,
-        model::config::ProxyChoice::Direct,
-        model::unix_now(),
+        crate::model::config::ProxyChoice::Direct,
+        crate::model::unix_now(),
     )
 }
 
@@ -186,11 +78,11 @@ fn mev(kind: MouseEventKind, col: u16, row: u16) -> MouseEvent {
     }
 }
 
-fn tap(a: &mut app::App, code: KeyCode) {
+fn tap(a: &mut crate::app::App, code: KeyCode) {
     a.on_key(code, KeyModifiers::empty());
 }
 
-fn add_via_dialog(a: &mut app::App, url: &str, dir: &str) {
+fn add_via_dialog(a: &mut crate::app::App, url: &str, dir: &str) {
     a.open_add_dialog();
     let d = a.dialog.as_mut().expect("打开添加对话框（直加通道）");
     d.url.set(url);
@@ -310,7 +202,7 @@ async fn conns_display_total_counts_visible_conn_states() {
 #[tokio::test]
 async fn confirm_add_resume_task_arm_requires_full_conjunction() {
     let mut a = make_app_in("ezr-h118", "dup179");
-    let dir_s = model::testenv::uniq_tmp_dir("ezr-h118-dup179")
+    let dir_s = crate::model::testenv::uniq_tmp_dir("ezr-h118-dup179")
         .to_string_lossy()
         .to_string();
     let mut t = queued_task(1, "same.bin", "http://a.com/same.bin", &dir_s);
@@ -330,7 +222,7 @@ async fn confirm_add_resume_task_arm_requires_full_conjunction() {
 #[tokio::test]
 async fn confirm_add_dedupe_renames_on_task_table_match() {
     let mut a = make_app_in("ezr-h118", "dedupe189");
-    let dir = model::testenv::uniq_tmp_dir("ezr-h118-dedupe189");
+    let dir = crate::model::testenv::uniq_tmp_dir("ezr-h118-dedupe189");
     let dir_s = dir.to_string_lossy().to_string();
     a.tasks
         .push(queued_task(1, "dup.bin", "http://a.com/dup.bin", &dir_s));
@@ -386,7 +278,7 @@ async fn confirm_add_clamps_out_of_range_proxy_sel() {
 async fn open_modify_dialog_appends_unknown_named_proxy() {
     let mut a = make_app_in("ezr-h118", "modpx");
     let mut t = queued_task(1, "px.bin", "http://example.com/px.bin", "/tmp");
-    t.proxy = model::config::ProxyChoice::Named("ghost-proxy".to_string());
+    t.proxy = crate::model::config::ProxyChoice::Named("ghost-proxy".to_string());
     a.tasks.push(t);
     a.selected = 0;
     tap(&mut a, KeyCode::Char('m'));
@@ -445,7 +337,7 @@ async fn move_conn_sel_follows_scroll_window() {
 #[tokio::test]
 async fn dialog_hit_rect_right_edge_exclusive() {
     let mut a = make_app_in("ezr-h118", "medge");
-    a.dialog = Some(app::testutil::dialog(DialogKind::Add, 0));
+    a.dialog = Some(crate::app::testutil::dialog(DialogKind::Add, 0));
     a.dlg_field_rects = vec![(
         Rect {
             x: 2,
@@ -541,86 +433,6 @@ async fn detail_hot_rect_right_edge_exclusive() {
     a.shutdown().await;
 }
 
-#[test]
-fn osc52_b64_single_byte_tail_pads() {
-    assert_eq!(
-        clip_fix::clipboard::osc52_sequence("a"),
-        "\x1b]52;c;YQ==\x07",
-        "1 字节载荷：两处 '=' 填充（mutant 输出 YQAA）"
-    );
-}
-
-#[test]
-#[allow(clippy::type_complexity)]
-fn chart_columns_golden_vectors() {
-    let cases: Vec<(Vec<u64>, usize, usize, Vec<usize>)> = vec![
-        (
-            (0..40).map(|i| (i * 137) % 997).collect(),
-            20,
-            3,
-            vec![
-                10, 17, 20, 19, 12, 17, 18, 14, 13, 17, 17, 9, 17, 21, 21, 12, 16, 17, 14, 5,
-            ],
-        ),
-        (
-            vec![0, 0, 0, 500, 500, 500, 0, 250],
-            8,
-            2,
-            vec![4, 7, 11, 14, 14, 11, 8, 6],
-        ),
-        (vec![5, 1, 6, 3, 9, 2], 4, 1, vec![4, 5, 5, 5]),
-        (
-            (0..90).map(|i| (i * 7 % 23) * 11).collect(),
-            30,
-            4,
-            vec![
-                23, 21, 21, 28, 24, 23, 19, 16, 18, 25, 26, 22, 20, 21, 28, 28, 24, 19, 19, 18, 22,
-                26, 22, 21, 20, 24, 27, 21, 17, 13,
-            ],
-        ),
-    ];
-    for (hist, w, h, expect) in cases {
-        assert_eq!(
-            chart_fix::chart::cols(&hist, w, h),
-            expect,
-            "chart_columns 金样漂移（w={w} h={h}）"
-        );
-    }
-}
-
-#[tokio::test]
-async fn draw_chart_isolated_goldens() {
-    use ratatui::backend::TestBackend;
-    use ratatui::Terminal;
-
-    let mut a = make_app_in("ezr-h118", "chart");
-    a.speed_hist = vec![10, 900];
-
-    let mut term = Terminal::new(TestBackend::new(30, 8)).unwrap();
-    term.draw(|f| chart_fix::chart::draw_iso(f, &a, Rect::new(0, 2, 20, 3)))
-        .unwrap();
-    let rows = row_strings(&term);
-    assert_eq!(
-        rows[0], "                              ",
-        "y=0 行必须为空（mutant 会误绘）"
-    );
-    assert!(
-        rows[2].contains('▁') || rows[2].contains('▂') || rows[2].contains('▄'),
-        "y=2 行应有图形（mutant 71:66 在 len==2 提前返回）: {:?}",
-        rows[2]
-    );
-    assert!(rows[4].contains('█'), "y=4 行应有满块: {:?}", rows[4]);
-
-    let mut term2 = Terminal::new(TestBackend::new(30, 8)).unwrap();
-    term2
-        .draw(|f| chart_fix::chart::draw_iso(f, &a, Rect::new(0, 0, 1, 3)))
-        .unwrap();
-    for (i, r) in row_strings(&term2).iter().enumerate() {
-        assert_eq!(r.trim(), "", "w=1 守卫下整帧无图形（row {i}）");
-    }
-    a.shutdown().await;
-}
-
 #[tokio::test]
 async fn detail_queued_value_verbatim() {
     let mut a = make_app_in("ezr-h118", "qv");
@@ -654,44 +466,6 @@ async fn detail_chunk_row_shows_blocks() {
         "HTTP 分块行动态口径（D83/D99⑤，mutant 误入 '-' 臂）: {hit:?}"
     );
     a.shutdown().await;
-}
-
-#[test]
-fn hot_rect_boundary_line_exclusive() {
-    let inner = Rect {
-        x: 3,
-        y: 5,
-        width: 20,
-        height: 6,
-    };
-    assert_eq!(
-        detail_fix::detail::hot(inner, 5),
-        Some(Rect {
-            x: 5,
-            y: 10,
-            width: 9,
-            height: 1
-        }),
-        "行号 5 < 高度 6 → 设热区（正控；x = 内框 +2，v1.34 padding）"
-    );
-    assert!(
-        detail_fix::detail::hot(inner, 6).is_none(),
-        "行号 == 高度 → 不设（mutant <= 误设）"
-    );
-    assert!(
-        detail_fix::detail::hot(inner, 9).is_none(),
-        "行号超出更多 → 不设"
-    );
-    let tiny = Rect {
-        x: 0,
-        y: 0,
-        width: 12,
-        height: 1,
-    };
-    assert!(
-        detail_fix::detail::hot(tiny, 1).is_none(),
-        "h=1 时行号 1 越界"
-    );
 }
 
 #[tokio::test]
@@ -742,44 +516,6 @@ async fn delete_dialog_height_guard_returns_early() {
         "矮终端 h=6（内框 h=4 <5）不绘提示与按钮（mutant && 短路后照绘）"
     );
     a.shutdown().await;
-}
-
-#[test]
-fn clip_right_edge_fills_orphan_half_cell() {
-    use ratatui::buffer::Buffer;
-    let mut buf = Buffer::empty(Rect {
-        x: 0,
-        y: 0,
-        width: 10,
-        height: 1,
-    });
-    let i2 = buf.index_of(2, 0);
-    let i3 = buf.index_of(3, 0);
-    buf.content[i2].set_symbol("中");
-    buf.content[i3].set_symbol("");
-    btn_fix::btn::clip_right(&mut buf, 2, 0);
-    assert_eq!(
-        buf.content[buf.index_of(3, 0)].symbol(),
-        " ",
-        "孤立半格必须补空格（mutant 整体替换为 () 后保持空）"
-    );
-    let mut buf2 = Buffer::empty(Rect {
-        x: 0,
-        y: 0,
-        width: 10,
-        height: 1,
-    });
-    let j3 = buf2.index_of(3, 0);
-    buf2.content[j3].set_symbol("x");
-    btn_fix::btn::clip_right(&mut buf2, 2, 0);
-    assert_eq!(buf2.content[j3].symbol(), "x", "非空符号不补写");
-    let mut buf3 = Buffer::empty(Rect {
-        x: 0,
-        y: 0,
-        width: 10,
-        height: 1,
-    });
-    btn_fix::btn::clip_right(&mut buf3, 9, 0);
 }
 
 #[tokio::test]
@@ -836,19 +572,19 @@ async fn add_dialog_button_row_centering_golden() {
 #[tokio::test]
 async fn detail_url_value_deep_broken_including_www() {
     let url = "https://www.example.com/media-release.zip";
-    let dir = model::testenv::uniq_tmp_dir("ezr-detail-www-break");
-    let mut app = app::App::new(
-        model::config::Config::default(),
+    let dir = crate::model::testenv::uniq_tmp_dir("ezr-detail-www-break");
+    let mut app = crate::app::App::new(
+        crate::model::config::Config::default(),
         dir.join("registry.json").to_string_lossy().into_owned(),
     );
     let mut t = sample_task(1, "www.bin");
     t.url = url.to_string();
-    t.state = model::TaskState::Paused;
+    t.state = crate::model::TaskState::Paused;
     app.tasks.push(t);
     app.selected = 0;
-    let term = ui::testfx::render_full(&mut app, 110, 24);
+    let term = crate::ui::testfx::render_full(&mut app, 110, 24);
     let buf = term.backend().buffer();
-    let rows = ui::testfx::row_strings(&term);
+    let rows = crate::ui::testfx::row_strings(&term);
     let y = rows
         .iter()
         .position(|r| r.contains("URL"))

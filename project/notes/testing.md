@@ -1236,3 +1236,10 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 - **proptest `prop_assert_eq!` 按值取参（移动语义）**：宏展开取所有权——被移动值在断言后仍有借用即 E0382；处置两法：恒等断言放最终使用位（先做借用型域断言再恒等断言，零 clone 零分配），或改 `prop_assert!(a == b)` 引用比较。
 - **属性测试触达私有 mod 内 pub(crate) fn 的路径**：app 层 cfg(test) `pub(crate) use` re-export（沿 dialogs::fmt_speed_limit 先例）——引用点写 `crate::app::<fn>` 而非 `crate::app::<mod>::<fn>`（私有 mod 路径不可达）；re-export 只在 cfg(test) 生效不扩产品 API 面。
 - **属性测试独立命令与计数口径**：`cargo test --bin ezr -- property_tests`（本轮 89P/62s）——与单测基线对账分离（对账公式只计单测；同 `cargo test --bin ezr` 套件内运行但计数独立登记）。
+
+## 测试基建迁移施工轮（20261205，architect）追加
+
+- **测试搬移的参数语义守恒（file_len ≠ downloaded）**：retry 验证类夹具的「任务 downloaded 字段」与「盘上 .downloading 文件长度」是两个独立自由度——`file_short` 场景故意让二者相异（字段称 1024、盘上 100）。夹具提取（mkapp→retry_verify_fixture）若把两值合并成单参数，该场景静默变质（文件不再短 → 断言翻转）。判据：**从多个相似 setup 提取 helper 时，逐字段核对「哪些值在各站点不同」——同值不同义的字段必须拆参数，不能因数值恰好相等而合并**。
+- **Rust 顶层项切分的坑族**：括号计数会被 format!/字符串内花括号与断言消息破坏；跨行属性（#[tokio::test(flavor = ...,\n worker_threads = 2)]）会骗过「向上有 #[ 就吞」的属性行走；`pub(crate)` 不匹配 `^pub ` 前缀正则。可靠做法 = 行边界法：顶层项永远顶格、函数体缩进，剪取区间 = [首个属性行, 下一个顶格行)，fn 的收尾 = 顶格 `}` 行（含之）；迁移完立即 cargo check 兜底，勿攒批。
+- **测试块迁移的写路径纪律**：add_cli_task 块收尾是 `    );` 不是 `});`；`async fn` 与其属性行之间的 `async ` 前缀行会让「向上吞属性」停在函数中段（丢 async/属性）——剪切必须含属性块 + 签名整行。收编对账口径：迁移后 bin 计数 = 基线 + 各落位 fn 数（本轮 1240+196=1436），逐模块 `cargo test -- --list` 按前缀分组复核。
+- **等待循环提取的语义保真**：deadline 循环（`while now < deadline { tick; if state==X break; sleep }`）提取成 helper 时不得引入「超时即 panic」——原语义是静默落穿、由后续 assert 给出诊断；helper 返回 App 本体、assert 留在站点（消息文案逐站保留）。wait_until 型站点提取为 (App, bool) 返回值对，断言文案不收编。

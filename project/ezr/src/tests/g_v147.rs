@@ -1,43 +1,8 @@
-#![allow(missing_docs)]
-#![allow(clippy::multiple_crate_versions)]
-#![allow(clippy::pedantic)]
-#![allow(clippy::nursery)]
-#![allow(
-    clippy::cognitive_complexity,
-    clippy::too_many_lines,
-    clippy::too_many_arguments
-)]
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_precision_loss,
-    clippy::cast_sign_loss,
-    clippy::cast_possible_wrap
-)]
-#![allow(dead_code)]
-#![allow(clippy::duplicate_mod)]
-#![allow(unused_imports)]
-
-#[path = "../src/bt/mod.rs"]
-mod bt;
-#[path = "../src/engine/mod.rs"]
-mod engine;
-#[path = "../src/model/mod.rs"]
-mod model;
-
 use crossterm::event::{KeyCode, KeyModifiers};
-use model::config::Config;
-use model::TaskState;
 
-#[path = "../src/app/mod.rs"]
-mod app;
-#[path = "../src/multiline.rs"]
-mod multiline;
-#[path = "../src/scrollbar.rs"]
-mod scrollbar;
-#[path = "../src/textfield.rs"]
-mod textfield;
-
-use app::App;
+use crate::app::App;
+use crate::model::config::Config;
+use crate::model::TaskState;
 
 fn workspace(tag: &str) -> (std::path::PathBuf, std::path::PathBuf) {
     let dir = std::env::temp_dir().join(format!(
@@ -66,267 +31,140 @@ fn sidecar_downloaded_bytes(raw: &str) -> u64 {
         .unwrap_or(0)
 }
 
-fn stub_status(code: u16, reason: &str) -> std::net::SocketAddr {
-    use std::io::{BufRead, BufReader, Write};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
-    let head =
-        format!("HTTP/1.1 {code} {reason}\r\nContent-Length: 5\r\nConnection: close\r\n\r\noops\n");
-    std::thread::spawn(move || {
-        for mut c in listener.incoming().flatten() {
-            {
-                let mut reader = BufReader::new(&c);
-                loop {
-                    let mut line = String::new();
-                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                        break;
-                    }
-                    if line == "\r\n" || line == "\n" {
-                        break;
-                    }
-                }
-            }
-            let _ = c.write_all(head.as_bytes());
-            let _ = c.flush();
-        }
-    });
-    addr
-}
-
 fn stub_206_progressive_cut() -> std::net::SocketAddr {
-    use std::io::{BufRead, BufReader, Write};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
-    std::thread::spawn(move || {
-        for mut c in listener.incoming().flatten() {
-            let mut head = String::new();
-            {
-                let mut reader = BufReader::new(&c);
-                loop {
-                    let mut line = String::new();
-                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                        break;
-                    }
-                    if line == "\r\n" || line == "\n" {
-                        break;
-                    }
-                    head.push_str(&line);
-                }
+    use std::io::Write;
+    crate::tests::support::stub_serve(move |c, head| {
+        let total = 3_000_000u64;
+        let start = head
+            .to_ascii_lowercase()
+            .lines()
+            .find(|l| l.starts_with("range: bytes="))
+            .and_then(|l| {
+                l["range: bytes=".len()..]
+                    .split('-')
+                    .next()
+                    .and_then(|v| v.trim().parse::<u64>().ok())
+            })
+            .unwrap_or(0);
+        let _ = c.write_all(
+        format!(
+            "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {start}-{}/{}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
+            total - start,
+            total - 1,
+            total
+        )
+        .as_bytes(),
+    );
+        let _ = c.flush();
+        let mut sent = start;
+        for _ in 0..5 {
+            if sent >= total {
+                break;
             }
-            let total = 3_000_000u64;
-            let start = head
-                .to_ascii_lowercase()
-                .lines()
-                .find(|l| l.starts_with("range: bytes="))
-                .and_then(|l| {
-                    l["range: bytes=".len()..]
-                        .split('-')
-                        .next()
-                        .and_then(|v| v.trim().parse::<u64>().ok())
-                })
-                .unwrap_or(0);
-            let _ = c.write_all(
-                format!(
-                    "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {start}-{}/{}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
-                    total - start,
-                    total - 1,
-                    total
-                )
-                .as_bytes(),
-            );
+            if c.write_all(&[6u8; 512]).is_err() {
+                break;
+            }
             let _ = c.flush();
-            let mut sent = start;
-            for _ in 0..5 {
-                if sent >= total {
-                    break;
-                }
-                if c.write_all(&[6u8; 512]).is_err() {
-                    break;
-                }
-                let _ = c.flush();
-                sent += 512;
-                std::thread::sleep(std::time::Duration::from_millis(50));
-            }
-            drop(c);
+            sent += 512;
+            std::thread::sleep(std::time::Duration::from_millis(50));
         }
-    });
-    addr
+    })
 }
 
 fn stub_206_chunked_cut() -> std::net::SocketAddr {
-    use std::io::{BufRead, BufReader, Write};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
-    let head = "HTTP/1.1 206 Partial Content\r\nContent-Length: 3000000\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n";
-    std::thread::spawn(move || {
-        for mut c in listener.incoming().flatten() {
-            {
-                let mut reader = BufReader::new(&c);
-                loop {
-                    let mut line = String::new();
-                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                        break;
-                    }
-                    if line == "\r\n" || line == "\n" {
-                        break;
-                    }
-                }
-            }
-            let _ = c.write_all(head.as_bytes());
-            let _ = c.flush();
-        }
-    });
-    addr
+    use std::io::Write;
+    crate::tests::support::stub_serve(move |c, head| {
+        let _ = c.write_all(head.as_bytes());
+        let _ = c.flush();
+    })
 }
 
 fn stub_206_then_403() -> std::net::SocketAddr {
-    use std::io::{BufRead, BufReader, Write};
+    use std::io::Write;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
     let n = std::sync::Arc::new(AtomicUsize::new(0));
-    std::thread::spawn(move || {
-        for mut c in listener.incoming().flatten() {
-            {
-                let mut reader = BufReader::new(&c);
-                loop {
-                    let mut line = String::new();
-                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                        break;
-                    }
-                    if line == "\r\n" || line == "\n" {
-                        break;
-                    }
+    crate::tests::support::stub_serve(move |c, _head| {
+        if n.fetch_add(1, Ordering::Relaxed) == 0 {
+            let _ = c.write_all(
+            b"HTTP/1.1 206 Partial Content\r\nContent-Length: 3000000\r\nContent-Range: bytes 0-2999999/3000000\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
+        );
+            let _ = c.flush();
+            for _ in 0..3 {
+                if c.write_all(&[7u8; 256]).is_err() {
+                    break;
                 }
-            }
-            if n.fetch_add(1, Ordering::Relaxed) == 0 {
-                let _ = c.write_all(
-                    b"HTTP/1.1 206 Partial Content\r\nContent-Length: 3000000\r\nContent-Range: bytes 0-2999999/3000000\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
-                );
                 let _ = c.flush();
-                for _ in 0..3 {
-                    if c.write_all(&[7u8; 256]).is_err() {
-                        break;
-                    }
-                    let _ = c.flush();
-                    std::thread::sleep(std::time::Duration::from_millis(100));
-                }
-            } else {
-                let _ = c.write_all(
-                    b"HTTP/1.1 403 Forbidden\r\nContent-Length: 5\r\nConnection: close\r\n\r\noops\n",
-                );
-                let _ = c.flush();
+                std::thread::sleep(std::time::Duration::from_millis(100));
             }
+        } else {
+            let _ = c.write_all(
+                b"HTTP/1.1 403 Forbidden\r\nContent-Length: 5\r\nConnection: close\r\n\r\noops\n",
+            );
+            let _ = c.flush();
         }
-    });
-    addr
-}
-
-fn stub_206_cut() -> std::net::SocketAddr {
-    stub_status(206, "Partial Content")
+    })
 }
 
 fn stub_206_trickle() -> std::net::SocketAddr {
-    use std::io::{BufRead, BufReader, Write};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
-    std::thread::spawn(move || {
-        for c in listener.incoming().flatten() {
-            let mut c = c;
-            // 先读完请求头再响应：早先版本 accept 后立即写响应，loopback 下
-            // 调度抖动时 hyper 会在请求发送中途收到响应 → "received unexpected
-            // message from connection" → 探测秒败 → 任务 Transient Failed、
-            // 无连接行（遗留受限项 quota flake「left:0」家族的真实根因）。
-            let mut head = String::new();
-            {
-                let mut reader = BufReader::new(&c);
-                loop {
-                    let mut line = String::new();
-                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                        break;
-                    }
-                    if line == "\r\n" || line == "\n" {
-                        break;
-                    }
-                    head.push_str(&line);
-                }
+    use std::io::Write;
+    crate::tests::support::stub_serve(move |c, head| {
+        // 先读完请求头再响应：早先版本 accept 后立即写响应，loopback 下
+        // 调度抖动时 hyper 会在请求发送中途收到响应 → "received unexpected
+        // message from connection" → 探测秒败 → 任务 Transient Failed、
+        // 无连接行（遗留受限项 quota flake「left:0」家族的真实根因）。
+        let total = 4_194_304u64;
+        let start = head
+            .to_ascii_lowercase()
+            .lines()
+            .find(|l| l.starts_with("range: bytes="))
+            .and_then(|l| {
+                l["range: bytes=".len()..]
+                    .split('-')
+                    .next()
+                    .and_then(|v| v.trim().parse::<u64>().ok())
+            })
+            .unwrap_or(0);
+        let _ = c.write_all(
+        format!(
+            "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {start}-{}/{}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
+            total - start,
+            total - 1,
+            total
+        )
+        .as_bytes(),
+    );
+        let _ = c.flush();
+        let mut sent = start;
+        for _ in 0..50 {
+            if sent >= total {
+                break;
             }
-            let total = 4_194_304u64;
-            let start = head
-                .to_ascii_lowercase()
-                .lines()
-                .find(|l| l.starts_with("range: bytes="))
-                .and_then(|l| {
-                    l["range: bytes=".len()..]
-                        .split('-')
-                        .next()
-                        .and_then(|v| v.trim().parse::<u64>().ok())
-                })
-                .unwrap_or(0);
-            let _ = c.write_all(
-                format!(
-                    "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {start}-{}/{}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
-                    total - start,
-                    total - 1,
-                    total
-                )
-                .as_bytes(),
-            );
+            let n = 200usize.min((total - sent) as usize);
+            if c.write_all(&[9u8; 200][..n]).is_err() {
+                break;
+            }
             let _ = c.flush();
-            let mut sent = start;
-            for _ in 0..50 {
-                if sent >= total {
-                    break;
-                }
-                let n = 200usize.min((total - sent) as usize);
-                if c.write_all(&[9u8; 200][..n]).is_err() {
-                    break;
-                }
-                let _ = c.flush();
-                sent += n as u64;
-                std::thread::sleep(std::time::Duration::from_millis(100));
-            }
-            drop(c);
+            sent += n as u64;
+            std::thread::sleep(std::time::Duration::from_millis(100));
         }
-    });
-    addr
+    })
 }
 
 fn stub_200_norange_slow() -> std::net::SocketAddr {
-    use std::io::{BufRead, BufReader, Write};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
-    std::thread::spawn(move || {
-        for c in listener.incoming().flatten() {
-            let mut c = c;
-            // 同 stub_206_trickle：先读请求头再响应（write-before-read 竞态根因同源）
-            {
-                let mut reader = BufReader::new(&c);
-                loop {
-                    let mut line = String::new();
-                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                        break;
-                    }
-                    if line == "\r\n" || line == "\n" {
-                        break;
-                    }
-                }
+    use std::io::Write;
+    crate::tests::support::stub_serve(move |c, _head| {
+        // 同 stub_206_trickle：先读请求头再响应（write-before-read 竞态根因同源）
+        let _ =
+            c.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000000\r\nConnection: close\r\n\r\n");
+        let _ = c.flush();
+        for _ in 0..80 {
+            if c.write_all(&[3u8; 256]).is_err() {
+                break;
             }
-            let _ = c.write_all(
-                b"HTTP/1.1 200 OK\r\nContent-Length: 1000000\r\nConnection: close\r\n\r\n",
-            );
             let _ = c.flush();
-            for _ in 0..80 {
-                if c.write_all(&[3u8; 256]).is_err() {
-                    break;
-                }
-                let _ = c.flush();
-                std::thread::sleep(std::time::Duration::from_millis(100));
-            }
-            drop(c);
+            std::thread::sleep(std::time::Duration::from_millis(100));
         }
-    });
-    addr
+    })
 }
 
 async fn wait_state(a: &mut App, idx: usize, target: TaskState, secs: u64) -> bool {
@@ -371,7 +209,7 @@ async fn worker_block_403_link_dead_no_retry_fails_fatal() {
     );
     assert_eq!(
         a.tasks[0].fail_kind,
-        Some(model::FailKind::Fatal),
+        Some(crate::model::FailKind::Fatal),
         "403 属 URL 失效族 → 任务级 Fatal 停等（D100）；实际 kind={:?} err={:?}",
         a.tasks[0].fail_kind,
         a.tasks[0].error
@@ -496,67 +334,48 @@ async fn single_stream_downgrade_emits_toast() {
 }
 
 fn stub_206_burst_trickle() -> std::net::SocketAddr {
-    use std::io::{BufRead, BufReader, Write};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
-    std::thread::spawn(move || {
-        for mut c in listener.incoming().flatten() {
-            let mut head = String::new();
-            {
-                let mut reader = BufReader::new(&c);
-                loop {
-                    let mut line = String::new();
-                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                        break;
-                    }
-                    if line == "\r\n" || line == "\n" {
-                        break;
-                    }
-                    head.push_str(&line);
-                }
+    use std::io::Write;
+    crate::tests::support::stub_serve(move |c, head| {
+        let total = 8_388_608u64;
+        let start = head
+            .to_ascii_lowercase()
+            .lines()
+            .find(|l| l.starts_with("range: bytes="))
+            .and_then(|l| {
+                l["range: bytes=".len()..]
+                    .split('-')
+                    .next()
+                    .and_then(|v| v.trim().parse::<u64>().ok())
+            })
+            .unwrap_or(0);
+        let burst = 600 * 1024u64.min(total - start);
+        let _ = c.write_all(
+        format!(
+            "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {start}-{}/{}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
+            total - start,
+            total - 1,
+            total
+        )
+        .as_bytes(),
+    );
+        let _ = c.flush();
+        let mut sent = start;
+        while sent < start + burst {
+            let k = 8192usize.min((start + burst - sent) as usize);
+            if c.write_all(&[4u8; 8192][..k]).is_err() {
+                break;
             }
-            let total = 8_388_608u64;
-            let start = head
-                .to_ascii_lowercase()
-                .lines()
-                .find(|l| l.starts_with("range: bytes="))
-                .and_then(|l| {
-                    l["range: bytes=".len()..]
-                        .split('-')
-                        .next()
-                        .and_then(|v| v.trim().parse::<u64>().ok())
-                })
-                .unwrap_or(0);
-            let burst = 600 * 1024u64.min(total - start);
-            let _ = c.write_all(
-                format!(
-                    "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {start}-{}/{}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
-                    total - start,
-                    total - 1,
-                    total
-                )
-                .as_bytes(),
-            );
             let _ = c.flush();
-            let mut sent = start;
-            while sent < start + burst {
-                let k = 8192usize.min((start + burst - sent) as usize);
-                if c.write_all(&[4u8; 8192][..k]).is_err() {
-                    break;
-                }
-                let _ = c.flush();
-                sent += k as u64;
-            }
-            for _ in 0..2000 {
-                if c.write_all(&[4u8; 200]).is_err() {
-                    break;
-                }
-                let _ = c.flush();
-                std::thread::sleep(std::time::Duration::from_millis(100));
-            }
+            sent += k as u64;
         }
-    });
-    addr
+        for _ in 0..2000 {
+            if c.write_all(&[4u8; 200]).is_err() {
+                break;
+            }
+            let _ = c.flush();
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    })
 }
 
 #[tokio::test]
@@ -600,168 +419,70 @@ async fn periodic_flush_writes_sidecar_mid_download() {
 }
 
 fn stub_nocl_trickle() -> std::net::SocketAddr {
-    use std::io::{BufRead, BufReader, Write};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
-    std::thread::spawn(move || {
-        for mut c in listener.incoming().flatten() {
-            {
-                let mut reader = BufReader::new(&c);
-                loop {
-                    let mut line = String::new();
-                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                        break;
-                    }
-                    if line == "\r\n" || line == "\n" {
-                        break;
-                    }
-                }
+    use std::io::Write;
+    crate::tests::support::stub_serve(move |c, _head| {
+        let _ = c.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n");
+        let _ = c.flush();
+        for _ in 0..60 {
+            if c.write_all(&[5u8; 128]).is_err() {
+                break;
             }
-            let _ = c.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n");
             let _ = c.flush();
-            for _ in 0..60 {
-                if c.write_all(&[5u8; 128]).is_err() {
-                    break;
-                }
-                let _ = c.flush();
-                std::thread::sleep(std::time::Duration::from_millis(100));
-            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
         }
-    });
-    addr
+    })
 }
 
 fn stub_range_recorder(log: std::sync::Arc<std::sync::Mutex<Vec<String>>>) -> std::net::SocketAddr {
-    use std::io::{BufRead, BufReader, Write};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
-    std::thread::spawn(move || {
-        for mut c in listener.incoming().flatten() {
-            let mut head = String::new();
-            {
-                let mut reader = BufReader::new(&c);
-                loop {
-                    let mut line = String::new();
-                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                        break;
-                    }
-                    if line == "\r\n" || line == "\n" {
-                        break;
-                    }
-                    head.push_str(&line);
-                }
+    use std::io::Write;
+    crate::tests::support::stub_serve(move |c, head| {
+        log.lock().unwrap().push(head.to_string());
+        let total = 6_291_456u64;
+        let range_start = head
+            .to_ascii_lowercase()
+            .lines()
+            .find(|l| l.starts_with("range: bytes="))
+            .and_then(|l| {
+                l["range: bytes=".len()..]
+                    .split('-')
+                    .next()
+                    .and_then(|v| v.trim().parse::<u64>().ok())
+            })
+            .unwrap_or(0);
+        let body_head = if range_start == 0 {
+            "HTTP/1.1 200 OK\r\nContent-Length: 6291456\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n".to_string()
+        } else {
+            format!(
+            "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {range_start}-{}/{}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
+            total - range_start,
+            total - 1,
+            total
+        )
+        };
+        let _ = c.write_all(body_head.as_bytes());
+        let _ = c.flush();
+        let mut sent = range_start;
+        for _ in 0..40 {
+            if sent >= total {
+                break;
             }
-            log.lock().unwrap().push(head.clone());
-            let total = 6_291_456u64;
-            let range_start = head
-                .to_ascii_lowercase()
-                .lines()
-                .find(|l| l.starts_with("range: bytes="))
-                .and_then(|l| {
-                    l["range: bytes=".len()..]
-                        .split('-')
-                        .next()
-                        .and_then(|v| v.trim().parse::<u64>().ok())
-                })
-                .unwrap_or(0);
-            let body_head = if range_start == 0 {
-                "HTTP/1.1 200 OK\r\nContent-Length: 6291456\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n".to_string()
-            } else {
-                format!(
-                    "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {range_start}-{}/{}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
-                    total - range_start,
-                    total - 1,
-                    total
-                )
-            };
-            let _ = c.write_all(body_head.as_bytes());
+            let n = 512usize.min((total - sent) as usize);
+            if c.write_all(&[6u8; 512][..n]).is_err() {
+                break;
+            }
             let _ = c.flush();
-            let mut sent = range_start;
-            for _ in 0..40 {
-                if sent >= total {
-                    break;
-                }
-                let n = 512usize.min((total - sent) as usize);
-                if c.write_all(&[6u8; 512][..n]).is_err() {
-                    break;
-                }
-                let _ = c.flush();
-                sent += n as u64;
-                std::thread::sleep(std::time::Duration::from_millis(50));
-            }
+            sent += n as u64;
+            std::thread::sleep(std::time::Duration::from_millis(50));
         }
-    });
-    addr
-}
-
-fn stub_two_phase_cl() -> std::net::SocketAddr {
-    use std::io::{BufRead, BufReader, Write};
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
-    let n = std::sync::Arc::new(AtomicUsize::new(0));
-    std::thread::spawn(move || {
-        for mut c in listener.incoming().flatten() {
-            {
-                let mut reader = BufReader::new(&c);
-                loop {
-                    let mut line = String::new();
-                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                        break;
-                    }
-                    if line == "\r\n" || line == "\n" {
-                        break;
-                    }
-                }
-            }
-            let cl = if n.fetch_add(1, Ordering::Relaxed) < 2 {
-                2621440u64
-            } else {
-                3040870u64
-            };
-            let _ = c.write_all(
-                format!(
-                    "HTTP/1.1 206 Partial Content\r\nContent-Length: {cl}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n"
-                )
-                .as_bytes(),
-            );
-            let _ = c.flush();
-            for _ in 0..30 {
-                if c.write_all(&[7u8; 4096]).is_err() {
-                    break;
-                }
-                let _ = c.flush();
-                std::thread::sleep(std::time::Duration::from_millis(40));
-            }
-        }
-    });
-    addr
+    })
 }
 
 fn stub_200_empty() -> std::net::SocketAddr {
-    use std::io::{BufRead, BufReader, Write};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
-    std::thread::spawn(move || {
-        for mut c in listener.incoming().flatten() {
-            {
-                let mut reader = BufReader::new(&c);
-                loop {
-                    let mut line = String::new();
-                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                        break;
-                    }
-                    if line == "\r\n" || line == "\n" {
-                        break;
-                    }
-                }
-            }
-            let _ =
-                c.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-            let _ = c.flush();
-        }
-    });
-    addr
+    use std::io::Write;
+    crate::tests::support::stub_serve(move |c, _head| {
+        let _ = c.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        let _ = c.flush();
+    })
 }
 
 async fn wait_until(a: &mut App, secs: u64, mut pred: impl FnMut(&App) -> bool) -> bool {
@@ -780,20 +501,20 @@ async fn wait_until(a: &mut App, secs: u64, mut pred: impl FnMut(&App) -> bool) 
 async fn blocks_unknown_size_ledger_downloads_fresh_to_completion() {
     let addr = stub_nocl_trickle();
     let (dir, reg) = workspace("u0");
-    let sc = model::sidecar::Sidecar {
+    let sc = crate::model::sidecar::Sidecar {
         version: 1,
         size: 0,
-        validators: model::sidecar::SidecarValidators::default(),
+        validators: crate::model::sidecar::SidecarValidators::default(),
         segments: Vec::new(),
         downloaded: 0,
         content_type: None,
         expected: None,
-        task: model::sidecar::SidecarTask {
+        task: crate::model::sidecar::SidecarTask {
             id: 999,
             added_at: 0,
             save_dir: dir.to_string_lossy().into_owned(),
             concurrency: 1,
-            protocol: model::Protocol::Http,
+            protocol: crate::model::Protocol::Http,
         },
     };
     sc.save(&dir.join("f.bin.ezr").to_string_lossy()).unwrap();
@@ -879,20 +600,20 @@ async fn blocks_inconsistent_ledger_downloads_in_place() {
     let log = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let addr = stub_range_recorder(log.clone());
     let (dir, reg) = workspace("bc");
-    let sc = model::sidecar::Sidecar {
+    let sc = crate::model::sidecar::Sidecar {
         version: 1,
         size: 3_000_000,
-        validators: model::sidecar::SidecarValidators::default(),
+        validators: crate::model::sidecar::SidecarValidators::default(),
         segments: Vec::new(),
         downloaded: 20_480,
         content_type: None,
         expected: None,
-        task: model::sidecar::SidecarTask {
+        task: crate::model::sidecar::SidecarTask {
             id: 999,
             added_at: 0,
             save_dir: dir.to_string_lossy().into_owned(),
             concurrency: 1,
-            protocol: model::Protocol::Http,
+            protocol: crate::model::Protocol::Http,
         },
     };
     sc.save(&dir.join("f.bin.ezr").to_string_lossy()).unwrap();
@@ -966,157 +687,104 @@ async fn zero_length_file_completes_cleanly() {
 }
 
 fn stub_probe_then_403_then_trickle() -> std::net::SocketAddr {
-    use std::io::{BufRead, BufReader, Write};
+    use std::io::Write;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
     let n = std::sync::Arc::new(AtomicUsize::new(0));
-    std::thread::spawn(move || {
-        for mut c in listener.incoming().flatten() {
-            {
-                let mut reader = BufReader::new(&c);
-                loop {
-                    let mut line = String::new();
-                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                        break;
-                    }
-                    if line == "\r\n" || line == "\n" {
-                        break;
-                    }
-                }
-            }
-            let k = n.fetch_add(1, Ordering::Relaxed);
-            if k == 0 {
-                let _ = c.write_all(
-                    b"HTTP/1.1 206 Partial Content\r\nContent-Length: 3000000\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
-                );
-            } else if k == 1 {
-                let _ = c.write_all(
-                    b"HTTP/1.1 403 Forbidden\r\nContent-Length: 5\r\nConnection: close\r\n\r\noops\n",
-                );
-            } else {
-                let _ = c.write_all(
-                    b"HTTP/1.1 206 Partial Content\r\nContent-Length: 3000000\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
-                );
-                let _ = c.flush();
-                loop {
-                    if c.write_all(&[8u8; 4096]).is_err() {
-                        break;
-                    }
-                    let _ = c.flush();
-                    std::thread::sleep(std::time::Duration::from_millis(40));
-                }
-            }
+    crate::tests::support::stub_serve(move |c, _head| {
+        let k = n.fetch_add(1, Ordering::Relaxed);
+        if k == 0 {
+            let _ = c.write_all(
+            b"HTTP/1.1 206 Partial Content\r\nContent-Length: 3000000\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
+        );
+        } else if k == 1 {
+            let _ = c.write_all(
+                b"HTTP/1.1 403 Forbidden\r\nContent-Length: 5\r\nConnection: close\r\n\r\noops\n",
+            );
+        } else {
+            let _ = c.write_all(
+            b"HTTP/1.1 206 Partial Content\r\nContent-Length: 3000000\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
+        );
             let _ = c.flush();
+            loop {
+                if c.write_all(&[8u8; 4096]).is_err() {
+                    break;
+                }
+                let _ = c.flush();
+                std::thread::sleep(std::time::Duration::from_millis(40));
+            }
         }
-    });
-    addr
+        let _ = c.flush();
+    })
 }
 
 fn stub_probe_then_trickle_then_403() -> std::net::SocketAddr {
-    use std::io::{BufRead, BufReader, Write};
+    use std::io::Write;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
     let n = std::sync::Arc::new(AtomicUsize::new(0));
-    std::thread::spawn(move || {
-        for mut c in listener.incoming().flatten() {
-            {
-                let mut reader = BufReader::new(&c);
-                loop {
-                    let mut line = String::new();
-                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                        break;
-                    }
-                    if line == "\r\n" || line == "\n" {
-                        break;
-                    }
-                }
-            }
-            let k = n.fetch_add(1, Ordering::Relaxed);
-            if k == 0 {
-                let _ = c.write_all(
-                    b"HTTP/1.1 206 Partial Content\r\nContent-Length: 3000000\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
-                );
-            } else if k == 1 {
-                let _ = c.write_all(
-                    b"HTTP/1.1 206 Partial Content\r\nContent-Length: 3000000\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
-                );
-                let _ = c.flush();
-                loop {
-                    if c.write_all(&[8u8; 4096]).is_err() {
-                        break;
-                    }
-                    let _ = c.flush();
-                    std::thread::sleep(std::time::Duration::from_millis(40));
-                }
-            } else {
-                let _ = c.write_all(
-                    b"HTTP/1.1 403 Forbidden\r\nContent-Length: 5\r\nConnection: close\r\n\r\noops\n",
-                );
-            }
+    crate::tests::support::stub_serve(move |c, _head| {
+        let k = n.fetch_add(1, Ordering::Relaxed);
+        if k == 0 {
+            let _ = c.write_all(
+            b"HTTP/1.1 206 Partial Content\r\nContent-Length: 3000000\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
+        );
+        } else if k == 1 {
+            let _ = c.write_all(
+            b"HTTP/1.1 206 Partial Content\r\nContent-Length: 3000000\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
+        );
             let _ = c.flush();
+            loop {
+                if c.write_all(&[8u8; 4096]).is_err() {
+                    break;
+                }
+                let _ = c.flush();
+                std::thread::sleep(std::time::Duration::from_millis(40));
+            }
+        } else {
+            let _ = c.write_all(
+                b"HTTP/1.1 403 Forbidden\r\nContent-Length: 5\r\nConnection: close\r\n\r\noops\n",
+            );
         }
-    });
-    addr
+        let _ = c.flush();
+    })
 }
 
 fn stub_206_burst_2m() -> std::net::SocketAddr {
-    use std::io::{BufRead, BufReader, Write};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
-    std::thread::spawn(move || {
-        for mut c in listener.incoming().flatten() {
-            let mut head = String::new();
-            {
-                let mut reader = BufReader::new(&c);
-                loop {
-                    let mut line = String::new();
-                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                        break;
-                    }
-                    if line == "\r\n" || line == "\n" {
-                        break;
-                    }
-                    head.push_str(&line);
+    use std::io::Write;
+    crate::tests::support::stub_serve(move |c, head| {
+        let mut start = 0u64;
+        let mut end = 2_097_151u64;
+        for line in head.lines() {
+            let lower = line.to_ascii_lowercase();
+            if let Some(rest) = lower.strip_prefix("range:") {
+                let rest = rest.trim().strip_prefix("bytes=").unwrap_or(rest.trim());
+                let mut it = rest.split('-');
+                if let Some(s) = it.next().and_then(|v| v.parse::<u64>().ok()) {
+                    start = s;
                 }
-            }
-            let mut start = 0u64;
-            let mut end = 2_097_151u64;
-            for line in head.lines() {
-                let lower = line.to_ascii_lowercase();
-                if let Some(rest) = lower.strip_prefix("range:") {
-                    let rest = rest.trim().strip_prefix("bytes=").unwrap_or(rest.trim());
-                    let mut it = rest.split('-');
-                    if let Some(s) = it.next().and_then(|v| v.parse::<u64>().ok()) {
-                        start = s;
-                    }
-                    if let Some(e) = it.next().and_then(|v| v.parse::<u64>().ok()) {
-                        end = e;
-                    }
+                if let Some(e) = it.next().and_then(|v| v.parse::<u64>().ok()) {
+                    end = e;
                 }
-            }
-            let len = end - start + 1;
-            let _ = c.write_all(
-                format!(
-                    "HTTP/1.1 206 Partial Content\r\nContent-Length: {len}\r\nContent-Range: bytes {start}-{end}/{}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
-                    end + 1
-                )
-                .as_bytes(),
-            );
-            let _ = c.flush();
-            let mut sent = 0u64;
-            let chunk = [0xA5u8; 65536];
-            while sent < len {
-                let n = chunk.len().min((len - sent) as usize);
-                if c.write_all(&chunk[..n]).is_err() {
-                    break;
-                }
-                sent += n as u64;
             }
         }
-    });
-    addr
+        let len = end - start + 1;
+        let _ = c.write_all(
+        format!(
+            "HTTP/1.1 206 Partial Content\r\nContent-Length: {len}\r\nContent-Range: bytes {start}-{end}/{}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
+            end + 1
+        )
+        .as_bytes(),
+    );
+        let _ = c.flush();
+        let mut sent = 0u64;
+        let chunk = [0xA5u8; 65536];
+        while sent < len {
+            let n = chunk.len().min((len - sent) as usize);
+            if c.write_all(&chunk[..n]).is_err() {
+                break;
+            }
+            sent += n as u64;
+        }
+    })
 }
 
 #[tokio::test]
@@ -1274,15 +942,15 @@ async fn engine_progress_freezes_after_failure_event() {
         ..Config::default()
     };
     let (etx, mut erx) = tokio::sync::mpsc::channel(1024);
-    let handle = engine::EngineHandle::start(&cfg, etx);
-    let spec = engine::TaskSpec {
+    let handle = crate::engine::EngineHandle::start(&cfg, etx);
+    let spec = crate::engine::TaskSpec {
         min_split: 256 * 1024,
         id: 1,
         url: format!("http://{addr}/f.bin"),
         save_dir: dir.to_string_lossy().into_owned(),
         name: "f.bin".to_string(),
         concurrency: 2,
-        protocol: model::Protocol::Http,
+        protocol: crate::model::Protocol::Http,
         expected_algo: None,
         expected_value: None,
         sidecar: None,
@@ -1295,12 +963,12 @@ async fn engine_progress_freezes_after_failure_event() {
         sidecar_flush_secs: 2,
         task_max_download_speed: 0,
     };
-    handle.send(engine::Cmd::Start { spec }).await;
+    handle.send(crate::engine::Cmd::Start { spec }).await;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
     let mut failed_dl: Option<u64> = None;
     while std::time::Instant::now() < deadline {
         match tokio::time::timeout(std::time::Duration::from_millis(500), erx.recv()).await {
-            Ok(Some(engine::Evt::Failed { downloaded, .. })) => {
+            Ok(Some(crate::engine::Evt::Failed { downloaded, .. })) => {
                 failed_dl = Some(downloaded);
                 break;
             }
@@ -1319,7 +987,7 @@ async fn engine_progress_freezes_after_failure_event() {
          滴流 worker 继续写盘）；失败时 {at_fail}/{size_at_fail} 之后 \
          文件涨到 {size_after}"
     );
-    handle.send(engine::Cmd::Shutdown).await;
+    handle.send(crate::engine::Cmd::Shutdown).await;
     cleanup(&dir, &reg);
 }
 
@@ -1329,16 +997,16 @@ async fn engine_conns_quota_exact_and_unique_ids() {
     let (dir, reg) = workspace("e2");
     let cfg = Config::default();
     let (etx, mut erx) = tokio::sync::mpsc::channel(1024);
-    let handle = engine::EngineHandle::start(&cfg, etx);
+    let handle = crate::engine::EngineHandle::start(&cfg, etx);
     tokio::time::sleep(std::time::Duration::from_millis(150)).await;
-    let spec = engine::TaskSpec {
+    let spec = crate::engine::TaskSpec {
         min_split: 256 * 1024,
         id: 1,
         url: format!("http://{addr}/f.bin"),
         save_dir: dir.to_string_lossy().into_owned(),
         name: "f.bin".to_string(),
         concurrency: 3,
-        protocol: model::Protocol::Http,
+        protocol: crate::model::Protocol::Http,
         expected_algo: None,
         expected_value: None,
         sidecar: None,
@@ -1351,7 +1019,7 @@ async fn engine_conns_quota_exact_and_unique_ids() {
         sidecar_flush_secs: 2,
         task_max_download_speed: 0,
     };
-    handle.send(engine::Cmd::Start { spec }).await;
+    handle.send(crate::engine::Cmd::Start { spec }).await;
     // 起步等待 150→300ms：2 核负载下引擎冷启动抖动，起步过早只会空转采样窗
     // （遗留受限项 quota flake 家族的测试侧加固，断言语义不变）
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
@@ -1362,7 +1030,7 @@ async fn engine_conns_quota_exact_and_unique_ids() {
         // 单事件窗 400→800ms：2 核调度下事件到达抖动，采样容差加宽不改收集语义
         // （25s deadline 上限不变，max_len==3 与序号互异断言原样）
         match tokio::time::timeout(std::time::Duration::from_millis(800), erx.recv()).await {
-            Ok(Some(engine::Evt::Progress { conns, .. })) => {
+            Ok(Some(crate::engine::Evt::Progress { conns, .. })) => {
                 max_len = max_len.max(conns.len());
                 if conns.len() >= 3 {
                     seen_ids = conns.iter().map(|c| c.id).collect();
@@ -1385,6 +1053,6 @@ async fn engine_conns_quota_exact_and_unique_ids() {
         3,
         "连接序号必须互异（57:14 突变体 next 恒等 → 重复 id）；实际 {seen_ids:?}"
     );
-    handle.send(engine::Cmd::Shutdown).await;
+    handle.send(crate::engine::Cmd::Shutdown).await;
     cleanup(&dir, &reg);
 }

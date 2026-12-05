@@ -27,6 +27,9 @@ mod ui;
 #[cfg(test)]
 mod property_tests;
 
+#[cfg(test)]
+mod tests;
+
 use std::io;
 use std::path::PathBuf;
 

@@ -17,3 +17,20 @@ pub(crate) fn save_json_atomic<T: serde::Serialize>(value: &T, path: &str) -> st
     std::fs::rename(&tmp, path)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::remove_missing_ok;
+
+    #[test]
+    fn remove_missing_ok_propagates_non_notfound_error() {
+        let root = crate::model::testenv::uniq_tmp_dir("ezr-hard-rmo");
+        let missing = root.join("absent.bin");
+        assert!(remove_missing_ok(missing.to_str().unwrap()).is_ok());
+        let dir_path = root.join("nested");
+        std::fs::create_dir(&dir_path).unwrap();
+        let err = remove_missing_ok(dir_path.to_str().unwrap()).unwrap_err();
+        assert_ne!(err.kind(), std::io::ErrorKind::NotFound);
+        std::fs::remove_dir_all(&root).ok();
+    }
+}

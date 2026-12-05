@@ -1,46 +1,11 @@
-#![allow(missing_docs)]
-#![allow(clippy::multiple_crate_versions)]
-#![allow(clippy::pedantic)]
-#![allow(clippy::nursery)]
-#![allow(
-    clippy::cognitive_complexity,
-    clippy::too_many_lines,
-    clippy::too_many_arguments
-)]
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_precision_loss,
-    clippy::cast_sign_loss,
-    clippy::cast_possible_wrap
-)]
-#![allow(dead_code)]
-#![allow(clippy::duplicate_mod)]
-#![allow(unused_imports)]
-
-#[path = "../src/app/mod.rs"]
-mod app;
-#[path = "../src/bt/mod.rs"]
-mod bt;
-#[path = "../src/engine/mod.rs"]
-mod engine;
-#[path = "common/fixture.rs"]
-mod fixture;
-#[path = "../src/model/mod.rs"]
-mod model;
-#[path = "../src/multiline.rs"]
-mod multiline;
-#[path = "../src/scrollbar.rs"]
-mod scrollbar;
-#[path = "../src/textfield.rs"]
-mod textfield;
-
-use app::{Dialog, DialogKind};
 use crossterm::event::{KeyCode, KeyModifiers};
-use model::config::Config;
-use model::sidecar::{Sidecar, SidecarTask, SidecarValidators, SIDECAR_VERSION};
-use model::{unix_now, Protocol, Task, TaskState};
 
-type App = app::App;
+use crate::app::{Dialog, DialogKind};
+use crate::model::config::Config;
+use crate::model::sidecar::{Sidecar, SidecarTask, SidecarValidators, SIDECAR_VERSION};
+use crate::model::{unix_now, Protocol, Task, TaskState};
+
+type App = crate::app::App;
 
 fn mkapp(tag: &str) -> App {
     let reg = std::env::temp_dir().join(format!("ezr-hard-app-{}-{tag}.json", std::process::id()));
@@ -72,8 +37,28 @@ fn tap(a: &mut App, code: KeyCode) {
 async fn shutdown(mut a: App) {
     a.shutdown().await;
 }
+fn retry_verify_fixture(
+    tag: &str,
+    dir: &std::path::Path,
+    partial_len: usize,
+    downloaded: u64,
+) -> App {
+    let mut a = mkapp(tag);
+    push_tasks(&mut a, 1);
+    a.tasks[0].state = TaskState::Failed;
+    a.tasks[0].fail_kind = Some(crate::model::FailKind::Verify);
+    a.tasks[0].checksum = None;
+    a.tasks[0].total = 1024;
+    a.tasks[0].downloaded = downloaded;
+    a.tasks[0].save_dir = dir.to_string_lossy().into_owned();
+    std::fs::write(dir.join("t1.bin.downloading"), vec![0u8; partial_len]).unwrap();
+    std::fs::write(dir.join("t1.bin.ezr"), b"sidecar").unwrap();
+    a.selected = 0;
+    a
+}
 
 #[tokio::test]
+
 async fn keys_navigation_moves_selection() {
     let mut a = mkapp("nav");
     push_tasks(&mut a, 3);
@@ -458,17 +443,17 @@ async fn toggle_pause_resume_missing_named_proxy_warns() {
 fn add_dialog(focus: usize, ck_open: bool) -> Dialog {
     Dialog {
         kind: DialogKind::Add,
-        url: textfield::TextInput::new(),
-        dir: textfield::TextInput::new(),
-        conns: textfield::TextInput::new(),
+        url: crate::textfield::TextInput::new(),
+        dir: crate::textfield::TextInput::new(),
+        conns: crate::textfield::TextInput::new(),
         conns_edited: false,
         sequential: false,
-        down_limit: textfield::TextInput::new(),
-        up_limit: textfield::TextInput::new(),
+        down_limit: crate::textfield::TextInput::new(),
+        up_limit: crate::textfield::TextInput::new(),
         down_prefill: 0,
         up_prefill: 0,
         ck_type: 3,
-        ck_value: textfield::TextInput::new(),
+        ck_value: crate::textfield::TextInput::new(),
         ck_open,
         ck_sel: 3,
         proxy_sel: 0,
@@ -476,12 +461,12 @@ fn add_dialog(focus: usize, ck_open: bool) -> Dialog {
         focus,
         task_name: String::new(),
         task_id: None,
-        torrent: textfield::TextInput::new(),
+        torrent: crate::textfield::TextInput::new(),
         bt_tree: Vec::new(),
         bt_cursor: 0,
         bt_scroll: 0,
         bt_follow: true,
-        trackers: multiline::MultiLineBuf::new(),
+        trackers: crate::multiline::MultiLineBuf::new(),
     }
 }
 
@@ -550,7 +535,7 @@ async fn retry_verify_failed_cleared_checksum_requeues_without_verify() {
     let mut a = mkapp("retry-cleared-ck");
     push_tasks(&mut a, 1);
     a.tasks[0].state = TaskState::Failed;
-    a.tasks[0].fail_kind = Some(model::FailKind::Verify);
+    a.tasks[0].fail_kind = Some(crate::model::FailKind::Verify);
     a.tasks[0].checksum = None;
     a.tasks[0].save_dir = dir.to_string_lossy().into_owned();
     a.selected = 0;
@@ -573,17 +558,7 @@ async fn retry_verify_failed_cleared_checksum_requeues_without_verify() {
 #[tokio::test]
 async fn retry_verify_failed_cleared_checksum_completes_directly_when_file_intact() {
     let dir = crate::model::testenv::uniq_tmp_dir("ezr-retry-direct-hit");
-    let mut a = mkapp("retry-direct-hit");
-    push_tasks(&mut a, 1);
-    a.tasks[0].state = TaskState::Failed;
-    a.tasks[0].fail_kind = Some(model::FailKind::Verify);
-    a.tasks[0].checksum = None;
-    a.tasks[0].total = 1024;
-    a.tasks[0].downloaded = 1024;
-    a.tasks[0].save_dir = dir.to_string_lossy().into_owned();
-    std::fs::write(dir.join("t1.bin.downloading"), vec![0u8; 1024]).unwrap();
-    std::fs::write(dir.join("t1.bin.ezr"), b"sidecar").unwrap();
-    a.selected = 0;
+    let mut a = retry_verify_fixture("retry-direct-hit", &dir, 1024, 1024);
     a.retry();
     assert_eq!(
         a.tasks[0].state,
@@ -614,17 +589,7 @@ async fn retry_verify_failed_cleared_checksum_completes_directly_when_file_intac
 #[tokio::test]
 async fn retry_verify_failed_cleared_checksum_discards_checkpoint_when_file_short() {
     let dir = crate::model::testenv::uniq_tmp_dir("ezr-retry-discards-ck");
-    let mut a = mkapp("retry-discards-ck");
-    push_tasks(&mut a, 1);
-    a.tasks[0].state = TaskState::Failed;
-    a.tasks[0].fail_kind = Some(model::FailKind::Verify);
-    a.tasks[0].checksum = None;
-    a.tasks[0].total = 1024;
-    a.tasks[0].downloaded = 1024;
-    a.tasks[0].save_dir = dir.to_string_lossy().into_owned();
-    std::fs::write(dir.join("t1.bin.downloading"), vec![0u8; 100]).unwrap();
-    std::fs::write(dir.join("t1.bin.ezr"), b"sidecar").unwrap();
-    a.selected = 0;
+    let mut a = retry_verify_fixture("retry-discards-ck", &dir, 100, 1024);
     a.retry();
     assert_eq!(
         a.tasks[0].state,
@@ -654,7 +619,7 @@ async fn retry_verify_failed_with_companion_reverifies_with_companion_value() {
     let mut a = mkapp("retry-companion");
     push_tasks(&mut a, 1);
     a.tasks[0].state = TaskState::Failed;
-    a.tasks[0].fail_kind = Some(model::FailKind::Verify);
+    a.tasks[0].fail_kind = Some(crate::model::FailKind::Verify);
     a.tasks[0].save_dir = dir.to_string_lossy().into_owned();
     a.selected = 0;
     a.retry();
@@ -680,9 +645,9 @@ async fn retry_verify_failed_with_explicit_checksum_reverifies() {
     let mut a = mkapp("retry-explicit-ck");
     push_tasks(&mut a, 1);
     a.tasks[0].state = TaskState::Failed;
-    a.tasks[0].fail_kind = Some(model::FailKind::Verify);
+    a.tasks[0].fail_kind = Some(crate::model::FailKind::Verify);
     a.tasks[0].save_dir = dir.to_string_lossy().into_owned();
-    a.tasks[0].checksum = Some(model::Checksum {
+    a.tasks[0].checksum = Some(crate::model::Checksum {
         algo: "SHA-256",
         value: "aa".repeat(32),
     });
@@ -709,7 +674,7 @@ async fn direct_finalize_total_zero_empty_file_not_intact() {
     let mut a = mkapp("df-total0");
     push_tasks(&mut a, 1);
     a.tasks[0].state = TaskState::Failed;
-    a.tasks[0].fail_kind = Some(model::FailKind::Verify);
+    a.tasks[0].fail_kind = Some(crate::model::FailKind::Verify);
     a.tasks[0].save_dir = dir.to_string_lossy().into_owned();
     a.tasks[0].name = "df0.bin".into();
     a.tasks[0].total = 0;
@@ -731,67 +696,6 @@ async fn direct_finalize_total_zero_empty_file_not_intact() {
     );
     shutdown(a).await;
     let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[tokio::test]
-async fn clear_completed_spares_live_task_conn_ledger() {
-    let root = crate::model::testenv::uniq_tmp_dir("ezr-hard-cc-root");
-    let save = crate::model::testenv::uniq_tmp_dir("ezr-hard-cc-save");
-    std::fs::write(root.join("slow.bin"), vec![0u8; 200_000]).expect("写 fixture 文件");
-    let (_fx, port) = fixture::spawn_serve(&root);
-
-    let mut a = mkapp("clear-completed-ledger");
-    let mut done = crate::model::sample_task();
-    done.id = 1;
-    done.name = "done.bin".into();
-    done.state = TaskState::Completed;
-    let slow = Task::new_queued(
-        2,
-        "slow.bin".to_string(),
-        Protocol::Http,
-        format!("http://127.0.0.1:{port}/slow.bin?speed=20000"),
-        save.to_string_lossy().into_owned(),
-        1,
-        3,
-        None,
-        crate::model::config::ProxyChoice::Direct,
-        unix_now(),
-    );
-    a.tasks.push(done);
-    a.tasks.push(slow);
-    a.selected = 0;
-
-    let mut populated = false;
-    for _ in 0..100 {
-        a.tick().await;
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-        if a.conn_cum_of(2, 1) > 0 {
-            populated = true;
-            break;
-        }
-        assert_ne!(
-            a.tasks[1].state,
-            TaskState::Failed,
-            "下载不应失败（fixture 可用）"
-        );
-    }
-    assert!(populated, "连接级累计未填充（fixture/引擎异常）");
-    assert_eq!(
-        a.tasks[1].state,
-        TaskState::Downloading,
-        "慢速门控下仍在下载"
-    );
-
-    a.clear_completed();
-    assert_eq!(a.tasks.len(), 1, "仅已完成任务被移出列表");
-    assert_eq!(a.tasks[0].id, 2, "未完成任务保留");
-    assert!(
-        a.conn_cum_of(2, 1) > 0,
-        "清理不得波及未完成任务的连接级累计账本"
-    );
-    shutdown(a).await;
-    let _ = std::fs::remove_dir_all(&root);
-    let _ = std::fs::remove_dir_all(&save);
 }
 
 #[allow(dead_code)]

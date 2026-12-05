@@ -118,4 +118,75 @@ mod chart_tests {
         })
         .unwrap();
     }
+
+    #[test]
+    #[allow(clippy::type_complexity)]
+    fn chart_columns_golden_vectors() {
+        let cases: Vec<(Vec<u64>, usize, usize, Vec<usize>)> = vec![
+            (
+                (0..40).map(|i| (i * 137) % 997).collect(),
+                20,
+                3,
+                vec![
+                    10, 17, 20, 19, 12, 17, 18, 14, 13, 17, 17, 9, 17, 21, 21, 12, 16, 17, 14, 5,
+                ],
+            ),
+            (
+                vec![0, 0, 0, 500, 500, 500, 0, 250],
+                8,
+                2,
+                vec![4, 7, 11, 14, 14, 11, 8, 6],
+            ),
+            (vec![5, 1, 6, 3, 9, 2], 4, 1, vec![4, 5, 5, 5]),
+            (
+                (0..90).map(|i| (i * 7 % 23) * 11).collect(),
+                30,
+                4,
+                vec![
+                    23, 21, 21, 28, 24, 23, 19, 16, 18, 25, 26, 22, 20, 21, 28, 28, 24, 19, 19, 18,
+                    22, 26, 22, 21, 20, 24, 27, 21, 17, 13,
+                ],
+            ),
+        ];
+        for (hist, w, h, expect) in cases {
+            assert_eq!(
+                chart_columns(&hist, w, h),
+                expect,
+                "chart_columns 金样漂移（w={w} h={h}）"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn draw_chart_isolated_goldens() {
+        use ratatui::backend::TestBackend;
+        use ratatui::Terminal;
+
+        let mut a = crate::ui::testfx::make_app_in("ezr-h118", "chart");
+        a.speed_hist = vec![10, 900];
+
+        let mut term = Terminal::new(TestBackend::new(30, 8)).unwrap();
+        term.draw(|f| super::draw_chart(f, &a, Rect::new(0, 2, 20, 3)))
+            .unwrap();
+        let rows = crate::ui::testfx::row_strings(&term);
+        assert_eq!(
+            rows[0], "                              ",
+            "y=0 行必须为空（mutant 会误绘）"
+        );
+        assert!(
+            rows[2].contains('▁') || rows[2].contains('▂') || rows[2].contains('▄'),
+            "y=2 行应有图形（mutant 71:66 在 len==2 提前返回）: {:?}",
+            rows[2]
+        );
+        assert!(rows[4].contains('█'), "y=4 行应有满块: {:?}", rows[4]);
+
+        let mut term2 = Terminal::new(TestBackend::new(30, 8)).unwrap();
+        term2
+            .draw(|f| super::draw_chart(f, &a, Rect::new(0, 0, 1, 3)))
+            .unwrap();
+        for (i, r) in crate::ui::testfx::row_strings(&term2).iter().enumerate() {
+            assert_eq!(r.trim(), "", "w=1 守卫下整帧无图形（row {i}）");
+        }
+        a.shutdown().await;
+    }
 }

@@ -52,4 +52,13 @@ mod clipboard_tests {
         assert_eq!(osc52_sequence("ab"), "\x1b]52;c;YWI=\x07", "2 字节单填充");
         assert_eq!(osc52_sequence("已"), "\x1b]52;c;5bey\x07", "UTF-8 多字节");
     }
+
+    #[test]
+    fn osc52_b64_single_byte_tail_pads() {
+        assert_eq!(
+            osc52_sequence("a"),
+            "\x1b]52;c;YQ==\x07",
+            "1 字节载荷：两处 '=' 填充（mutant 输出 YQAA）"
+        );
+    }
 }

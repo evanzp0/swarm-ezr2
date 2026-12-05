@@ -1,50 +1,13 @@
-#![allow(missing_docs)]
-#![allow(clippy::multiple_crate_versions)]
-#![allow(clippy::pedantic)]
-#![allow(clippy::nursery)]
-#![allow(
-    clippy::cognitive_complexity,
-    clippy::too_many_lines,
-    clippy::too_many_arguments
-)]
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_precision_loss,
-    clippy::cast_sign_loss,
-    clippy::cast_possible_wrap
-)]
-#![allow(dead_code)]
-#![allow(clippy::duplicate_mod)]
-#![allow(unused_imports)]
-
-#[path = "../src/app/mod.rs"]
-mod app;
-#[path = "../src/bt/mod.rs"]
-mod bt;
-#[path = "../src/engine/mod.rs"]
-mod engine;
-#[path = "../src/model/mod.rs"]
-mod model;
-#[path = "../src/multiline.rs"]
-mod multiline;
-#[path = "../src/scrollbar.rs"]
-mod scrollbar;
-#[path = "../src/textfield.rs"]
-mod textfield;
-
-#[path = "../src/ui/mod.rs"]
-mod ui;
-
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 
-use app::App;
 use crossterm::event::{KeyCode, KeyModifiers};
-use model::config::Config;
-use model::TaskState;
 use ratatui::backend::TestBackend;
 
-pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-01");
+use crate::app::App;
+use crate::model::config::Config;
+use crate::model::TaskState;
+use crate::tests::support::{stub_always_500, stub_trickle};
 
 static SEQ: AtomicUsize = AtomicUsize::new(0);
 
@@ -55,7 +18,7 @@ fn temp_reg() -> std::path::PathBuf {
 
 fn render(app: &mut App, w: u16, h: u16) -> ratatui::buffer::Buffer {
     let mut term = ratatui::Terminal::new(TestBackend::new(w, h)).unwrap();
-    term.draw(|f| ui::draw(f, app)).unwrap();
+    term.draw(|f| crate::ui::draw(f, app)).unwrap();
     term.backend().buffer().clone()
 }
 
@@ -235,40 +198,9 @@ fn config_retired_block_size_http_rejects_startup() {
     let cfg_old = Config::from_toml("block_size_http = 2097152\n");
     assert_eq!(
         cfg_old.min_split_kib,
-        model::config::DEFAULT_MIN_SPLIT_KIB,
+        crate::model::config::DEFAULT_MIN_SPLIT_KIB,
         "旧顶层平铺键按未知键静默忽略回退默认（FR-01-71/01-persistence-config-12）"
     );
-}
-
-fn stub_trickle() -> std::net::SocketAddr {
-    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    let addr = listener.local_addr().unwrap();
-    std::thread::spawn(move || {
-        for conn in listener.incoming().flatten() {
-            std::thread::spawn(move || {
-                use std::io::{BufRead, BufReader, Write};
-                let mut c = conn;
-                let mut r = BufReader::new(c.try_clone().unwrap());
-                let mut line = String::new();
-                while r.read_line(&mut line).unwrap_or(0) > 0 {
-                    if line == "\r\n" {
-                        break;
-                    }
-                    line.clear();
-                }
-                let _ = c.write_all(
-                    b"HTTP/1.1 200 OK\r\nContent-Length: 1000000\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
-                );
-                let _ = c.flush();
-                for _ in 0..100 {
-                    let _ = c.write_all(&[9u8; 200]);
-                    let _ = c.flush();
-                    std::thread::sleep(std::time::Duration::from_millis(100));
-                }
-            });
-        }
-    });
-    addr
 }
 
 #[tokio::test]
@@ -277,13 +209,7 @@ async fn shutdown_pauses_downloading_task() {
     let reg = temp_reg();
     let dir = std::env::temp_dir().join(format!("ezr-hard-v115-dir-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let mut a = App::new(Config::default(), reg.to_string_lossy().into_owned());
-    a.add_cli_task(
-        format!("http://{addr}/f.bin"),
-        Some(dir.to_string_lossy().into_owned()),
-        Some(1),
-        None,
-    );
+    let mut a = add_cli(Config::default(), &reg, &dir, addr, 1, None).await;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
     while std::time::Instant::now() < deadline {
         a.tick().await;
@@ -311,28 +237,37 @@ async fn shutdown_pauses_downloading_task() {
     let _ = std::fs::remove_file(&reg);
 }
 
-fn stub_always_500() -> std::net::SocketAddr {
-    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    let addr = listener.local_addr().unwrap();
-    std::thread::spawn(move || {
-        for conn in listener.incoming().flatten() {
-            std::thread::spawn(move || {
-                use std::io::{BufRead, BufReader, Write};
-                let mut c = conn;
-                let mut r = BufReader::new(c.try_clone().unwrap());
-                let mut line = String::new();
-                while r.read_line(&mut line).unwrap_or(0) > 0 {
-                    if line == "\r\n" {
-                        break;
-                    }
-                    line.clear();
-                }
-                let _ = c.write_all(b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                let _ = c.flush();
-            });
-        }
-    });
-    addr
+async fn add_cli(
+    cfg: Config,
+    reg: &std::path::Path,
+    dir: &std::path::Path,
+    addr: std::net::SocketAddr,
+    conns: usize,
+    ck: Option<crate::model::Checksum>,
+) -> App {
+    let mut a = App::new(cfg, reg.to_string_lossy().into_owned());
+    a.add_cli_task(
+        format!("http://{addr}/f.bin"),
+        Some(dir.to_string_lossy().into_owned()),
+        Some(conns),
+        ck,
+    );
+    a
+}
+
+async fn add_and_wait(
+    cfg: Config,
+    reg: &std::path::Path,
+    dir: &std::path::Path,
+    addr: std::net::SocketAddr,
+    conns: usize,
+    ck: Option<crate::model::Checksum>,
+    secs: u64,
+    pred: impl Fn(&App) -> bool,
+) -> (App, bool) {
+    let mut a = add_cli(cfg, reg, dir, addr, conns, ck).await;
+    let ok = wait_until(&mut a, secs, pred).await;
+    (a, ok)
 }
 
 #[tokio::test]
@@ -345,13 +280,7 @@ async fn transient_fail_at_limit_reports_max_retries() {
         max_retries: 1,
         ..Config::default()
     };
-    let mut a = App::new(cfg, reg.to_string_lossy().into_owned());
-    a.add_cli_task(
-        format!("http://{addr}/f.bin"),
-        Some(dir.to_string_lossy().into_owned()),
-        Some(1),
-        None,
-    );
+    let mut a = add_cli(cfg, &reg, &dir, addr, 1, None).await;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
     loop {
         a.tick().await;
@@ -571,7 +500,7 @@ async fn dialog_clamps_out_of_range_ck_type() {
     let (mut a, reg) = app_with_add_dialog();
     {
         let d = a.dialog.as_mut().unwrap();
-        d.ck_type = app::CHECKSUM_ALGOS.len();
+        d.ck_type = crate::app::CHECKSUM_ALGOS.len();
     }
     let buf = render(&mut a, 120, 40);
     assert!(
@@ -619,17 +548,11 @@ async fn speed_window_tracks_downloading_task() {
     let reg = temp_reg();
     let dir = std::env::temp_dir().join(format!("ezr-hard-v115-dir-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let mut a = App::new(Config::default(), reg.to_string_lossy().into_owned());
-    a.add_cli_task(
-        format!("http://{addr}/f.bin"),
-        Some(dir.to_string_lossy().into_owned()),
-        Some(1),
-        None,
-    );
-    assert!(
-        wait_until(&mut a, 20, |a| a.tasks[0].state == TaskState::Downloading).await,
-        "滴流下载应进入下载中"
-    );
+    let (mut a, ok) = add_and_wait(Config::default(), &reg, &dir, addr, 1, None, 20, |a| {
+        a.tasks[0].state == TaskState::Downloading
+    })
+    .await;
+    assert!(ok, "滴流下载应进入下载中");
     tokio::time::sleep(std::time::Duration::from_millis(1700)).await;
     a.tick().await;
     assert!(
@@ -700,17 +623,11 @@ async fn sidecar_initial_force_save_at_start() {
     let addr = stub_trickle();
     let reg = temp_reg();
     let dir = temp_dir("flush");
-    let mut a = App::new(Config::default(), reg.to_string_lossy().into_owned());
-    a.add_cli_task(
-        format!("http://{addr}/f.bin"),
-        Some(dir.to_string_lossy().into_owned()),
-        Some(1),
-        None,
-    );
-    assert!(
-        wait_until(&mut a, 20, |a| a.tasks[0].state == TaskState::Downloading).await,
-        "滴流下载应进入下载中"
-    );
+    let (mut a, ok) = add_and_wait(Config::default(), &reg, &dir, addr, 1, None, 20, |a| {
+        a.tasks[0].state == TaskState::Downloading
+    })
+    .await;
+    assert!(ok, "滴流下载应进入下载中");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while !dir.join("f.bin.ezr").exists() && std::time::Instant::now() < deadline {
         a.tick().await;
@@ -888,17 +805,11 @@ async fn unknown_size_resume_restarts() {
     let addr = stub_ghost_trickle();
     let reg = temp_reg();
     let dir = temp_dir("ghost");
-    let mut a = App::new(Config::default(), reg.to_string_lossy().into_owned());
-    a.add_cli_task(
-        format!("http://{addr}/f.bin"),
-        Some(dir.to_string_lossy().into_owned()),
-        Some(1),
-        None,
-    );
-    assert!(
-        wait_until(&mut a, 20, |a| a.tasks[0].state == TaskState::Downloading).await,
-        "未知大小滴流应进入下载中"
-    );
+    let (mut a, ok) = add_and_wait(Config::default(), &reg, &dir, addr, 1, None, 20, |a| {
+        a.tasks[0].state == TaskState::Downloading
+    })
+    .await;
+    assert!(ok, "滴流下载应进入下载中");
     assert!(
         wait_until(&mut a, 25, |a| a.tasks[0].downloaded >= 2048).await,
         "应在 25s 内积累 2KB"
@@ -1020,14 +931,7 @@ async fn zero_size_206_reports_not_resumable() {
     let (addr, _data) = stub_http(0, (0, 0), None, None);
     let reg = temp_reg();
     let dir = temp_dir("zero");
-    let mut a = App::new(Config::default(), reg.to_string_lossy().into_owned());
-    a.add_cli_task(
-        format!("http://{addr}/f.bin"),
-        Some(dir.to_string_lossy().into_owned()),
-        Some(1),
-        None,
-    );
-    let ok = wait_until(&mut a, 20, |a| {
+    let (mut a, ok) = add_and_wait(Config::default(), &reg, &dir, addr, 1, None, 20, |a| {
         matches!(a.tasks[0].state, TaskState::Completed | TaskState::Failed)
     })
     .await;
@@ -1087,9 +991,9 @@ async fn proxy_dropdown_no_panic_at_26_cols() {
 async fn proxy_dropdown_no_panic_when_taller_than_terminal() {
     let mut cfg = Config::default();
     for i in 0..12 {
-        cfg.proxies.push(model::config::ProxyConfig {
+        cfg.proxies.push(crate::model::config::ProxyConfig {
             name: format!("p{i}"),
-            kind: model::config::ProxyKind::Http,
+            kind: crate::model::config::ProxyKind::Http,
             ip: "127.0.0.1".to_string(),
             port: 8080,
             username: None,
@@ -1132,7 +1036,7 @@ async fn verify_failed_cleared_checksum_completes_directly_without_redownload() 
         format!("http://{addr}/f.bin"),
         Some(dir.to_string_lossy().into_owned()),
         Some(1),
-        Some(model::Checksum {
+        Some(crate::model::Checksum {
             algo: "SHA-256",
             value: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff".into(),
         }),
@@ -1145,7 +1049,7 @@ async fn verify_failed_cleared_checksum_completes_directly_without_redownload() 
         a.tasks[0].state
     );
     let sc_path = dir.join("f.bin.ezr");
-    let sc = model::sidecar::Sidecar::load(&sc_path.to_string_lossy())
+    let sc = crate::model::sidecar::Sidecar::load(&sc_path.to_string_lossy())
         .expect("完成点必须已落终态 sidecar（修订 A：旧实现快速下载从未落盘）");
     assert_eq!(
         sc.downloaded, len as u64,

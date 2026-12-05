@@ -2068,4 +2068,151 @@ mod conn_stats_tests {
         assert_eq!(app.conn_cum_of(1, 1), 250, "新一次下载从零重计");
         app.shutdown().await;
     }
+
+    #[test]
+    fn update_conn_stats_pure_targets() {
+        use std::collections::HashMap;
+
+        use super::ConnActivity;
+        use crate::engine::ConnView;
+        use crate::model::speed::SpeedWindow;
+        let view = |block: u32, done: u64, activity: ConnActivity| ConnView {
+            id: 1,
+            block,
+            start: 0,
+            end: 4_000_000,
+            done,
+            activity,
+        };
+
+        let mut prev = HashMap::new();
+        let mut cum = HashMap::new();
+        let mut windows: HashMap<(u32, usize), SpeedWindow> = HashMap::new();
+        let mut activity: HashMap<(u32, usize), ConnActivity> = HashMap::new();
+        update_conn_stats(
+            &mut prev,
+            &mut cum,
+            &mut windows,
+            &mut activity,
+            7,
+            &[view(0, 100, ConnActivity::Connecting)],
+        );
+        assert_eq!(
+            activity.get(&(7, 1)),
+            Some(&ConnActivity::Connecting),
+            "活动表随快照写入"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        update_conn_stats(
+            &mut prev,
+            &mut cum,
+            &mut windows,
+            &mut activity,
+            7,
+            &[view(0, 400, ConnActivity::Receiving)],
+        );
+        assert_eq!(cum.get(&(7, 1)), Some(&400u64), "累计量随增量累加");
+        let r = windows.get_mut(&(7, 1)).unwrap().rate();
+        assert!(
+            (2_500.0..3_500.0).contains(&r),
+            "窗口速率 = Δcum/Δt ≈ 3KB/s（push-读数突变 → 2KB/s）：{r}"
+        );
+
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        update_conn_stats(
+            &mut prev,
+            &mut cum,
+            &mut windows,
+            &mut activity,
+            7,
+            &[ConnView {
+                id: 1,
+                block: 0,
+                start: 0,
+                end: 1_000,
+                done: 1_000,
+                activity: ConnActivity::Retrying("传输中断".to_string()),
+            }],
+        );
+        assert_eq!(
+            activity.get(&(7, 1)),
+            Some(&ConnActivity::Retrying("传输中断".to_string())),
+            "重试态文案随快照落表"
+        );
+        let r_idle = windows.get_mut(&(7, 1)).unwrap().rate();
+        assert!(
+            (2_500.0..3_500.0).contains(&r_idle),
+            "待命连接窗口冻结（误推 → 速率稀释）：{r_idle}"
+        );
+
+        std::thread::sleep(std::time::Duration::from_millis(1_100));
+        update_conn_stats(
+            &mut prev,
+            &mut cum,
+            &mut windows,
+            &mut activity,
+            7,
+            &[view(1, 200, ConnActivity::Receiving)],
+        );
+        let r_stale = windows.get_mut(&(7, 1)).unwrap().rate();
+        assert_eq!(
+            r_stale, 0.0,
+            "老化清窗后单样本速率为 0（守卫删除 → 摊薄残留）: {r_stale}"
+        );
+
+        let mut prev_s = HashMap::new();
+        let mut cum_s = HashMap::new();
+        let mut win_s: HashMap<(u32, usize), SpeedWindow> = HashMap::new();
+        let mut act_s: HashMap<(u32, usize), ConnActivity> = HashMap::new();
+        let stream_view = |done: u64| ConnView {
+            id: 1,
+            block: 0,
+            start: 0,
+            end: 0,
+            done,
+            activity: ConnActivity::Receiving,
+        };
+        update_conn_stats(
+            &mut prev_s,
+            &mut cum_s,
+            &mut win_s,
+            &mut act_s,
+            9,
+            &[stream_view(100)],
+        );
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        update_conn_stats(
+            &mut prev_s,
+            &mut cum_s,
+            &mut win_s,
+            &mut act_s,
+            9,
+            &[stream_view(400)],
+        );
+        assert_eq!(cum_s.get(&(9, 1)), Some(&400u64), "流式累计随增量累加");
+        let r_stream = win_s.get_mut(&(9, 1)).unwrap().rate();
+        assert!(
+            (2_500.0..3_500.0).contains(&r_stream),
+            "流式连接窗口速率 ≈ 3KB/s（原门恒 false → 无样本）: {r_stream}"
+        );
+        update_conn_stats(
+            &mut prev_s,
+            &mut cum_s,
+            &mut win_s,
+            &mut act_s,
+            10,
+            &[ConnView {
+                id: 1,
+                block: 0,
+                start: 0,
+                end: 0,
+                done: 0,
+                activity: ConnActivity::Connecting,
+            }],
+        );
+        assert!(
+            !win_s.contains_key(&(10, 1)),
+            "待命连接（done=0）不推进窗口"
+        );
+    }
 }

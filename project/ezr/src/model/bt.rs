@@ -715,4 +715,63 @@ mod tests {
         let back: BtTaskData = serde_json::from_str(&raw).unwrap();
         assert!(back.upload_paused, "标志随序列化往返保留");
     }
+
+    #[test]
+    fn delete_deselected_removes_previously_selected_file() {
+        let root = crate::model::testenv::uniq_tmp_dir("ezr-hard-del-sel");
+        let victim = root.join("victim.bin");
+        std::fs::write(&victim, b"x").unwrap();
+        let old = vec![BtFile {
+            path: "victim.bin".to_string(),
+            size: 1,
+            selected: true,
+        }];
+        let new = vec![BtFile {
+            path: "victim.bin".to_string(),
+            size: 1,
+            selected: false,
+        }];
+        let deleted = delete_deselected_files(root.to_str().unwrap(), &old, &new);
+        assert_eq!(deleted, 1);
+        assert!(!victim.exists());
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn delete_deselected_spares_file_that_was_never_selected() {
+        let root = crate::model::testenv::uniq_tmp_dir("ezr-hard-del-keep");
+        let survivor = root.join("survivor.bin");
+        let spare = root.join("spare.bin");
+        std::fs::write(&survivor, b"a").unwrap();
+        std::fs::write(&spare, b"b").unwrap();
+        let old = vec![
+            BtFile {
+                path: "survivor.bin".to_string(),
+                size: 1,
+                selected: true,
+            },
+            BtFile {
+                path: "spare.bin".to_string(),
+                size: 1,
+                selected: false,
+            },
+        ];
+        let new = vec![
+            BtFile {
+                path: "survivor.bin".to_string(),
+                size: 1,
+                selected: true,
+            },
+            BtFile {
+                path: "spare.bin".to_string(),
+                size: 1,
+                selected: false,
+            },
+        ];
+        let deleted = delete_deselected_files(root.to_str().unwrap(), &old, &new);
+        assert_eq!(deleted, 0);
+        assert!(survivor.exists());
+        assert!(spare.exists());
+        std::fs::remove_dir_all(&root).ok();
+    }
 }

@@ -1,69 +1,23 @@
-#![allow(missing_docs)]
-#![allow(clippy::multiple_crate_versions)]
-#![allow(clippy::pedantic)]
-#![allow(clippy::nursery)]
-#![allow(
-    clippy::cognitive_complexity,
-    clippy::too_many_lines,
-    clippy::too_many_arguments
-)]
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_precision_loss,
-    clippy::cast_sign_loss,
-    clippy::cast_possible_wrap
-)]
-#![allow(dead_code)]
-#![allow(clippy::duplicate_mod)]
-#![allow(unused_imports)]
-
-#[path = "../src/app/mod.rs"]
-mod app;
-#[path = "../src/bt/mod.rs"]
-mod bt;
-#[path = "../src/engine/mod.rs"]
-mod engine;
-#[path = "../src/model/mod.rs"]
-mod model;
-#[path = "../src/multiline.rs"]
-mod multiline;
-#[path = "../src/scrollbar.rs"]
-mod scrollbar;
-#[path = "../src/textfield.rs"]
-mod textfield;
-#[path = "../src/ui/mod.rs"]
-mod ui;
-
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
-use app::{App, Dialog, DialogKind};
 use crossterm::event::{KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use model::{unix_now, Protocol, ProxyChoice, Task, TaskState};
 use ratatui::backend::TestBackend;
 use ratatui::Terminal;
 
-fn uniq_dir(prefix: &str) -> PathBuf {
-    static SEQ: AtomicU32 = AtomicU32::new(0);
-    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
-    let ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0);
-    let d = std::env::temp_dir().join(format!("{prefix}-{}-{seq}-{ms}", std::process::id()));
-    std::fs::create_dir_all(&d).unwrap();
-    d
-}
+use crate::app::{App, DialogKind};
+use crate::model::testenv::uniq_tmp_dir;
+use crate::model::{unix_now, ProxyChoice, Task, TaskState};
+use crate::tests::support::pump;
 
 fn mk_app(tag: &str) -> App {
-    let reg = uniq_dir(&format!("ezr-mut-{tag}")).join("registry.json");
+    let reg = uniq_tmp_dir(&format!("ezr-mut-{tag}")).join("registry.json");
     App::new(Config::default(), reg.to_string_lossy().into_owned())
 }
 
-use model::config::Config;
+use crate::model::config::Config;
 
 fn write_torrent(dir: &std::path::Path, file_name: &str, announce: &str, name: &str) -> String {
     let pieces = [0u8; 20];
@@ -84,16 +38,16 @@ fn write_torrent(dir: &std::path::Path, file_name: &str, announce: &str, name: &
     path.to_string_lossy().to_string()
 }
 
-fn parse_at(path: &str) -> bt::metainfo::TorrentMeta {
+fn parse_at(path: &str) -> crate::bt::metainfo::TorrentMeta {
     let bytes = std::fs::read(path).unwrap();
-    bt::metainfo::TorrentMeta::parse(&bytes).unwrap()
+    crate::bt::metainfo::TorrentMeta::parse(&bytes).unwrap()
 }
 
 fn mk_task(id: u32, name: &str, url: &str, dir: &str, proxy: ProxyChoice) -> Task {
     Task::new_queued(
         id,
         name.into(),
-        model::Protocol::Bt,
+        crate::model::Protocol::Bt,
         url.into(),
         dir.into(),
         2,
@@ -106,12 +60,12 @@ fn mk_task(id: u32, name: &str, url: &str, dir: &str, proxy: ProxyChoice) -> Tas
 
 #[tokio::test]
 async fn mut_m057_bt_list_char_n_deselects_all() {
-    let dir = uniq_dir("ezr-mut-m057");
+    let dir = uniq_tmp_dir("ezr-mut-m057");
     let path = write_torrent(&dir, "a.torrent", "udp://seed/ann", "tor");
     let meta = parse_at(&path);
     let mut app = mk_app("m057");
     app.open_add_bt_dialog_with(&path, &meta);
-    let list_focus = app::Dialog::bt_list_focus(DialogKind::AddBt);
+    let list_focus = crate::app::Dialog::bt_list_focus(DialogKind::AddBt);
     if let Some(d) = app.dialog.as_mut() {
         d.focus = list_focus;
     }
@@ -129,7 +83,7 @@ async fn mut_m057_bt_list_char_n_deselects_all() {
 
 #[tokio::test]
 async fn mut_m019_bt_boot_io_fail_reports_failed() {
-    let dir = uniq_dir("ezr-mut-m019");
+    let dir = uniq_tmp_dir("ezr-mut-m019");
     let path = write_torrent(&dir, "a.torrent", "udp://seed/ann", "tor");
     let meta = parse_at(&path);
     let mut app = mk_app("m019");
@@ -174,7 +128,7 @@ async fn mut_m004_modify_proxy_prefill_selects_matching_option() {
     let d = app.dialog.as_ref().expect("修改对话框应打开");
     assert_eq!(d.proxy_sel, 1, "代理预选必须命中任务代理所在的选项下标");
     app.shutdown().await;
-    std::fs::remove_dir_all(uniq_dir("ezr-mut-m004")).ok();
+    std::fs::remove_dir_all(uniq_tmp_dir("ezr-mut-m004")).ok();
 }
 
 #[tokio::test]
@@ -206,7 +160,7 @@ async fn mut_m005_m006_modify_proxy_unknown_appended_at_last_index() {
 
 #[tokio::test]
 async fn mut_m011_make_bt_spec_tcp_flag_from_config() {
-    let dir = uniq_dir("ezr-mut-m011");
+    let dir = uniq_tmp_dir("ezr-mut-m011");
     let path = write_torrent(&dir, "a.torrent", "udp://seed/ann", "tor");
     let meta = parse_at(&path);
     let mut app = mk_app("m011");
@@ -223,7 +177,7 @@ async fn mut_m011_make_bt_spec_tcp_flag_from_config() {
 
 #[tokio::test]
 async fn mut_m012_make_bt_spec_webrtc_flag_from_config() {
-    let dir = uniq_dir("ezr-mut-m012");
+    let dir = uniq_tmp_dir("ezr-mut-m012");
     let path = write_torrent(&dir, "a.torrent", "udp://seed/ann", "tor");
     let meta = parse_at(&path);
     let mut app = mk_app("m012");
@@ -240,7 +194,7 @@ async fn mut_m012_make_bt_spec_webrtc_flag_from_config() {
 
 #[tokio::test]
 async fn mut_m016_trackers_newline_success_keeps_toast_none() {
-    let dir = uniq_dir("ezr-mut-m016");
+    let dir = uniq_tmp_dir("ezr-mut-m016");
     let path = write_torrent(&dir, "a.torrent", "udp://seed/ann", "tor");
     let meta = parse_at(&path);
     let mut app = mk_app("m016");
@@ -261,7 +215,7 @@ async fn mut_m016_trackers_newline_success_keeps_toast_none() {
 
 #[tokio::test]
 async fn mut_m032_add_dialog_char_focus1_inserts_into_dir() {
-    let dir = uniq_dir("ezr-mut-m032");
+    let dir = uniq_tmp_dir("ezr-mut-m032");
     let path = write_torrent(&dir, "a.torrent", "udp://seed/ann", "tor");
     let meta = parse_at(&path);
     let mut app = mk_app("m032");
@@ -277,7 +231,7 @@ async fn mut_m032_add_dialog_char_focus1_inserts_into_dir() {
 
 fn draw_and_click(app: &mut App, want_btn: usize) {
     let mut term = Terminal::new(TestBackend::new(120, 36)).unwrap();
-    term.draw(|f| ui::draw(f, app)).unwrap();
+    term.draw(|f| crate::ui::draw(f, app)).unwrap();
     let rects = app
         .dlg_btn_rects
         .iter()
@@ -297,7 +251,7 @@ fn draw_and_click(app: &mut App, want_btn: usize) {
 
 #[tokio::test]
 async fn mut_m061_activate_add_btn10_confirms_paused_task() {
-    let dir = uniq_dir("ezr-mut-m061");
+    let dir = uniq_tmp_dir("ezr-mut-m061");
     let path = write_torrent(&dir, "a.torrent", "udp://seed/ann", "tor");
     let meta = parse_at(&path);
     let mut app = mk_app("m061");
@@ -310,7 +264,7 @@ async fn mut_m061_activate_add_btn10_confirms_paused_task() {
 
 #[tokio::test]
 async fn mut_m064_activate_modify_btn7_applies_conns() {
-    let dir = uniq_dir("ezr-mut-m064");
+    let dir = uniq_tmp_dir("ezr-mut-m064");
     let path = write_torrent(&dir, "a.torrent", "udp://seed/ann", "tor");
     let meta = parse_at(&path);
     let mut app = mk_app("m064");
@@ -332,7 +286,7 @@ async fn mut_m064_activate_modify_btn7_applies_conns() {
 
 #[tokio::test]
 async fn mut_m086_m087_confirm_merges_ws_and_wss_schemes() {
-    let dir = uniq_dir("ezr-mut-m086");
+    let dir = uniq_tmp_dir("ezr-mut-m086");
     let path = write_torrent(&dir, "a.torrent", "http://h/ann", "tor");
     let meta = parse_at(&path);
     let mut app = mk_app("m086");
@@ -363,10 +317,10 @@ async fn mut_m086_m087_confirm_merges_ws_and_wss_schemes() {
 
 #[tokio::test]
 async fn mut_m103_confirm_name_dedup_resolves_second_conflict() {
-    let dir = uniq_dir("ezr-mut-m103");
+    let dir = uniq_tmp_dir("ezr-mut-m103");
     let path = write_torrent(&dir, "c.torrent", "udp://z/ann", "tor");
     let meta = parse_at(&path);
-    let save = uniq_dir("ezr-mut-m103-save");
+    let save = uniq_tmp_dir("ezr-mut-m103-save");
     let save_s = save.to_string_lossy().to_string();
     let mut app = mk_app("m103");
     app.tasks
@@ -427,20 +381,9 @@ fn no_range_stub_addr(total: u64) -> std::net::SocketAddr {
     addr
 }
 
-async fn pump(app: &mut App, secs: u64, done: impl Fn(&App) -> bool) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(secs);
-    while std::time::Instant::now() < deadline {
-        app.tick().await;
-        if done(app) {
-            return;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    }
-}
-
 #[tokio::test]
 async fn mut_norange_first_range_200_answer_emits_toast_then_fallback_completes() {
-    let save = uniq_dir("ezr-mut-m015-save");
+    let save = uniq_tmp_dir("ezr-mut-m015-save");
 
     let addr = no_range_stub_addr(4_194_304);
     let mut app = mk_app("m015");

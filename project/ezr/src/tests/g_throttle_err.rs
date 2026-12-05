@@ -1,37 +1,6 @@
-#![allow(missing_docs)]
-#![allow(clippy::multiple_crate_versions)]
-#![allow(clippy::pedantic)]
-#![allow(clippy::nursery)]
-#![allow(
-    clippy::cognitive_complexity,
-    clippy::too_many_lines,
-    clippy::too_many_arguments
-)]
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_precision_loss,
-    clippy::cast_sign_loss,
-    clippy::cast_possible_wrap
-)]
-#![allow(dead_code)]
-#![allow(clippy::duplicate_mod)]
-#![allow(unused_imports)]
-
-#[path = "../src/bt/mod.rs"]
-mod bt;
-#[path = "../src/engine/mod.rs"]
-mod engine;
-#[path = "../src/model/mod.rs"]
-mod model;
-#[path = "../src/multiline.rs"]
-mod multiline;
-#[path = "../src/textfield.rs"]
-mod textfield;
-
-use std::io::{Read, Write};
 use std::time::Duration;
 
-use engine::Throttle;
+use crate::engine::Throttle;
 
 #[tokio::test]
 async fn throttle_burst_cap_is_rate_times_burst_window() {
@@ -66,13 +35,14 @@ async fn verify_command_spawns_verify_task() {
     let side = dir.join("v.downloading.sidecar");
     std::fs::write(&dl, content).expect("write dl");
     std::fs::write(&side, "{}").expect("write sidecar");
-    let idx = model::checksum::algo_index_by_name("SHA-256").expect("SHA-256 in CHECKSUM_ALGOS");
-    let expected = model::checksum::digest_bytes(content, idx);
+    let idx =
+        crate::model::checksum::algo_index_by_name("SHA-256").expect("SHA-256 in CHECKSUM_ALGOS");
+    let expected = crate::model::checksum::digest_bytes(content, idx);
 
     let (evt_tx, mut evt_rx) = tokio::sync::mpsc::channel(16);
-    let h = engine::EngineHandle::start(&model::config::Config::default(), evt_tx);
-    h.send(engine::Cmd::Verify {
-        spec: engine::VerifySpec {
+    let h = crate::engine::EngineHandle::start(&crate::model::config::Config::default(), evt_tx);
+    h.send(crate::engine::Cmd::Verify {
+        spec: crate::engine::VerifySpec {
             id: 7,
             path: dl.to_string_lossy().into_owned(),
             final_path: fin.to_string_lossy().into_owned(),
@@ -88,7 +58,7 @@ async fn verify_command_spawns_verify_task() {
         .expect("5s 内必须收到校验事件")
         .expect("通道未关闭");
     match evt {
-        engine::Evt::VerifyDone {
+        crate::engine::Evt::VerifyDone {
             id, ok, computed, ..
         } => {
             assert_eq!(id, 7);

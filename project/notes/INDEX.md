@@ -232,3 +232,8 @@
 - architecture.md — 跨 bin 单源不需要 lib target（b64 双胞胎直接单源 base64 crate，CPD 216→215）/ engine↔bt 枢纽常态化登记（遗留④销项，形态实测与 2026-11-06 裁决一致，护栏规则 2/17）/ 测试基建三难结构裁决（#[path] 机制 = 窄接口×深度可见性的唯一零代价前提，lib target 与迁移绑定独立施工轮）/ gen 剥离副本同步守卫（gen_fixtures_match_product_sources 逐行一致，改源必须重生成副本）
 - testing.md — proptest prop_assert_eq! 按值取参移动语义（恒等断言放最终使用位）/ 属性测试经 cfg(test) re-export 触达私有 mod（沿 dialogs 先例）/ 属性测试独立命令口径（property_tests 89P 独立计数）
 ；环境追加（20261205 architect）：nightly 1.102.0 经 TUNA 前台装齐（27MB/s 实测最快，rsproxy dist 通道 239B/s 不可用）+ 度量四件重建（llvm-cov 0.9.3/mutants 27.1.0 cargo install、PMD 7.29.0 ghfast.top 直链 134MB 落 .tools/）+ 磁盘水位 83%（registry/src 已清）
+
+## 测试基建迁移施工轮（20261205，architect）追加
+- architecture.md — 测试内联搬移可见性判据（bin 上下文 ≥ 挂载上下文：pub(crate)「crate」= 测试 crate 是挂载深度可见性的真实机制、main.rs 模块声明与挂载同名同构、私有项挂载上下文本不可及）/不可内联残留面 = CARGO_BIN_EXE 上下文（活进程测试单目标化 g_live）/gen 剥头镜像本质 = 私有 fn 测试背门（退役 = 测试 1:1 迁入产文件 cfg(test) 模块）/CPD 扫描域纪律（tests 迁入 src 即入扫描域、产品侧与测试侧分开对账）/共享测试支撑层两形态（stub_serve 顺序 accept vs stub_per_conn 每连接线程、连接生命周期 = 迭代末尾 drop、after 回调 Clone 纪律）
+- testing.md — 测试搬移参数语义守恒（file_len ≠ downloaded 独立自由度、同值不同义字段禁合并）/Rust 顶层项切分坑族（括号计数被字符串破坏、跨行属性、pub(crate) 前缀、行边界法 + 立即 check）/测试块迁移写路径纪律（add_cli_task 收尾 `    );`、async 前缀行吞属性陷阱、收编计数按 --list 分组复核）/等待循环提取语义保真（deadline 循环不引入超时 panic、assert 文案留站点）
+- environment.md — IM/网关输出管道吞 `[m`/`[h` 序列（#[must_use] 显示为 #ust_use] 假象、printf 对照证伪、git/od/编译器复核纪律）/rustup 镜像漂移复测（rsproxy 23MB/s 最快）/ghfast 直链截断 -C - 续传/PMD CPD csv 列结构/fresh clone 的 .tools 重装与 cargo config 重建

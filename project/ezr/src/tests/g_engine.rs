@@ -1,44 +1,9 @@
-#![allow(missing_docs)]
-#![allow(clippy::multiple_crate_versions)]
-#![allow(clippy::pedantic)]
-#![allow(clippy::nursery)]
-#![allow(
-    clippy::cognitive_complexity,
-    clippy::too_many_lines,
-    clippy::too_many_arguments
-)]
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_precision_loss,
-    clippy::cast_sign_loss,
-    clippy::cast_possible_wrap
-)]
-#![allow(dead_code)]
-#![allow(clippy::duplicate_mod)]
-#![allow(unused_imports)]
-
-#[path = "../src/app/mod.rs"]
-mod app;
-#[path = "../src/bt/mod.rs"]
-mod bt;
-#[path = "../src/engine/mod.rs"]
-mod engine;
-#[path = "common/fixture.rs"]
-mod fixture;
-#[path = "../src/model/mod.rs"]
-mod model;
-#[path = "../src/multiline.rs"]
-mod multiline;
-#[path = "../src/scrollbar.rs"]
-mod scrollbar;
-#[path = "../src/textfield.rs"]
-mod textfield;
-
-use app::App;
 use crossterm::event::{KeyCode, KeyModifiers};
-use model::config::Config;
-use model::sidecar::{Sidecar, SidecarTask, SidecarValidators, SIDECAR_VERSION};
-use model::{unix_now, Checksum, FailKind, Protocol, Task, TaskState};
+
+use crate::app::App;
+use crate::model::config::Config;
+use crate::model::{unix_now, Checksum, FailKind, Protocol, Task, TaskState};
+use crate::tests::support::{pump, stub_trickle};
 
 fn mkapp(tag: &str) -> App {
     let reg = std::env::temp_dir().join(format!("ezr-hard-eng-{}-{tag}.json", std::process::id()));
@@ -60,15 +25,15 @@ fn queued(id: u32, name: &str, dir: &str) -> Task {
     )
 }
 
-async fn pump(app: &mut App, secs: u64, done: impl Fn(&App) -> bool) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(secs);
-    while std::time::Instant::now() < deadline {
-        app.tick().await;
-        if done(app) {
-            return;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    }
+fn legacy_sidecar_v1(dir: &std::path::Path, task_id: u64) {
+    let legacy: serde_json::Value = serde_json::json!({
+        "version": 1, "size": 1000, "etag": null, "last_modified": null,
+        "block_size": 512, "block_count": 2, "blocks": [512, 488],
+        "downloaded": 100, "non_resumable": false, "expected": null,
+        "task": {"id": task_id, "added_at": 0, "save_dir": dir.to_string_lossy(),
+                 "concurrency": 2, "protocol": "Http"}
+    });
+    std::fs::write(dir.join("f.bin.ezr"), legacy.to_string()).unwrap();
 }
 
 fn stub_with(extra_head: &str, len: u64, trickle: bool) -> std::net::SocketAddr {
@@ -81,16 +46,9 @@ fn stub_with(extra_head: &str, len: u64, trickle: bool) -> std::net::SocketAddr 
             let data = data.clone();
             let head_extra = head_extra.clone();
             std::thread::spawn(move || {
-                use std::io::{BufRead, BufReader, Write};
+                use std::io::Write;
                 let mut c = conn;
-                let mut r = BufReader::new(c.try_clone().unwrap());
-                let mut line = String::new();
-                while r.read_line(&mut line).unwrap_or(0) > 0 {
-                    if line == "\r\n" {
-                        break;
-                    }
-                    line.clear();
-                }
+                crate::tests::support::drain_request_head(&c);
                 let head = format!(
                     "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\n{head_extra}Connection: close\r\n\r\n",
                     data.len()
@@ -110,34 +68,6 @@ fn stub_with(extra_head: &str, len: u64, trickle: bool) -> std::net::SocketAddr 
     addr
 }
 
-fn stub_trickle() -> std::net::SocketAddr {
-    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    let addr = listener.local_addr().unwrap();
-    std::thread::spawn(move || {
-        for conn in listener.incoming().flatten() {
-            std::thread::spawn(move || {
-                use std::io::{BufRead, BufReader, Write};
-                let mut c = conn;
-                let mut r = BufReader::new(c.try_clone().unwrap());
-                let mut line = String::new();
-                while r.read_line(&mut line).unwrap_or(0) > 0 {
-                    if line == "\r\n" {
-                        break;
-                    }
-                    line.clear();
-                }
-                let _ = c.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000000\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n");
-                let _ = c.flush();
-                for _ in 0..100 {
-                    let _ = c.write_all(&[9u8; 200]);
-                    let _ = c.flush();
-                    std::thread::sleep(std::time::Duration::from_millis(100));
-                }
-            });
-        }
-    });
-    addr
-}
 fn data_pattern(len: u64) -> Vec<u8> {
     (0..len as u32).map(|i| (i % 251) as u8).collect()
 }
@@ -531,14 +461,7 @@ async fn blocks_ledger_ignored_no_invalidation_toast() {
     let mut a = mkapp("blocks-ledger-ignored");
     let dir = std::env::temp_dir().join(format!("ezr-hard-inv2-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let legacy: serde_json::Value = serde_json::json!({
-        "version": 1, "size": 1000, "etag": null, "last_modified": null,
-        "block_size": 512, "block_count": 2, "blocks": [512, 488],
-        "downloaded": 100, "non_resumable": false, "expected": null,
-        "task": {"id": 1, "added_at": 0, "save_dir": dir.to_string_lossy(),
-                 "concurrency": 2, "protocol": "Http"}
-    });
-    std::fs::write(dir.join("f.bin.ezr"), legacy.to_string()).unwrap();
+    legacy_sidecar_v1(&dir, 1);
     a.add_cli_task(
         format!("http://{addr}/f.bin"),
         Some(dir.to_string_lossy().into_owned()),
@@ -548,7 +471,7 @@ async fn blocks_ledger_ignored_no_invalidation_toast() {
     a.tasks[0].downloaded = 500;
     a.tasks[0].resume_orphan = false;
     pump(&mut a, 15, |x| {
-        x.tasks[0].state == model::TaskState::Completed
+        x.tasks[0].state == crate::model::TaskState::Completed
     })
     .await;
     assert_eq!(
@@ -558,7 +481,7 @@ async fn blocks_ledger_ignored_no_invalidation_toast() {
     );
     assert_eq!(
         a.tasks[0].state,
-        model::TaskState::Completed,
+        crate::model::TaskState::Completed,
         "按无台账新任务处理直至完成（D90）；实际 state={:?} err={:?}",
         a.tasks[0].state,
         a.tasks[0].error
@@ -582,14 +505,7 @@ async fn blocks_orphan_ledger_not_adopted_downloads_in_place() {
     let mut a = mkapp("blocks-orphan-not-adopted");
     let dir = std::env::temp_dir().join(format!("ezr-hard-orph-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let legacy: serde_json::Value = serde_json::json!({
-        "version": 1, "size": 1000, "etag": null, "last_modified": null,
-        "block_size": 512, "block_count": 2, "blocks": [512, 488],
-        "downloaded": 100, "non_resumable": false, "expected": null,
-        "task": {"id": 99, "added_at": 0, "save_dir": dir.to_string_lossy(),
-                 "concurrency": 2, "protocol": "Http"}
-    });
-    std::fs::write(dir.join("f.bin.ezr"), legacy.to_string()).unwrap();
+    legacy_sidecar_v1(&dir, 99);
     a.add_cli_task(
         format!("http://{addr}/f.bin"),
         Some(dir.to_string_lossy().into_owned()),
@@ -602,7 +518,7 @@ async fn blocks_orphan_ledger_not_adopted_downloads_in_place() {
     );
     a.tasks[0].downloaded = 500;
     pump(&mut a, 15, |x| {
-        x.tasks[0].state == model::TaskState::Completed
+        x.tasks[0].state == crate::model::TaskState::Completed
     })
     .await;
     assert_eq!(
@@ -612,7 +528,7 @@ async fn blocks_orphan_ledger_not_adopted_downloads_in_place() {
     );
     assert_eq!(
         a.tasks[0].state,
-        model::TaskState::Completed,
+        crate::model::TaskState::Completed,
         "孤儿改道裁决不适用，按无台账处理直至完成（D90/D98）；实际 state={:?} err={:?}",
         a.tasks[0].state,
         a.tasks[0].error
@@ -634,8 +550,8 @@ async fn blocks_orphan_ledger_not_adopted_downloads_in_place() {
 async fn verify_done_completes_task() {
     let addr = stub_with("", 128_000, false);
     let data = data_pattern(128_000);
-    let idx = model::checksum::algo_index_by_name("SHA-256").unwrap();
-    let good = model::checksum::digest_bytes(&data, idx);
+    let idx = crate::model::checksum::algo_index_by_name("SHA-256").unwrap();
+    let good = crate::model::checksum::digest_bytes(&data, idx);
     let mut a = mkapp("verify-ok");
     let dir = std::env::temp_dir().join(format!("ezr-hard-vo-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -701,8 +617,8 @@ async fn add_task_persists_registry() {
 async fn reverify_reads_companion_checksum() {
     let addr = stub_with("", 128_000, false);
     let data = data_pattern(128_000);
-    let idx = model::checksum::algo_index_by_name("SHA-256").unwrap();
-    let good = model::checksum::digest_bytes(&data, idx);
+    let idx = crate::model::checksum::algo_index_by_name("SHA-256").unwrap();
+    let good = crate::model::checksum::digest_bytes(&data, idx);
     let mut a = mkapp("reverify");
     let dir = std::env::temp_dir().join(format!("ezr-hard-rv-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -734,132 +650,4 @@ async fn reverify_reads_companion_checksum() {
     );
     a.shutdown().await;
     let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[tokio::test]
-async fn failure_at_limit_toast_reports_exhausted_retries() {
-    let root = crate::model::testenv::uniq_tmp_dir("ezr-hard-al-root");
-    let save = crate::model::testenv::uniq_tmp_dir("ezr-hard-al-save");
-    std::fs::write(root.join("f503.bin"), vec![0u8; 1024]).expect("写 fixture 文件");
-    let (_fx, port) = fixture::spawn_serve(&root);
-
-    let mut a = mkapp("at-limit-toast");
-    let t = Task::new_queued(
-        1,
-        "f503.bin".into(),
-        Protocol::Http,
-        format!("http://127.0.0.1:{port}/f503.bin?status=503"),
-        save.to_string_lossy().into_owned(),
-        1,
-        2,
-        None,
-        crate::model::config::ProxyChoice::Direct,
-        unix_now(),
-    );
-    a.tasks.push(t);
-    a.selected = 0;
-
-    let toast1 = std::cell::RefCell::new(String::new());
-    pump(&mut a, 10, |x| {
-        if x.tasks[0].state == TaskState::Failed && x.tasks[0].retry_in.is_some() {
-            *toast1.borrow_mut() = x.toast.clone().unwrap_or_default();
-            return true;
-        }
-        false
-    })
-    .await;
-    assert_eq!(
-        a.tasks[0].state,
-        TaskState::Failed,
-        "503 → Transient：首次失败进入自动重试倒计时"
-    );
-    assert!(
-        toast1.borrow().contains("自动重试"),
-        "首次失败 toast = 自动重试口径: [{}]",
-        toast1.borrow()
-    );
-
-    let toast2 = std::cell::RefCell::new(String::new());
-    pump(&mut a, 25, |x| {
-        if x.tasks[0].state == TaskState::Failed && x.tasks[0].retry_in.is_none() {
-            *toast2.borrow_mut() = x.toast.clone().unwrap_or_default();
-            return true;
-        }
-        false
-    })
-    .await;
-    assert!(
-        toast2.borrow().contains("已达最大重试次数") && toast2.borrow().contains("停止自动重试"),
-        "达上限 toast = at_limit 臂口径（n/m + 停止自动重试）: [{}]",
-        toast2.borrow()
-    );
-    assert!(
-        toast2.borrow().contains("按 R 手动重试"),
-        "达上限 toast 指引手动重试入口: [{}]",
-        toast2.borrow()
-    );
-    assert!(
-        a.tasks[0].retry_in.is_none() && !a.tasks[0].has_slot,
-        "达上限：停等释放槽位"
-    );
-    a.shutdown().await;
-    let _ = std::fs::remove_dir_all(&root);
-    let _ = std::fs::remove_dir_all(&save);
-}
-
-#[tokio::test]
-async fn block_worker_completes_multi_block_download() {
-    let root = crate::model::testenv::uniq_tmp_dir("ezr-hard-bw-root");
-    let save = crate::model::testenv::uniq_tmp_dir("ezr-hard-bw-save");
-    std::fs::write(root.join("f.bin"), vec![7u8; 3_000_000]).expect("写 fixture 文件");
-    let (_fx, port) = fixture::spawn_serve(&root);
-    let mut a = mkapp("block-complete");
-    a.add_cli_task(
-        format!("http://127.0.0.1:{port}/f.bin"),
-        Some(save.to_string_lossy().into_owned()),
-        Some(4),
-        None,
-    );
-    pump(&mut a, 30, |x| x.tasks[0].state == TaskState::Completed).await;
-    assert_eq!(
-        a.tasks[0].state,
-        TaskState::Completed,
-        "多块下载必须整块完成（mark_done + 领块循环推进）"
-    );
-    assert_eq!(a.tasks[0].downloaded, 3_000_000, "多块路径字节守恒");
-    a.shutdown().await;
-    let _ = std::fs::remove_dir_all(&root);
-    let _ = std::fs::remove_dir_all(&save);
-}
-
-#[tokio::test]
-async fn block_worker_pause_mid_download_preserves_partial_block() {
-    let root = crate::model::testenv::uniq_tmp_dir("ezr-hard-bwp-root");
-    let save = crate::model::testenv::uniq_tmp_dir("ezr-hard-bwp-save");
-    std::fs::write(root.join("slow.bin"), vec![0u8; 3_000_000]).expect("写 fixture 文件");
-    let (_fx, port) = fixture::spawn_serve(&root);
-    let mut a = mkapp("block-pause-mid");
-    a.add_cli_task(
-        format!("http://127.0.0.1:{port}/slow.bin?speed=20000"),
-        Some(save.to_string_lossy().into_owned()),
-        Some(4),
-        None,
-    );
-    pump(&mut a, 15, |x| {
-        x.tasks[0].state == TaskState::Downloading && x.tasks[0].downloaded > 0
-    })
-    .await;
-    assert_eq!(a.tasks[0].state, TaskState::Downloading, "慢速门控下在传");
-    let before = a.tasks[0].downloaded;
-    a.selected = 0;
-    a.toggle_pause();
-    pump(&mut a, 15, |x| x.tasks[0].state == TaskState::Paused).await;
-    assert_eq!(a.tasks[0].state, TaskState::Paused, "暂停收尾");
-    assert!(
-        a.tasks[0].downloaded >= before,
-        "块内已写字节保留（不回退）"
-    );
-    a.shutdown().await;
-    let _ = std::fs::remove_dir_all(&root);
-    let _ = std::fs::remove_dir_all(&save);
 }

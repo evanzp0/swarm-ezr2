@@ -261,4 +261,63 @@ mod tests {
         });
         assert!((2000..2010).contains(&ms_since(t)), "{} ms", ms_since(t));
     }
+
+    #[tokio::test(start_paused = true)]
+    async fn limiter_bucket_cap_is_rate_times_burst() {
+        let l = Limiter::new(Some(1024));
+        tokio::time::advance(Duration::from_millis(1100)).await;
+        let mut p = std::pin::pin!(l.acquire(1025));
+        let mut cx = Context::from_waker(Waker::noop());
+        assert!(
+            p.as_mut().poll(&mut cx).is_pending(),
+            "one byte over the burst cap must leave debt even after a long idle refill"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn limiter_refund_at_unlimited_does_not_credit_next_limited_era() {
+        let l = Limiter::new(None);
+        l.acquire(1000).await;
+        l.refund(500);
+        l.set(Some(1024));
+        let mut p = std::pin::pin!(l.acquire(1024));
+        let mut cx = Context::from_waker(Waker::noop());
+        assert!(p.as_mut().poll(&mut cx).is_pending());
+        tokio::time::advance(Duration::from_millis(600)).await;
+        assert!(
+            p.as_mut().poll(&mut cx).is_pending(),
+            "unlimited-era refund must not shrink the next era's full-second debt"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn limiter_refund_credits_bucket_for_next_take() {
+        let l = Limiter::new(Some(1024));
+        l.set(None);
+        l.set(Some(1024));
+        l.refund(1024);
+        let t = tokio::time::Instant::now();
+        l.acquire(2048).await;
+        let ms = t.elapsed().as_millis();
+        assert!(
+            (1000..=1100).contains(&ms),
+            "refunded tokens must fund the first half of the next take: {ms} ms"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn limiter_refund_is_a_noop_when_rate_is_zero_and_limit_never_lapsed() {
+        let l = Limiter::new(Some(1024));
+        l.acquire(1024).await;
+        l.set(None);
+        l.refund(1024);
+        let t = tokio::time::Instant::now();
+        l.set(Some(1024));
+        l.acquire(2048).await;
+        let ms = t.elapsed().as_millis();
+        assert!(
+            (2000..=2100).contains(&ms),
+            "refund while unlimited must not leak credit across the era reset: {ms} ms"
+        );
+    }
 }

@@ -1,49 +1,10 @@
-#![allow(missing_docs)]
-#![allow(clippy::multiple_crate_versions)]
-#![allow(clippy::pedantic)]
-#![allow(clippy::nursery)]
-#![allow(
-    clippy::cognitive_complexity,
-    clippy::too_many_lines,
-    clippy::too_many_arguments
-)]
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_precision_loss,
-    clippy::cast_sign_loss,
-    clippy::cast_possible_wrap
-)]
-#![allow(dead_code)]
-#![allow(clippy::duplicate_mod)]
-#![allow(unused_imports)]
-
-pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-01");
-
-#[path = "../src/app/mod.rs"]
-mod app;
-#[path = "../src/bt/mod.rs"]
-mod bt;
-#[path = "../src/engine/mod.rs"]
-mod engine;
-#[path = "../src/model/mod.rs"]
-mod model;
-#[path = "../src/multiline.rs"]
-mod multiline;
-#[path = "../src/scrollbar.rs"]
-mod scrollbar;
-#[path = "../src/textfield.rs"]
-mod textfield;
-
-#[path = "../src/ui/mod.rs"]
-mod ui;
-
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::time::Duration;
 
-use app::App;
-use model::config::Config;
-use model::{Connection, Protocol, Task, TaskState};
+use crate::app::App;
+use crate::model::config::Config;
+use crate::model::{Connection, Protocol, Task, TaskState};
 
 fn fill(buf: &mut [u8], start: u64) {
     for (i, b) in buf.iter_mut().enumerate() {
@@ -125,8 +86,8 @@ fn queued_task(id: u32, url: &str, dir: &str, conns: usize) -> Task {
         conns,
         3,
         None,
-        model::config::ProxyChoice::Direct,
-        model::unix_now(),
+        crate::model::config::ProxyChoice::Direct,
+        crate::model::unix_now(),
     )
 }
 
@@ -135,7 +96,7 @@ const TOTAL: u64 = 2 * 1024 * 1024;
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn engine_conn_ledger_kills() {
     let url = mock_server(TOTAL, true);
-    let dir = model::testenv::uniq_tmp_dir("ezr-h118-eng");
+    let dir = crate::model::testenv::uniq_tmp_dir("ezr-h118-eng");
     let reg = dir.join("registry.json").to_string_lossy().into_owned();
     let mut a = App::new(Config::default(), reg);
     a.tasks
@@ -158,7 +119,7 @@ async fn engine_conn_ledger_kills() {
         a.conn_speed_of(1, 1) > 0.0,
         "速度 EMA 已立起（窗口速率经每秒采样）"
     );
-    let mid_rows = ui::testfx::row_strings(&ui::testfx::render_full(&mut a, 100, 24));
+    let mid_rows = crate::ui::testfx::row_strings(&crate::ui::testfx::render_full(&mut a, 100, 24));
     let speed_visible = mid_rows[16..=18].iter().any(|r| r.contains("B/s"));
     assert!(
         speed_visible,
@@ -241,202 +202,6 @@ async fn engine_conn_ledger_kills() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-#[test]
-fn gen_ucs_fixture_matches_product_source() {
-    let src = std::fs::read_to_string("src/app/engine/mod.rs").expect("read product source");
-    let fix =
-        std::fs::read_to_string("tests/gen/update_conn_stats_stripped.rs").expect("read fixture");
-    let extract = |text: &str| -> String {
-        let mut out: Vec<&str> = Vec::new();
-        let mut on = false;
-        for line in text.lines() {
-            if !on && line.starts_with("fn update_conn_stats(") {
-                on = true;
-            }
-            if on {
-                out.push(line);
-                if line == "}" {
-                    break;
-                }
-            }
-        }
-        assert!(on, "锚点 fn update_conn_stats 未找到");
-        out.join("\n")
-    };
-    assert_eq!(
-        extract(&src),
-        extract(&fix),
-        "剥头副本漂移：update_conn_stats_stripped.rs 与 src/app/engine/mod.rs 的 \
-         update_conn_stats 不一致（重新生成副本）"
-    );
-}
-
-mod ucs_fix {
-    use std::collections::HashMap;
-    use std::time::Instant;
-
-    pub(crate) use crate::engine::{ConnActivity, ConnView};
-    pub(crate) use crate::model::speed::{SpeedWindow, WINDOW};
-    include!("gen/update_conn_stats_stripped.rs");
-
-    #[allow(clippy::too_many_arguments)]
-    pub fn call(
-        prev: &mut HashMap<ConnKey, ConnObs>,
-        cum: &mut HashMap<ConnKey, u64>,
-        windows: &mut HashMap<ConnKey, SpeedWindow>,
-        activity: &mut HashMap<ConnKey, ConnActivity>,
-        task_id: u32,
-        conns: &[ConnView],
-    ) {
-        update_conn_stats(prev, cum, windows, activity, task_id, conns)
-    }
-}
-
-#[test]
-fn update_conn_stats_pure_targets() {
-    use std::collections::HashMap;
-
-    use ucs_fix::{ConnActivity, ConnView, SpeedWindow};
-    let view = |block: u32, done: u64, activity: ConnActivity| ConnView {
-        id: 1,
-        block,
-        start: 0,
-        end: 4_000_000,
-        done,
-        activity,
-    };
-
-    let mut prev = HashMap::new();
-    let mut cum = HashMap::new();
-    let mut windows: HashMap<(u32, usize), SpeedWindow> = HashMap::new();
-    let mut activity: HashMap<(u32, usize), ConnActivity> = HashMap::new();
-    ucs_fix::call(
-        &mut prev,
-        &mut cum,
-        &mut windows,
-        &mut activity,
-        7,
-        &[view(0, 100, ConnActivity::Connecting)],
-    );
-    assert_eq!(
-        activity.get(&(7, 1)),
-        Some(&ConnActivity::Connecting),
-        "活动表随快照写入"
-    );
-    std::thread::sleep(Duration::from_millis(100));
-    ucs_fix::call(
-        &mut prev,
-        &mut cum,
-        &mut windows,
-        &mut activity,
-        7,
-        &[view(0, 400, ConnActivity::Receiving)],
-    );
-    assert_eq!(cum.get(&(7, 1)), Some(&400u64), "累计量随增量累加");
-    let r = windows.get_mut(&(7, 1)).unwrap().rate();
-    assert!(
-        (2_500.0..3_500.0).contains(&r),
-        "窗口速率 = Δcum/Δt ≈ 3KB/s（push-读数突变 → 2KB/s）：{r}"
-    );
-
-    std::thread::sleep(Duration::from_millis(30));
-    ucs_fix::call(
-        &mut prev,
-        &mut cum,
-        &mut windows,
-        &mut activity,
-        7,
-        &[ConnView {
-            id: 1,
-            block: 0,
-            start: 0,
-            end: 1_000,
-            done: 1_000,
-            activity: ConnActivity::Retrying("传输中断".to_string()),
-        }],
-    );
-    assert_eq!(
-        activity.get(&(7, 1)),
-        Some(&ConnActivity::Retrying("传输中断".to_string())),
-        "重试态文案随快照落表"
-    );
-    let r_idle = windows.get_mut(&(7, 1)).unwrap().rate();
-    assert!(
-        (2_500.0..3_500.0).contains(&r_idle),
-        "待命连接窗口冻结（误推 → 速率稀释）：{r_idle}"
-    );
-
-    std::thread::sleep(Duration::from_millis(1_100));
-    ucs_fix::call(
-        &mut prev,
-        &mut cum,
-        &mut windows,
-        &mut activity,
-        7,
-        &[view(1, 200, ConnActivity::Receiving)],
-    );
-    let r_stale = windows.get_mut(&(7, 1)).unwrap().rate();
-    assert_eq!(
-        r_stale, 0.0,
-        "老化清窗后单样本速率为 0（守卫删除 → 摊薄残留）: {r_stale}"
-    );
-
-    let mut prev_s = HashMap::new();
-    let mut cum_s = HashMap::new();
-    let mut win_s: HashMap<(u32, usize), SpeedWindow> = HashMap::new();
-    let mut act_s: HashMap<(u32, usize), ConnActivity> = HashMap::new();
-    let stream_view = |done: u64| ConnView {
-        id: 1,
-        block: 0,
-        start: 0,
-        end: 0,
-        done,
-        activity: ConnActivity::Receiving,
-    };
-    ucs_fix::call(
-        &mut prev_s,
-        &mut cum_s,
-        &mut win_s,
-        &mut act_s,
-        9,
-        &[stream_view(100)],
-    );
-    std::thread::sleep(Duration::from_millis(100));
-    ucs_fix::call(
-        &mut prev_s,
-        &mut cum_s,
-        &mut win_s,
-        &mut act_s,
-        9,
-        &[stream_view(400)],
-    );
-    assert_eq!(cum_s.get(&(9, 1)), Some(&400u64), "流式累计随增量累加");
-    let r_stream = win_s.get_mut(&(9, 1)).unwrap().rate();
-    assert!(
-        (2_500.0..3_500.0).contains(&r_stream),
-        "流式连接窗口速率 ≈ 3KB/s（原门恒 false → 无样本）: {r_stream}"
-    );
-    ucs_fix::call(
-        &mut prev_s,
-        &mut cum_s,
-        &mut win_s,
-        &mut act_s,
-        10,
-        &[ConnView {
-            id: 1,
-            block: 0,
-            start: 0,
-            end: 0,
-            done: 0,
-            activity: ConnActivity::Connecting,
-        }],
-    );
-    assert!(
-        !win_s.contains_key(&(10, 1)),
-        "待命连接（done=0）不推进窗口"
-    );
-}
-
 fn mock_server_streaming(total: u64, slow: bool) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap().to_string();
@@ -478,7 +243,7 @@ fn mock_server_streaming(total: u64, slow: bool) -> String {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn streaming_single_thread_shows_in_conns_panel() {
     let url = mock_server_streaming(4 * 1024 * 1024, true);
-    let dir = model::testenv::uniq_tmp_dir("ezr-v134-stream");
+    let dir = crate::model::testenv::uniq_tmp_dir("ezr-v134-stream");
     let reg = dir.join("registry.json").to_string_lossy().into_owned();
     let mut a = App::new(Config::default(), reg);
     a.tasks
@@ -508,7 +273,7 @@ async fn streaming_single_thread_shows_in_conns_panel() {
         a.conn_speed_of(1, 1)
     );
 
-    let rows = ui::testfx::row_strings(&ui::testfx::render_full(&mut a, 100, 24));
+    let rows = crate::ui::testfx::row_strings(&crate::ui::testfx::render_full(&mut a, 100, 24));
     assert!(
         rows.iter().any(|r| r.contains("1/1 项")),
         "徽标 1/1 项（原 0/4 项 = 恒空面板）: {rows:?}"

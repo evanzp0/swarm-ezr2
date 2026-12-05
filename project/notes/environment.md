@@ -814,3 +814,11 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - **rustup dist 镜像漂移复测（本轮实测）**：TUNA 27MB/s 最快（rust-std 20MB 样本），rsproxy dist 通道 239B/s 不可用（registry 通道仍正常）、aliyun 19KB/s、ustc 16KB/s——每会话开工先重测的纪律再次生效；nightly 1.102.0-nightly（75a3786af）经 TUNA 前台装齐（minimal + rustfmt/clippy，与上轮同版本）。
 - **GitHub release 资产直连不可达（302 后超时）**：ghfast.top 代理直链可用（PMD 7.29.0 134MB 单次拉齐）；cargo-mutants 经 `cargo install --locked` 源码安装（GitHub 预编译直链本轮不可达的备选路径，~5min）。
 - **磁盘水位**：全量回归后 83%（1.7G 余）；`~/.cargo/registry/src`（497M）为最优先可再生清理点；CARGO_INCREMENTAL=0 全程带，target/debug/incremental 全程近零。
+
+## 测试基建迁移施工轮（20261205，architect）追加
+
+- **IM/网关输出管道会吞 `[m`、`[h` 等字面序列（重大显示陷阱）**：`#[must_use]` 在工具输出中显示为 `#ust_use]`、`"[http]"` 显示为 `"ttp]"`（`[m`/`[h` 被 ANSI 清洗吃掉）——会被误判为仓库文件损坏。判别法：`printf 'A#[must_use]B\n'` 对照输出即证伪；**文件真实性以 git status/diff、od -c 十六进制、编译器行为等不经显示管道的通道复核**。本轮凭 git 零改动 + cargo 全绿证伪「211 处损坏」，避免了破坏性「修复」。同理：从显示输出复制的代码文本必须先 od 比对（本轮 config 夹具 `[http]` 被吞导致 2 测试红，od 取回原字节修复）。
+- **rustup 镜像速度漂移复测（沿袭条款再验证）**：本轮 rsproxy dist 通道 23MB/s 最快（上轮记录「rsproxy dist 不可用」已失效）——每次装工具链前先 curl 实测当下最快镜像，不沿用历史结论。nightly 1.102.0 经 rsproxy 装齐（minimal + rustfmt + clippy）。
+- **ghfast 直链大文件截断**：pmd-dist zip 首次下载 51MB 截断（End-of-central-directory 缺失）——`curl -C -` 断点续传补齐到 134MB 完整；下载后 zipfile.testzip 验整再解包。PMD 7.29.0 复装 `.tools/pmd-bin-7.29.0`。
+- **PMD CPD csv 输出列结构**：每行 = 一个克隆组：`lines,tokens,occurrences,(startLine,"path")*`——path 在奇数偏移位（r[3:] 后 1::2），组数 = 行数（非 occurrence 总和）；`pmd cpd` EXIT=4=有克隆属正常。
+- **fresh clone 的 .tools/ 不随 git 走**：度量四件（llvm-cov/mutants/PMD/crap_calc.py）中 PMD 需重装（crap_calc.py 在 qa/runners/ 随仓库走）；每会话开工先查 `.tools/` 与 `~/.cargo/config.toml`（rsproxy sparse 配置沙箱重置即失）。

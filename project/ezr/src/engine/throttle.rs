@@ -105,6 +105,8 @@ impl Throttle {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
 
     #[tokio::test]
@@ -203,5 +205,21 @@ mod tests {
             tokens <= 100.0 * BURST_SECS + 0.001,
             "令牌钳到新速率突发窗内"
         );
+    }
+
+    #[tokio::test]
+    async fn throttle_burst_sized_acquire_completes() {
+        let t = Throttle::new(64 * 1024);
+        tokio::time::timeout(Duration::from_secs(2), t.acquire(64 * 1024))
+            .await
+            .expect("burst-sized acquire must complete without hanging");
+    }
+
+    #[tokio::test]
+    async fn throttle_zero_sized_acquire_completes() {
+        let t = Throttle::new(1024);
+        tokio::time::timeout(Duration::from_millis(500), t.acquire(0))
+            .await
+            .expect("zero-sized acquire must return immediately");
     }
 }

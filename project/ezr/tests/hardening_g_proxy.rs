@@ -17,9 +17,6 @@
 #![allow(clippy::duplicate_mod)]
 #![allow(unused_imports)]
 
-#[path = "../src/bin/ezr-proxy.rs"]
-mod sut;
-
 #[test]
 fn proxy_serve_mode_starts_listener_process() {
     let exe = env!("CARGO_BIN_EXE_ezr-proxy");
