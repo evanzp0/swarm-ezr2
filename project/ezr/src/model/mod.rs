@@ -244,10 +244,7 @@ mod tests {
         );
         assert_eq!(t.id, 7);
         assert_eq!(t.state, TaskState::Queued);
-        assert_eq!(
-            (t.total, t.downloaded, t.chunk_done, t.retries),
-            (0, 0, 0, 0)
-        );
+        assert_eq!((t.total, t.downloaded, t.retries), (0, 0, 0));
         assert!(t.resumable && !t.probed && !t.has_slot && !t.made_progress);
         assert!(t.connections.is_empty());
         assert_eq!((t.concurrency, t.max_retries), (8, 3));

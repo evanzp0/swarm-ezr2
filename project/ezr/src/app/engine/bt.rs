@@ -6,7 +6,6 @@ impl App {
         &mut self,
         id: u32,
         downloaded: u64,
-        chunk_done: u32,
         done_blocks: Vec<u32>,
         partial_blocks: Vec<u32>,
         active_blocks: Vec<u32>,
@@ -21,10 +20,6 @@ impl App {
         t.downloaded = downloaded;
         t.uploaded = uploaded;
         t.probed = true;
-        if t.protocol.is_bt() {
-            // BT：分块状态全部来自引擎真实报告（done/partial/active 三集合）。
-            t.chunk_done = chunk_done;
-        }
         t.connections.clear();
         t.done_blocks = done_blocks;
         t.partial_blocks = partial_blocks;
@@ -88,7 +83,6 @@ impl App {
                 if !done_pieces.is_empty() || !partial_pieces.is_empty() {
                     t.done_blocks = done_pieces;
                     t.partial_blocks = partial_pieces;
-                    t.chunk_done = t.done_blocks.len() as u32;
                 }
                 t.downloaded = downloaded;
                 t.active_blocks.clear();
@@ -236,7 +230,7 @@ mod bt_progress_speed_tests {
     async fn bt_progress_sets_real_piece_sets_without_lease_fabrication() {
         let mut app = make_app("bt-sets");
         app.tasks.push(bt_task(1, TaskState::Downloading));
-        app.on_bt_progress(1, 8, 2, vec![0, 2], vec![], vec![1], 0);
+        app.on_bt_progress(1, 8, vec![0, 2], vec![], vec![1], 0);
         let t = &app.tasks[0];
         assert!(
             t.connections.is_empty(),
@@ -258,7 +252,7 @@ mod bt_progress_speed_tests {
     async fn bt_progress_partial_piece_shows_yellow_not_empty() {
         let mut app = make_app("bt-partial");
         app.tasks.push(bt_task(1, TaskState::Downloading));
-        app.on_bt_progress(1, 4, 1, vec![0], vec![1], vec![], 0);
+        app.on_bt_progress(1, 4, vec![0], vec![1], vec![], 0);
         let v = app.tasks[0].pieces();
         assert_eq!(
             v,
@@ -278,7 +272,6 @@ mod bt_progress_speed_tests {
         let t = &app.tasks[0];
         assert_eq!(t.state, TaskState::Paused);
         assert_eq!(t.done_blocks, vec![0, 1]);
-        assert_eq!(t.chunk_done, 2);
         assert_eq!(t.downloaded, 8);
         assert!(t.active_blocks.is_empty(), "暂停后在途集合清空");
         let v = t.pieces();
@@ -296,7 +289,7 @@ mod bt_progress_speed_tests {
         // Downloading（新引擎在跑），陈旧终态不得覆盖新引擎进度与集合。
         let mut app = make_app("bt-stop-race");
         app.tasks.push(bt_task(1, TaskState::Downloading));
-        app.on_bt_progress(1, 4096, 2, vec![0, 1], vec![], vec![], 0);
+        app.on_bt_progress(1, 4096, vec![0, 1], vec![], vec![], 0);
         app.on_bt_stopped(1, 8, vec![0, 1], vec![]);
         let t = &app.tasks[0];
         assert_eq!(
@@ -306,7 +299,6 @@ mod bt_progress_speed_tests {
         );
         assert_eq!(t.downloaded, 4096, "陈旧 downloaded 不得覆盖新引擎进度");
         assert_eq!(t.done_blocks, vec![0, 1], "新引擎已报的 done 集合保持");
-        assert_eq!(t.chunk_done, 2);
         app.shutdown().await;
     }
 

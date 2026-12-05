@@ -685,7 +685,6 @@ pub(crate) async fn run(
                                 let _ = evt_tx.send(Evt::BtProgress {
                                     id,
                                     downloaded,
-                                    chunk_done: done.len() as u32,
                                     done_blocks: done.iter().copied().collect::<Vec<_>>(),
                                     partial_blocks: partial_piece_list(&partial, &done),
                                     active_blocks: inflight_piece_list(&conns, &done),
@@ -830,7 +829,6 @@ pub(crate) async fn run(
                 let _ = evt_tx.send(Evt::BtProgress {
                     id,
                     downloaded,
-                    chunk_done: done.len() as u32,
                     done_blocks: done.iter().copied().collect::<Vec<_>>(),
                     partial_blocks: partial_piece_list(&partial, &done),
                     active_blocks: inflight_piece_list(&conns, &done),

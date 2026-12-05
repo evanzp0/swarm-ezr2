@@ -855,7 +855,6 @@ mod tests {
             vec![0, 1],
             "重启后 pieces 窗口数据直接来自 .ezr 断点（含乱序存储的 piece）"
         );
-        assert_eq!(t.chunk_done, 2);
         assert_eq!(
             t.downloaded, 200,
             "downloaded = sidecar piece 覆盖的选中字节（2×100），不小于快照值"
@@ -875,7 +874,6 @@ mod tests {
         reg.save(reg_path.to_str().unwrap()).unwrap();
         let tasks = App::restore(reg_path.to_str().unwrap());
         assert!(tasks[0].done_blocks.is_empty());
-        assert_eq!(tasks[0].chunk_done, 0);
         assert_eq!(tasks[0].downloaded, 40);
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -896,7 +894,6 @@ mod tests {
             vec![0],
             "piece 5/9 超出 2-piece torrent（200B/100B）被过滤，不计进度"
         );
-        assert_eq!(tasks[0].chunk_done, 1);
         assert_eq!(tasks[0].downloaded, 100);
         std::fs::remove_dir_all(&dir).unwrap();
     }

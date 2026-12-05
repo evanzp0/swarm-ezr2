@@ -134,7 +134,6 @@ impl App {
                 t.invalidation_streak = streak;
                 let name = t.name.clone();
                 t.downloaded = 0;
-                t.chunk_done = 0;
                 t.done_blocks.clear();
                 t.partial_blocks.clear();
                 t.segments.clear();
@@ -179,7 +178,6 @@ impl App {
                 t.name = new_name;
                 t.resume_orphan = false;
                 t.downloaded = 0;
-                t.chunk_done = 0;
                 t.done_blocks.clear();
                 t.partial_blocks.clear();
                 t.segments.clear();
@@ -349,7 +347,6 @@ impl App {
             Evt::BtProgress {
                 id,
                 downloaded,
-                chunk_done,
                 done_blocks,
                 partial_blocks,
                 active_blocks,
@@ -358,7 +355,6 @@ impl App {
                 self.on_bt_progress(
                     id,
                     downloaded,
-                    chunk_done,
                     done_blocks,
                     partial_blocks,
                     active_blocks,
@@ -699,7 +695,6 @@ mod evt_arm_tests {
         let t = app.tasks.iter().find(|t| t.id == 5).unwrap();
         assert_eq!(t.done_blocks, vec![0, 1], "终态 done 集合落地");
         assert_eq!(t.partial_blocks, vec![2], "终态 partial 集合落地");
-        assert_eq!(t.chunk_done, 2);
         assert_eq!(t.downloaded, 500);
         assert_eq!(t.speed, 0.0, "停止后速度清零");
         assert!(!app.bt_conns.contains_key(&5), "停止后连接行清空");

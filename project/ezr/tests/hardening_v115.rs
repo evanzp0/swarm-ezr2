@@ -878,10 +878,6 @@ async fn failed_reports_completed_blocks_of_sidecar() {
         "恢复后块请求 403 必须失败（实际状态 {:?}）",
         a.tasks[0].state
     );
-    assert_eq!(
-        a.tasks[0].chunk_done, 0,
-        "Failed 汇总的已完成块数按整块口径：单块任务部分写 → 0（>= → < 变异体会计成 1）"
-    );
     a.shutdown().await;
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_file(&reg);

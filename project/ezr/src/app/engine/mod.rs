@@ -677,7 +677,6 @@ mod tick_tests {
             t.retry_in = Some(8.0);
             t.error = Some("连接超时".to_string());
             t.downloaded = 5000;
-            t.chunk_done = 4;
         }
         let id = app.tasks[0].id;
         app.on_evt(Evt::Failed {
@@ -1305,7 +1304,6 @@ mod evt_tests {
         let mut t = seed_task(1, "f.bin");
         t.state = TaskState::Downloading;
         t.downloaded = 500;
-        t.chunk_done = 1;
         t.has_slot = true;
         t.probed = true;
         t.speed = 42.0;
@@ -1327,7 +1325,6 @@ mod evt_tests {
             "引擎任务已结束，槽位释放供调度器重分（FR-01-22）"
         );
         assert_eq!(t.downloaded, 0);
-        assert_eq!(t.chunk_done, 0);
         assert!(t.connections.is_empty());
         assert_eq!(t.speed, 0.0);
         assert_eq!(

@@ -1961,7 +1961,6 @@ mod tests {
         t.total = total;
         t.downloaded = total;
         t.done_blocks = done.clone();
-        t.chunk_done = done.len() as u32;
     }
 
     #[tokio::test]
@@ -2069,7 +2068,6 @@ mod tests {
             t.total = 12;
             t.downloaded = 8;
             t.done_blocks = vec![0, 1];
-            t.chunk_done = 2;
         }
         let (spy_tx, mut spy_rx) = tokio::sync::mpsc::channel::<crate::engine::Cmd>(16);
         app.engine = crate::engine::EngineHandle::from_sender(spy_tx);
@@ -2126,7 +2124,6 @@ mod tests {
             t.state = TaskState::Paused;
             t.save_dir = dir.to_string_lossy().into_owned();
             t.done_blocks = vec![0, 1, 2];
-            t.chunk_done = 3;
             t.downloaded = 12;
         }
         let (x0, y0, _) = app.tasks[0].chunk_info();

@@ -146,7 +146,6 @@ pub enum Evt {
     BtProgress {
         id: u32,
         downloaded: u64,
-        chunk_done: u32,
         done_blocks: Vec<u32>,
         partial_blocks: Vec<u32>,
         active_blocks: Vec<u32>,

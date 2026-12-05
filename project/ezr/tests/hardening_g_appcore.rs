@@ -621,7 +621,6 @@ async fn retry_verify_failed_cleared_checksum_discards_checkpoint_when_file_shor
     a.tasks[0].checksum = None;
     a.tasks[0].total = 1024;
     a.tasks[0].downloaded = 1024;
-    a.tasks[0].chunk_done = 1;
     a.tasks[0].save_dir = dir.to_string_lossy().into_owned();
     std::fs::write(dir.join("t1.bin.downloading"), vec![0u8; 100]).unwrap();
     std::fs::write(dir.join("t1.bin.ezr"), b"sidecar").unwrap();
@@ -633,7 +632,6 @@ async fn retry_verify_failed_cleared_checksum_discards_checkpoint_when_file_shor
         "大小不符 → 作废断点从头重下（保持等待中）"
     );
     assert_eq!(a.tasks[0].downloaded, 0, "进度视图清零");
-    assert_eq!(a.tasks[0].chunk_done, 0, "块视图清零");
     assert!(!a.tasks[0].has_slot, "等待槽位，不占槽");
     assert!(!dir.join("t1.bin.ezr").exists(), "sidecar 已作废");
     assert!(

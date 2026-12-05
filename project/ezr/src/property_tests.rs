@@ -1249,7 +1249,6 @@ proptest! {
             TaskState::Completed,
             TaskState::Failed,
         ]),
-        chunk_done in 0u32..1000,
     ) {
         let mut t = Task::new_queued(
             1,
@@ -1267,7 +1266,6 @@ proptest! {
         t.downloaded = downloaded;
         t.speed = speed;
         t.state = state;
-        t.chunk_done = chunk_done;
         let p = t.progress();
         prop_assert!((0.0..=1.0).contains(&p), "progress ∈ [0,1]");
         if total == 0 {

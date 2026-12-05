@@ -139,7 +139,6 @@ impl From<&TaskSnapshot> for Task {
             dynamic: false,
             probed: s.probed,
             connections: vec![],
-            chunk_done: 0,
             done_blocks: Vec::new(),
             partial_blocks: Vec::new(),
             active_blocks: Vec::new(),

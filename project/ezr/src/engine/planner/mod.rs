@@ -143,14 +143,8 @@ impl Planner {
     }
 
     pub(crate) fn can_grow(&self) -> bool {
-        self.segs
-            .iter()
-            .any(|s| s.worker.is_none() && s.unclaimed() > 0)
-            || self
-                .segs
-                .iter()
-                .enumerate()
-                .max_by_key(|(i, s)| (s.unclaimed(), std::cmp::Reverse(*i)))
+        self.segs.iter().any(open_seg)
+            || pick_fattest(&self.segs)
                 .and_then(|(_, s)| split_point(s, self.min_split))
                 .is_some()
     }
@@ -165,12 +159,11 @@ impl Planner {
     pub(crate) fn assign(&mut self, w: WorkerId, after: Option<u64>) -> Option<Assignment> {
         self.release(w);
 
-        let open = |s: &Segment| s.worker.is_none() && s.unclaimed() > 0;
         let pick = self
             .segs
             .iter()
-            .position(|s| open(s) && Some(s.start) == after)
-            .or_else(|| self.segs.iter().position(open));
+            .position(|s| open_seg(s) && Some(s.start) == after)
+            .or_else(|| self.segs.iter().position(open_seg));
         if let Some(i) = pick {
             return Some(self.give(i, w, None));
         }
@@ -189,11 +182,7 @@ impl Planner {
             }
         }
 
-        let (i, seg) = self
-            .segs
-            .iter()
-            .enumerate()
-            .max_by_key(|(i, s)| (s.unclaimed(), std::cmp::Reverse(*i)))?;
+        let (i, seg) = pick_fattest(&self.segs)?;
         let mid = split_point(seg, self.min_split)?;
         let end = seg.end;
         self.segs[i].end = mid;
@@ -313,6 +302,16 @@ fn fresh(start: u64, end: u64, worker: Option<WorkerId>) -> Segment {
         receiving: false,
         given_at: worker.map(|_| Instant::now()),
     }
+}
+
+fn open_seg(s: &Segment) -> bool {
+    s.worker.is_none() && s.unclaimed() > 0
+}
+
+fn pick_fattest(segs: &[Segment]) -> Option<(usize, &Segment)> {
+    segs.iter()
+        .enumerate()
+        .max_by_key(|(i, s)| (s.unclaimed(), std::cmp::Reverse(*i)))
 }
 
 fn split_point(seg: &Segment, min_split: u64) -> Option<u64> {

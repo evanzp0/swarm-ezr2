@@ -22,7 +22,6 @@ impl App {
                             })
                             .collect();
                         t.downloaded = t.downloaded.max(bt.selected_bytes_of_pieces(&pieces));
-                        t.chunk_done = pieces.len() as u32;
                         t.done_blocks = pieces;
                     }
                 }

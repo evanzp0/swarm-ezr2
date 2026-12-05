@@ -75,7 +75,6 @@ pub struct Task {
     pub dynamic: bool,
     pub probed: bool,
     pub connections: Vec<Connection>,
-    pub chunk_done: u32,
     pub done_blocks: Vec<u32>,
     pub partial_blocks: Vec<u32>,
     pub active_blocks: Vec<u32>,
@@ -150,7 +149,6 @@ impl Task {
             dynamic: false,
             probed: false,
             connections: vec![],
-            chunk_done: 0,
             done_blocks: Vec::new(),
             partial_blocks: Vec::new(),
             active_blocks: Vec::new(),
@@ -799,7 +797,6 @@ mod tests {
             sequential: false,
         });
         t.done_blocks = vec![0, 1, 3];
-        t.chunk_done = 3;
         assert_eq!(
             t.chunk_info(),
             (3, 3, 100),

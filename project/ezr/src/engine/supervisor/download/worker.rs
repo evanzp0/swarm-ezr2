@@ -10,6 +10,17 @@ use crate::engine::fault::{self, Error as Fault};
 use crate::engine::planner::{Claim, WorkerId};
 use crate::engine::ConnActivity;
 
+fn retire(hub: &Hub, id: WorkerId, others: bool, e: Fault) -> Result<(), Fault> {
+    let reason = to_failure(&e).reason;
+    hub.conn(id, |c| c.activity = ConnActivity::Retrying(reason));
+    hub.drop_conn(id);
+    if others {
+        Ok(())
+    } else {
+        Err(e)
+    }
+}
+
 pub(super) fn request_end(hub: &Hub, id: WorkerId, from: u64) -> Option<u64> {
     let room = hub.with_planner(|p| p.room(id, from))?;
     Some(from + room)
@@ -142,10 +153,7 @@ pub(super) async fn worker(
                     }
                 }
                 if e.link_dead() {
-                    let reason = to_failure(&e).reason;
-                    hub.conn(id, |c| c.activity = ConnActivity::Retrying(reason));
-                    hub.drop_conn(id);
-                    return if others { Ok(()) } else { Err(e) };
+                    return retire(&hub, id, others, e);
                 }
                 let received = hub.conn_bytes_of(id);
                 if received > at_last_failure {
@@ -155,10 +163,7 @@ pub(super) async fn worker(
                 failures += 1;
                 if failures > fault::MAX_RETRIES {
                     let others = hub.with_planner(|p| p.active_workers()) > 0;
-                    let reason = to_failure(&e).reason;
-                    hub.conn(id, |c| c.activity = ConnActivity::Retrying(reason));
-                    hub.drop_conn(id);
-                    return if others { Ok(()) } else { Err(e) };
+                    return retire(&hub, id, others, e);
                 }
                 let reason = to_failure(&e).reason;
                 hub.conn(id, |c| c.activity = ConnActivity::Retrying(reason));

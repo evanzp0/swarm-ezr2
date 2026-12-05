@@ -222,7 +222,6 @@ impl App {
         {
             let t = &mut self.tasks[idx];
             t.downloaded = 0;
-            t.chunk_done = 0;
             t.connections.clear();
             t.speed = 0.0;
         }
