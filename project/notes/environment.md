@@ -808,3 +808,9 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - **工具输出显示层吞显陷阱（第 3 形态实锤）**：`![meta]`（markdown 图片语法形态）在代理渲染层被吞显为 `eta`（真实字节 `vec![meta]` 显形 `vec!eta`）→ 假「源码损坏」误判（同族：ttp] 伪象、`[/]` 序列）；cargo check 通过与肉眼损坏矛盾时，以 `od -c` 字节转储为权威证据先验字节再归因——显示层不是证据层，编译器结论优先于肉眼转写。
 - **定向单点实证成本实测**：cargo-mutants -F 圈定 215 行 5 突变体两段跑（窄滤选→宽滤选 --iterate 续跑）合计 ~6 分钟（baseline 160s 一次 + 每突变体 7-11s）；demo release 构建 1m12s（lto stripped 1.9MB）；PTY 探针双轮 ~3 分钟/轮（9 段 run()）——先探后写总成本显著低于断言试错循环，磁盘三阶段纪律下 release 构建与 mut 账目并存无压力（本轮峰值 82%）。
 ；cleaner 轮（20261205）：llvm-tools-preview 必须显式 --toolchain nightly——项目目录外 `rustup component add` 装进当时 active 的 stable，进项目（rust-toolchain.toml 钉 nightly）后 cargo-llvm-cov 交互提示 Proceed? [Y/n] 挂死（600s 超时零产出表象），与「rustup 自动装 nightly 静默超时」同表象不同根因；本轮镜像实测：TUNA rustup dist 29.3MB/s 最快（rsproxy 8.4/官方 1.9，64KB range 探针法再证）、GitHub release 直连 1.3-1.9MB/s 可用（cargo-mutants/PMD 直下秒-分钟级、ghfast.top 本轮 403 弃用、cargo install cargo-llvm-cov 1m15s）、rsproxy sparse registry 依赖拉取零失败；磁盘账：插桩构建（line-tables-only + 独立 cov-target）+ 全量回归 7 目标后盘余 3.6G，无需中途清缓存
+
+## architect 遗留清理与枢纽常态化轮（20261205）追加
+
+- **rustup dist 镜像漂移复测（本轮实测）**：TUNA 27MB/s 最快（rust-std 20MB 样本），rsproxy dist 通道 239B/s 不可用（registry 通道仍正常）、aliyun 19KB/s、ustc 16KB/s——每会话开工先重测的纪律再次生效；nightly 1.102.0-nightly（75a3786af）经 TUNA 前台装齐（minimal + rustfmt/clippy，与上轮同版本）。
+- **GitHub release 资产直连不可达（302 后超时）**：ghfast.top 代理直链可用（PMD 7.29.0 134MB 单次拉齐）；cargo-mutants 经 `cargo install --locked` 源码安装（GitHub 预编译直链本轮不可达的备选路径，~5min）。
+- **磁盘水位**：全量回归后 83%（1.7G 余）；`~/.cargo/registry/src`（497M）为最优先可再生清理点；CARGO_INCREMENTAL=0 全程带，target/debug/incremental 全程近零。

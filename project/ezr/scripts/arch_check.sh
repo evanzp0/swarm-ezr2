@@ -297,6 +297,23 @@ else
   echo "[ OK ] 会话恢复适配器单源 src/app/restore.rs（Registry::load 产品区唯一调用点）"
 fi
 
+# 规则 20【单源】base64 编码单源于 base64 crate 引擎（architect 本轮 2026-12-05：
+# clipboard osc52 载荷与 ezr-proxy Basic 认证的手写 RFC4648 实现双胞胎退役——
+# base64 crate 本就是全包共享依赖（model/bt.rs sidecar 在用），跨 bin 单源不需要
+# lib target。再出现手写字母表常量即第二实现点回归：扫描域 = 64 字符标准字母表
+# 字节串字面量（判例精确形态 = 手写实现的 T 表常量；fn b64/fn b64_encode 名下的
+# 委托适配器不属违规形态，不在扫描域）。行为锁定：clipboard osc52 RFC4648 向量
+# 单测 + ezr-proxy b64_rfc4648_vectors 单测 + property_tests
+# prop_b64_engine_round_trip_identity / prop_osc52_payload_is_standard_b64_of_text
+# 双属性。）
+hit=$(grep -rn 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/' src/ \
+      --include='*.rs' || true)
+if [ -n "$hit" ]; then
+  echo "[FAIL] base64 手写字母表出现第二实现点（单源于 base64 crate STANDARD 引擎）:"; echo "$hit"; fails=$((fails+1))
+else
+  echo "[ OK ] base64 编码单源 base64 crate 引擎（手写实现已退役）"
+fi
+
 if [ "$fails" -gt 0 ]; then
   echo "arch_check: ${fails} 条规则未过"; exit 1
 fi

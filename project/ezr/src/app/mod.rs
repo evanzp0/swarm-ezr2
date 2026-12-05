@@ -37,6 +37,8 @@ use crate::scrollbar::{Arrow as SbArrow, Bar as SbBar};
 pub(crate) mod testutil;
 
 #[cfg(test)]
+pub(crate) use clipboard::osc52_sequence;
+#[cfg(test)]
 pub(crate) use dialog_keys::{
     dropdown_open_key, proxy_dropdown_open_key, push_hex_capped, text_backspace, text_char,
     TextField,

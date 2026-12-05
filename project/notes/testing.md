@@ -1230,3 +1230,9 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 - **wait_file_size 漏传 app= 的停摆陷阱（QA-MT-08 两连 F 根因）**：阻塞式轮询（不泵 PTY）塞满输出缓冲使被测应用停摆——下载/校验/改名全程冻结、终名文件 90s 恒 None，失败快照反而显示「校验通过」toast（snapshot 时 app.text() 泵了一下让其追赶完成，**快照状态 ≠ 轮询期状态**的判读陷阱）；沿袭套件缺陷（HEAD 同形）+ v1.62 代理续传时序移位后咬合。修复 = 传 app=app（MT-04 同款正确形态），复跑 22.3s 到位。判据：deadline 类断言超时且「当前 None」→ 先查轮询是否带泵，再查产品。
 ；20261205 晚退场回补测试：断言「跨过耗尽时点后的稳态」而非瞬时 dip（电平式收敛下掉行窗是微秒级，100ms tick 不可观测，dip 断言对修复后代码必假红）；确定性构造梯耗尽用 fixture 时间窗（dropuntil_ms：窗口 > 重试梯总时长 ≈15s，退场 attempt 落窗内、回补拨号落窗外，双边界余量 ≥1s），比 seq 计数/Range 匹配鲁棒；三段式（到位→跨窗→稳态收敛）中间段用固定 sleep 跨过而非轮询瞬态
 ；cleaner 轮（20261205 chunk_done 收敛轮）：CRAP ≥ comp 数学下界（CRAP = comp + comp²(1-cov)³ ≥ comp，cov→1 只能逼近 comp 而非 6）——comp>6 的函数补覆盖永远到不了 6，「CRAP ≤6」必经保持行为拆分降 comp，cov=0.926 的 comp=9 函数 CRAP=9.03 是结构性值不是覆盖缺口，按「拆不动登记口径」处置不硬凑；DRY A/B 双扫的行号漂移噪声：会话内有删行时「逐位置 diff」全是移位噪声不可用，恒等证明改用「(行数,token) 形状多重集 + 文件集」双恒等判据，形状差逐个归因到具体克隆后才可下不增结论（本轮唯一形状差 16行133tok→15行123tok = 死行删除同步缩小 BtProgress 双发送块克隆对，属改进）；写-only 死状态的删除面 = 字段+构造+事件载体链一次清（Task.chunk_done 实例：Task 字段 + Evt::BtProgress 变体字段 + 发送端构造 + on_bt_progress 参数 + 17 文件测试断言同步）——只删 struct 字段会连锁编译错且事件管线残留半截；cargo-llvm-cov 0.9.3 分段管线（--no-report 超被 600s 窗两次被杀后缓存续跑一跳完成、profraw 落 cov-target/llvm-cov-target/、--no-run 报废弃但 report 模式仍工作）；变异点 >100 登记判例沿袭再证（15 文件 964 点、>100 四文件登记移交 hardender --file 分块，cleaner 不强拆）
+
+## architect 遗留清理与枢纽常态化轮（20261205）追加
+
+- **proptest `prop_assert_eq!` 按值取参（移动语义）**：宏展开取所有权——被移动值在断言后仍有借用即 E0382；处置两法：恒等断言放最终使用位（先做借用型域断言再恒等断言，零 clone 零分配），或改 `prop_assert!(a == b)` 引用比较。
+- **属性测试触达私有 mod 内 pub(crate) fn 的路径**：app 层 cfg(test) `pub(crate) use` re-export（沿 dialogs::fmt_speed_limit 先例）——引用点写 `crate::app::<fn>` 而非 `crate::app::<mod>::<fn>`（私有 mod 路径不可达）；re-export 只在 cfg(test) 生效不扩产品 API 面。
+- **属性测试独立命令与计数口径**：`cargo test --bin ezr -- property_tests`（本轮 89P/62s）——与单测基线对账分离（对账公式只计单测；同 `cargo test --bin ezr` 套件内运行但计数独立登记）。

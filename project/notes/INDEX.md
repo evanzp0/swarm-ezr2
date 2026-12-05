@@ -227,3 +227,8 @@
 - testing.md — 可见性受限存活体 cfg(test) 杀灭闭环（唯一 host 防 winners 串扰 + 3 候选双锚断言 + 人工三态先证后定向收编）+ 定向 cargo-mutants -F 单点实证与窄滤选假 MISSED 宽滤选封账（账目=分滤选两段并集）+ PTY 探针先探后写法（双轮稳态值钉死、时间推进值结构断言、强断言落全块可见小 fixture、列表增项键序漂移重验）+ qa/05 ④ 臂注记改判双依据法（源码链路核证 + 套件实测，旧口径退役留痕） + wait_file_size 漏传 app= 停摆陷阱（阻塞式轮询冻住被测应用、快照状态≠轮询期状态的判读陷阱、v1.62 时序移位咬合沿袭缺陷、先查泵再查产品）
 - environment.md — 工具输出显示层吞显第 3 形态（`![meta]` 吞显为 `eta` 假损坏，od -c 字节转储为权威、编译器结论优先）+ 定向实证/探针/构建成本实测（mut 单点两段 ~6 分钟、demo release 1m12s、PTY 探针双轮 ~3 分钟/轮，峰值磁盘 82%）
 ；mutation-hardening.md §9（跨项目）：单突变体定向实证（-F examine 正则 + --iterate 原目录续跑）与窄滤选假 MISSED 宽滤选封账（MISSED 先归因再入账、禁登记窄滤选 MISSED 为真存活）+ 人工三态作证据不作账（账面以工具产出为准）
+
+## architect 遗留清理与枢纽常态化轮（20261205）追加
+- architecture.md — 跨 bin 单源不需要 lib target（b64 双胞胎直接单源 base64 crate，CPD 216→215）/ engine↔bt 枢纽常态化登记（遗留④销项，形态实测与 2026-11-06 裁决一致，护栏规则 2/17）/ 测试基建三难结构裁决（#[path] 机制 = 窄接口×深度可见性的唯一零代价前提，lib target 与迁移绑定独立施工轮）/ gen 剥离副本同步守卫（gen_fixtures_match_product_sources 逐行一致，改源必须重生成副本）
+- testing.md — proptest prop_assert_eq! 按值取参移动语义（恒等断言放最终使用位）/ 属性测试经 cfg(test) re-export 触达私有 mod（沿 dialogs 先例）/ 属性测试独立命令口径（property_tests 89P 独立计数）
+；环境追加（20261205 architect）：nightly 1.102.0 经 TUNA 前台装齐（27MB/s 实测最快，rsproxy dist 通道 239B/s 不可用）+ 度量四件重建（llvm-cov 0.9.3/mutants 27.1.0 cargo install、PMD 7.29.0 ghfast.top 直链 134MB 落 .tools/）+ 磁盘水位 83%（registry/src 已清）

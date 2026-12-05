@@ -2745,3 +2745,55 @@ mod planner_props {
             .unwrap_or(u64::MAX)
     }
 }
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(256))]
+
+    #[test]
+    fn prop_b64_engine_round_trip_identity(
+        data in prop::collection::vec(any::<u8>(), 0..256)
+    ) {
+        use base64::Engine as _;
+        let enc = base64::engine::general_purpose::STANDARD.encode(&data);
+        let dec = base64::engine::general_purpose::STANDARD
+            .decode(&enc)
+            .expect("STANDARD 引擎输出必可自解码");
+        prop_assert_eq!(enc.len() % 4, 0, "RFC4648 输出长度 4 倍数");
+        prop_assert!(
+            enc.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '/' || c == '='),
+            "标准字母表 + 填充字符"
+        );
+        let pad = enc.chars().filter(|c| *c == '=').count();
+        prop_assert!(pad < 3, "STANDARD 填充至多两位");
+        if data.len() % 3 == 0 {
+            prop_assert_eq!(pad, 0, "3 整除载荷无填充");
+        } else {
+            prop_assert_eq!(enc.len(), (data.len() / 3 + 1) * 4, "非整除块补齐一个 4 组");
+        }
+        prop_assert_eq!(dec, data, "encode→decode 恒等");
+    }
+
+    #[test]
+    fn prop_osc52_payload_is_standard_b64_of_text(
+        text in prop::collection::vec(any::<char>(), 0..60)
+    ) {
+        use base64::Engine as _;
+        let s: String = text.into_iter().collect();
+        let seq = crate::app::osc52_sequence(&s);
+        let payload = seq
+            .strip_prefix("\x1b]52;c;")
+            .and_then(|r| r.strip_suffix('\x07'))
+            .expect("OSC52 序列形态（ESC ]52;c;<payload>BEL）");
+        let dec = base64::engine::general_purpose::STANDARD
+            .decode(payload)
+            .expect("载荷可被 STANDARD 引擎解码");
+        prop_assert!(
+            payload
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '/' || c == '='),
+            "标准字母表（OSC52 终端兼容域）"
+        );
+        prop_assert_eq!(dec, s.as_bytes(), "载荷 == 文本 UTF-8 字节的标准 b64 编码");
+    }
+}
