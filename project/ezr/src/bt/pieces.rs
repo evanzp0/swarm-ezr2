@@ -12,28 +12,18 @@ pub struct PieceMap {
 impl PieceMap {
     #[must_use]
     pub fn new(files: &[BtFile], piece_length: u32) -> PieceMap {
-        let pl = u64::from(piece_length).max(1);
         let mut file_offsets = Vec::with_capacity(files.len());
         let mut acc = 0u64;
-        let mut covered_set = std::collections::BTreeSet::new();
         for f in files {
             file_offsets.push(acc);
-            if f.selected && f.size > 0 {
-                let first = acc / pl;
-                let last = (acc + f.size - 1) / pl;
-                for p in first..=last {
-                    covered_set.insert(p as u32);
-                }
-            }
             acc += f.size;
         }
-        let total_all = acc;
         PieceMap {
             piece_length,
             files: files.to_vec(),
             file_offsets,
-            covered: covered_set.into_iter().collect(),
-            total_all,
+            covered: crate::model::bt::covered_pieces_of(files, piece_length),
+            total_all: acc,
         }
     }
 

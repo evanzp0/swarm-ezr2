@@ -59,7 +59,30 @@ pub fn delete_deselected_files(save_dir: &str, old: &[BtFile], new: &[BtFile]) -
     deleted
 }
 
+#[must_use]
+pub fn covered_pieces_of(files: &[BtFile], piece_length: u32) -> Vec<u32> {
+    let pl = u64::from(piece_length).max(1);
+    let mut acc = 0u64;
+    let mut set = std::collections::BTreeSet::new();
+    for f in files {
+        if f.selected && f.size > 0 {
+            let first = acc / pl;
+            let last = (acc + f.size - 1) / pl;
+            for p in first..=last {
+                set.insert(p as u32);
+            }
+        }
+        acc += f.size;
+    }
+    set.into_iter().collect()
+}
+
 impl BtTaskData {
+    #[must_use]
+    pub fn covered_pieces(&self) -> Vec<u32> {
+        covered_pieces_of(&self.files, self.piece_length)
+    }
+
     #[must_use]
     fn span_sum_over_selected_files(
         files: &[BtFile],
@@ -515,6 +538,68 @@ mod tests {
         );
         assert_eq!(d.selected_bytes_of_pieces(&[2]), 50, "末块吸收余数");
         assert_eq!(d.selected_bytes_of_pieces(&[0, 1, 2]), 250);
+    }
+
+    #[test]
+    fn covered_pieces_follow_selection_with_straddle() {
+        let d = data(
+            vec![
+                BtFile {
+                    path: "a".into(),
+                    size: 150,
+                    selected: true,
+                },
+                BtFile {
+                    path: "b".into(),
+                    size: 200,
+                    selected: false,
+                },
+                BtFile {
+                    path: "c".into(),
+                    size: 50,
+                    selected: true,
+                },
+            ],
+            100,
+        );
+        assert_eq!(
+            d.covered_pieces(),
+            vec![0, 1, 3],
+            "覆盖集 = 选中文件的 piece（跨界 piece 1 因 a 尾部入选；b 独占的 piece 2 排除）"
+        );
+        let all = data(
+            vec![
+                BtFile {
+                    path: "a".into(),
+                    size: 150,
+                    selected: true,
+                },
+                BtFile {
+                    path: "b".into(),
+                    size: 200,
+                    selected: true,
+                },
+                BtFile {
+                    path: "c".into(),
+                    size: 50,
+                    selected: true,
+                },
+            ],
+            100,
+        );
+        assert_eq!(all.covered_pieces(), vec![0, 1, 2, 3], "全选 = 全片 piece");
+        let none = data(
+            vec![BtFile {
+                path: "a".into(),
+                size: 150,
+                selected: false,
+            }],
+            100,
+        );
+        assert!(
+            none.covered_pieces().is_empty(),
+            "全不选覆盖集为空（显示 0/0 而非伪造全片）"
+        );
     }
 
     #[test]

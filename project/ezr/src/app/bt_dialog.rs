@@ -2113,6 +2113,62 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn confirm_modify_piece_view_follows_selection() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-pcview");
+        let path = write_multi_torrent(&dir, "a.torrent");
+        let meta = parse_at(&path);
+        let mut app = make_app("pcview");
+        app.open_add_bt_dialog_with(&path, &meta);
+        app.dlg_confirm_add_bt(false);
+        app.selected = 0;
+        {
+            let t = &mut app.tasks[0];
+            t.state = TaskState::Paused;
+            t.save_dir = dir.to_string_lossy().into_owned();
+            t.done_blocks = vec![0, 1, 2];
+            t.chunk_done = 3;
+            t.downloaded = 12;
+        }
+        let (x0, y0, _) = app.tasks[0].chunk_info();
+        assert_eq!((x0, y0), (3, 3), "全选基线：3 piece 全完成");
+        assert_eq!(app.tasks[0].pieces().len(), 3);
+
+        app.modify_dialog_entry();
+        set_file_selected(app.dialog.as_mut().unwrap(), "b.bin", false);
+        app.dlg_confirm_modify_bt();
+        assert!(app.dialog.is_none(), "确认后关闭");
+        let t = &app.tasks[0];
+        assert_eq!(t.total, 5, "任务要下载字节 = 剩余选中文件合计");
+        let (x1, y1, _) = t.chunk_info();
+        assert_eq!(
+            (x1, y1),
+            (2, 2),
+            "取消勾选后分块视图随选中集合收缩：y = 覆盖 piece 数、x = 覆盖集内已完成数（b 独占的 piece 2 退出计数）"
+        );
+        assert_eq!(
+            t.pieces(),
+            vec![
+                crate::model::PieceState::Done,
+                crate::model::PieceState::Done
+            ],
+            "pieces 网格仅含覆盖 piece，不残留已取消文件的占位格"
+        );
+
+        app.modify_dialog_entry();
+        set_file_selected(app.dialog.as_mut().unwrap(), "b.bin", true);
+        app.dlg_confirm_modify_bt();
+        let (x2, y2, _) = app.tasks[0].chunk_info();
+        assert_eq!(
+            (x2, y2),
+            (3, 3),
+            "勾回后分块视图随选中集合扩回（已完成 piece 记账保留）"
+        );
+        assert_eq!(app.tasks[0].total, 12, "要下载字节随勾回恢复");
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
     async fn make_bt_spec_carries_upload_pause_flag() {
         let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-specflag");
         let path = write_multi_torrent(&dir, "a.torrent");

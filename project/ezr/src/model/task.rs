@@ -263,9 +263,13 @@ impl Task {
     pub fn chunk_info(&self) -> (u32, u64, u64) {
         if let Some(bt) = &self.bt {
             let pl = u64::from(bt.piece_length).max(1);
-            let total_all: u64 = bt.files.iter().map(|f| f.size).sum();
-            let y = total_all.div_ceil(pl).max(1);
-            return (self.chunk_done.min(y as u32), y, pl);
+            let covered = bt.covered_pieces();
+            let x = self
+                .done_blocks
+                .iter()
+                .filter(|p| covered.binary_search(p).is_ok())
+                .count() as u32;
+            return (x, covered.len() as u64, pl);
         }
         let cb = self.block_size;
         let y = u64::from(chunk_total(self.total, cb));
@@ -286,28 +290,27 @@ impl Task {
     #[must_use]
     pub fn pieces(&self) -> Vec<PieceState> {
         if let Some(bt) = &self.bt {
-            let pl = u64::from(bt.piece_length).max(1);
-            let total_all: u64 = bt.files.iter().map(|f| f.size).sum();
-            let y = (total_all.div_ceil(pl).max(1)) as usize;
-            let mut v = vec![PieceState::Empty; y];
+            let covered = bt.covered_pieces();
+            let mut v = vec![PieceState::Empty; covered.len()];
+            let cell = |p: u32| covered.binary_search(&p).ok();
             for &i in &self.done_blocks {
-                if let Some(idx) = usize::try_from(i).ok().filter(|&idx| idx < y) {
-                    v[idx] = PieceState::Done;
+                if let Some(k) = cell(i) {
+                    v[k] = PieceState::Done;
                 }
             }
             if self.state == TaskState::Downloading {
                 for &i in &self.active_blocks {
-                    if let Some(idx) = usize::try_from(i).ok().filter(|&idx| idx < y) {
-                        if v[idx] != PieceState::Done {
-                            v[idx] = PieceState::Active;
+                    if let Some(k) = cell(i) {
+                        if v[k] != PieceState::Done {
+                            v[k] = PieceState::Active;
                         }
                     }
                 }
             }
             for &i in &self.partial_blocks {
-                if let Some(idx) = usize::try_from(i).ok().filter(|&idx| idx < y) {
-                    if v[idx] == PieceState::Empty {
-                        v[idx] = PieceState::Partial;
+                if let Some(k) = cell(i) {
+                    if v[k] == PieceState::Empty {
+                        v[k] = PieceState::Partial;
                     }
                 }
             }
@@ -761,6 +764,58 @@ mod tests {
             ],
             "暂停态不画在途蓝块，部分块保持黄"
         );
+    }
+
+    #[test]
+    fn bt_chunk_info_and_pieces_follow_file_selection() {
+        use super::super::bt::{BtFile, BtTaskData};
+        let mut t = crate::model::sample_task();
+        t.protocol = Protocol::Bt;
+        t.state = TaskState::Paused;
+        t.probed = true;
+        t.total = 400;
+        t.bt = Some(BtTaskData {
+            source: "/tmp/a.torrent".to_string(),
+            trackers: vec![],
+            piece_length: 100,
+            files: vec![
+                BtFile {
+                    path: "a.bin".into(),
+                    size: 150,
+                    selected: true,
+                },
+                BtFile {
+                    path: "b.bin".into(),
+                    size: 200,
+                    selected: false,
+                },
+                BtFile {
+                    path: "c.bin".into(),
+                    size: 50,
+                    selected: true,
+                },
+            ],
+            upload_paused: false,
+            sequential: false,
+        });
+        t.done_blocks = vec![0, 1, 3];
+        t.chunk_done = 3;
+        assert_eq!(
+            t.chunk_info(),
+            (3, 3, 100),
+            "取消勾选后 y = 选中文件覆盖 piece 数（跨界 piece 计入）、x = 覆盖集内已完成数"
+        );
+        let v = t.pieces();
+        assert_eq!(
+            v,
+            vec![PieceState::Done, PieceState::Done, PieceState::Done],
+            "网格仅含覆盖 piece（b 独占的 piece 2 不占格）"
+        );
+        if let Some(bt) = t.bt.as_mut() {
+            bt.files[1].selected = true;
+        }
+        assert_eq!(t.chunk_info(), (3, 4, 100), "勾回后 y 回到全片 piece 数");
+        assert_eq!(t.pieces().len(), 4, "网格随勾回扩回全片");
     }
 
     fn conn(id: usize, start: u64, end: u64, done: u64) -> Connection {
