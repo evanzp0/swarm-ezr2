@@ -869,3 +869,8 @@ clone 多出历轮全部修复），begin 会话照常建立。
 ## specifier 遗留项收口轮（20261206）追加
 - **镜像实测**：rustup 官方源超时不可达、TUNA/USTC 对 rustup-init 返回 404（双层路径陷阱族），rsproxy 直链 rustup-init + DIST_SERVER/UPDATE_ROOT 双变量整链路最快（2 MB 探针 19.5MB/s）前台装齐 stable 1.100.1；GitHub 直连间歇超时（会话前段 clone swarm-ezr2 可用、中段 release 资产超时），gh-proxy.com/ghfast.top 前缀本节均可达；**bb v1.13.230 发行资产经 ghfast/gh-proxy 双镜像 404**（bb 静态包历史成功版本为 1.13.229——资产名漂移「先查清单再装」纪律再证）；pypi TUNA 索引可用但包文件 403（gherkin-official wheel），aliyun pypi 一次装齐。
 - **Go 兜底 APS 装机复证**：gh-proxy clone APS 仓（含 cmd/）+ aliyun golang 1.23.4 + GOPROXY=goproxy.cn build gherkin-parser/gherkin-ir-dry-checker 秒级可用——bb 阻断期权威验证路径（沿 2026-11-09 specifier 先例、本轮再证），产物落 .tools/bin/aps-parser、.tools/bin/aps-drycheck（.tools 会话间复用）。
+
+## hardender ⑯ 销项轮（20261206）追加
+- **「双镜像 404 = 资产名漂移」结论修正（⑯ 定案）**：上轮 specifier 记录的「bb v1.13.230 经 ghfast/gh-proxy 双镜像 404、历史成功版本 1.13.229」定性有误——本轮 api.github.com 清单直查 v1.13.230 资产实名 babashka-1.13.230-linux-amd64-static.tar.gz 存在且与历轮成功下载同名，ghfast/gh-proxy 前缀 range 探针均 206 可拉流。404 属镜像侧瞬时漂移（节点抖动/路径间歇），不是资产不存在；「先查清单再装」的完整闭环 = api.github.com 清单实名确认后，镜像前缀直链再探（range 206 探针，勿用整包试错）。
+- **GitHub 镜像当期实测**：直连 release 大资产超时（90s 零字节）；gh-proxy.com range 探针 499KB/s > ghfast.top 348KB/s——bb 26.5MB 经 gh-proxy 一次下载完成（-m 180 内）；api.github.com 清单直连可用。镜像逐轮漂移规律不变，每轮开工先探针。
+- **bb/APS 重建时序（本轮全前台）**：.tools 全缺 → bb 落 .tools/bb-bin/bb + .tools/bin/bb 符号链接（上游钉死路径桥接沿用）→ APS 直连 clone 一次过落 .tools/Acceptance-Pipeline-Specification（HTTP/1.1 强制本轮未触发）→ patch check+apply 干净 → bb tasks 探针 4 任务在列 → bb test 11 测 51 断言 0F/0E。环境不跨调用持久：新 shell 需 export PATH=.tools/bin（bb not found 复现一次后脚本内固化 export）。
