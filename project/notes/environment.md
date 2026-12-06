@@ -865,3 +865,7 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - **僵尸 profraw 泄漏沿袭再现**：instrument-coverage 二进制在某次未带 LLVM_PROFILE_FILE
   的调用路径下向 cwd（project/ezr/）撒 default_*.profraw 24 枚——交付前 pristine diff 前先
   `rm -f default_*.profraw`（notes/testing.md 同族条款）。
+
+## specifier 遗留项收口轮（20261206）追加
+- **镜像实测**：rustup 官方源超时不可达、TUNA/USTC 对 rustup-init 返回 404（双层路径陷阱族），rsproxy 直链 rustup-init + DIST_SERVER/UPDATE_ROOT 双变量整链路最快（2 MB 探针 19.5MB/s）前台装齐 stable 1.100.1；GitHub 直连间歇超时（会话前段 clone swarm-ezr2 可用、中段 release 资产超时），gh-proxy.com/ghfast.top 前缀本节均可达；**bb v1.13.230 发行资产经 ghfast/gh-proxy 双镜像 404**（bb 静态包历史成功版本为 1.13.229——资产名漂移「先查清单再装」纪律再证）；pypi TUNA 索引可用但包文件 403（gherkin-official wheel），aliyun pypi 一次装齐。
+- **Go 兜底 APS 装机复证**：gh-proxy clone APS 仓（含 cmd/）+ aliyun golang 1.23.4 + GOPROXY=goproxy.cn build gherkin-parser/gherkin-ir-dry-checker 秒级可用——bb 阻断期权威验证路径（沿 2026-11-09 specifier 先例、本轮再证），产物落 .tools/bin/aps-parser、.tools/bin/aps-drycheck（.tools 会话间复用）。
