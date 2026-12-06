@@ -237,3 +237,7 @@
 - architecture.md — 测试内联搬移可见性判据（bin 上下文 ≥ 挂载上下文：pub(crate)「crate」= 测试 crate 是挂载深度可见性的真实机制、main.rs 模块声明与挂载同名同构、私有项挂载上下文本不可及）/不可内联残留面 = CARGO_BIN_EXE 上下文（活进程测试单目标化 g_live）/gen 剥头镜像本质 = 私有 fn 测试背门（退役 = 测试 1:1 迁入产文件 cfg(test) 模块）/CPD 扫描域纪律（tests 迁入 src 即入扫描域、产品侧与测试侧分开对账）/共享测试支撑层两形态（stub_serve 顺序 accept vs stub_per_conn 每连接线程、连接生命周期 = 迭代末尾 drop、after 回调 Clone 纪律）
 - testing.md — 测试搬移参数语义守恒（file_len ≠ downloaded 独立自由度、同值不同义字段禁合并）/Rust 顶层项切分坑族（括号计数被字符串破坏、跨行属性、pub(crate) 前缀、行边界法 + 立即 check）/测试块迁移写路径纪律（add_cli_task 收尾 `    );`、async 前缀行吞属性陷阱、收编计数按 --list 分组复核）/等待循环提取语义保真（deadline 循环不引入超时 panic、assert 文案留站点）
 - environment.md — IM/网关输出管道吞 `[m`/`[h` 序列（#[must_use] 显示为 #ust_use] 假象、printf 对照证伪、git/od/编译器复核纪律）/rustup 镜像漂移复测（rsproxy 23MB/s 最快）/ghfast 直链截断 -C - 续传/PMD CPD csv 列结构/fresh clone 的 .tools 重装与 cargo config 重建
+
+## hardender 遗留清理轮（20261206）追加
+- testing.md — ⑨覆盖缺口十格收口（4 gapk 加固测试 + FileChanged fatal 标记杀灭面 + 首字节延迟服务模式 + 台账双开段 room 竞态消除 + 4 等价论证）/快面-宽面两段并集判据（52 假幸存被宽面捕获）/软 Gherkin closed-先拒执行层重建（rows 列名陷阱、退役空场景、348 漂移格收口 + 17 过滤对账）/CRAP DA-行口径/DRY +4 克隆归零（read_range_header 共享提取）
+- environment.md — rsproxy dist 清单第 5 次 NoSuchKey（TUNA 通道）/release 资产名漂移（PMD bin.zip 实名）/预编译二进制子命令形态/分块变异台账协议与 -F 未判定行号圈定/磁盘三阶段预算

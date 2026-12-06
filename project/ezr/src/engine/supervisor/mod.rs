@@ -244,8 +244,25 @@ pub(super) mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
 
     use super::*;
+    use crate::engine::ConnActivity;
     use crate::model::sidecar::SidecarTask;
     use crate::model::FailKind;
+
+    fn read_range_header(r: &mut BufReader<std::net::TcpStream>) -> Option<String> {
+        let mut range_header = None;
+        loop {
+            let mut h = String::new();
+            if r.read_line(&mut h).is_err() || h.trim().is_empty() {
+                break;
+            }
+            if let Some((k, v)) = h.split_once(':') {
+                if k.trim().eq_ignore_ascii_case("range") {
+                    range_header = Some(v.trim().to_string());
+                }
+            }
+        }
+        range_header
+    }
 
     pub(super) fn fill(buf: &mut [u8], start: u64) {
         for (i, b) in buf.iter_mut().enumerate() {
@@ -277,18 +294,7 @@ pub(super) mod tests {
                     if r.read_line(&mut line).is_err() || line.is_empty() {
                         return;
                     }
-                    let mut range_header = None;
-                    loop {
-                        let mut h = String::new();
-                        if r.read_line(&mut h).is_err() || h.trim().is_empty() {
-                            break;
-                        }
-                        if let Some((k, v)) = h.split_once(':') {
-                            if k.trim().eq_ignore_ascii_case("range") {
-                                range_header = Some(v.trim().to_string());
-                            }
-                        }
-                    }
+                    let range_header = read_range_header(&mut r);
                     let want_status = opts
                         .iter()
                         .find(|(k, _)| k == "status")
@@ -2378,6 +2384,380 @@ pub(super) mod tests {
         assert!(done, "热切 socks5 后任务应经代理完成");
         assert_file_filled(&dir, total, "经 socks5 的内容守恒");
         _px.abort();
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    fn gapk_serve_range(
+        w: &mut std::net::TcpStream,
+        total: u64,
+        start: u64,
+        end: u64,
+        first_delay_ms: u64,
+        pace_ms: u64,
+    ) {
+        let len = end.saturating_sub(start) + 1;
+        let _ = write!(
+            w,
+            "HTTP/1.1 206 Partial Content\r\nAccept-Ranges: bytes\r\nETag: \"mock-{total}\"\r\nLast-Modified: Mon, 09 Feb 2026 08:00:00 GMT\r\nContent-Length: {len}\r\nContent-Range: bytes {start}-{end}/{total}\r\nConnection: close\r\n\r\n"
+        );
+        if first_delay_ms > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(first_delay_ms));
+        }
+        let mut sbuf = vec![0u8; 8192];
+        let mut spos = start;
+        while spos <= end {
+            let sn = (end + 1 - spos).min(8192) as usize;
+            fill(&mut sbuf[..sn], spos);
+            if w.write_all(&sbuf[..sn]).is_err() {
+                break;
+            }
+            spos += sn as u64;
+            if pace_ms > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(pace_ms));
+            }
+        }
+    }
+
+    async fn gapk_wait_done(
+        rx: &mut mpsc::Receiver<Evt>,
+        deadline: std::time::Instant,
+        total: u64,
+        fail_msg: &str,
+    ) -> bool {
+        let mut done = false;
+        while std::time::Instant::now() < deadline && !done {
+            match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
+                Ok(Some(Evt::DownloadDone { total: t, .. })) => {
+                    assert_eq!(t, total);
+                    done = true;
+                }
+                Ok(Some(Evt::Failed { reason, .. })) => panic!("{fail_msg}: {reason}"),
+                Err(_) => {}
+                _ => {}
+            }
+        }
+        done
+    }
+
+    fn gapk_seed_resume(
+        dir: &std::path::Path,
+        total: u64,
+        committed: &[(u64, u64)],
+        digests: &[String],
+    ) {
+        let mut content = vec![0u8; total as usize];
+        for (region_start, region_end) in committed {
+            fill(
+                &mut content[*region_start as usize..*region_end as usize],
+                *region_start,
+            );
+        }
+        std::fs::write(dir.join("f.bin.downloading"), &content).unwrap();
+        let mut tiles: Vec<(u64, u64, u64)> = Vec::new();
+        let mut pos = 0u64;
+        for (s, c) in committed {
+            if *s > pos {
+                tiles.push((pos, pos, *s));
+            }
+            let region_end = committed
+                .iter()
+                .map(|n| n.1)
+                .find(|n| *n > *s)
+                .unwrap_or(total)
+                .max(*c);
+            tiles.push((*s, *c, region_end));
+            pos = region_end;
+        }
+        if pos < total {
+            tiles.push((pos, pos, total));
+        }
+        let sc = Sidecar::build(
+            crate::model::sidecar::SidecarValidators {
+                etag: Some(format!("\"mock-{total}\"")),
+                etag_host: None,
+                last_modified: Some("Mon, 09 Feb 2026 08:00:00 GMT".to_string()),
+                digests: digests.to_vec(),
+                by_digest: false,
+            },
+            total,
+            &tiles,
+            None,
+            None,
+            SidecarTask {
+                id: 1,
+                added_at: 0,
+                save_dir: dir.to_string_lossy().into_owned(),
+                concurrency: 2,
+                protocol: Protocol::Http,
+            },
+        );
+        sc.save(dir.join("f.bin.ezr").to_str().unwrap()).unwrap();
+    }
+
+    fn gapk_http_server(total: u64, mode: &str) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let seq_counter = Arc::new(AtomicU32::new(0));
+        let mode = mode.to_string();
+        std::thread::spawn(move || {
+            for conn in listener.incoming().flatten() {
+                let seq = seq_counter.fetch_add(1, Ordering::Relaxed);
+                let mode = mode.clone();
+                std::thread::spawn(move || {
+                    let Ok(w0) = conn.try_clone() else {
+                        return;
+                    };
+                    let mut w = w0;
+                    let mut r = BufReader::new(conn);
+                    let mut line = String::new();
+                    if r.read_line(&mut line).is_err() || line.is_empty() {
+                        return;
+                    }
+                    let range = read_range_header(&mut r);
+                    if seq == 0 {
+                        let _ = write!(
+                            w,
+                            "HTTP/1.1 206 Partial Content\r\nAccept-Ranges: bytes\r\nETag: \"mock-{total}\"\r\nLast-Modified: Mon, 09 Feb 2026 08:00:00 GMT\r\nContent-Length: 1\r\nContent-Range: bytes 0-0/{total}\r\nConnection: close\r\n\r\n0"
+                        );
+                        return;
+                    }
+                    let (start, end) = match range
+                        .as_deref()
+                        .and_then(|v| v.strip_prefix("bytes="))
+                        .and_then(|rv| rv.split_once('-'))
+                    {
+                        Some((a, b)) => {
+                            let s = a.parse::<u64>().unwrap_or(0);
+                            let e = b.parse::<u64>().unwrap_or(total - 1).min(total - 1);
+                            (s, e)
+                        }
+                        _ => (0, total - 1),
+                    };
+                    let len = end.saturating_sub(start) + 1;
+                    match mode.as_str() {
+                        "429" => {
+                            let _ = write!(
+                                w,
+                                "HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                            );
+                        }
+                        "filechanged" => {
+                            std::thread::sleep(std::time::Duration::from_millis(
+                                30 + u64::from(seq) * 70,
+                            ));
+                            let _ = write!(
+                                w,
+                                "HTTP/1.1 206 Partial Content\r\nAccept-Ranges: bytes\r\nETag: \"mock-{total}\"\r\nLast-Modified: Mon, 09 Feb 2026 08:00:00 GMT\r\nx-oss-hash-crc64ecma: 999\r\nContent-Length: {len}\r\nContent-Range: bytes {start}-{end}/{total}\r\nConnection: close\r\n\r\n"
+                            );
+                        }
+                        "pxslow" => {
+                            gapk_serve_range(&mut w, total, start, end, 200, 0);
+                        }
+                        _ => {
+                            if mode == "recover" && seq == 1 {
+                                std::thread::sleep(std::time::Duration::from_millis(1500));
+                            }
+                            gapk_serve_range(&mut w, total, start, end, 0, 15);
+                        }
+                    }
+                });
+            }
+        });
+        format!("http://{addr}/f.bin")
+    }
+
+    #[tokio::test]
+    async fn gapk_refused_cap_exit_shrinks_conns_while_others_work() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-gapk-cap");
+        let total: u64 = 4 * 1024 * 1024;
+        let mb = 1024 * 1024u64;
+        gapk_seed_resume(&dir, total, &[(0, mb), (2 * mb, 3 * mb)], &[]);
+        let url = gapk_http_server(total, "429");
+        let spec = sidecar_spec(1, &url, &dir, 2);
+        let (cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 30);
+        let t0 = std::time::Instant::now();
+        let mut saw_one = false;
+        while std::time::Instant::now() < deadline && !saw_one {
+            match tokio::time::timeout(std::time::Duration::from_millis(200), rx.recv()).await {
+                Ok(Some(Evt::Progress { conns, .. })) => {
+                    if conns.len() == 1 && t0.elapsed() < std::time::Duration::from_secs(3) {
+                        saw_one = true;
+                    }
+                }
+                Ok(Some(Evt::Failed { reason, .. })) => panic!("观测窗内不应失败: {reason}"),
+                Err(_) => {}
+                _ => {}
+            }
+        }
+        assert!(
+            saw_one,
+            "429 cap 学习后应有 worker 在他人仍在场时主动退出（3s 内连接数收缩到 1）"
+        );
+        let _ = cmd_tx.send(TaskCmd::Cancel).await;
+        let mut ended = false;
+        while std::time::Instant::now() < deadline {
+            match tokio::time::timeout(std::time::Duration::from_secs(2), rx.recv()).await {
+                Ok(Some(Evt::Cancelled { .. })) => {
+                    ended = true;
+                    break;
+                }
+                Ok(Some(Evt::Failed { .. })) => {
+                    ended = true;
+                    break;
+                }
+                Err(_) => panic!("取消后任务未终结"),
+                _ => {}
+            }
+        }
+        assert!(ended, "取消后应收到终结事件");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn gapk_fatal_fault_marks_conn_retrying_with_reason() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-gapk-fc");
+        let total: u64 = 4 * 1024 * 1024;
+        let mb = 1024 * 1024u64;
+        gapk_seed_resume(
+            &dir,
+            total,
+            &[(0, mb), (2 * mb, 3 * mb)],
+            &["x-oss-hash-crc64ecma=123".to_string()],
+        );
+        let url = gapk_http_server(total, "filechanged");
+        let mut spec = sidecar_spec(1, &url, &dir, 2);
+        spec.progress_tick_ms = 1;
+        let (_cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 20);
+        let mut saw_retry_mark = false;
+        let mut failed = false;
+        let mut done = false;
+        while std::time::Instant::now() < deadline && !failed && !done {
+            match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
+                Ok(Some(Evt::Progress { conns, .. })) => {
+                    saw_retry_mark |= conns.iter().any(|c| {
+                        matches!(&c.activity, ConnActivity::Retrying(r) if !r.contains("已取消"))
+                    });
+                }
+                Ok(Some(Evt::Failed { .. })) => failed = true,
+                Ok(Some(Evt::DownloadDone { .. })) => done = true,
+                Err(_) => {}
+                _ => {}
+            }
+        }
+        assert!(
+            failed || done,
+            "FileChanged/NoRanges 任务应终结（Fatal 退场或 NoRanges 收口回退完成）"
+        );
+        assert!(
+            saw_retry_mark,
+            "致命错误（非取消）必须把连接行标为 Retrying(原因) 后再退场"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn gapk_worker_exit_mid_download_recovers_to_cap() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-gapk-recov");
+        let total: u64 = 8 * 1024 * 1024;
+        let url = mock_server(total, vec![("slow".into(), String::new())]);
+        let spec = spec_for(1, &url, dir.to_str().unwrap(), 2, None);
+        let (cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 40);
+        let mut saw_full = false;
+        let mut downgraded = false;
+        let mut saw_low = false;
+        let mut reup = false;
+        let mut up_at: Option<std::time::Instant> = None;
+        let mut recovered = false;
+        let mut done = false;
+        while std::time::Instant::now() < deadline && !done && !recovered {
+            match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
+                Ok(Some(Evt::Progress { conns, .. })) => {
+                    let n = conns.len();
+                    if n >= 2 {
+                        saw_full = true;
+                    }
+                    if saw_full && !downgraded {
+                        downgraded = true;
+                        let _ = cmd_tx
+                            .send(TaskCmd::Reconfigure {
+                                concurrency: 1,
+                                endpoint: None,
+                                max_download_speed: 0,
+                            })
+                            .await;
+                    }
+                    if downgraded && n < 2 {
+                        saw_low = true;
+                    }
+                    if saw_low && !reup {
+                        reup = true;
+                        let _ = cmd_tx
+                            .send(TaskCmd::Reconfigure {
+                                concurrency: 2,
+                                endpoint: None,
+                                max_download_speed: 0,
+                            })
+                            .await;
+                        up_at = Some(std::time::Instant::now());
+                    }
+                    if let Some(t) = up_at {
+                        if n >= 2 {
+                            recovered = true;
+                        } else if t.elapsed() > std::time::Duration::from_secs(3) {
+                            panic!("升回 2 并发后 3s 内连接数未回补到 cap（收敛门回补失效）");
+                        }
+                    }
+                }
+                Ok(Some(Evt::DownloadDone { .. })) => done = true,
+                Ok(Some(Evt::Failed { reason, .. })) => panic!("降升配额场景不应失败: {reason}"),
+                Err(_) => {
+                    if let Some(t) = up_at {
+                        if t.elapsed() > std::time::Duration::from_secs(3) {
+                            panic!("升回 2 并发后 3s 内未观察到连接数回补");
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert!(
+            recovered,
+            "升回配额后必须经收敛门回补 spawn（连接数回到 cap）"
+        );
+        if !done {
+            done = gapk_wait_done(&mut rx, deadline, total, "恢复后不应失败").await;
+        }
+        assert!(done, "恢复后任务应完成");
+        assert_file_filled(&dir, total, "恢复面内容守恒");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn gapk_proxy_configured_workers_use_ep_snapshot() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-gapk-px");
+        let total: u64 = 4 * 1024 * 1024;
+        let mb = 1024 * 1024u64;
+        gapk_seed_resume(&dir, total, &[(0, mb), (2 * mb, 3 * mb)], &[]);
+        let url = gapk_http_server(total, "pxslow");
+        let (px_port, targets, px) = socks5_stub("u", "p");
+        let mut spec = sidecar_spec(1, &url, &dir, 2);
+        spec.proxy_endpoint = Some(proxy_ep(
+            &format!("socks5://127.0.0.1:{px_port}"),
+            Some("u"),
+            Some("p"),
+        ));
+        let (_cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 60);
+        let done = gapk_wait_done(&mut rx, deadline, total, "经代理应完成下载").await;
+        assert!(
+            done,
+            "代理配置下任务应完成（worker 侧 ep_snapshot 必须携带当前端点）"
+        );
+        assert!(
+            !targets.lock().expect("targets 锁").is_empty(),
+            "应有流量经 socks5 stub"
+        );
+        assert_file_filled(&dir, total, "经代理内容守恒");
+        px.abort();
         std::fs::remove_dir_all(&dir).ok();
     }
 }
