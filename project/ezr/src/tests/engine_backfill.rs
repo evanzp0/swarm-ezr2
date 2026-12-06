@@ -1,10 +1,11 @@
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufReader, Write};
 use std::net::TcpListener;
 use std::time::Duration;
 
 use crate::app::App;
 use crate::model::config::Config;
 use crate::model::{Connection, Protocol, Task, TaskState};
+use crate::tests::support::{read_mock_request, serve_mock_body};
 
 fn fill(buf: &mut [u8], start: u64) {
     for (i, b) in buf.iter_mut().enumerate() {
@@ -20,22 +21,9 @@ fn mock_server(total: u64, slow: bool) -> String {
             std::thread::spawn(move || {
                 let mut w = conn.try_clone().unwrap();
                 let mut r = BufReader::new(conn);
-                let mut line = String::new();
-                if r.read_line(&mut line).is_err() || line.is_empty() {
+                let Some(range_header) = read_mock_request(&mut r) else {
                     return;
-                }
-                let mut range_header = None;
-                loop {
-                    let mut h = String::new();
-                    if r.read_line(&mut h).is_err() || h.trim().is_empty() {
-                        break;
-                    }
-                    if let Some((k, v)) = h.split_once(':') {
-                        if k.trim().eq_ignore_ascii_case("range") {
-                            range_header = Some(v.trim().to_string());
-                        }
-                    }
-                }
+                };
                 let (start, end, status) = match range_header
                     .as_deref()
                     .and_then(|v| v.strip_prefix("bytes="))
@@ -57,19 +45,7 @@ fn mock_server(total: u64, slow: bool) -> String {
                 w,
                 "HTTP/1.1 {status} OK\r\nAccept-Ranges: bytes\r\nETag: \"mock-{total}\"\r\nLast-Modified: Mon, 09 Feb 2026 08:00:00 GMT\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n"
             );
-                let mut buf = vec![0u8; 8192];
-                let mut pos = start;
-                while pos <= end {
-                    let n = (end - pos + 1).min(8192) as usize;
-                    fill(&mut buf[..n], pos);
-                    if w.write_all(&buf[..n]).is_err() {
-                        break;
-                    }
-                    if slow {
-                        std::thread::sleep(Duration::from_millis(5));
-                    }
-                    pos += n as u64;
-                }
+                serve_mock_body(&mut w, start, end + 1, slow.then_some(5), fill);
             });
         }
     });
@@ -210,30 +186,11 @@ fn mock_server_streaming(total: u64, slow: bool) -> String {
             std::thread::spawn(move || {
                 let mut w = conn.try_clone().unwrap();
                 let mut r = BufReader::new(conn);
-                let mut line = String::new();
-                if r.read_line(&mut line).is_err() || line.is_empty() {
+                if read_mock_request(&mut r).is_none() {
                     return;
                 }
-                loop {
-                    let mut h = String::new();
-                    if r.read_line(&mut h).is_err() || h.trim().is_empty() {
-                        break;
-                    }
-                }
                 let _ = write!(w, "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n");
-                let mut buf = vec![0u8; 8192];
-                let mut pos = 0;
-                while pos < total {
-                    let n = (total - pos).min(8192) as usize;
-                    fill(&mut buf[..n], pos);
-                    if w.write_all(&buf[..n]).is_err() {
-                        break;
-                    }
-                    if slow {
-                        std::thread::sleep(Duration::from_millis(5));
-                    }
-                    pos += n as u64;
-                }
+                serve_mock_body(&mut w, 0, total, slow.then_some(5), fill);
             });
         }
     });

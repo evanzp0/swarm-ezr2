@@ -1122,4 +1122,58 @@ mod tests {
         assert_eq!(rate(100, Duration::ZERO), u64::MAX);
         assert_eq!(rate(100, Duration::from_secs(1)), 100);
     }
+
+    #[tokio::test(start_paused = true)]
+    async fn dkil_first_try_retries_transient_failures_up_to_the_ladder_bound() {
+        let stop = StopTok::new();
+        let attempts = std::sync::atomic::AtomicU32::new(0);
+        let out = first_try(&stop, || {
+            let n = attempts.fetch_add(1, Ordering::SeqCst);
+            async move {
+                if n < fault::MAX_RETRIES {
+                    Err(status(500))
+                } else {
+                    Ok(n + 1)
+                }
+            }
+        })
+        .await;
+        let (got, _) = out.expect("transient ladder must recover within the bound");
+        assert_eq!(got, fault::MAX_RETRIES + 1);
+        assert_eq!(attempts.load(Ordering::SeqCst), fault::MAX_RETRIES + 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn dkil_first_try_gives_up_right_after_the_ladder_bound() {
+        let stop = StopTok::new();
+        let attempts = std::sync::atomic::AtomicU32::new(0);
+        let out = first_try(&stop, || {
+            let n = attempts.fetch_add(1, Ordering::SeqCst);
+            async move {
+                if n <= fault::MAX_RETRIES {
+                    Err(status(500))
+                } else {
+                    Ok(n + 1)
+                }
+            }
+        })
+        .await;
+        assert!(
+            out.is_err(),
+            "one transient failure past the bound must give up"
+        );
+        assert_eq!(attempts.load(Ordering::SeqCst), fault::MAX_RETRIES + 1);
+    }
+
+    #[test]
+    fn dkil_direct_client_builds_for_hostname_and_rejects_unparsable_url() {
+        assert!(
+            direct_client("http://localhost:9/x").is_some(),
+            "hostname url must yield the BuiltinResolver direct client"
+        );
+        assert!(
+            direct_client("").is_none(),
+            "unparsable url must yield None so callers fall back to shared client"
+        );
+    }
 }

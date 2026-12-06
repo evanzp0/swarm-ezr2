@@ -1,3 +1,5 @@
+use std::io::BufReader;
+
 pub(crate) fn read_request_head(c: &std::net::TcpStream) -> String {
     use std::io::{BufRead, BufReader};
     let mut head = String::new();
@@ -123,4 +125,48 @@ pub(crate) async fn add_task_and_wait(
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
     a
+}
+
+pub(crate) fn read_mock_request(r: &mut BufReader<std::net::TcpStream>) -> Option<Option<String>> {
+    use std::io::BufRead;
+    let mut line = String::new();
+    if r.read_line(&mut line).is_err() || line.is_empty() {
+        return None;
+    }
+    let mut range = None;
+    loop {
+        let mut h = String::new();
+        if r.read_line(&mut h).is_err() || h.trim().is_empty() {
+            break;
+        }
+        if let Some((k, v)) = h.split_once(':') {
+            if k.trim().eq_ignore_ascii_case("range") {
+                range = Some(v.trim().to_string());
+            }
+        }
+    }
+    Some(range)
+}
+
+pub(crate) fn serve_mock_body(
+    w: &mut std::net::TcpStream,
+    start: u64,
+    limit: u64,
+    slow_ms: Option<u64>,
+    fill: impl Fn(&mut [u8], u64),
+) {
+    use std::io::Write;
+    let mut buf = vec![0u8; 8192];
+    let mut pos = start;
+    while pos < limit {
+        let n = (limit - pos).min(8192) as usize;
+        fill(&mut buf[..n], pos);
+        if w.write_all(&buf[..n]).is_err() {
+            break;
+        }
+        pos += n as u64;
+        if let Some(ms) = slow_ms {
+            std::thread::sleep(std::time::Duration::from_millis(ms));
+        }
+    }
 }

@@ -34,6 +34,9 @@ mod scrollbar;
 #[path = "../src/textfield.rs"]
 mod textfield;
 
+#[path = "tests/mod.rs"]
+mod tests;
+
 use app::App;
 use crossterm::event::{KeyCode, KeyModifiers};
 use model::config::Config;

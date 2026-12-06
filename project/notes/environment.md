@@ -833,3 +833,35 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - 镜像复测：rustup dist = TUNA（rsproxy /rustup/dist/channel-rust-nightly.toml 第 5 次复现 NoSuchKey XML 错误页——dist 通道测速快 ≠ 能装的判据持续有效；nightly 1.102.0-nightly 61893d563 minimal+rustfmt+clippy+llvm-tools-preview 前台装齐）；GitHub release 资产名随版本漂移（PMD 实名 `pmd-dist-7.29.0-bin.zip` 而非 `pmd-dist-7.29.0.zip`——404 时先取 release 资产清单页确认实名再下载），ghfast.top 本轮 404、gh-proxy.com 全程可用（cargo-mutants 27.1.0/cargo-llvm-cov 0.9.3 预编译直链 + APS clone + bb 1.13.230 static）；**cargo-mutants/cargo-llvm-cov 预编译二进制直调需子命令形态**（`cargo-mutants mutants --version`，直接 `--version` 报 cargo usage 错）。
 - 分块变异台账协议：`timeout 570 cargo mutants … | tee -a log` 每块 ≤570s 前台；SIGKILL 丢 stdout 缓冲 → 判定行以落盘 log 为准（tee 即时落盘）；**-F 精确圈定未判定行号防 missed/timeout 每轮重跑空转**（ledger 脚本由 log 并集生成剩余行号交替正则；R7 35 位点 ~6 块收口）。
 - 磁盘：mut-target（INC=1 共享）峰值 ~2.4G + cov-target（instrument-coverage）~1.5G + 全量回归 target ~1.5G——变异/覆盖/回归三阶段仍不可并存，cov/mut 用后即删（本轮峰值 85% → 清理后 64%）。
+
+## hardender 补杀收敛轮（20261207）追加
+- **镜像复测（本轮）**：rustup dist = TUNA 最快（nightly 1.102.0-nightly 61893d563 与上游
+  基线同版，minimal+rustfmt+clippy+llvm-tools-preview 前台装齐）；rsproxy sparse registry
+  依赖拉取零失败；GitHub 资产 gh-proxy.com 全程可用（cargo-mutants/cargo-llvm-cov 预编译
+  直链 + PMD 134MB 直链 + bb static + APS clone）；ghfast.top 本轮未再探。
+- **release 资产实名漂移再次生效**：cargo-mutants 27.1.0 资产实名
+  `cargo-mutants-x86_64-unknown-linux-gnu.tar.gz`（**无版本前缀**，按版本前缀猜名 404）——
+  先取 releases 资产清单页确认实名再下载的纪律第三次生效；PMD 实名
+  `pmd-dist-7.29.0-bin.zip` 沿袭有效（testzip 验整后解包）。
+- **APS 仓库布局与 bb 调用**：bb.edn 在仓库**根**（bb/ 下只有 src/test）——bb test 必须
+  在仓库根调用（`bb test` = aps.test-runner/-main）；mutator 测试用 `:runner-command ["bb" …]`
+  经 PATH exec bb——跑 bb test 前 `export PATH=<.tools/bin>:$PATH`，否则 3 errors
+  （Exec failed ENOENT）假红。bb 二进制落 `.tools/bin/bb`（沿袭钉死位置）。
+- **内联嵌套模块 `#[path]` 的 `..` 上逃逸被 rustc 拒（最小探针实证）**：`mod tests {
+  #[path="../../x.rs"] mod support; }` 报 couldn't find file（路径含 .. 的内层解析不达）——
+  跨 crate 树共享测试助手用**物理目录 shim**：`tests/tests/mod.rs` 内
+  `#[path = "../../src/tests/support.rs"] pub mod support;`（文件型模块的 .. 上逃逸正常，
+  既有 `#[path="../src/app/mod.rs"]` 先例），外层 `#[path = "tests/mod.rs"] mod tests;`
+  使 `crate::tests::support` 路径在白盒树成立。tests/tests/ 目录不构成集成测试目标
+  （无 main.rs），cargo 不误收。
+- **src 内测试与白盒集成树的 support 单源桥接**：bin 树（src/tests.rs `pub(crate) mod
+  support`）与 g_live 白盒树（shim）共用同一 support.rs 物理文件——白盒树内 src/engine
+  全树被 `#[path]` 装载，src/tests.rs 本体不装载，故桥接 shim 必须随树手配（每棵含
+  engine 树的集成测试一棵）。
+- **磁盘口径（本轮实测）**：mut-target（INC=0 共享）~2.4G + cov-target（instrument-coverage）
+  ~1.5G + 全量回归 target ~1.5G 三阶段不可并存沿袭有效；阶段后即删（本轮峰值 72% → 清理
+  后 66%）；instrument-coverage 全量 bin 采 profraw 单文件（%p-%m 合并进一个 profraw 进程
+  组——259s 全量跑后 prof/ 仅 1 文件，merge -sparse 直接可用）。
+- **僵尸 profraw 泄漏沿袭再现**：instrument-coverage 二进制在某次未带 LLVM_PROFILE_FILE
+  的调用路径下向 cwd（project/ezr/）撒 default_*.profraw 24 枚——交付前 pristine diff 前先
+  `rm -f default_*.profraw`（notes/testing.md 同族条款）。

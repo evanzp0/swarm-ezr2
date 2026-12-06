@@ -1261,3 +1261,45 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 - **CRAP DA-行口径**：行号区段覆盖率必须只计 lcov DA 行——把注释/空行行号计入分母会把无 DA 的行误判未覆盖（supervise 区 123 行→96 DA 行，0.6504→0.8333 修正实录）；CRAP 回归判定锚 = missed 行集恒等（本轮 633/647/673-692 与登记完全一致）+ take_id 100%。
 - **软 Gherkin closed-先拒执行层重建实录（⑩收口）**：四件套（generator.py 嵌 IR entry + metadata/slug；adapter.py NDJSON worker 差分定位单格、base = feature_json 上溯三级；drive.py 逐 feature parse→generate→baseline→mutator --level soft --equivalence-filter --json）落 .work/tmp/aps/；**IR examples 的 rows 列名陷阱**：普通列名恰为 "rows"（05-ui-pieces 的 rows=3 显示格）会误触发 rows-form 启发式——判定必须 `isinstance(ex[0].get("rows"), list)`；**退役占位场景（无步骤无示例）是合法 IR 形态**（13-http-turbo-12/13b「退役，留空不重排」），baseline 校验不得要求 steps 非空；baseline 语义 = closed 域词法校验全绿（产品面锚由 qa/runners 独立承载，20261121 定案），变异 job 一律单格差异（多格=协议偏差 infra）。22 feature 收口账：漂移 348 格全杀（152+62+66+22+18+10+10+3+2+2+1）+ 11 feature 全复用（executed=0、SkippedScenarios=全）+ FilteredEquivalents 17 精确消耗（retry 6/modify-task 4/ui-conns 3/slots 2/named 1/cmd 1）+ Survived=0/Errors=0 全绿；跑完 git checkout -- project/features/ 恢复字节原样（mutator stamp/manifest 回写是正常行为）。
 - **DRY +4 克隆的归零路径（新增强化测试过 DRY 纪律实例）**：gapk 测试引入的克隆 = ①done-pump 循环与既有测试同形、②服务端 206+流式体双份、③Range 头解析循环第三份拷贝——处置 = `gapk_serve_range`/`gapk_wait_done` 本地 helper + **read_range_header 共享 helper（mock_server 与 gapk_http_server 双侧调用，机械等价提取）**；残差 (8,72) 对（281↔2511）经共享提取消解，CPD 244 恒等且 (20,161)→(12,93) 克隆族缩小=净改进；mock_server 机械重构后 bin 1442/g_live 1027 全量复跑证零回归。
+
+## hardender 补杀收敛轮（20261207）追加
+- **⑪真幸存补杀的合成闭包单测配方（计数型探测不必起真服务器）**：first_try 是泛型异步
+  fn——合成 attempt 闭包（AtomicU32 计数 + Fault::Status(500) 瞬态）即可直接单测重试梯；
+  `#[tokio::test(start_paused = true)]`（dev-deps tokio test-util）虚拟时钟把 1+2+4+8s 真实
+  睡眠梯压到 0.03s。杀灭矩阵：梯界恢复测试（MAX_RETRIES 次失败后成功，断言 Ok 且恰
+  MAX_RETRIES+1 次尝试）杀守卫→false 与 `<`→`==`/`>`；越界放弃测试（MAX_RETRIES+1 次失败，
+  断言 Err 且次数恒等）杀 `<`→`<=`——**整守卫替换语义（guard→true）与 &&→|| 也由越界测试
+  顺带杀灭**（guard→true = 无界重试，第 MAX_RETRIES+2 次成功即暴露）。direct_client 单测
+  双断言杀双向：hostname URL（localhost）得 Some（try_system 仅读 /etc/resolv.conf 构造，
+  不发网络请求）+ 空串得 None（parse 失败臂）——→None 与 →Some(Default) 一测双杀。
+- **cargo-mutants fn 体替换突变体的定位行惯例**：fn 体替换（→false/true/None/Some(Default)）
+  的台账定位 = **体首行（签名行 +1）**，非签名行——ledger 行号对位前先 `--list` 校准再圈定
+  （-F 用定位行）；本轮实测 learn_ranges 台账 190:9 = 签名 189、direct_client 312:5 = 签名 311。
+- **哨兵 worker 探测软 Gherkin 复用/漂移面（绝不伪造 verdict）**：--runner-worker 挂只回
+  infrastructure_error 的哨兵进程——manifest 复用判据（feature_path 逐字 + scenario_hash +
+  filter hash + 存档 Survived/Errors=0 + mutation_count 可复算）全过的场景被跳过
+  （SkippedScenarios/Mutations），漂移格真实执行命中哨兵 = fail-loud Errors。漂移面**逐轮
+  确定性复现**：本轮 348 格（152+62+66+22+18+10+10+3+2+2+1）与 20261206 登记逐项一致、
+  11 feature 全复用（executed=0）同构——复用面本身就是零漂移回归判据。复跑后必须
+  `git checkout -- project/features/` 恢复字节原样（stamp/manifest 回写沿袭）。
+- **四件套执行层为会话级资产，跨沙箱按 notes:928 契约重建但 closed-域表需重新推导**：
+  runtime.py 的 closed 域/open_int 界值表随旧沙箱 .work 丢失；契约（IR 展开、格键、
+  exit 0/1/2、slug 算法、base 上溯三级、大驼峰 summary 键）可完整复原，**域值表内容不在
+  契约内**——从 qa/01-*.md 规程重新推导属立轮工作量，不得凭记忆或语义猜测拼装（伪判据）。
+- **⑧mock fixture 收敛的四个单源落点**：①请求读骨架 8 处 → `support::read_mock_request`
+  （返回 `Option<Option<String>>`：外层 None = 无请求行（EOF/错）由调用方决定 return/continue
+  语义，内层 Option = Range 头捕获——排干型站点用 `.is_none()` 判别）；②body 流式写循环
+  3 处 → `serve_mock_body(w, start, limit, slow_ms, fill)`（**闭包参数传 fill 避免第三份
+  fill 拷贝**；inclusive end 统一为排他 limit=end+1；慢速 sleep 移到 pos 递增后—时序无观察差）；
+  ③Failed 等待循环 3 处 → `wait_failed_downloaded(rx, deadline, invalidated_msg)`（panic 消息
+  参数化，各测试期望断言留站点）；④既有 read_range_header 折叠删除（唯一调用点全数收编）。
+  mock_server 的 opts 矩阵响应构造区与形状分歧对**不强行提取**——强提取引入闭包链/参数链
+  膨胀违反参数链纪律；CPD 244→233 为新口径（涉及文件克隆族 30→21）。
+- **⑦CRAP DA-行口径复核恒等再证**：supervise 区 578-699 DA 行 96、覆盖 80 = 0.8333 恒等；
+  missed 行集实测 {633,647,673-685,688-690,692} 全部落于登记区间 {633,647,673-692}（非 DA
+  行不计分母——同族行号 676/684-687/691 为注释空行无 DA 记录）；take_id 720-729 DA 行 8 全
+  覆盖；CRAP=81×(1-0.8333)³+9=9.38 恒等 → 维持不拆登记。crap_calc 原始表含测试码函数与
+  bt/engine 已登记缺口区（mutation-gap-registry 沿袭），热点判读先扣除非产品区与已登记区。
+- **测试基建迁移轮新增 dkil 测试的双树收编自洽**：加固测试落 src 内 tests 模块后同时被
+  bin 全量与 g_live 白盒树收编（bin 1442→1445、g_live 1027→1030，双计数 +3 一致）——
+  src 内测试 = 双树双计数，对账时两处同增量即自洽。

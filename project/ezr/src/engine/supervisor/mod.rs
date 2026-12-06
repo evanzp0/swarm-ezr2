@@ -239,7 +239,7 @@ pub(crate) async fn verify(spec: VerifySpec, evt_tx: mpsc::Sender<Evt>) {
 
 #[cfg(test)]
 pub(super) mod tests {
-    use std::io::{BufRead, BufReader, Write};
+    use std::io::{BufReader, Write};
     use std::net::TcpListener;
     use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -247,22 +247,7 @@ pub(super) mod tests {
     use crate::engine::ConnActivity;
     use crate::model::sidecar::SidecarTask;
     use crate::model::FailKind;
-
-    fn read_range_header(r: &mut BufReader<std::net::TcpStream>) -> Option<String> {
-        let mut range_header = None;
-        loop {
-            let mut h = String::new();
-            if r.read_line(&mut h).is_err() || h.trim().is_empty() {
-                break;
-            }
-            if let Some((k, v)) = h.split_once(':') {
-                if k.trim().eq_ignore_ascii_case("range") {
-                    range_header = Some(v.trim().to_string());
-                }
-            }
-        }
-        range_header
-    }
+    use crate::tests::support::{read_mock_request, serve_mock_body};
 
     pub(super) fn fill(buf: &mut [u8], start: u64) {
         for (i, b) in buf.iter_mut().enumerate() {
@@ -290,11 +275,9 @@ pub(super) mod tests {
                 std::thread::spawn(move || {
                     let mut w = conn.try_clone().unwrap();
                     let mut r = BufReader::new(conn);
-                    let mut line = String::new();
-                    if r.read_line(&mut line).is_err() || line.is_empty() {
+                    let Some(range_header) = read_mock_request(&mut r) else {
                         return;
-                    }
-                    let range_header = read_range_header(&mut r);
+                    };
                     let want_status = opts
                         .iter()
                         .find(|(k, _)| k == "status")
@@ -398,19 +381,7 @@ pub(super) mod tests {
                     }
                     let cut = drophalf || (droponce && seq == 0);
                     let limit = if cut { start + len / 2 } else { end + 1 };
-                    let mut buf = vec![0u8; 8192];
-                    let mut pos = start;
-                    while pos < limit {
-                        let n = (limit - pos).min(8192) as usize;
-                        fill(&mut buf[..n], pos);
-                        if w.write_all(&buf[..n]).is_err() {
-                            break;
-                        }
-                        pos += n as u64;
-                        if slow {
-                            std::thread::sleep(std::time::Duration::from_millis(15));
-                        }
-                    }
+                    serve_mock_body(&mut w, start, limit, slow.then_some(15), fill);
                 });
             }
         });
@@ -424,15 +395,8 @@ pub(super) mod tests {
             for conn in listener.incoming().flatten() {
                 let mut w = conn.try_clone().unwrap();
                 let mut r = BufReader::new(conn);
-                let mut line = String::new();
-                if r.read_line(&mut line).is_err() || line.is_empty() {
+                if read_mock_request(&mut r).is_none() {
                     return;
-                }
-                loop {
-                    let mut h = String::new();
-                    if r.read_line(&mut h).is_err() || h.trim().is_empty() {
-                        break;
-                    }
                 }
                 hits.fetch_add(1, Ordering::Relaxed);
                 let _ = write!(
@@ -1391,22 +1355,9 @@ pub(super) mod tests {
             for conn in listener.incoming().flatten() {
                 let mut w = conn.try_clone().unwrap();
                 let mut r = BufReader::new(conn);
-                let mut line = String::new();
-                if r.read_line(&mut line).is_err() || line.is_empty() {
+                let Some(range_header) = read_mock_request(&mut r) else {
                     return;
-                }
-                let mut range_header = None;
-                loop {
-                    let mut h = String::new();
-                    if r.read_line(&mut h).is_err() || h.trim().is_empty() {
-                        break;
-                    }
-                    if let Some((k, v)) = h.split_once(':') {
-                        if k.trim().eq_ignore_ascii_case("range") {
-                            range_header = Some(v.trim().to_string());
-                        }
-                    }
-                }
+                };
                 if first {
                     first = false;
                     std::thread::sleep(std::time::Duration::from_millis(delay_ms));
@@ -1682,15 +1633,8 @@ pub(super) mod tests {
             for conn in listener.incoming().flatten() {
                 let mut w = conn.try_clone().unwrap();
                 let mut r = BufReader::new(conn);
-                let mut line = String::new();
-                if r.read_line(&mut line).is_err() || line.is_empty() {
+                if read_mock_request(&mut r).is_none() {
                     return;
-                }
-                loop {
-                    let mut h = String::new();
-                    if r.read_line(&mut h).is_err() || h.trim().is_empty() {
-                        break;
-                    }
                 }
                 if first {
                     first = false;
@@ -1849,17 +1793,7 @@ pub(super) mod tests {
         seed_dynamic_sidecar(&dir, total, &[(0, 1_048_576 + 1_048_576 + 200_000)]);
         let spec = sidecar_spec(1, &url, &dir, 4);
         let (_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 60);
-        let mut got: Option<u64> = None;
-        while std::time::Instant::now() < deadline {
-            match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
-                Ok(Some(Evt::Failed { downloaded, .. })) => {
-                    got = Some(downloaded);
-                    break;
-                }
-                Ok(Some(Evt::Invalidated { .. })) => panic!("无响应探测不得作废断点"),
-                _ => {}
-            }
-        }
+        let got = wait_failed_downloaded(&mut rx, deadline, "无响应探测不得作废断点").await;
         assert_eq!(
             got,
             Some(1_048_576 + 1_048_576 + 200_000),
@@ -1877,17 +1811,7 @@ pub(super) mod tests {
         seed_dynamic_sidecar(&dir, total, &[(0, 1_048_576 + 1_048_576 + 200_000)]);
         let spec = sidecar_spec(1, &url, &dir, 4);
         let (_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 60);
-        let mut got: Option<u64> = None;
-        while std::time::Instant::now() < deadline {
-            match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
-                Ok(Some(Evt::Failed { downloaded, .. })) => {
-                    got = Some(downloaded);
-                    break;
-                }
-                Ok(Some(Evt::Invalidated { .. })) => panic!("状态错误探测不得作废断点"),
-                _ => {}
-            }
-        }
+        let got = wait_failed_downloaded(&mut rx, deadline, "状态错误探测不得作废断点").await;
         assert_eq!(
             got,
             Some(1_048_576 + 1_048_576 + 200_000),
@@ -1909,15 +1833,8 @@ pub(super) mod tests {
             for conn in listener.incoming().flatten() {
                 let mut w = conn.try_clone().unwrap();
                 let mut r = BufReader::new(conn);
-                let mut line = String::new();
-                if r.read_line(&mut line).is_err() || line.is_empty() {
+                if read_mock_request(&mut r).is_none() {
                     return;
-                }
-                loop {
-                    let mut h = String::new();
-                    if r.read_line(&mut h).is_err() || h.trim().is_empty() {
-                        break;
-                    }
                 }
                 if first {
                     first = false;
@@ -1937,17 +1854,7 @@ pub(super) mod tests {
         seed_dynamic_sidecar(&dir, total, &[(0, 200_000)]);
         let spec = sidecar_spec(1, &url, &dir, 4);
         let (_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 60);
-        let mut got: Option<u64> = None;
-        while std::time::Instant::now() < deadline {
-            match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
-                Ok(Some(Evt::Failed { downloaded, .. })) => {
-                    got = Some(downloaded);
-                    break;
-                }
-                Ok(Some(Evt::Invalidated { .. })) => panic!("一致台账不得作废"),
-                _ => {}
-            }
-        }
+        let got = wait_failed_downloaded(&mut rx, deadline, "一致台账不得作废").await;
         assert_eq!(
             got,
             Some(200_000),
@@ -1993,6 +1900,25 @@ pub(super) mod tests {
             username: user.map(str::to_string),
             password: pass.map(str::to_string),
         }
+    }
+
+    async fn wait_failed_downloaded(
+        rx: &mut mpsc::Receiver<Evt>,
+        deadline: std::time::Instant,
+        invalidated_msg: &str,
+    ) -> Option<u64> {
+        let mut got: Option<u64> = None;
+        while std::time::Instant::now() < deadline {
+            match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
+                Ok(Some(Evt::Failed { downloaded, .. })) => {
+                    got = Some(downloaded);
+                    break;
+                }
+                Ok(Some(Evt::Invalidated { .. })) => panic!("{invalidated_msg}"),
+                _ => {}
+            }
+        }
+        got
     }
 
     async fn wait_conns(
@@ -2509,11 +2435,9 @@ pub(super) mod tests {
                     };
                     let mut w = w0;
                     let mut r = BufReader::new(conn);
-                    let mut line = String::new();
-                    if r.read_line(&mut line).is_err() || line.is_empty() {
+                    let Some(range) = read_mock_request(&mut r) else {
                         return;
-                    }
-                    let range = read_range_header(&mut r);
+                    };
                     if seq == 0 {
                         let _ = write!(
                             w,
