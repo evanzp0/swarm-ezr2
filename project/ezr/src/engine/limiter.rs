@@ -320,4 +320,22 @@ mod tests {
             "refund while unlimited must not leak credit across the era reset: {ms} ms"
         );
     }
+
+    #[tokio::test(start_paused = true)]
+    async fn refill_at_zero_rate_leaves_banked_tokens_untouched() {
+        let mut b = Bucket {
+            tokens: 5.0,
+            last: Instant::now(),
+            earned: 100.0,
+            era: 0,
+        };
+        tokio::time::advance(Duration::from_secs(10)).await;
+        b.refill(0, Instant::now());
+        assert_eq!(
+            b.tokens, 5.0,
+            "rate==0 refill must not touch tokens: min(tokens, 0*BURST) would wipe banked credit"
+        );
+        assert_eq!(b.earned, 100.0, "rate==0 must not accumulate earned");
+        assert!(b.last.elapsed().as_secs_f64() < 0.001, "last must advance");
+    }
 }

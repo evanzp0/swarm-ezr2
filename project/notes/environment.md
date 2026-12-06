@@ -822,3 +822,9 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - **ghfast 直链大文件截断**：pmd-dist zip 首次下载 51MB 截断（End-of-central-directory 缺失）——`curl -C -` 断点续传补齐到 134MB 完整；下载后 zipfile.testzip 验整再解包。PMD 7.29.0 复装 `.tools/pmd-bin-7.29.0`。
 - **PMD CPD csv 输出列结构**：每行 = 一个克隆组：`lines,tokens,occurrences,(startLine,"path")*`——path 在奇数偏移位（r[3:] 后 1::2），组数 = 行数（非 occurrence 总和）；`pmd cpd` EXIT=4=有克隆属正常。
 - **fresh clone 的 .tools/ 不随 git 走**：度量四件（llvm-cov/mutants/PMD/crap_calc.py）中 PMD 需重装（crap_calc.py 在 qa/runners/ 随仓库走）；每会话开工先查 `.tools/` 与 `~/.cargo/config.toml`（rsproxy sparse 配置沙箱重置即失）。
+
+## hardender 加固轮（20261205）追加
+- **共享 CARGO_TARGET_DIR × cargo-mutants 并发 worker 交叉污染（重大判据）**：cargo test 的构建锁在测试执行前释放——`-j 2` + 共享 target 时，突变体 B 的构建会在突变体 A「已构建、未运行」的窗口覆写 target 内测试二进制，A 的判定在跑 B 的代码（表象：应挂死的突变体日志显示「ok N passed in 0.00s」）。处置：共享 target（省每窗口依赖冷构建 145s）必须配 `-j 1`；缺陷期间产出的全部判定作废整体重跑（本轮 R1 138 体 + R2 53 体全量重跑）。判别探针 = 单任务干净重跑已知挂死突变体（`<` 变体重现 timeout 即证实污染）。
+- **cargo-mutants 窗口化续跑三则**：①`--iterate` 必须放 `--` 分隔符之前，放之后被原样传给 cargo test 报 unexpected argument → 基线假失败（EXIT 4 + "failed in an unmutated tree"）；②`--baseline skip` 默认测试超时 300s，hang-kill 每体吃满 300s 空转窗口——显式 `-t 60`（裸耗时 1-5s 的 ≥3×）后吞吐恢复；③`--iterate` 只跳 caught/unviable，missed/timeout 每次调用全量重跑——已判 timeout 位点用 `-F` 行号圈定剩余位点跳过重跑（账目以各 .txt 并集保全）。
+- **APS 软跑在新沙箱必现路径漂移**：manifest 存储的 feature_path 为旧沙箱绝对路径，reuse 判定含 `feature_path` 逐字相等条款 → 新沙箱全部场景如实重执行（fail-loud）。处置沿历轮先例：`ln -sfn <当前工作区> /home/z/swarm-ezr2` 符号链接桥接后以旧路径调用 → feature_path 逐字一致 → 差分复用守恒（本轮 11 feature 全复用复现）。哨兵 worker（任何 job 即 infrastructure_error）是探测漂移面的正确工具——绝不伪造 verdict。
+- **rustup 镜像复测（本轮）**：rsproxy dist 直链 7-13.7MB/s 最快（USTC 7MB/s 次之）；`rustup toolchain install nightly --component rustfmt --component clippy` 逐个 --component 传参（逗号并列报 invalid toolchain name）。

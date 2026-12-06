@@ -603,6 +603,24 @@ mod tests {
     }
 
     #[test]
+    fn zero_size_selected_files_do_not_panic_and_do_not_cover() {
+        let d = data(
+            vec![
+                bf("empty0", 0, true),
+                bf("a", 100, true),
+                bf("empty1", 0, true),
+                bf("b", 50, true),
+            ],
+            100,
+        );
+        assert_eq!(
+            d.covered_pieces(),
+            vec![0, 1],
+            "零尺寸选中文件不得进入 piece 界计算（size-1 在 acc=0 处 u64 下溢）也不产生覆盖"
+        );
+    }
+
+    #[test]
     fn bt_task_data_has_no_progress_field() {
         let d = data(
             vec![BtFile {
