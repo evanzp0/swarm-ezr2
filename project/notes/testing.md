@@ -1303,3 +1303,14 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 - **测试基建迁移轮新增 dkil 测试的双树收编自洽**：加固测试落 src 内 tests 模块后同时被
   bin 全量与 g_live 白盒树收编（bin 1442→1445、g_live 1027→1030，双计数 +3 一致）——
   src 内测试 = 双树双计数，对账时两处同增量即自洽。
+
+## hardender 四件套执行层重建轮（20261206，hardender）追加
+- **closed_table 物化设计（runtime 免 base IR）**：closed-域值表 = 逐格原值单元素域物化进 column_schema.json（键 `<stem>|<sidx>|<rowidx>|<col>`，本轮 1171 格）——runtime 判变异只需 schema + 变异 IR，不依赖 base IR；baseline 双语义 = schema 覆盖完整性（每格必有域条目，缺即 infra fail-loud）+ 值恒等（IR 值 == schema 值，特征漂移即 stale fail-loud）。显式条目只收裁定面（open_int 界值 / 多元素 closed 值集），缺省 closed-singleton 由表承载——「不得凭语义猜测拼装」的落点 = 无一值系臆造，全部经规程绑定台账（qa-row/qa-doc/runner/feature-embedded 四源）承载。
+- **探针先行 + scratch 副本校准跑（批量判定采信前置）**：已知答案探针族（slug 双版 22 路径恒等 / 基线绿 runtime+entry 双路 / closed 阳性杀 + 无操作变异存活 / open_int 合成条目界内活·界外杀·非整数杀 / closed 集合域双向 / stem 失配·缺列·多格差分·坏行 infra / adapter e2e test_failure）全过后才采信批量 verdict；校准跑用 features 副本——副本路径 ≠ 存档 feature_path → manifest 复用全失效 → 全变异体执行（16/16 killed），零接触真实工作区。
+- **手动复刻 mutator 命令的 env 断链陷阱**：adapter 的 stem 依赖 APS_FEATURE_PATH 经 mutator → adapter（ProcessBuilder 继承）传递——手动命令忘设该 env → 全部 job infrastructure_error（"APS_FEATURE_PATH not set"）＝fail-loud 正确行为，不是四件套缺陷；drive.py 是唯一权威入口，手动探跑必须带全 APS_FEATURE_PATH/APS_SCHEMA/APS_FEATURES_DIR。
+- **IR 文件名 = `<stem>.json` 纪律**：generator 从 IR 文件名推 stem 再拼 feature_path（两参数契约下唯一来源）——IR 存成别名（如 ir.json）→ stem='ir' → schema 键全失配 → 基线 fail-loud（16 格 no-entry 实录）。
+- **entry.py 生成模板的 format 花括号陷阱**：json.dumps 的 `{}` 与 str.format 占位符冲突——IR 字面量必须经 repr() 包装成带引号 Python 字面量再入模板，否则生成 entry.py 语法/类型错误（json.loads 收到裸 dict 实录）。
+- **QA 用例 id 两族形态**：qa/NN-*-qa.md 用例表 id = `QA-<两字符>-NN`，两字符段可含数字（QA-01-06/QA-01-14 属 phase-01 文档）——提取正则必须 `[A-Z0-9]{2}`，纯 `[A-Z]{2}` 会漏 phase-01 全部行（21 行漏绑定实录）。
+- **rows 列名陷阱现役实证**：05-ui-pieces 场景 04（sidx 3）现存名为 rows 的显示格（值 '3'）——block-form 判定 `isinstance(ex[0].get("rows"), list)` 在本轮 IR 上正确区分（str 非 list → 平铺行），契约条目继续有效。
+- **runtime 行内复核（单行执行的第二道防线）**：受影响行全部格复检域内——单格变异下其余格必原值，若出现域外格 = job 损坏 → infra，不给假存活。
+- **本轮收口账（对账锚）**：total=348 killed=348 survived=0 errors=0 filtered=17 skipped_scenarios=175 skipped_mutations=806 reused_features=11；守恒式 348+806=1154=Σmuts−17filt；逐 feature 漂移面与 20261206/07 登记逐项恒等（config-template 152/http-turbo 62/persistence 66/ui-pieces 22/resume-sidecar 18/add-task 10/reload-config 10/bt-engine 3/retry-backoff 2/ui-conns 2/download-engine 1）；杀灭样本抽查 = 逐格 closed-singleton 域外先拒（δ 形态：dither 大小写翻转 / 整数 ±(1..9)）。

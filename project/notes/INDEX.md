@@ -245,3 +245,4 @@
 ## hardender 补杀收敛轮（20261207）追加
 - testing.md — ⑪真幸存补杀合成闭包配方（first_try 泛型直测 + start_paused 虚拟时钟压梯 + 整守卫替换顺带杀灭 + direct_client 一测双杀）/cargo-mutants fn 体替换定位行惯例（体首行 = 签名+1，--list 先校准）/哨兵 worker 漂移面 fail-loud 探测（348 复用确定性复现 = 零漂移回归判据）/四件套 closed-域表丢失受限口径/⑧mock fixture 四单源落点（read_mock_request 双层 Option 语义 + serve_mock_body fill 闭包参数化 + wait_failed_downloaded + opts 矩阵不强行提取）/⑦CRAP DA-行口径复核恒等/src 内测试双树双计数自洽
 - environment.md — 镜像复测（TUNA dist + gh-proxy 资产链）/cargo-mutants 资产无版本前缀实名漂移/APS bb.edn 在仓库根 + bb test 需 PATH 含 bb/内联嵌套 mod #[path] 的 .. 上逃逸被拒（物理 shim 解）/src 内 support 与白盒树桥接形态/磁盘三阶段沿袭 + profraw 单文件采策/僵尸 profraw 清理
+- testing.md — 四件套执行层重建轮（20261206）：closed_table 物化设计（runtime 免 base IR + baseline 双语义 fail-loud）/探针先行 + scratch 副本校准跑/APS_FEATURE_PATH env 断链陷阱/IR 文件名 = stem.json 纪律/entry 模板 format 花括号陷阱/QA id 两族形态正则/rows 列名陷阱现役实证/行内复核防线/348 收口账对账锚（新增）
