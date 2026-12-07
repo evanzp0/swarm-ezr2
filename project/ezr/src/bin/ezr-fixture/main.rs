@@ -14,6 +14,7 @@
 )]
 
 mod files;
+mod gate;
 mod handle;
 mod query;
 mod range;

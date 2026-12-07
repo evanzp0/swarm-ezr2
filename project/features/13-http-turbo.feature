@@ -22,6 +22,14 @@
 #   13-http-turbo-19 主机连接上限学习与退役（v1.3 新增）
 #   13-http-turbo-20 网页应答拒收（GotWebPage，v1.3 新增）
 Feature: 13-http-turbo HTTP 引擎 MDM 完全移植（phase-05 v1.3：planner 动态分段 · 探测即数据流 · MDM 重试节奏 · Writer 流水线 · Limiter/DNS/主机上限）
+  v1.68 修订注（QA 待批裁决轮 20261207，操作者授权 QA 按「代码目前的实现和合理性」
+  自行裁决待批项，产品实现零改动）：场景 16 初始并发公式改述为「拨号上界」并增注
+  planner 懒增长收窄（可切分臂首波到达数 = 上界；不可切分臂无工作坡道连接在拨号前
+  退出、不产生请求，有效初始并发 = conns_cap = 1——worker.rs assign 无工作即退、
+  fixture 全程恰 1 请求为证据）；场景 19 增注学习上限语义 = 被拒时刻在收连接数
+  （FR-05-07 原文即此语义，hosts.rs 单测钉定；拓扑敏感，本 fixture 拓扑实测 3），
+  例列 cap 为 fixture 拒绝阈值非学习值本身。phase-05 FR-05-01/FR-05-07 原文与实现
+  逐字一致，本次仅消解 features 层例列与公式两个量纲并存的表述歧义。
   v1.67 修订注（min_split_kib 默认值改判轮 20261202，phase-05 v1.5/D97② v1.5/D105）：
   min_split_kib 默认 12 → 1024（KiB，= 1 MiB，操作者钦定覆盖 MDM 默认值口径；合法域
   正整数不变、非法拒绝启动不变；其余 planner 常量不受默认值影响）。连锁同步：场景 02
@@ -245,7 +253,7 @@ Feature: 13-http-turbo HTTP 引擎 MDM 完全移植（phase-05 v1.3：planner �
   Scenario: 13-http-turbo-16 启动坡道（INITIAL_PIECE 64 KiB/连接）
     Given fixture 文件 <file> 名义大小 <size> 且支持 Range 请求
     When 以并发数 8 添加并开始下载
-    Then 初始并发连接数 = min(8, ⌈<size> ÷ 64 KiB⌉)（至少 1，INITIAL_PIECE 坡道，FR-05-01；fixture 记录的并发到达数吻合）
+    Then 初始并发拨号上界 = min(8, ⌈<size> ÷ 64 KiB⌉)（至少 1，INITIAL_PIECE 坡道，FR-05-01；planner 懒增长按 assign 实际可得工作收窄真实拨号：可切分臂首波到达数 = 上界且 fixture 记录的并发到达数吻合；不可切分臂无工作可领的坡道连接在拨号前退出、fixture 零额外请求，有效初始并发 = <conns_cap>，v1.68）
     And 后续并发形态为 "<regime>"（切分回升臂 = 经 planner 切分活跃并发回升至 <conns_cap>、段边界 = min_split 1024 KiB 的倍数（D97② v1.5/D101）；不可切分臂 = 每半 < min_split 1024 KiB、planner 不切分，空闲连接收尾退出、由单连接完成下载）
     And 下载最终完成且文件字节完整
 
@@ -280,8 +288,8 @@ Feature: 13-http-turbo HTTP 引擎 MDM 完全移植（phase-05 v1.3：planner �
     Given fixture 文件 "hostcap-8m.bin" 支持且对第 <cap> 条之后的连接一律以 403 拒绝（其余连接正常供数）
     When 以并发数 <concurrency> 添加并开始下载
     And 任务完成后再以并发数 <concurrency> 添加同 host 第二个任务
-    Then 第一任务下载期间被拒连接在学习表计数满 2 次后按上限 <cap> 收窄并发（NEEDED=2，FR-05-07）
-    And 被拒连接转 Retired{host, cap} 退场且不再耗重试（并发面板活跃行口径下不显示，D99④）
+    Then 第一任务下载期间被拒连接在学习表计数满 2 次后按学习上限收窄并发（NEEDED=2，FR-05-07：学习上限 = 被拒时刻在收连接数、随在收数上浮修正——拓扑敏感，本 fixture 拓扑实测 3，非例列 fixture 拒绝阈值 <cap> 本身，v1.68）
+    And 被拒连接转 Retired{host, cap} 退场且不再耗重试（cap = 学习上限；并发面板活跃行口径下不显示，D99④）
     And 两任务下载均最终完成且文件字节完整
 
     Examples:

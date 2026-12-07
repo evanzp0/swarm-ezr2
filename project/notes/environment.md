@@ -494,7 +494,7 @@ ws/webrtc 轮复测（2026-11-09）：沙箱重置后全新环境——64KB 单�
 
 ## FR-02-37 v1.3 收敛轮（2026-11-14，cleaner）追加
 - cargo-llvm-cov 0.9.1 + nightly 1.102 覆盖率构建：CARGO_TARGET_DIR 隔离落 .work/tmp + CARGO_PROFILE_DEV_DEBUG="line-tables-only"（行表级 debuginfo 够 llvm-cov 行覆盖用，盘省一半，全量 16 目标 ~2.2G）；`--no-run` 已废弃（会在合并阶段报 not found profraw 而非构建失败），预构建用 `--no-report`（构建+跑测不产报告）。
-- PMD 7.29.0 大资产下载：gh-proxy 前缀对 ~135MB bin.zip 稳定 ~100KB/s（两轮断点续传 -C - 拼齐），aliyun/maven central/huawei 均无 pmd-dist bin 包（Maven 只发 jar）——大 GitHub release 资产先查 content-length 预算时间，别在失败镜像间盲试。
+- PMD 7.29.0 大资产下载：gh-proxy 前缀对 ~135MB bin.zip 稳定 ~100KB/s（两轮断点续传 -C - 拼齐），aliyun/maven central/huawei 均无 pmd-dist bin 包（Maven 只发 jar）——大 GitHub release 资产先查 content-length 预算时间，别在失败镜像间盲试。20261207 QA 轮复测漂移：同路径 gh-proxy 2.1MB/s 一分钟内整包拉齐（61s/134606804B，content-length 预检吻合）——同镜像同资产速度跨轮巨幅漂移再证，先 HEAD 预检再单段直拉，断了才续传。zip 权限丢失教训复现：bin 启动器需 chmod +x（解压目录名 pmd-bin-<ver> 非行内 zip 根名，别按 zip 根目录名找 bin）。
 - 变异点扫描成本口径：cargo-mutants --list --file 三文件仅 ~1 分钟（纯源解析不编译），--file 多值重复旗标传入；扫描产物 mutants-target 隔离 CARGO_TARGET_DIR 用后即删。
 
 ## FR-02-37 v1.3 架构评审轮（2026-11-14，architect）追加
@@ -874,3 +874,10 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - **「双镜像 404 = 资产名漂移」结论修正（⑯ 定案）**：上轮 specifier 记录的「bb v1.13.230 经 ghfast/gh-proxy 双镜像 404、历史成功版本 1.13.229」定性有误——本轮 api.github.com 清单直查 v1.13.230 资产实名 babashka-1.13.230-linux-amd64-static.tar.gz 存在且与历轮成功下载同名，ghfast/gh-proxy 前缀 range 探针均 206 可拉流。404 属镜像侧瞬时漂移（节点抖动/路径间歇），不是资产不存在；「先查清单再装」的完整闭环 = api.github.com 清单实名确认后，镜像前缀直链再探（range 206 探针，勿用整包试错）。
 - **GitHub 镜像当期实测**：直连 release 大资产超时（90s 零字节）；gh-proxy.com range 探针 499KB/s > ghfast.top 348KB/s——bb 26.5MB 经 gh-proxy 一次下载完成（-m 180 内）；api.github.com 清单直连可用。镜像逐轮漂移规律不变，每轮开工先探针。
 - **bb/APS 重建时序（本轮全前台）**：.tools 全缺 → bb 落 .tools/bb-bin/bb + .tools/bin/bb 符号链接（上游钉死路径桥接沿用）→ APS 直连 clone 一次过落 .tools/Acceptance-Pipeline-Specification（HTTP/1.1 强制本轮未触发）→ patch check+apply 干净 → bb tasks 探针 4 任务在列 → bb test 11 测 51 断言 0F/0E。环境不跨调用持久：新 shell 需 export PATH=.tools/bin（bb not found 复现一次后脚本内固化 export）。
+
+## QA 终验轮（20261207，six-pack/QA ⑮+①）追加
+- **镜像当期复测**：rustup stable 直链 rsproxy 21MB@1.4s 最快（rustup-init.sh 双变量路径拼接陷阱再现：RUSTUP_DIST_SERVER=https://rsproxy.cn 而非带 /rustup 前缀，installer 404 时先查拼接）；nightly 清单 rsproxy /dist/ 206@3.2MB/s（/rustup/dist 路径 NoSuchKey 陷阱第 6 次）——nightly 1.102.0-nightly（522d96a57 2026-12-05）minimal+rustfmt+clippy+llvm-tools-preview 前台一次装齐；cargo rsproxy sparse 零失败；pip 阿里云秒装 pyte/wcwidth；gh-proxy.com 全程可用（cargo-llvm-cov 0.9.3 + PMD 7.29.0-bin 直链）。
+- **Write 工具输入侧吞 `[h` 序列（显示陷阱家族第 4 形态，重大）**：工具调用写入的源码串里 `[http]` 落盘为 `ttp]`（`[h` 被吞），`[common]` 存活——e2e 夹具 config 串三处中招，表象 = 产品启动「TOML parse error at ttp]」假红。判据与处置沿既有条款：产品报错与源码肉眼转写矛盾时以 od -c 为权威；本轮 od 全文件扫描补回 11 处（三处 write_config + 八处 config 矩阵清单）。教训固化：**凡是含 `[h` 起始序列的字符串字面量，写入后必须 od 复核**。
+- **llvm-cov 分段管线当期实测**：--no-report 段（构建+1445 测）385s；report 段复用 profraw 仍重跑全部测试（385s+）——两段各需 ≥580s 前台窗（400s 窗实录被杀）；lcov 产物 1.3MB；cov-target 810M 用后即删。crap_calc.py 锚恒等（mouse.rs:178=77.09），ACTIONABLE_COUNT=105（树态较 122 基线随 MDM 轮演化），本轮改动面 fresh() CRAP=13.75 无新热点。
+- **PMD 7.29 cpd 无 `-l` 时默认 registry=java**（"matches no known language" 全忽略、0 组假绿）——必须 `-l rust` 与 `-l python` 分扫合并；`--dir` 相对路径可用；csv 每行一组。
+- **磁盘水位**：全量回归 target ~2.5G + cov-target 810M + PMD zip 129M 峰值 82% → 度量后即删恢复 71%；9.9G 小盘三阶段（回归/度量/套件）不可并存纪律再证。

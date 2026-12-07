@@ -81,14 +81,21 @@ impl AccessLog {
         }
     }
 
-    pub fn log(&self, method: &str, path: &str, range: Option<&str>, ae: Option<&str>) {
+    pub fn log(
+        &self,
+        method: &str,
+        path: &str,
+        range: Option<&str>,
+        ae: Option<&str>,
+        status: u16,
+    ) {
         if let Some(f) = &self.file {
             let ts = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_millis())
                 .unwrap_or(0);
             let line = format!(
-                "{{\"ts\":{ts},\"method\":\"{method}\",\"path\":\"{path}\",\"range\":{},\"accept_encoding\":{}}}\n",
+                "{{\"ts\":{ts},\"method\":\"{method}\",\"path\":\"{path}\",\"range\":{},\"accept_encoding\":{},\"status\":{status}}}\n",
                 range.map_or("null".to_string(), |r| format!("\"{r}\"")),
                 ae.map_or("null".to_string(), |r| format!("\"{r}\"")),
             );
@@ -136,13 +143,14 @@ mod tests {
         let p = dir.join("a.jsonl");
         {
             let log = AccessLog::open(p.to_str());
-            log.log("GET", "/f.bin", Some("bytes=0-9"), None);
+            log.log("GET", "/f.bin", Some("bytes=0-9"), None, 206);
         }
         let content = std::fs::read_to_string(&p).unwrap();
         assert!(content.contains("\"method\":\"GET\""));
         assert!(content.contains("\"path\":\"/f.bin\""));
         assert!(content.contains("\"range\":\"bytes=0-9\""));
         assert!(content.contains("\"accept_encoding\":null"));
+        assert!(content.contains("\"status\":206"));
         assert!(content.trim_end().ends_with('}'));
         std::fs::remove_dir_all(&dir).ok();
     }

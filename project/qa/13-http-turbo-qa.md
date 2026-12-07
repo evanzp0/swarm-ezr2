@@ -15,6 +15,10 @@
 > six-pack/QA 轮。ezr 不做旧版本兼容（沿 v1.45/FR-02-35）；sidecar 平铺格式无迁移负担
 > （旧格式一律按无台账处理，D98）。
 
+> **v1.68 同步（QA 待批裁决轮 20261207，操作者授权自裁，产品实现零改动）**：QA-HT-16
+> 判据改述「初始并发拨号上界」+ planner 懒增长收窄（不可切分臂有效初始并发 = conns_cap
+> = 1，fixture 零额外请求）；QA-HT-19 判据增注学习上限 = 被拒时刻在收连接数（拓扑敏感
+> 本拓扑实测 3），例列 cap 为 fixture 拒绝阈值非学习值本身。与 features/13 v1.68 同轮。
 > **v1.66 同步（pieces 分块显示轮 20261202，phase-05 v1.4/D101）**：QA-HT-02 增补切分对齐
 > 判据（全程段边界 = min_split 倍数：半分点向下对齐、前半不足向上对齐一档、无有效倍数不切
 > 分；4096 对齐常量退役）；QA-HT-03 增补切分点倍数判据；pieces 显示口径归
@@ -67,10 +71,10 @@
 | QA-HT-13b | 13-http-turbo-13b | **（退役，不执行）** 原调度模式烘焙用例随 scheduler 键退役失去 premise（v1.63/族A，D91） | **（无判据）** 本用例退役留空不重排；B 类快照键语义由 QA-RC-07（http_concurrency/min_split_kib/max_retries）继续承载，执行时直接记 S 并注记「D91 退役，行为归 QA-RC-07」 |
 | QA-HT-14 | 13-http-turbo-14 | eight-m.bin 下载至 ≥30% → Space 暂停 → Space 继续（日志开） | 续传请求 = 封闭区间 bytes=(cursor−64)-(end−1)（64 B 覆叠重取）；已提交字节零重复写入；进度从 sidecar 平铺台账值继续；最终完整 |
 | QA-HT-15 | 13-http-turbo-15 | norange-8m.bin 默认下载；同任务下载至有进度后暂停再继续 | 分段请求收 200 后静默退出不写入；toast「⚠ 服务器不支持断点续传，单线程下载: <name>」；探测流吸收收口（fixture 无对同文件的全量重发，首连接以既有数据流完成）；暂停后继续 = 从头重新下载（无台账） |
-| QA-HT-16 | 13-http-turbo-16 | quarter-m.bin(256 KB) 与 twelve-m.bin 并发 8 下载（日志开） | 初始并发 = min(8, ⌈size/64 KiB⌉)（256 KB → 4 条；12 MB → 8 条）；quarter-m：每半 < min_split 1 MiB 不可切分 → 空闲连接收尾退出、单连接完成（v1.67 不可切分臂）；twelve-m：经切分活跃并发回升至 8、段边界 = min_split 倍数（切分回升臂）；两文件最终字节完整 |
+| QA-HT-16 | 13-http-turbo-16 | quarter-m.bin(256 KB) 与 twelve-m.bin 并发 8 下载（日志开） | 初始并发拨号上界 = min(8, ⌈size/64 KiB⌉)（256 KB → 4；12 MB → 8），planner 懒增长按 assign 可得工作收窄真实拨号（v1.68）：quarter-m 每半 < min_split 1 MiB 不可切分 → 坡道连接拨号前退出（fixture 全程恰探测 1 请求、零额外请求）、单连接完成（有效初始并发 = conns_cap = 1，不可切分臂）；twelve-m 首波到达 8（= 上界）、经切分活跃并发回升至 8、段边界 = min_split 倍数（切分回升臂）；两文件最终字节完整 |
 | QA-HT-17 | 13-http-turbo-17 | retry-429.bin：指定请求 429 + Retry-After: 1 s | 该连接等待 1 s 后重试；任务全程「下载中」；最终字节完整 |
 | QA-HT-18 | 13-http-turbo-18 | shed-20m.bin 并发 4：指定连接限速 64 KiB/s（其余全速、全局不限速） | 慢连接 ≥2 s 后被剔除重连（fixture 见其段区间新请求）；面板行回「正在连接...」；最终字节完整 |
-| QA-HT-19 | 13-http-turbo-19 | hostcap-8m.bin：第 3 条起连接一律 403；并发 2 下载；完成后同 host 第二任务 | 被拒连接 2 次观察后 Retired{host,2} 退场不耗重试；后续任务并发按学习上限收窄；两任务完成字节完整 |
+| QA-HT-19 | 13-http-turbo-19 | hostcap-8m.bin：第 3 条起连接一律 403（恰 2 次拒绝）；并发 2 下载；完成后同 host 第二任务 | 被拒连接 2 次观察（NEEDED=2）后 Retired{host, 学习上限} 退场不耗重试；学习上限 = 被拒时刻在收连接数、随在收数上浮修正（拓扑敏感，本拓扑实测 3，v1.68）→ 学习后稳态并发 ≤3；同 host 第二任务并发 ≤3（学习跨任务生效、同进程前提）；两任务完成字节完整 |
 | QA-HT-20 | 13-http-turbo-20 | 添加 page/app.html 地址任务 | 任务「已失败」（URL 失效类）；不产生 part/台账文件；「不自动重试」不占槽位 |
 
 ## 通过准则

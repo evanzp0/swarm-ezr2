@@ -970,6 +970,20 @@ def chart_points(app: "EzrApp") -> int:
     return len(cols)
 
 
+def detail_bytes(app: "EzrApp") -> float:
+    """选中任务详情「大小 X / Y」已下载字节（十进制显示口径，v1.13 右栏列 64 起切片）。
+
+    跨套件共享（13-http-turbo 落地、01-throttle-proxy 同款口径存量并行）：
+    供稳态速率两端锚定与进度门控使用。
+    """
+    d = "\n".join(r[64:].rstrip() for r in app.screen.display)
+    m = re.search(r"大小\s+([0-9.]+) (B|KB|MB|GB) /", d)
+    if not m:
+        return 0.0
+    mult = {"B": 1, "KB": 1000, "MB": 1_000_000, "GB": 1_000_000_000}
+    return float(m.group(1)) * mult[m.group(2)]
+
+
 def task_pct(app: "EzrApp") -> float | None:
     r"""选中任务行的进度百分比（无选中行时退回全画面首个匹配）。
 

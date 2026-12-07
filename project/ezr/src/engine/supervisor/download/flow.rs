@@ -261,6 +261,9 @@ pub(super) async fn fresh(launch: &mut Launch) -> Flow {
     };
     let final_url = resp.url().to_string();
     let head = head_of(&resp);
+    if (head.status == 200 || head.status == 206) && mime_is_page(head.content_type.as_deref()) {
+        return Flow::Failed(to_failure(&Fault::GotWebPage), false, passthrough);
+    }
     let size = match head.status {
         200 => head.len,
         206 => match parse_content_range(resp.headers()) {

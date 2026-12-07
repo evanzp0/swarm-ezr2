@@ -273,7 +273,14 @@ class ModifyTaskSuite(Suite):
                 app.graceful_quit()
 
     def _case_03(self):
-        """QA-MT-03 下载中直连→proxy-a→直连：新请求入目标日志、回切后停止增长。"""
+        """QA-MT-03 v1.39 端点改道口径：热切立即重发、不暂停、连接守恒、字节单调。
+
+        判据（qa/03 v1.39 + features/03-modify-task-03 v1.39）：切换确定后任务
+        不暂停、活跃连接数守恒（连接行原地保持，不收缩回补）、字节单调不减；
+        存量连接经端点改道立即以新端点重发——目标 proxy 日志有界窗内出现新请求
+        （无需「暂停→恢复」辅助触发，v1.62 期绕过已退役）；切直连后 proxy 日志
+        不再增长；任务完成文件正确。
+        """
         @self.case("QA-MT-03")
         def go(env: Env):
             px = start_proxy(env, "proxy-a", self._next_port())
@@ -285,14 +292,14 @@ class ModifyTaskSuite(Suite):
                 self._cur_app = app
                 try:
                     # big-100m：每连接限速口径（×4 conns = 1.2MB/s，100MB ≈ 83s）
-                    # ——观测窗（hit ≤8s，块耗 3.5s）与重启续传窗（83s ≫ 用例
-                    # 时长 ~17s）同时满足；twelve-m 在该口径下 10s 下完，重启
-                    # 断言与完成竞速（本会话实录）。
+                    # ——观测窗（hit ≤8s）与重启续传窗（83s ≫ 用例时长 ~17s）同时满足。
                     add_task_via_dialog(
                         app, env, env.fixture.url("big-100m.bin?speed=300000"))
                     assert app.wait_for("下载中", 8)
                     app.pump(1.0)
                     n0 = len(proxy_reqs(px))
+                    pcts: list[float] = []
+                    conns0 = _active_conns(app)
                     # 直连 → proxy-a
                     _open_modify(app)
                     app.send(*(["tab"] * 4))  # 并发0→下载限速1→校验2→校验码3→代理4（v1.38）
@@ -303,26 +310,32 @@ class ModifyTaskSuite(Suite):
                     app.pump(0.2)
                     _confirm(app, tabs=1)     # 代理3 → 确认4
                     assert app.wait_for("任务参数已更新", 3), "切代理应立即生效"
-                    # v1.62 同步（动态分段长连接语义）：热切代理经 Reconfigure
-                    # watch 通道下发（Hub::client() 每请求读当前端点），但
-                    # 已建连接持旧 socket 持续流式传输，100 MB 大文件的
-                    # 下一次新连接（段耗尽/抢占）远超 8 s——旧块引擎的
-                    # 「新块即新请求」窗口不可达。确定性重连触发 = 暂停→
-                    # 恢复（重连全量走新端点），偏差登记 handoff 待批
-                    # （规程行 03 尚未随 v1.62 修订）。
-                    app.send("space")
-                    assert app.wait_for("已暂停", 3), "暂停以触发重连"
-                    app.send("space")
-                    assert app.wait_for("下载中", 8), "恢复后应重新请求"
+                    # v1.39 端点改道：存量连接立即以新端点重发——有界观察窗内
+                    # proxy-a 日志出现新请求；期间任务不暂停、连接守恒、字节单调。
                     hit = False
+                    late_drops: list[float] = []
                     deadline = time.time() + 10.0
                     while time.time() < deadline:
                         app.pump(0.2)
                         if len(proxy_reqs(px)) > n0:
                             hit = True
                             break
+                        p = task_pct(app)
+                        if p is not None:
+                            pcts.append(p)
+                        t = _active_conns(app)
+                        if t is not None and conns0 is not None and t < conns0:
+                            late_drops.append(float(t))
+                        assert "已暂停" not in app.text(), "端点改道不应暂停任务"
                         time.sleep(0.1)
-                    assert hit, "切代理后 proxy-a 日志应出现新请求"
+                    assert hit, "切代理后 proxy-a 日志应立即出现新请求（端点改道）"
+                    assert not late_drops, \
+                        f"切换期活跃连接应守恒（{conns0}），实测收缩读数 {late_drops[:4]}"
+                    drops = _monotonic(pcts)
+                    assert not drops, f"切换期字节应单调不减，回退点 {drops[:3]}"
+                    conns1 = _active_conns(app)
+                    assert conns1 is not None and conns0 is not None and conns1 == conns0, \
+                        f"切换后活跃连接应守恒：{conns0} → {conns1}"
                     # proxy-a → 直连
                     _open_modify(app)
                     app.send(*(["tab"] * 4))  # 并发0→…→代理4（v1.38 五行几何）
@@ -333,13 +346,11 @@ class ModifyTaskSuite(Suite):
                     app.pump(0.2)
                     _confirm(app, tabs=1)
                     assert app.wait_for("任务参数已更新", 3), "切回直连应立即生效"
-                    # 同上：切回直连后以暂停→恢复触发重连，恢复后请求走直连
-                    # ——proxy-a 日志不再增长（有界观察窗）
-                    app.send("space")
-                    assert app.wait_for("已暂停", 3), "暂停以触发重连"
-                    app.send("space")
-                    assert app.wait_for("下载中", 8), "恢复后应重新请求"
+                    # 切回直连：存量连接端点改道回直连，proxy-a 日志不再增长
+                    # （有界观察窗），期间不暂停、字节单调、连接守恒。
+                    pcts2: list[float] = []
                     n1 = len(proxy_reqs(px))
+                    conns2 = _active_conns(app)
                     deadline = time.time() + 5.0
                     grew = False
                     while time.time() < deadline:
@@ -347,9 +358,18 @@ class ModifyTaskSuite(Suite):
                         if len(proxy_reqs(px)) > n1:
                             grew = True
                             break
+                        p = task_pct(app)
+                        if p is not None:
+                            pcts2.append(p)
+                        assert "已暂停" not in app.text(), "切回直连不应暂停任务"
                         time.sleep(0.1)
                     assert not grew, \
                         f"切回直连后 proxy-a 日志不应增长（{n1} → 之后仍有新增）"
+                    drops2 = _monotonic(pcts2)
+                    assert not drops2, f"切回期字节应单调不减，回退点 {drops2[:3]}"
+                    conns3 = _active_conns(app)
+                    assert conns3 is not None and conns2 is not None and conns3 == conns2, \
+                        f"切回后活跃连接应守恒：{conns2} → {conns3}"
                     assert_in("下载中", app.text(), "切回直连后应继续下载")
                 finally:
                     code = app.graceful_quit(timeout=10)

@@ -3,52 +3,45 @@ use std::net::TcpStream;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::gate::{next_ordinal, ordinal_scope};
 use crate::query::parse_query;
 use crate::request::{read_request, AccessLog};
-use crate::respond::{respond_inject, respond_redirect, serve_file, write_head};
+use crate::respond::{emit, plan_response};
 
 pub fn handle(mut stream: TcpStream, root: Arc<PathBuf>, log: Arc<AccessLog>) {
     let mut reader = BufReader::new(stream.try_clone().expect("clone 失败"));
     let req = read_request(&mut reader).ok().flatten();
     let Some(req) = req else { return };
     let (path_raw, kv) = parse_query(&req.target);
+    let ordinal = next_ordinal(&path_raw, &ordinal_scope(&kv));
+    let file_name = path_raw.trim_start_matches('/').to_string();
+    let base = root.join(&file_name);
+    let plan = plan_response(
+        &kv,
+        &base,
+        &file_name,
+        &req.target,
+        req.range.as_deref(),
+        ordinal,
+    );
     log.log(
         &req.method,
         &req.target,
         req.range.as_deref(),
         req.accept_encoding.as_deref(),
+        plan.status(),
     );
-
-    if respond_inject(&mut stream, &kv) {
-        return;
-    }
-
-    if respond_redirect(&mut stream, &req.target, &kv) {
-        return;
-    }
-
-    let file_name = path_raw.trim_start_matches('/').to_string();
-    let base = root.join(&file_name);
-
-    if file_name.starts_with("ghost-404") {
-        let _ = write_head(
-            &mut stream,
-            404,
-            "Not Found",
-            &[("Content-Length", "0".to_string())],
-        );
-        return;
-    }
-
-    let _ = serve_file(&mut stream, &kv, &base, &file_name, req.range.as_deref());
+    emit(&mut stream, plan);
 }
 
 #[cfg(test)]
 mod handle_tests {
     use std::io::{Read, Write};
     use std::net::TcpListener;
+    use std::sync::Arc;
 
     use super::*;
+    use crate::request::AccessLog;
 
     fn spawn_fixture() -> (u16, PathBuf) {
         let dir = crate::testenv::uniq_tmp_dir("ezr-fx-h");
@@ -57,6 +50,8 @@ mod handle_tests {
         std::fs::write(dir.join("streamy.bin"), &data).unwrap();
         let big = std::fs::File::create(dir.join("big-100m.bin")).unwrap();
         big.set_len(100 * 1024 * 1024).unwrap();
+        std::fs::create_dir_all(dir.join("page")).unwrap();
+        std::fs::write(dir.join("page/app.html"), b"<html><body>app</body></html>").unwrap();
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
         let log = Arc::new(AccessLog::open(None));
@@ -118,10 +113,11 @@ mod handle_tests {
     fn full_200_bytes_exact() {
         let (port, dir) = spawn_fixture();
         let resp = get(port, "/f.bin", &[]);
-        assert!(head_of(&resp).starts_with("HTTP/1.1 200 OK\r\n"));
-        assert!(head_of(&resp).contains("Content-Length: 3000"));
-        assert!(head_of(&resp).contains("Accept-Ranges: bytes"));
-        assert!(head_of(&resp).contains("ETag: \"f.bin-3000\""));
+        let head = head_of(&resp);
+        assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{head}");
+        assert!(head.contains("Content-Length: 3000"));
+        assert!(head.contains("Accept-Ranges: bytes"));
+        assert!(head.contains("ETag: \"f.bin-3000\""));
         let expected: Vec<u8> = (0..3000u32).map(|i| (i % 251) as u8).collect();
         assert_eq!(body_of(&resp), expected);
         drop(dir);
@@ -188,6 +184,85 @@ mod handle_tests {
         assert!(head.contains("Location: /f.bin?redirect=1"));
         let resp = get(port, "/f.bin?redirect=0", &[]);
         assert!(head_of(&resp).starts_with("HTTP/1.1 200 OK\r\n"));
+        drop(dir);
+    }
+
+    #[test]
+    fn fail_window_limits_status_injection_to_ordinals() {
+        let (port, dir) = spawn_fixture();
+        let head = head_of(&get(port, "/f.bin?status=403&fail_until=2&w=fw1", &[]));
+        assert!(head.starts_with("HTTP/1.1 403 Injected\r\n"), "{head}");
+        let head = head_of(&get(port, "/f.bin?status=403&fail_until=2&w=fw1", &[]));
+        assert!(head.starts_with("HTTP/1.1 403 Injected\r\n"), "{head}");
+        let head = head_of(&get(port, "/f.bin?status=403&fail_until=2&w=fw1", &[]));
+        assert!(
+            head.starts_with("HTTP/1.1 200 OK\r\n"),
+            "窗口关闭后同路径请求不再注入: {head}"
+        );
+        let head = head_of(&get(port, "/f.bin?status=403&fail_until=2&w=fw2", &[]));
+        assert!(
+            head.starts_with("HTTP/1.1 403 Injected\r\n"),
+            "新窗口域重新计数: {head}"
+        );
+        drop(dir);
+    }
+
+    #[test]
+    fn slow_window_limits_speed_to_ordinals() {
+        let (port, dir) = spawn_fixture();
+        let t0 = std::time::Instant::now();
+        let resp = get(port, "/f.bin?speed=1024&slow_until=1&w=sw1", &[]);
+        let first = t0.elapsed();
+        let _ = body_of(&resp);
+        let t1 = std::time::Instant::now();
+        let resp = get(port, "/f.bin?speed=1024&slow_until=1&w=sw1", &[]);
+        let second = t1.elapsed();
+        let _ = body_of(&resp);
+        assert!(
+            first >= std::time::Duration::from_millis(2800),
+            "序号 1 限速（3000B @1KB/s ≈ 2.9s）实测 {first:?}"
+        );
+        assert!(
+            second < std::time::Duration::from_millis(1500),
+            "序号 2 窗口外全速实测 {second:?}"
+        );
+        drop(dir);
+    }
+
+    #[test]
+    fn stall_ms_delays_body_after_headers() {
+        let (port, dir) = spawn_fixture();
+        let mut c = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        c.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
+        c.write_all(b"GET /f.bin?stall_ms=800&stall_until=1 HTTP/1.1\r\nHost: t\r\n\r\n")
+            .unwrap();
+        let mut buf = vec![0u8; 8192];
+        let t0 = std::time::Instant::now();
+        let n = c.read(&mut buf).unwrap();
+        let head_time = t0.elapsed();
+        let head = String::from_utf8_lossy(&buf[..n.min(2048)]).into_owned();
+        assert!(head.contains("Content-Length: 3000"), "{head}");
+        assert!(
+            head_time < std::time::Duration::from_millis(400),
+            "headers 应即发（body 延迟语义）实测 {head_time:?}"
+        );
+        let mut rest = Vec::new();
+        let _ = c.read_to_end(&mut rest);
+        assert!(!rest.is_empty(), "stall 后 body 应继续供数");
+        drop(c);
+        drop(dir);
+    }
+
+    #[test]
+    fn html_served_as_text_html() {
+        let (port, dir) = spawn_fixture();
+        let resp = get(port, "/page/app.html", &[]);
+        let head = head_of(&resp);
+        assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{head}");
+        assert!(head.contains("Content-Type: text/html"), "{head}");
+        let body = String::from_utf8_lossy(&body_of(&resp)).into_owned();
+        assert!(body.contains("<html>"));
         drop(dir);
     }
 
@@ -289,5 +364,54 @@ mod handle_tests {
         assert!(head.contains("Content-Length: 104857600"), "{head}");
         drop(c);
         drop(dir);
+    }
+
+    #[test]
+    fn access_log_records_predicted_status() {
+        let dir = crate::testenv::uniq_tmp_dir("ezr-fx-hlog");
+        std::fs::write(dir.join("f.bin"), vec![0u8; 100]).unwrap();
+        let log_path = dir.join("access.jsonl");
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let log = Arc::new(AccessLog::open(log_path.to_str()));
+        let root = Arc::new(dir.clone());
+        std::thread::spawn(move || {
+            for conn in listener.incoming().flatten() {
+                let root = Arc::clone(&root);
+                let log = Arc::clone(&log);
+                std::thread::spawn(move || handle(conn, root, log));
+            }
+        });
+        let _ = get(port, "/f.bin", &[]);
+        let _ = get(port, "/f.bin", &["Range: bytes=0-9"]);
+        let _ = get(port, "/f.bin?status=429&fail_until=1&w=lg1", &[]);
+        let _ = get(port, "/ghost-404.bin", &[]);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        let mut rows = String::new();
+        while std::time::Instant::now() < deadline {
+            rows = std::fs::read_to_string(&log_path).unwrap_or_default();
+            if rows.matches('\n').count() >= 4 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let statuses: Vec<u16> = rows
+            .lines()
+            .filter_map(|l| {
+                let idx = l.find("\"status\":")?;
+                l[idx + 9..]
+                    .split(',')
+                    .next()?
+                    .trim_end_matches('}')
+                    .parse()
+                    .ok()
+            })
+            .collect();
+        assert_eq!(
+            statuses,
+            vec![200, 206, 429, 404],
+            "status 按序落日志: {rows}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

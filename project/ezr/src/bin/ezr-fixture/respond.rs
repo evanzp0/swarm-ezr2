@@ -1,7 +1,8 @@
 use std::io::{Read, Write};
 use std::net::TcpStream;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use crate::gate::{fail_gate, slow_gate, stall_gate};
 use crate::query::qget;
 use crate::range::parse_range;
 
@@ -20,35 +21,76 @@ pub fn write_head(
     w.write_all(head.as_bytes())
 }
 
-pub fn respond_inject(w: &mut TcpStream, kv: &[(String, String)]) -> bool {
-    let Some(status) = qget(kv, "status") else {
-        return false;
-    };
-    let code = status.parse::<u16>().unwrap_or(500);
-    let mut head = vec![("Content-Length".to_string(), "0".to_string())];
-    if let Some(ra) = qget(kv, "retry_after") {
-        head.push(("Retry-After".to_string(), ra.to_string()));
-    }
-    let head_refs: Vec<(&str, String)> =
-        head.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
-    let _ = write_head(w, code, "Injected", &head_refs);
-    true
+#[derive(Debug)]
+pub struct SimplePlan {
+    pub status: u16,
+    pub reason: &'static str,
+    pub headers: Vec<(&'static str, String)>,
 }
 
-pub fn respond_redirect(w: &mut TcpStream, target: &str, kv: &[(String, String)]) -> bool {
-    match qget(kv, "redirect").and_then(|s| s.parse::<u32>().ok()) {
-        Some(n) if n > 0 => {
-            let next = target.replace(&format!("redirect={n}"), &format!("redirect={}", n - 1));
-            let _ = write_head(
-                w,
-                302,
-                "Found",
-                &[("Location", next), ("Content-Length", "0".to_string())],
-            );
-            true
+#[derive(Debug)]
+pub struct FilePlan {
+    pub status: u16,
+    pub reason: &'static str,
+    pub headers: Vec<(&'static str, String)>,
+    pub body: Body,
+    pub start: u64,
+    pub length: u64,
+    pub chunked: bool,
+    pub speed: u64,
+    pub disconnect_at: Option<u64>,
+    pub stall_ms: u64,
+}
+
+#[derive(Debug)]
+pub enum Body {
+    Disk { path: PathBuf },
+    Memory { data: std::rc::Rc<Vec<u8>> },
+}
+
+#[derive(Debug)]
+pub enum Plan {
+    Simple(SimplePlan),
+    File(Box<FilePlan>),
+}
+
+impl Plan {
+    pub fn status(&self) -> u16 {
+        match self {
+            Plan::Simple(p) => p.status,
+            Plan::File(p) => p.status,
         }
-        _ => false,
     }
+}
+
+pub fn inject_plan(kv: &[(String, String)], ordinal: u32) -> Option<SimplePlan> {
+    let status = qget(kv, "status")?;
+    if !fail_gate(kv).contains(ordinal) {
+        return None;
+    }
+    let code = status.parse::<u16>().unwrap_or(500);
+    let mut headers = vec![("Content-Length", "0".to_string())];
+    if let Some(ra) = qget(kv, "retry_after") {
+        headers.push(("Retry-After", ra.to_string()));
+    }
+    Some(SimplePlan {
+        status: code,
+        reason: "Injected",
+        headers,
+    })
+}
+
+pub fn redirect_plan(target: &str, kv: &[(String, String)]) -> Option<SimplePlan> {
+    let n = qget(kv, "redirect").and_then(|s| s.parse::<u32>().ok())?;
+    if n == 0 {
+        return None;
+    }
+    let next = target.replace(&format!("redirect={n}"), &format!("redirect={}", n - 1));
+    Some(SimplePlan {
+        status: 302,
+        reason: "Found",
+        headers: vec![("Location", next), ("Content-Length", "0".to_string())],
+    })
 }
 
 fn etag_of(kv: &[(String, String)], file_name: &str, total: u64) -> Option<String> {
@@ -62,44 +104,214 @@ fn etag_of(kv: &[(String, String)], file_name: &str, total: u64) -> Option<Strin
     .filter(|_| qget(kv, "noheaders").is_none())
 }
 
-fn common_headers(kv: &[(String, String)], file_name: &str, total: u64) -> Vec<(String, String)> {
-    let mut common: Vec<(String, String)> = Vec::new();
+fn common_headers(
+    kv: &[(String, String)],
+    file_name: &str,
+    total: u64,
+) -> Vec<(&'static str, String)> {
+    let mut common: Vec<(&'static str, String)> = Vec::new();
     if let Some(e) = etag_of(kv, file_name, total) {
-        common.push(("ETag".to_string(), e));
+        common.push(("ETag", e));
     }
     if qget(kv, "noheaders").is_none() {
-        common.push((
-            "Last-Modified".to_string(),
-            "Mon, 09 Feb 2026 08:00:00 GMT".to_string(),
-        ));
+        common.push(("Last-Modified", "Mon, 09 Feb 2026 08:00:00 GMT".to_string()));
     }
     if let Some(cd) = qget(kv, "cd") {
-        common.push((
-            "Content-Disposition".to_string(),
-            format!("attachment; filename={cd}"),
-        ));
+        common.push(("Content-Disposition", format!("attachment; filename={cd}")));
     }
     if qget(kv, "norange").is_none() {
-        common.push(("Accept-Ranges".to_string(), "bytes".to_string()));
+        common.push(("Accept-Ranges", "bytes".to_string()));
+    }
+    if file_name.ends_with(".html") {
+        common.push(("Content-Type", "text/html".to_string()));
     }
     common
 }
 
-fn body_source<'a>(
+fn not_found() -> Plan {
+    Plan::Simple(SimplePlan {
+        status: 404,
+        reason: "Not Found",
+        headers: vec![("Content-Length", "0".to_string())],
+    })
+}
+
+fn range_not_satisfiable() -> Plan {
+    Plan::Simple(SimplePlan {
+        status: 416,
+        reason: "Range Not Satisfiable",
+        headers: vec![("Content-Length", "0".to_string())],
+    })
+}
+
+pub fn plan_response(
+    kv: &[(String, String)],
     base: &Path,
-    materialized: &'a Option<Vec<u8>>,
-    start: u64,
-) -> Box<dyn Read + 'a> {
-    if let Some(d) = materialized {
-        let s = (start as usize).min(d.len());
-        return Box::new(&d[s..]);
+    file_name: &str,
+    raw_target: &str,
+    range_header: Option<&str>,
+    ordinal: u32,
+) -> Plan {
+    if let Some(p) = inject_plan(kv, ordinal) {
+        return Plan::Simple(p);
     }
-    let mut f = std::fs::File::open(base).expect("文件已确认存在");
-    if start > 0 {
-        use std::io::Seek;
-        f.seek(std::io::SeekFrom::Start(start)).expect("seek 失败");
+    if let Some(p) = redirect_plan(raw_target, kv) {
+        return Plan::Simple(p);
     }
-    Box::new(f)
+    if file_name.starts_with("ghost-404") {
+        return not_found();
+    }
+    let Ok(file) = std::fs::File::open(base) else {
+        return not_found();
+    };
+    let Ok(meta) = file.metadata() else {
+        return not_found();
+    };
+    if !meta.is_file() {
+        return not_found();
+    }
+    plan_file(
+        kv,
+        file_name,
+        range_header,
+        ordinal,
+        meta.len(),
+        base.to_owned(),
+    )
+}
+
+#[allow(clippy::too_many_lines)]
+fn plan_file(
+    kv: &[(String, String)],
+    file_name: &str,
+    range_header: Option<&str>,
+    ordinal: u32,
+    disk_len: u64,
+    disk_path: PathBuf,
+) -> Plan {
+    let swap_n = qget(kv, "swapsize").and_then(|s| s.parse::<u64>().ok());
+    let body = match swap_n {
+        Some(n) => match std::fs::read(&disk_path) {
+            Ok(mut d) => {
+                d.resize(n as usize, 0xAB);
+                Body::Memory {
+                    data: std::rc::Rc::new(d),
+                }
+            }
+            Err(_) => return not_found(),
+        },
+        None => Body::Disk { path: disk_path },
+    };
+    let total = swap_n.unwrap_or(disk_len);
+
+    let mut common = common_headers(kv, file_name, total);
+    let no_length = file_name.starts_with("streamy");
+    let range = range_header
+        .and_then(parse_range)
+        .filter(|_| qget(kv, "norange").is_none())
+        .filter(|_| !no_length);
+
+    let (status, reason, headers, start, length, chunked) = match range {
+        Some((start, end)) if start < total => {
+            let end = end.min(total - 1);
+            let slice_len = end
+                .checked_sub(start)
+                .expect("反向 Range（end<start）：沿用既有切片语义")
+                + 1;
+            common.push(("Content-Range", format!("bytes {start}-{end}/{total}")));
+            let mut hs = common;
+            hs.push(("Content-Length", slice_len.to_string()));
+            (206, "Partial Content", hs, start, slice_len, false)
+        }
+        Some(_) => return range_not_satisfiable(),
+        None => {
+            let mut hs = common;
+            if no_length {
+                hs.push(("Transfer-Encoding", "chunked".to_string()));
+                (200, "OK", hs, 0, total, true)
+            } else {
+                hs.push(("Content-Length", total.to_string()));
+                (200, "OK", hs, 0, total, false)
+            }
+        }
+    };
+
+    let speed = if slow_gate(kv).contains(ordinal) {
+        qget(kv, "speed")
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(0)
+    } else {
+        qget(kv, "speed2")
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(0)
+    };
+    let disconnect_at = qget(kv, "disconnect")
+        .and_then(|s| s.parse::<u64>().ok())
+        .filter(|_| fail_gate(kv).contains(ordinal))
+        .map(|n| n.min(length));
+    let stall_ms = qget(kv, "stall_ms")
+        .and_then(|s| s.parse::<u64>().ok())
+        .filter(|_| stall_gate(kv).contains(ordinal))
+        .unwrap_or(0);
+
+    Plan::File(Box::new(FilePlan {
+        status,
+        reason,
+        headers,
+        body,
+        start,
+        length,
+        chunked,
+        speed,
+        disconnect_at,
+        stall_ms,
+    }))
+}
+
+fn body_reader(plan: &FilePlan) -> Box<dyn Read + '_> {
+    match &plan.body {
+        Body::Memory { data } => {
+            let s = (plan.start as usize).min(data.len());
+            Box::new(&data[s..])
+        }
+        Body::Disk { path } => {
+            let mut f = std::fs::File::open(path).expect("文件已确认存在");
+            if plan.start > 0 {
+                use std::io::Seek;
+                f.seek(std::io::SeekFrom::Start(plan.start))
+                    .expect("seek 失败");
+            }
+            Box::new(f)
+        }
+    }
+}
+
+pub fn emit_simple(w: &mut TcpStream, plan: &SimplePlan) {
+    let refs: Vec<(&str, String)> = plan.headers.iter().map(|(k, v)| (*k, v.clone())).collect();
+    let _ = write_head(w, plan.status, plan.reason, &refs);
+}
+
+pub fn emit_file(w: &mut TcpStream, plan: &FilePlan) {
+    let refs: Vec<(&str, String)> = plan.headers.iter().map(|(k, v)| (*k, v.clone())).collect();
+    if write_head(w, plan.status, plan.reason, &refs).is_err() {
+        return;
+    }
+    if plan.stall_ms > 0 {
+        std::thread::sleep(std::time::Duration::from_millis(plan.stall_ms));
+    }
+    let mut src = body_reader(plan);
+    if plan.chunked {
+        emit_chunked(w, &mut src, plan.speed);
+    } else {
+        emit_stream(w, &mut src, plan.length, plan.speed, plan.disconnect_at);
+    }
+}
+
+pub fn emit(w: &mut TcpStream, plan: Plan) {
+    match plan {
+        Plan::Simple(p) => emit_simple(w, &p),
+        Plan::File(p) => emit_file(w, &p),
+    }
 }
 
 pub fn emit_stream(
@@ -192,133 +404,10 @@ pub fn emit_chunked(w: &mut TcpStream, src: &mut impl Read, speed: u64) {
     let _ = w.flush();
 }
 
-#[allow(clippy::too_many_lines)]
-pub fn serve_file(
-    w: &mut TcpStream,
-    kv: &[(String, String)],
-    base: &Path,
-    file_name: &str,
-    range_header: Option<&str>,
-) -> bool {
-    let Ok(file) = std::fs::File::open(base) else {
-        let _ = write_head(w, 404, "Not Found", &[("Content-Length", "0".to_string())]);
-        return false;
-    };
-    let Ok(meta) = file.metadata() else {
-        let _ = write_head(w, 404, "Not Found", &[("Content-Length", "0".to_string())]);
-        return false;
-    };
-    if !meta.is_file() {
-        let _ = write_head(w, 404, "Not Found", &[("Content-Length", "0".to_string())]);
-        return false;
-    }
-    let file_size = meta.len();
-
-    let swap_n = qget(kv, "swapsize").and_then(|s| s.parse::<u64>().ok());
-    let materialized: Option<Vec<u8>> = match swap_n {
-        Some(n) => match std::fs::read(base) {
-            Ok(mut d) => {
-                d.resize(n as usize, 0xAB);
-                Some(d)
-            }
-            Err(_) => {
-                let _ = write_head(w, 404, "Not Found", &[("Content-Length", "0".to_string())]);
-                return false;
-            }
-        },
-        None => None,
-    };
-    let total = swap_n.unwrap_or(file_size);
-
-    let mut common = common_headers(kv, file_name, total);
-    let no_length = file_name.starts_with("streamy");
-    let range = range_header
-        .and_then(parse_range)
-        .filter(|_| qget(kv, "norange").is_none())
-        .filter(|_| !no_length);
-    let speed = qget(kv, "speed")
-        .and_then(|s| s.parse::<u64>().ok())
-        .unwrap_or(0);
-    let disconnect_at = qget(kv, "disconnect").and_then(|s| s.parse::<u64>().ok());
-
-    match range {
-        Some((start, end)) if start < total => {
-            let end = end.min(total - 1);
-            let slice_len = end
-                .checked_sub(start)
-                .expect("反向 Range（end<start）：沿用既有切片语义")
-                + 1;
-            common.push((
-                "Content-Range".to_string(),
-                format!("bytes {start}-{end}/{total}"),
-            ));
-            let refs: Vec<(&str, String)> = common
-                .iter()
-                .map(|(k, v)| (k.as_str(), v.clone()))
-                .chain([("Content-Length", slice_len.to_string())])
-                .collect();
-            if write_head(w, 206, "Partial Content", &refs).is_ok() {
-                let mut src = body_source(base, &materialized, start);
-                emit_stream(
-                    w,
-                    &mut src,
-                    slice_len,
-                    speed,
-                    disconnect_at.map(|n| n.min(slice_len)),
-                );
-            }
-        }
-        Some(_) => {
-            let _ = write_head(
-                w,
-                416,
-                "Range Not Satisfiable",
-                &[("Content-Length", "0".to_string())],
-            );
-        }
-        None => {
-            let refs: Vec<(&str, String)> = if no_length {
-                common
-                    .iter()
-                    .map(|(k, v)| (k.as_str(), v.clone()))
-                    .chain([("Transfer-Encoding", "chunked".to_string())])
-                    .collect()
-            } else {
-                common
-                    .iter()
-                    .map(|(k, v)| (k.as_str(), v.clone()))
-                    .chain([("Content-Length", total.to_string())])
-                    .collect()
-            };
-            if write_head(w, 200, "OK", &refs).is_ok() {
-                let mut src = body_source(base, &materialized, 0);
-                if no_length {
-                    emit_chunked(w, &mut src, speed);
-                } else {
-                    emit_stream(
-                        w,
-                        &mut src,
-                        total,
-                        speed,
-                        disconnect_at.map(|n| n.min(total)),
-                    );
-                }
-            }
-        }
-    }
-    true
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn kv(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
-        pairs
-            .iter()
-            .map(|(k, v)| (k.to_string(), v.to_string()))
-            .collect()
-    }
+    use crate::query::kv_pairs as kv;
 
     #[test]
     fn etag_override_and_noheaders() {
@@ -328,7 +417,7 @@ mod tests {
         assert_eq!(etag_of(&over, "f.bin", 100), Some("X1".into()));
         let nh = kv(&[("noheaders", "1")]);
         assert_eq!(etag_of(&nh, "f.bin", 100), None);
-        let none = kv(&[]);
+        let none = kv(&[("a", "b"), ("c", "d")]);
         assert_eq!(
             etag_of(&none, "a/b?c&d=e", 7),
             Some("\"a_b_c_d_e-7\"".into())
@@ -339,98 +428,275 @@ mod tests {
     fn common_headers_respects_cd_and_norange() {
         let none = kv(&[]);
         let h = common_headers(&none, "f.bin", 10);
-        assert!(h.contains(&("ETag".into(), "\"f.bin-10\"".into())));
-        assert!(h.contains(&(
-            "Last-Modified".into(),
-            "Mon, 09 Feb 2026 08:00:00 GMT".into()
-        )));
-        assert!(h.contains(&("Accept-Ranges".into(), "bytes".into())));
-        assert!(!h.iter().any(|(k, _)| k == "Content-Disposition"));
+        assert!(h.contains(&("ETag", "\"f.bin-10\"".to_string())));
+        assert!(h.contains(&("Last-Modified", "Mon, 09 Feb 2026 08:00:00 GMT".to_string())));
+        assert!(h.contains(&("Accept-Ranges", "bytes".to_string())));
+        assert!(!h.iter().any(|(k, _)| *k == "Content-Disposition"));
+        assert!(!h.iter().any(|(k, _)| *k == "Content-Type"));
 
         let with = kv(&[("cd", "name.bin"), ("norange", "1"), ("noheaders", "1")]);
         let h = common_headers(&with, "f.bin", 10);
-        assert!(!h.iter().any(|(k, _)| k == "ETag"));
-        assert!(!h.iter().any(|(k, _)| k == "Last-Modified"));
-        assert!(!h.iter().any(|(k, _)| k == "Accept-Ranges"));
+        assert!(!h.iter().any(|(k, _)| *k == "ETag"));
+        assert!(!h.iter().any(|(k, _)| *k == "Last-Modified"));
+        assert!(!h.iter().any(|(k, _)| *k == "Accept-Ranges"));
         assert!(h.contains(&(
-            "Content-Disposition".into(),
-            "attachment; filename=name.bin".into()
+            "Content-Disposition",
+            "attachment; filename=name.bin".to_string()
         )));
     }
 
     #[test]
-    fn respond_inject_and_redirect_gate() {
-        let (c, mut s) = tcp_pair();
-        assert!(!respond_inject(&mut s, &kv(&[])));
-        drop(s);
-        drop(c);
-    }
-
-    fn tcp_pair() -> (TcpStream, TcpStream) {
-        use std::net::TcpListener;
-        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-        let addr = listener.local_addr().unwrap();
-        let c = TcpStream::connect(addr).unwrap();
-        let (s, _) = listener.accept().unwrap();
-        (c, s)
-    }
-
-    fn read_all(c: &mut TcpStream) -> String {
-        c.set_read_timeout(Some(std::time::Duration::from_secs(5)))
-            .unwrap();
-        let mut buf = Vec::new();
-        let _ = c.read_to_end(&mut buf);
-        String::from_utf8_lossy(&buf).into_owned()
+    fn html_files_get_text_html_content_type() {
+        let h = common_headers(&kv(&[]), "page/app.html", 10);
+        assert!(h.contains(&("Content-Type", "text/html".to_string())));
+        let h = common_headers(&kv(&[]), "f.bin", 10);
+        assert!(!h.iter().any(|(k, _)| *k == "Content-Type"));
     }
 
     #[test]
-    fn status_injection_with_retry_after() {
-        let (mut c, mut s) = tcp_pair();
-        assert!(respond_inject(
-            &mut s,
-            &kv(&[("status", "503"), ("retry_after", "10")])
-        ));
-        drop(s);
-        let resp = read_all(&mut c);
-        assert!(resp.starts_with("HTTP/1.1 503 Injected\r\n"));
-        assert!(resp.contains("Retry-After: 10"));
-        assert!(resp.contains("Content-Length: 0"));
-        let (mut c, mut s) = tcp_pair();
-        assert!(respond_inject(&mut s, &kv(&[("status", "zzz")])));
-        drop(s);
-        let resp = read_all(&mut c);
-        assert!(resp.starts_with("HTTP/1.1 500 Injected\r\n"));
-        assert!(!resp.contains("Retry-After"));
+    fn inject_plan_gated_by_fail_window() {
+        assert!(inject_plan(&kv(&[]), 1).is_none(), "无 status 不注入");
+        let all = kv(&[("status", "503")]);
+        let p = inject_plan(&all, 7).expect("缺省窗口 = 全量（旧行为兼容）");
+        assert_eq!(p.status, 503);
+        assert!(p.headers.contains(&("Content-Length", "0".to_string())));
+        let windowed = kv(&[("status", "403"), ("fail_from", "3"), ("fail_until", "4")]);
+        assert!(inject_plan(&windowed, 1).is_none(), "窗口外不注入");
+        assert!(inject_plan(&windowed, 2).is_none());
+        let p = inject_plan(&windowed, 3).expect("窗口内注入");
+        assert_eq!(p.status, 403);
+        assert!(inject_plan(&windowed, 4).is_some());
+        assert!(inject_plan(&windowed, 5).is_none());
+        let ra = kv(&[("status", "429"), ("retry_after", "1")]);
+        let p = inject_plan(&ra, 1).expect("retry_after 头随注入");
+        assert!(p.headers.contains(&("Retry-After", "1".to_string())));
+        let bad = kv(&[("status", "zzz")]);
+        assert_eq!(inject_plan(&bad, 1).map(|p| p.status), Some(500));
     }
 
     #[test]
-    fn redirect_decrements_and_zero_falls_through() {
-        let (mut c, mut s) = tcp_pair();
-        assert!(respond_redirect(
-            &mut s,
+    fn redirect_plan_decrements_and_zero_falls_through() {
+        let p = redirect_plan(
             "/f.bin?redirect=3&x=1",
-            &kv(&[("redirect", "3"), ("x", "1")])
-        ));
-        drop(s);
-        let resp = read_all(&mut c);
-        assert!(resp.starts_with("HTTP/1.1 302 Found\r\n"));
-        assert!(resp.contains("Location: /f.bin?redirect=2&x=1"));
+            &kv(&[("redirect", "3"), ("x", "1")]),
+        )
+        .expect("redirect>0 计划 302");
+        assert_eq!(p.status, 302);
+        assert!(p
+            .headers
+            .contains(&("Location", "/f.bin?redirect=2&x=1".to_string())));
+        let p = redirect_plan(
+            "/f.bin?speed=1000&redirect=1",
+            &kv(&[("speed", "1000"), ("redirect", "1")]),
+        )
+        .expect("重定向保留其余 query 参数");
+        assert!(p
+            .headers
+            .contains(&("Location", "/f.bin?speed=1000&redirect=0".to_string())));
+        assert!(redirect_plan("/f.bin?redirect=0", &kv(&[("redirect", "0")])).is_none());
+        assert!(redirect_plan("/f.bin", &kv(&[("redirect", "zz")])).is_none());
+    }
 
-        let (c, mut s) = tcp_pair();
-        assert!(!respond_redirect(
-            &mut s,
-            "/f.bin?redirect=0",
-            &kv(&[("redirect", "0")])
-        ));
-        drop(s);
-        drop(c);
-        let (c, mut s) = tcp_pair();
-        assert!(!respond_redirect(
-            &mut s,
+    #[test]
+    fn plan_file_gates_speed_disconnect_stall() {
+        let dir = crate::testenv::uniq_tmp_dir("ezr-fx-plan");
+        std::fs::write(dir.join("f.bin"), vec![0u8; 3000]).unwrap();
+        let path = dir.join("f.bin");
+
+        let p = plan_file(
+            &kv(&[]),
+            "f.bin",
+            Some("bytes=100-199"),
+            1,
+            3000,
+            path.clone(),
+        );
+        let Plan::File(ref f) = p else {
+            panic!("应为文件计划")
+        };
+        assert_eq!(f.status, 206);
+        assert_eq!(f.start, 100);
+        assert_eq!(f.length, 100);
+        assert_eq!(f.speed, 0);
+        assert_eq!(f.disconnect_at, None);
+        assert_eq!(f.stall_ms, 0);
+
+        let gated = kv(&[
+            ("speed", "1024"),
+            ("slow_until", "2"),
+            ("disconnect", "10"),
+            ("fail_from", "3"),
+            ("fail_until", "3"),
+            ("stall_ms", "500"),
+            ("stall_until", "1"),
+        ]);
+        let p = plan_file(&gated, "f.bin", Some("bytes=0-"), 1, 3000, path.clone());
+        let Plan::File(ref f) = p else {
+            panic!("应为文件计划")
+        };
+        assert_eq!(f.status, 206);
+        assert_eq!(f.speed, 1024, "序号 1 ∈ slow 窗口");
+        assert_eq!(f.disconnect_at, None, "序号 1 ∉ fail 窗口");
+        assert_eq!(f.stall_ms, 500, "序号 1 ∈ stall 窗口");
+
+        let p = plan_file(&gated, "f.bin", Some("bytes=0-"), 3, 3000, path.clone());
+        let Plan::File(ref f) = p else {
+            panic!("应为文件计划")
+        };
+        assert_eq!(f.speed, 0, "序号 3 ∉ slow 窗口（slow_until=2）");
+        assert_eq!(f.disconnect_at, Some(10), "序号 3 ∈ fail 窗口");
+        assert_eq!(f.stall_ms, 0, "序号 3 ∉ stall 窗口");
+
+        let p = plan_file(&gated, "f.bin", Some("bytes=0-"), 5, 3000, path.clone());
+        let Plan::File(ref f) = p else {
+            panic!("应为文件计划")
+        };
+        assert_eq!(f.speed, 0, "序号 5 ∉ slow 窗口");
+        assert_eq!(f.disconnect_at, None, "序号 5 ∉ fail 窗口");
+        assert_eq!(f.stall_ms, 0);
+
+        let p = plan_file(
+            &kv(&[("disconnect", "10")]),
+            "f.bin",
+            Some("bytes=0-"),
+            9,
+            3000,
+            path.clone(),
+        );
+        let Plan::File(ref f) = p else {
+            panic!("应为文件计划")
+        };
+        assert_eq!(
+            f.disconnect_at,
+            Some(10),
+            "disconnect 缺省窗口 = 全量（旧行为兼容）"
+        );
+
+        let p = plan_file(
+            &kv(&[("swapsize", "3010")]),
+            "f.bin",
+            None,
+            1,
+            3000,
+            path.clone(),
+        );
+        let Plan::File(ref f) = p else {
+            panic!("应为文件计划")
+        };
+        assert_eq!(f.status, 200);
+        assert_eq!(f.length, 3010);
+        assert!(matches!(f.body, Body::Memory { .. }));
+
+        let p = plan_file(
+            &kv(&[]),
+            "f.bin",
+            Some("bytes=3000-"),
+            1,
+            3000,
+            path.clone(),
+        );
+        assert_eq!(p.status(), 416);
+
+        let p = plan_file(&kv(&[]), "streamy.bin", Some("bytes=0-9"), 1, 3000, path);
+        let Plan::File(ref f) = p else {
+            panic!("应为文件计划")
+        };
+        assert_eq!(f.status, 200);
+        assert!(f.chunked);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn plan_file_speed2_applies_outside_slow_window() {
+        let dir = crate::testenv::uniq_tmp_dir("ezr-fx-plan2");
+        std::fs::write(dir.join("f.bin"), vec![0u8; 3000]).unwrap();
+        let kv = kv(&[("speed", "1024"), ("slow_until", "1"), ("speed2", "65536")]);
+        let p = plan_file(&kv, "f.bin", None, 1, 3000, dir.join("f.bin"));
+        let Plan::File(ref f) = p else {
+            panic!("应为文件计划")
+        };
+        assert_eq!(f.speed, 1024, "慢窗内用 speed");
+        let p = plan_file(&kv, "f.bin", None, 2, 3000, dir.join("f.bin"));
+        let Plan::File(ref f) = p else {
+            panic!("应为文件计划")
+        };
+        assert_eq!(f.speed, 65536, "窗外用 speed2");
+        let p = plan_file(&kv, "f.bin", None, 9, 3000, dir.join("f.bin"));
+        let Plan::File(ref f) = p else {
+            panic!("应为文件计划")
+        };
+        assert_eq!(f.speed, 65536);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn plan_response_404_and_ghost() {
+        let dir = crate::testenv::uniq_tmp_dir("ezr-fx-plan404");
+        let p = plan_response(
+            &kv(&[]),
+            &dir.join("no-such.bin"),
+            "no-such.bin",
+            "/no-such.bin",
+            None,
+            1,
+        );
+        assert_eq!(p.status(), 404);
+        let p = plan_response(
+            &kv(&[]),
+            &dir.join("ghost-404.bin"),
+            "ghost-404.bin",
+            "/ghost-404.bin",
+            None,
+            1,
+        );
+        assert_eq!(p.status(), 404);
+        std::fs::write(dir.join("app.html"), b"<html></html>").unwrap();
+        let p = plan_response(
+            &kv(&[]),
+            &dir.join("app.html"),
+            "app.html",
+            "/app.html",
+            None,
+            1,
+        );
+        let Plan::File(ref f) = p else {
+            panic!("应为文件计划")
+        };
+        assert_eq!(f.status, 200);
+        assert!(f
+            .headers
+            .contains(&("Content-Type", "text/html".to_string())));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn plan_response_inject_takes_priority_over_file() {
+        let dir = crate::testenv::uniq_tmp_dir("ezr-fx-planinj");
+        std::fs::write(dir.join("f.bin"), vec![0u8; 3000]).unwrap();
+        let p = plan_response(
+            &kv(&[("status", "503")]),
+            &dir.join("f.bin"),
+            "f.bin",
+            "/f.bin?status=503",
+            None,
+            1,
+        );
+        assert_eq!(p.status(), 503, "status 注入优先于文件响应（旧行为）");
+        let p = plan_response(
+            &kv(&[]),
+            &dir.join("f.bin"),
+            "f.bin",
             "/f.bin",
-            &kv(&[("redirect", "zz")])
-        ));
-        drop(s);
-        drop(c);
+            Some("bytes=100-199"),
+            1,
+        );
+        let Plan::File(ref f) = p else {
+            panic!("应为文件计划")
+        };
+        assert_eq!(f.status, 206);
+        assert!(f
+            .headers
+            .contains(&("Content-Range", "bytes 100-199/3000".to_string())));
+        std::fs::remove_dir_all(&dir).ok();
     }
 }
