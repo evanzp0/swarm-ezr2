@@ -248,3 +248,8 @@
 - testing.md — 四件套执行层重建轮（20261206）：closed_table 物化设计（runtime 免 base IR + baseline 双语义 fail-loud）/探针先行 + scratch 副本校准跑/APS_FEATURE_PATH env 断链陷阱/IR 文件名 = stem.json 纪律/entry 模板 format 花括号陷阱/QA id 两族形态正则/rows 列名陷阱现役实证/行内复核防线/348 收口账对账锚（新增）
 - `environment.md` — ⑯ 销项轮：bb v1.13.230「双镜像 404=资产名漂移」结论修正（清单实名确认资产存在，404 属镜像侧瞬时漂移，range 206 探针定装）+ gh-proxy 当期最快实测 + bb/APS 全前台重建时序（.tools/bin 符号链接桥接沿袭）。
 - `testing.md` — ⑯ 销项轮：closed 二分定案后四件套最小重建口径（域表机械物化 + FILTERED 单源承载，立轮工作量坍缩）+ 差分复用判据校算表（mutation_count=executable=Total、filter hash=sha256(原始字节)、feature_path 逐字前提）+ mutator job 四键协议实测（base 上溯三级、APS_SCHEMA 外层注入）+ 漂移面稳态语义（checkout 恢复后历史漂移格每轮确定性重执行，348+4=352 锚）。；QA 终验轮（20261207）追加：回环亚秒三重瞬态陷阱（下载中亚帧/终文件锚定/完成计数累积）+ fixture 序号门控设计 + 请求形态断言三律（开区间禁入/重叠不可判/波次时差）+ 产品缺口两处（探测流 text/html 检查补齐、HostLimits 进程级语义）+ 令牌桶突发预算进测量口径 + 拨号经济学（HT-19 窗口落位/HT-16 懒增长/HT-18 speed2 保时长）+ v1.39 端点改道 e2e 直测销项；树进度列修复轮（20261208）追加：真实 piece 分布 E2E 断言写结构不变式（步进集合 + piece 数守恒 + 目录行==任务行百分数，确定性乱序判别下沉产品单测）+ 编辑态判别窗 = 先暂停冻结 piece 集（BtProgress 停发/on_bt_stopped 同帧终态，四文件读数逐行严格相等）
+
+## architect 收敛裁决轮（20261208，six-pack/architect）追加
+- testing.md — 属性守恒 oracle 与被测函数预处理同口径（dedup 假红最小反例）/loopback 读臂收敛的分段截断设计（全序截断只盖认证前）/写误臂 loopback 不可强制（tcp_linger unstable）按误差臂登记/弹窗滚动条先探针后断言 + max_scroll 夹具缺字段假失败/通配臂是真缺口（mouse.rs:178 cov 1.000 收敛示范）
+- architecture.md — 测试夹具跨层单源化三步法（torrent 夹具判例：字节单源 support 双形态参数 + 薄委托保 44 调用点 + 低阈值孪生一并收编，CPD 244→239）/bt_dialog 175/182 变异点维持不拆裁决（hardender 消费面就绪口径）/CRAP 收敛四分法（交互层收敛至 REG、线协议收敛至写误臂地板、IO 编排与引擎臂维持登记）/Dialog 测试构造 blank() 基单点化 + 五件成组夹具判据
+- environment.md — 度量轮磁盘账（llvm-cov ×3 轮 target 5.6G 顶满 9.9G 盘实录，每两轮一清）/fresh 沙箱度量四件套重建口径（USTC rustup 11MB/s 实测选型 + rsproxy cargo install + PMD 直连 1.25MB/s 当期最快）

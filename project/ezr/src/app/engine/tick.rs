@@ -406,18 +406,7 @@ mod bt_route_tests {
     }
 
     fn write_torrent(dir: &std::path::Path, file_name: &str) -> String {
-        let pieces = [0u8; 20];
-        let mut buf = Vec::new();
-        buf.extend_from_slice(b"d8:announce14:udp://seed/ann");
-        buf.extend_from_slice(b"13:announce-listl");
-        buf.extend_from_slice(b"l12:udp://l1/annee");
-        buf.extend_from_slice(b"4:infod6:lengthi12e4:name3:tor12:piece lengthi4e6:pieces20:");
-        buf.extend_from_slice(&pieces);
-        buf.push(b'e');
-        buf.push(b'e');
-        let path = dir.join(file_name);
-        std::fs::write(&path, &buf).unwrap();
-        path.to_string_lossy().to_string()
+        crate::tests::support::write_announce_list_torrent(dir, file_name, None)
     }
 
     fn bt_task(id: u32, source: &str) -> crate::model::Task {

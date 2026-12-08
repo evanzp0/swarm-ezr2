@@ -1429,3 +1429,10 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 ## specifier 改判落账轮（20261208，six-pack/specifier）追加
 - **PTY 任务列表选中的扫描必须双向，删除序列后光标常落在已删项原位**：删除重排使 selected 钳制在删除点附近，剩余目标大概率在光标**上方**——单向 scroll_until（只 `↓`）永不收敛假 FAIL（verify_v166 D0 win11/sintel 实录）。正解 = 双向扫描（先 `↓` 后 `↑`，v170 goto 同构）；选中行判定 `▌ in r and frag in r` 的 frag 锚定任务行 1 安全（进度条行 2 也含半块 ▌ 但不含任务名），跨删除序列复用同一 pred 不引入误判。
 - **过时 PTY 验证脚本的处置 = 断言适配 + 操作序列根因重构，不是删除**：脚本断言过期先查其承载的独立回归价值（verify_v166 的四态网格 PTY 端到端——暂停臂/恢复臂/重启续传臂——是单测不可替代的载体）。本轮两处根因重构：①块大小断言 12 KiB → 1.00 MiB（D105 改判适配，判据语义不变）；②D1 恢复臂按槽位瓜分根因重构操作序列（删竞争者至占用 1/5），而非放宽轮询窗硬扛时序。
+
+## architect 收敛裁决轮（20261208，six-pack/architect）追加
+- **属性守恒 oracle 的预处理必须与被测函数逐项同口径**：bt_progress_map 内部对 done 做 sort+dedup，oracle 直接迭代原始 done 使重复 piece 双计 → 守恒断言假红（最小反例 Σ1≠Σ2，唯一差异源就是重复项）；独立 oracle 只对「算术形态」独立（per-piece 交集 vs per-file 交集），预处理步骤（去重/排序/钳制/过滤）必须先审计函数体再逐项复刻——oracle 与实现的差异面越窄，假红越不可能，但保留双形态算术仍能抓 off-by-one 与双重计数。
+- **loopback 协议读臂收敛的分段设计（全序截断 ≠ 分段截断）**：SOCKS5 类多段握手上，「写前缀即 drop」只能覆盖认证前读臂——服务端每个写都先于后续读且 loopback 首写入缓冲成功，认证完成后的读臂仍 0 覆盖；认证后读臂的正解 = 客户端保活并把每个应答读干净 → 再写截断的请求尾 → drop，服务端阻塞在 read_exact 上收 EOF 即返。按 atyp × 部分尾长参数化一测覆盖 6 个读臂（atyp/addr/domain/ipv6/port）。
+- **写误臂（write_all err → return）在 loopback 上不可确定性强制**：std `TcpStream::set_linger` 属 unstable `tcp_linger`（E0658），plain drop 后首写仍入缓冲成功、次写撞 RST 时序不定——写误臂按误差臂登记口径处理（cov 地板 = 全读臂 + 全决策臂），不为凑 cov=1.0 硬造测试；handle_socks5 实测地板 cov=0.962（106 DA 行剩 4 写误臂）。
+- **弹窗滚动条测试先探针后断言**：thumb 长度/轨道区间是 page/total 派生几何（Bar::vertical(Rect(62,3,1,14),40,14,0) 实测 row4=Head、5–8=Thumb(0..3)、9–14=Track、15=Tail、3/16+=None），凭直觉写坐标必错；先 `--nocapture` 打印整列 hit 表再落断言。夹具漏设 `trackers_max_scroll` 时 sb_set 被 sb_max min 钳制静默归 0——Track 页滑后断言 0 的假失败根因是夹具缺字段而非产品缺陷（先查夹具再疑产品）。
+- **交互层 match 的通配臂 `_ => {}` 是真覆盖缺口不是幻影行**：非左键事件落入通配臂无任何断言路径，补一枚 `Down(Right)` 即闭（mouse.rs:178 cov 0.977→1.000）；if-let 收尾 `}` 行恒为幻影（crap_calc ph 计数中和，rust.md 判据）不追。CRAP 收敛的可执行终点 = 通配臂闭 + 全决策臂覆盖 → REG(cov=1)，ACTIONABLE 107→105。

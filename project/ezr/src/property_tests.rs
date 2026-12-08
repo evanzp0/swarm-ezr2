@@ -2797,3 +2797,141 @@ proptest! {
         prop_assert_eq!(dec, s.as_bytes(), "载荷 == 文本 UTF-8 字节的标准 b64 编码");
     }
 }
+
+proptest! {
+    #[test]
+    fn prop_bt_progress_map_piece_overlap_conservation(
+        files in prop::collection::vec(arb_btfile(), 0..6),
+        pl in 1u32..=4096u32,
+        done_raw in prop::collection::vec(0u32..96u32, 0..48),
+    ) {
+        let total: u64 = files.iter().map(|f| f.size).sum();
+        let piece_span = u64::from(pl).max(1);
+        let max_piece = total.div_ceil(piece_span) as u32;
+        let done: Vec<u32> = done_raw.into_iter().filter(|&p| p < max_piece).collect();
+
+        let mut dlg = crate::app::Dialog::blank();
+        dlg.task_id = Some(7);
+        dlg.bt_prog_files = files.clone();
+        let mut t = crate::model::sample_task();
+        t.id = 7;
+        t.bt = Some(crate::model::BtTaskData {
+            piece_length: pl,
+            ..Default::default()
+        });
+        t.done_blocks = done.clone();
+
+        let map = dlg.bt_progress_map(std::slice::from_ref(&t));
+        prop_assert_eq!(map.len(), files.len(), "每快照文件恰一表项");
+
+        let sel_ranges: Vec<(u64, u64)> = files
+            .iter()
+            .scan(0u64, |off, f| {
+                let r = (*off, *off + f.size);
+                *off = r.1;
+                Some(if f.selected && f.size > 0 { Some(r) } else { None })
+            })
+            .flatten()
+            .collect();
+
+        for (f, (path, v)) in files.iter().zip(map.iter()) {
+            prop_assert_eq!(path, &f.path, "表键 = 快照路径");
+            prop_assert!(v <= &f.size, "文件行值不超过自身 size");
+            if !(f.selected && f.size > 0) {
+                prop_assert_eq!(v, &0u64, "未选/零长恒 0（D109④）");
+            }
+        }
+
+        let per_file_sum: u64 = map.iter().map(|(_, v)| *v).sum();
+        let mut done_u = done.clone();
+        done_u.sort_unstable();
+        done_u.dedup();
+        let per_piece_sum: u64 = done_u
+            .iter()
+            .map(|&p| {
+                let ps = u64::from(p) * piece_span;
+                let pe = ps + piece_span;
+                sel_ranges
+                    .iter()
+                    .map(|&(s, e)| pe.min(e).saturating_sub(ps.max(s)))
+                    .sum::<u64>()
+            })
+            .sum();
+        prop_assert_eq!(
+            per_file_sum, per_piece_sum,
+            "Σ 文件行 = Σ piece 与选中并集交集（几何守恒）"
+        );
+
+        let sel_total: u64 = files.iter().filter(|f| f.selected).map(|f| f.size).sum();
+        prop_assert!(per_file_sum <= sel_total, "不得超过选中总字节");
+    }
+
+    #[test]
+    fn prop_bt_progress_map_done_order_and_dup_invariant(
+        files in prop::collection::vec(arb_btfile(), 0..5),
+        pl in 1u32..=4096u32,
+        done in prop::collection::vec(0u32..64u32, 0..32),
+    ) {
+        let mut dlg = crate::app::Dialog::blank();
+        dlg.task_id = Some(9);
+        dlg.bt_prog_files = files.clone();
+        let mut t = crate::model::sample_task();
+        t.id = 9;
+        t.bt = Some(crate::model::BtTaskData {
+            piece_length: pl,
+            ..Default::default()
+        });
+
+        t.done_blocks = done.clone();
+        let map_a = dlg.bt_progress_map(std::slice::from_ref(&t));
+        t.done_blocks = done.iter().rev().copied().collect();
+        let map_b = dlg.bt_progress_map(std::slice::from_ref(&t));
+        prop_assert_eq!(&map_a, &map_b, "done 乱序不变（函数内 sort+dedup）");
+        let mut dup = done.clone();
+        dup.extend_from_slice(&done);
+        t.done_blocks = dup;
+        let map_c = dlg.bt_progress_map(std::slice::from_ref(&t));
+        prop_assert_eq!(&map_a, &map_c, "done 重复项不变");
+    }
+
+    #[test]
+    fn prop_bt_dir_selected_size_prefix_filter_and_monotone(
+        entries in prop::collection::vec(
+            (0usize..3usize, 0usize..3usize, 0u64..1024, any::<bool>())
+                .prop_map(|(d, f, size, selected)| BtFile {
+                    path: format!("d{d}/sub{d}/f{f}"),
+                    size,
+                    selected,
+                })
+                .no_shrink(),
+            1..8,
+        ),
+        dir_idx in 0usize..3usize,
+    ) {
+        let mut dlg = crate::app::Dialog::blank();
+        dlg.bt_prog_files = entries.clone();
+        let dir = format!("d{dir_idx}");
+        let prefix = format!("{dir}/");
+        let expected: u64 = entries
+            .iter()
+            .filter(|f| f.selected && f.path.starts_with(&prefix))
+            .map(|f| f.size)
+            .sum();
+        prop_assert_eq!(
+            dlg.bt_dir_selected_size(&dir),
+            expected,
+            "目录分母 = 子树选中文件 size 合计（D109⑤）"
+        );
+        let child = format!("{dir}/sub{dir_idx}");
+        prop_assert!(
+            dlg.bt_dir_selected_size(&child) <= dlg.bt_dir_selected_size(&dir),
+            "子树分母不超过父树"
+        );
+        prop_assert_eq!(
+            dlg.bt_dir_selected_size(&format!("{dir}/nofile")),
+            0,
+            "空子树分母 0（渲染层空分母臂）"
+        );
+        prop_assert_eq!(dlg.bt_dir_selected_size("f0"), 0, "文件路径非目录前缀 → 0");
+    }
+}

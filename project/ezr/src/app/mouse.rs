@@ -1932,3 +1932,137 @@ mod bt_mouse_tests {
         app.shutdown().await;
     }
 }
+
+#[cfg(test)]
+mod trackers_mouse_tests {
+    use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+
+    use super::*;
+
+    fn mev(kind: MouseEventKind, col: u16, row: u16) -> MouseEvent {
+        MouseEvent {
+            kind,
+            column: col,
+            row,
+            modifiers: KeyModifiers::NONE,
+        }
+    }
+
+    fn make_app(tag: &str) -> crate::app::App {
+        crate::app::testutil::make_app_in("ezr-tmouse", tag)
+    }
+
+    fn open_trackers(app: &mut crate::app::App) -> crate::scrollbar::Bar {
+        app.trackers_open = true;
+        app.trackers_area = Some(Rect::new(1, 3, 60, 14));
+        app.popup_close_rect = Some(Rect::new(58, 1, 3, 1));
+        app.trackers_max_scroll = 26;
+        let bar = crate::scrollbar::Bar::vertical(Rect::new(62, 3, 1, 14), 40, 14, 0);
+        app.trackers_sb = Some(bar);
+        bar
+    }
+
+    #[tokio::test]
+    async fn scroll_steps_by_two_with_saturating_head() {
+        let mut app = make_app("tscroll");
+        open_trackers(&mut app);
+        app.on_mouse(mev(MouseEventKind::ScrollDown, 30, 8));
+        assert_eq!(app.trackers_scroll, 2, "滚轮下行步进 2");
+        app.on_mouse(mev(MouseEventKind::ScrollDown, 30, 8));
+        assert_eq!(app.trackers_scroll, 4);
+        app.on_mouse(mev(MouseEventKind::ScrollUp, 30, 8));
+        assert_eq!(app.trackers_scroll, 2);
+        app.on_mouse(mev(MouseEventKind::ScrollUp, 30, 8));
+        assert_eq!(app.trackers_scroll, 0);
+        app.on_mouse(mev(MouseEventKind::ScrollUp, 30, 8));
+        assert_eq!(app.trackers_scroll, 0, "头部饱和不为负");
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn close_x_latch_drag_and_release_closes_popup() {
+        let mut app = make_app("tx");
+        open_trackers(&mut app);
+        app.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 59, 1));
+        assert!(app.x_press, "X 上按下进入闭锁");
+        app.on_mouse(mev(MouseEventKind::Drag(MouseButton::Left), 59, 1));
+        assert!(app.x_press, "闭锁内拖拽保持");
+        app.on_mouse(mev(MouseEventKind::Drag(MouseButton::Left), 30, 8));
+        assert!(!app.x_press, "拖出 X 区清除闭锁");
+        app.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 59, 1));
+        assert!(app.x_press);
+        app.on_mouse(mev(MouseEventKind::Up(MouseButton::Left), 59, 1));
+        assert!(!app.trackers_open, "X 上释放关闭弹窗");
+        assert!(app.trackers_area.is_none(), "关闭清空几何回填");
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn popup_drag_moves_window_and_release_clears() {
+        let mut app = make_app("tdrag");
+        open_trackers(&mut app);
+        app.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 30, 8));
+        assert_eq!(app.trackers_drag, Some((29, 5)), "按下记录抓取偏移");
+        app.on_mouse(mev(MouseEventKind::Drag(MouseButton::Left), 33, 10));
+        assert_eq!(app.trackers_pos, Some((4, 5)), "拖拽平移弹窗原点");
+        app.on_mouse(mev(MouseEventKind::Up(MouseButton::Left), 33, 10));
+        assert!(app.trackers_drag.is_none(), "释放清除抓取");
+        assert!(app.trackers_open, "弹窗拖拽不关闭");
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn scrollbar_thumb_drag_moves_scroll_position() {
+        let mut app = make_app("tsb");
+        let bar = open_trackers(&mut app);
+        app.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 62, 6));
+        assert_eq!(
+            app.sb_drag,
+            Some((SbKey::Trackers, 1)),
+            "滑块按下进入拖拽（grab=1）"
+        );
+        app.on_mouse(mev(MouseEventKind::Drag(MouseButton::Left), 62, 14));
+        let t = bar.track_index_at(62, 14);
+        assert_eq!(
+            app.trackers_scroll,
+            bar.pos_from_thumb(t - 1),
+            "拖拽反解与显示取整互逆"
+        );
+        app.on_mouse(mev(MouseEventKind::Up(MouseButton::Left), 62, 14));
+        assert!(app.sb_drag.is_none(), "释放清除拖拽态");
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn scrollbar_track_pages_toward_click_side() {
+        let mut app = make_app("tsbpage");
+        let _bar = open_trackers(&mut app);
+        app.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 62, 10));
+        assert_eq!(app.trackers_scroll, 14, "轨道下半段朝尾整页翻页（page=14）");
+        assert!(
+            app.sb_hold.as_ref().is_some_and(|h| h.page),
+            "轨道连发按页记录"
+        );
+        app.on_mouse(mev(MouseEventKind::Up(MouseButton::Left), 62, 10));
+        app.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 62, 4));
+        assert_eq!(app.trackers_scroll, 13, "头箭头步进 1（14 − step 1）");
+        app.on_mouse(mev(MouseEventKind::Up(MouseButton::Left), 62, 4));
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn down_outside_all_hit_regions_is_noop() {
+        let mut app = make_app("tnoop");
+        open_trackers(&mut app);
+        app.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 0, 0));
+        assert!(app.trackers_drag.is_none(), "区外按下不建抓取");
+        assert!(!app.x_press, "区外按下不闭锁 X");
+        app.on_mouse(mev(MouseEventKind::ScrollDown, 0, 0));
+        assert_eq!(app.trackers_scroll, 2, "滚轮不经命中测试直接滚动");
+        app.on_mouse(mev(MouseEventKind::Down(MouseButton::Right), 30, 8));
+        assert!(app.trackers_drag.is_none(), "非左键事件落通配臂不建抓取");
+        assert!(!app.x_press);
+        assert_eq!(app.trackers_scroll, 2, "通配臂不改滚动位");
+        app.shutdown().await;
+    }
+}

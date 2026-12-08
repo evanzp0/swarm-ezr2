@@ -170,3 +170,44 @@ pub(crate) fn serve_mock_body(
         }
     }
 }
+
+pub(crate) const TORRENT_FILES: &[(&str, u64)] = &[("sub/a.txt", 5), ("b.bin", 7)];
+
+pub(crate) fn write_announce_list_torrent(
+    dir: &std::path::Path,
+    file_name: &str,
+    files: Option<&[(&str, u64)]>,
+) -> String {
+    let pieces = [0u8; 20];
+    let mut buf = Vec::new();
+    buf.extend_from_slice(b"d8:announce14:udp://seed/ann");
+    buf.extend_from_slice(b"13:announce-listl");
+    buf.extend_from_slice(b"l12:udp://l1/annee");
+    match files {
+        None => {
+            buf.extend_from_slice(b"4:infod6:lengthi12e4:name3:tor12:piece lengthi4e6:pieces20:");
+        }
+        Some(entries) => {
+            buf.extend_from_slice(b"4:infod5:filesl");
+            for (path, len) in entries {
+                buf.extend_from_slice(format!("d6:lengthi{len}e4:pathl").as_bytes());
+                for seg in path.split('/') {
+                    buf.extend_from_slice(format!("{}:{seg}", seg.len()).as_bytes());
+                }
+                buf.extend_from_slice(b"ee");
+            }
+            buf.extend_from_slice(b"e4:name3:tor12:piece lengthi4e6:pieces20:");
+        }
+    }
+    buf.extend_from_slice(&pieces);
+    buf.push(b'e');
+    buf.push(b'e');
+    let path = dir.join(file_name);
+    std::fs::write(&path, &buf).unwrap();
+    path.to_string_lossy().to_string()
+}
+
+pub(crate) fn parse_torrent_at(path: &str) -> crate::bt::metainfo::TorrentMeta {
+    let bytes = std::fs::read(path).unwrap();
+    crate::bt::metainfo::TorrentMeta::parse(&bytes).unwrap()
+}

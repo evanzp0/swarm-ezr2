@@ -786,32 +786,18 @@ mod tests {
 
     use super::*;
     use crate::app::testutil::dialog;
+    use crate::tests::support::{parse_torrent_at, write_announce_list_torrent, TORRENT_FILES};
 
     fn make_app(tag: &str) -> App {
         crate::app::testutil::make_app_in("ezr-btdlg", tag)
     }
 
     fn write_multi_torrent(dir: &std::path::Path, file_name: &str) -> String {
-        let pieces = [0u8; 20];
-        let mut buf = Vec::new();
-        buf.extend_from_slice(b"d8:announce14:udp://seed/ann");
-        buf.extend_from_slice(b"13:announce-listl");
-        buf.extend_from_slice(b"l12:udp://l1/annee");
-        buf.extend_from_slice(b"4:infod5:filesl");
-        buf.extend_from_slice(b"d6:lengthi5e4:pathl3:sub5:a.txtee");
-        buf.extend_from_slice(b"d6:lengthi7e4:pathl5:b.binee");
-        buf.extend_from_slice(b"e4:name3:tor12:piece lengthi4e6:pieces20:");
-        buf.extend_from_slice(&pieces);
-        buf.push(b'e');
-        buf.push(b'e');
-        let path = dir.join(file_name);
-        std::fs::write(&path, &buf).unwrap();
-        path.to_string_lossy().to_string()
+        write_announce_list_torrent(dir, file_name, Some(TORRENT_FILES))
     }
 
     fn parse_at(path: &str) -> TorrentMeta {
-        let bytes = std::fs::read(path).unwrap();
-        TorrentMeta::parse(&bytes).unwrap()
+        parse_torrent_at(path)
     }
 
     #[test]
@@ -2267,6 +2253,66 @@ mod tests {
             .unwrap_or_else(|| panic!("进度表缺 {path}"))
     }
 
+    fn modify_selected(app: &mut App) {
+        app.selected = 0;
+        app.modify_dialog_entry();
+    }
+
+    fn modify_selected_with_progress(app: &mut App, downloaded: u64, done_blocks: &[u32]) {
+        app.tasks[0].downloaded = downloaded;
+        app.tasks[0].done_blocks = done_blocks.to_vec();
+        modify_selected(app);
+    }
+
+    fn seeded_modify_selected(
+        app: &mut App,
+        tag: &str,
+        downloaded: u64,
+        done_blocks: &[u32],
+    ) -> std::path::PathBuf {
+        let dir = crate::model::testenv::uniq_tmp_dir(&format!("ezr-btdlg-{tag}"));
+        seed_bt_task(app, tag, &dir);
+        modify_selected_with_progress(app, downloaded, done_blocks);
+        dir
+    }
+
+    fn open_add_dialog_only_b_selected(app: &mut App, tag: &str) -> std::path::PathBuf {
+        let dir = crate::model::testenv::uniq_tmp_dir(&format!("ezr-btdlg-{tag}"));
+        let path = write_multi_torrent(&dir, "a.torrent");
+        let meta = parse_at(&path);
+        app.open_add_bt_dialog_with(&path, &meta);
+        let d = app.dialog.as_mut().unwrap();
+        d.bt_toggle_expand_at_cursor();
+        let b_row = d
+            .bt_rows()
+            .iter()
+            .position(|(_, n)| !n.is_dir && n.path == "tor/b.bin")
+            .unwrap();
+        d.bt_list_move(b_row as i32);
+        d.bt_toggle_cursor();
+        app.dlg_confirm_add_bt(false);
+        dir
+    }
+
+    fn dialog_edit_toggle_sub_a(app: &mut App) {
+        let d = app.dialog.as_mut().unwrap();
+        d.bt_toggle_expand_at_cursor();
+        let sub_row = d
+            .bt_rows()
+            .iter()
+            .position(|(_, n)| n.is_dir && n.path == "tor/sub")
+            .unwrap();
+        d.bt_list_move(sub_row as i32);
+        d.bt_toggle_expand_at_cursor();
+        let a_row = d
+            .bt_rows()
+            .iter()
+            .position(|(_, n)| !n.is_dir && n.path == "tor/sub/a.txt")
+            .unwrap();
+        d.bt_list_move(a_row as i32);
+        d.bt_toggle_cursor();
+    }
+
     #[tokio::test]
     async fn bt_progress_map_follows_done_piece_distribution() {
         // 修复轮（操作者 20261208 bug 指令）：列值不再按文件序灌满，而按真实
@@ -2274,13 +2320,8 @@ mod tests {
         // 布局：a.txt [0,5)（piece 0/1）、b.bin [5,12)（piece 1/2），piece=4。
         // done = {0, 2}（乱序：b.bin 尾 piece 先完成）→ a=4/5=80%、b=4/7=57.1%；
         // 顺序灌满旧算法会得 a=5（100%）、b=0——本断言即该 bug 的回归判别式。
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-pmap");
         let mut app = make_app("pmap");
-        seed_bt_task(&mut app, "pmap", &dir);
-        app.tasks[0].downloaded = 8;
-        app.tasks[0].done_blocks = vec![2, 0];
-        app.selected = 0;
-        app.modify_dialog_entry();
+        let dir = seeded_modify_selected(&mut app, "pmap", 8, &[2, 0]);
         let d = app.dialog.as_ref().unwrap();
         let map = d.bt_progress_map(&app.tasks);
         assert_eq!(
@@ -2302,13 +2343,8 @@ mod tests {
         // 跨文件边界 piece（piece 1 = [4,8)：a.txt 1 字节 + b.bin 3 字节）按几何
         // 交集在两文件间拆分；Σ 文件值 = 任务 downloaded（与引擎
         // recompute_downloaded = Σ done piece 落盘字节同源对账）。
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-pmap-edge");
         let mut app = make_app("pmapedge");
-        seed_bt_task(&mut app, "pmapedge", &dir);
-        app.tasks[0].downloaded = 4;
-        app.tasks[0].done_blocks = vec![1];
-        app.selected = 0;
-        app.modify_dialog_entry();
+        let dir = seeded_modify_selected(&mut app, "pmapedge", 4, &[1]);
         let d = app.dialog.as_ref().unwrap();
         let map = d.bt_progress_map(&app.tasks);
         assert_eq!(
@@ -2330,13 +2366,8 @@ mod tests {
     #[tokio::test]
     async fn bt_progress_map_completed_all_full() {
         // done = 全覆盖 {0,1,2} → 选中文件全部灌满 100%（完成态全 🟩 同构）。
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-pmapfull");
         let mut app = make_app("pmapfull");
-        seed_bt_task(&mut app, "pmapfull", &dir);
-        app.tasks[0].downloaded = 12;
-        app.tasks[0].done_blocks = vec![0, 1, 2];
-        app.selected = 0;
-        app.modify_dialog_entry();
+        let dir = seeded_modify_selected(&mut app, "pmapfull", 12, &[0, 1, 2]);
         let d = app.dialog.as_ref().unwrap();
         let map = d.bt_progress_map(&app.tasks);
         assert_eq!(map_value(&map, "tor/sub/a.txt"), 5);
@@ -2349,27 +2380,9 @@ mod tests {
     async fn bt_progress_map_unselected_zero_and_no_overflow() {
         // D109④：未选文件恒 0（FR-02-19 未选不落盘）——piece 1 与未选 b.bin
         // 几何相交 3 字节，但引擎只写选中文件，b.bin 恒 0、不溢出。
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-pmap2");
         let mut app = make_app("pmap2");
-        {
-            let path = write_multi_torrent(&dir, "a.torrent");
-            let meta = parse_at(&path);
-            app.open_add_bt_dialog_with(&path, &meta);
-            let d = app.dialog.as_mut().unwrap();
-            d.bt_toggle_expand_at_cursor();
-            let b_row = d
-                .bt_rows()
-                .iter()
-                .position(|(_, n)| !n.is_dir && n.path == "tor/b.bin")
-                .unwrap();
-            d.bt_list_move(b_row as i32);
-            d.bt_toggle_cursor();
-        }
-        app.dlg_confirm_add_bt(false);
-        app.tasks[0].downloaded = 5;
-        app.tasks[0].done_blocks = vec![0, 1];
-        app.selected = 0;
-        app.modify_dialog_entry();
+        let dir = open_add_dialog_only_b_selected(&mut app, "pmap2");
+        modify_selected_with_progress(&mut app, 5, &[0, 1]);
         let d = app.dialog.as_ref().unwrap();
         let map = d.bt_progress_map(&app.tasks);
         assert_eq!(
@@ -2390,35 +2403,13 @@ mod tests {
     async fn bt_progress_map_uses_open_time_snapshot_not_edit_state() {
         // D109②：列值 = 磁盘态——对话框内勾选/取消勾选为待确认编辑态，不改变该列
         // （确认后才按新勾选集落盘生效）。
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-pmap3");
         let mut app = make_app("pmap3");
-        seed_bt_task(&mut app, "pmap3", &dir);
-        app.tasks[0].downloaded = 8;
-        app.tasks[0].done_blocks = vec![0, 2];
-        app.selected = 0;
-        app.modify_dialog_entry();
+        let dir = seeded_modify_selected(&mut app, "pmap3", 8, &[0, 2]);
         let before = {
             let d = app.dialog.as_ref().unwrap();
             d.bt_progress_map(&app.tasks)
         };
-        {
-            let d = app.dialog.as_mut().unwrap();
-            d.bt_toggle_expand_at_cursor();
-            let sub_row = d
-                .bt_rows()
-                .iter()
-                .position(|(_, n)| n.is_dir && n.path == "tor/sub")
-                .unwrap();
-            d.bt_list_move(sub_row as i32);
-            d.bt_toggle_expand_at_cursor();
-            let a_row = d
-                .bt_rows()
-                .iter()
-                .position(|(_, n)| !n.is_dir && n.path == "tor/sub/a.txt")
-                .unwrap();
-            d.bt_list_move(a_row as i32);
-            d.bt_toggle_cursor();
-        }
+        dialog_edit_toggle_sub_a(&mut app);
         let after = {
             let d = app.dialog.as_ref().unwrap();
             d.bt_progress_map(&app.tasks)
@@ -2457,25 +2448,9 @@ mod tests {
         // recalculateProgress 口径）：目录行分母 = 子树**选中**文件 size 合计——
         // 未选文件剔出分母（Ignored 子项 continue），否则选中文件全满目录仍
         // 到不了 100%（未选 size 稀释：tor = 5/12 = 41.7% 的旧口径退役）。
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-dirsel");
         let mut app = make_app("dirsel");
-        {
-            let path = write_multi_torrent(&dir, "a.torrent");
-            let meta = parse_at(&path);
-            app.open_add_bt_dialog_with(&path, &meta);
-            let d = app.dialog.as_mut().unwrap();
-            d.bt_toggle_expand_at_cursor();
-            let b_row = d
-                .bt_rows()
-                .iter()
-                .position(|(_, n)| !n.is_dir && n.path == "tor/b.bin")
-                .unwrap();
-            d.bt_list_move(b_row as i32);
-            d.bt_toggle_cursor();
-        }
-        app.dlg_confirm_add_bt(false);
-        app.selected = 0;
-        app.modify_dialog_entry();
+        let dir = open_add_dialog_only_b_selected(&mut app, "dirsel");
+        modify_selected(&mut app);
         let d = app.dialog.as_ref().unwrap();
         assert_eq!(
             d.bt_dir_selected_size("tor"),
@@ -2503,27 +2478,9 @@ mod tests {
         let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-dirsnap");
         let mut app = make_app("dirsnap");
         seed_bt_task(&mut app, "dirsnap", &dir);
-        app.selected = 0;
-        app.modify_dialog_entry();
+        modify_selected(&mut app);
         let before = app.dialog.as_ref().unwrap().bt_dir_selected_size("tor");
-        {
-            let d = app.dialog.as_mut().unwrap();
-            d.bt_toggle_expand_at_cursor();
-            let sub_row = d
-                .bt_rows()
-                .iter()
-                .position(|(_, n)| n.is_dir && n.path == "tor/sub")
-                .unwrap();
-            d.bt_list_move(sub_row as i32);
-            d.bt_toggle_expand_at_cursor();
-            let a_row = d
-                .bt_rows()
-                .iter()
-                .position(|(_, n)| !n.is_dir && n.path == "tor/sub/a.txt")
-                .unwrap();
-            d.bt_list_move(a_row as i32);
-            d.bt_toggle_cursor();
-        }
+        dialog_edit_toggle_sub_a(&mut app);
         let after = app.dialog.as_ref().unwrap().bt_dir_selected_size("tor");
         assert_eq!(before, 12, "打开时快照 = 全选 12");
         assert_eq!(after, before, "编辑态取消勾选不改目录分母（磁盘态）");

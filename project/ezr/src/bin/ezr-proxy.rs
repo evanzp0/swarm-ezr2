@@ -946,4 +946,246 @@ mod proxy_tests {
         assert_eq!(a.port, 8766);
         assert_eq!(a.name, "proxy");
     }
+
+    #[test]
+    fn socks5_truncation_arms_return_silently() {
+        block_on(async {
+            let seq: Vec<u8> = {
+                let mut v = vec![5, 1, 0x02];
+                v.extend_from_slice(&[1, 2, b'u', b'5', 2, b'p', b'5']);
+                v.extend_from_slice(&[5, 1, 0, 1, 127, 0, 0, 1]);
+                v.extend_from_slice(&80u16.to_be_bytes());
+                v
+            };
+            for cut in 0..=seq.len() {
+                let (client, server) = tcp_pair();
+                let server = to_tokio(server);
+                let h = tokio::spawn(async move {
+                    handle_socks5(server, "u5", "p5", log_quiet()).await;
+                });
+                let mut client = client;
+                client.write_all(&seq[..cut]).unwrap();
+                drop(client);
+                tokio::time::timeout(std::time::Duration::from_secs(3), h)
+                    .await
+                    .expect("截断臂必须在 EOF 即返（cut={cut}）")
+                    .expect("任务不应 panic");
+            }
+        });
+    }
+
+    #[test]
+    fn socks5_greeting_and_auth_version_mismatch_return_silently() {
+        block_on(async {
+            let (client, server) = tcp_pair();
+            let server = to_tokio(server);
+            let h =
+                tokio::spawn(async move { handle_socks5(server, "u5", "p5", log_quiet()).await });
+            let mut client = client;
+            client
+                .set_read_timeout(Some(std::time::Duration::from_secs(3)))
+                .unwrap();
+            client.write_all(&[6, 1, 0x02]).unwrap();
+            let mut buf = [0u8; 2];
+            assert_eq!(
+                client.read(&mut buf).unwrap_or(0),
+                0,
+                "非 SOCKS5 问候静默断开"
+            );
+            let _ = h.await;
+        });
+        block_on(async {
+            let (client, server) = tcp_pair();
+            let server = to_tokio(server);
+            let h =
+                tokio::spawn(async move { handle_socks5(server, "u5", "p5", log_quiet()).await });
+            let mut client = client;
+            client
+                .set_read_timeout(Some(std::time::Duration::from_secs(3)))
+                .unwrap();
+            client.write_all(&[5, 1, 0x02]).unwrap();
+            let mut m = [0u8; 2];
+            client.read_exact(&mut m).unwrap();
+            client.write_all(&[2, 1, b'x']).unwrap();
+            let mut buf = [0u8; 2];
+            assert_eq!(
+                client.read(&mut buf).unwrap_or(0),
+                0,
+                "子协商版本错静默断开"
+            );
+            let _ = h.await;
+        });
+    }
+
+    #[test]
+    fn socks5_method_denial_replies_ff() {
+        block_on(async {
+            let (client, server) = tcp_pair();
+            let server = to_tokio(server);
+            let h =
+                tokio::spawn(async move { handle_socks5(server, "u5", "p5", log_quiet()).await });
+            let mut client = client;
+            client
+                .set_read_timeout(Some(std::time::Duration::from_secs(3)))
+                .unwrap();
+            client.write_all(&[5, 1, 0x00]).unwrap();
+            let mut m = [0u8; 2];
+            client.read_exact(&mut m).unwrap();
+            assert_eq!(&m, &[5, 0xFF], "无 user/pass 方法应 0xFF 拒绝");
+            let _ = h.await;
+        });
+    }
+
+    #[test]
+    fn socks5_non_connect_command_replies_07() {
+        block_on(async {
+            let (client, server) = tcp_pair();
+            let server = to_tokio(server);
+            let h =
+                tokio::spawn(async move { handle_socks5(server, "u5", "p5", log_quiet()).await });
+            let mut client = client;
+            client
+                .set_read_timeout(Some(std::time::Duration::from_secs(3)))
+                .unwrap();
+            client.write_all(&[5, 1, 0x02]).unwrap();
+            let mut m = [0u8; 2];
+            client.read_exact(&mut m).unwrap();
+            client
+                .write_all(&[1, 2, b'u', b'5', 2, b'p', b'5'])
+                .unwrap();
+            let mut a = [0u8; 2];
+            client.read_exact(&mut a).unwrap();
+            client.write_all(&[5, 2, 0, 1, 127, 0, 0, 1]).unwrap();
+            client.write_all(&80u16.to_be_bytes()).unwrap();
+            let mut r = [0u8; 10];
+            client.read_exact(&mut r).unwrap();
+            assert_eq!(&r[..2], &[5, 0x07], "非 CONNECT 命令应 0x07 拒绝");
+            let _ = h.await;
+        });
+    }
+
+    #[test]
+    fn socks5_atyp_domain_v6_and_invalid() {
+        block_on(async {
+            let (up_port, upstream) = stub_upstream(b"dom-ok");
+            let (client, server) = tcp_pair();
+            let server = to_tokio(server);
+            let h =
+                tokio::spawn(async move { handle_socks5(server, "u5", "p5", log_quiet()).await });
+            let mut client = client;
+            client
+                .set_read_timeout(Some(std::time::Duration::from_secs(3)))
+                .unwrap();
+            client.write_all(&[5, 1, 0x02]).unwrap();
+            let mut m = [0u8; 2];
+            client.read_exact(&mut m).unwrap();
+            client
+                .write_all(&[1, 2, b'u', b'5', 2, b'p', b'5'])
+                .unwrap();
+            let mut a = [0u8; 2];
+            client.read_exact(&mut a).unwrap();
+            let dom = b"127.0.0.1";
+            let mut req = vec![5, 1, 0, 3, dom.len() as u8];
+            req.extend_from_slice(dom);
+            req.extend_from_slice(&up_port.to_be_bytes());
+            client.write_all(&req).unwrap();
+            let mut r = [0u8; 10];
+            client.read_exact(&mut r).unwrap();
+            assert_eq!(&r[..3], &[5, 0, 0], "域名目标应成功建隧");
+            client.write_all(b"ping").unwrap();
+            client.shutdown(std::net::Shutdown::Write).unwrap();
+            let mut rest = Vec::new();
+            let _ = client.read_to_end(&mut rest);
+            let _ = h.await;
+            assert_eq!(upstream.join().unwrap().as_str(), "ping");
+        });
+        block_on(async {
+            for (atyp, tail, want) in [
+                (0x09u8, Vec::new(), [5u8, 0x08]),
+                (
+                    0x04,
+                    vec![
+                        0x20, 0x19, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01,
+                    ],
+                    [5, 0x05],
+                ),
+            ] {
+                let (client, server) = tcp_pair();
+                let server = to_tokio(server);
+                let h = tokio::spawn(async move {
+                    handle_socks5(server, "u5", "p5", log_quiet()).await;
+                });
+                let mut client = client;
+                client
+                    .set_read_timeout(Some(std::time::Duration::from_secs(3)))
+                    .unwrap();
+                client.write_all(&[5, 1, 0x02]).unwrap();
+                let mut m = [0u8; 2];
+                client.read_exact(&mut m).unwrap();
+                client
+                    .write_all(&[1, 2, b'u', b'5', 2, b'p', b'5'])
+                    .unwrap();
+                let mut a = [0u8; 2];
+                client.read_exact(&mut a).unwrap();
+                let mut req = vec![5, 1, 0, atyp];
+                req.extend_from_slice(&tail);
+                req.extend_from_slice(&80u16.to_be_bytes());
+                client.write_all(&req).unwrap();
+                let mut r = [0u8; 10];
+                client.read_exact(&mut r).unwrap();
+                assert_eq!(&r[..2], &want, "atyp={atyp} 应答形态");
+                let _ = h.await;
+            }
+        });
+    }
+
+    #[test]
+    fn socks5_request_truncation_after_auth_returns_at_each_read() {
+        block_on(async {
+            let scenarios: Vec<(u8, Vec<u8>)> = vec![
+                (0x01, Vec::new()),
+                (0x01, vec![127]),
+                (0x01, vec![127, 0]),
+                (0x01, vec![127, 0, 0]),
+                (0x03, Vec::new()),
+                (0x03, vec![9]),
+                (0x03, vec![9, b'1']),
+                (0x03, vec![9, b'1', b'2']),
+                (0x04, Vec::new()),
+                (0x04, vec![0x20]),
+                (0x04, vec![0x20, 0x19]),
+                (
+                    0x04,
+                    vec![0x20, 0x19, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                ),
+            ];
+            for (atyp, partial) in scenarios {
+                let (client, server) = tcp_pair();
+                let server = to_tokio(server);
+                let h = tokio::spawn(async move {
+                    handle_socks5(server, "u5", "p5", log_quiet()).await;
+                });
+                let mut client = client;
+                client
+                    .set_read_timeout(Some(std::time::Duration::from_secs(3)))
+                    .unwrap();
+                client.write_all(&[5, 1, 0x02]).unwrap();
+                let mut m = [0u8; 2];
+                client.read_exact(&mut m).unwrap();
+                client
+                    .write_all(&[1, 2, b'u', b'5', 2, b'p', b'5'])
+                    .unwrap();
+                let mut a = [0u8; 2];
+                client.read_exact(&mut a).unwrap();
+                let mut req = vec![5, 1, 0, atyp];
+                req.extend_from_slice(&partial);
+                client.write_all(&req).unwrap();
+                drop(client);
+                tokio::time::timeout(std::time::Duration::from_secs(3), h)
+                    .await
+                    .expect("请求截断臂必须在 EOF 即返（atyp={atyp}）")
+                    .expect("任务不应 panic");
+            }
+        });
+    }
 }

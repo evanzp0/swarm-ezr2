@@ -883,34 +883,9 @@ mod ui_tests {
         app.on_mouse(mk(MouseEventKind::ScrollUp, 0, 0));
         assert_eq!(app.scroll, 0);
 
-        app.dialog = Some(crate::app::Dialog {
-            kind: crate::app::DialogKind::Add,
-            bt_prog_files: Vec::new(),
-            url: crate::textfield::TextInput::new(),
-            dir: crate::textfield::TextInput::new(),
-            conns: crate::textfield::TextInput::new(),
-            conns_edited: false,
-            sequential: false,
-            down_limit: crate::textfield::TextInput::new(),
-            up_limit: crate::textfield::TextInput::new(),
-            down_prefill: 0,
-            up_prefill: 0,
-            ck_type: 0,
-            ck_value: crate::textfield::TextInput::new(),
-            ck_open: true,
-            ck_sel: 0,
-            proxy_sel: 0,
-            proxy_open: false,
-            focus: 0,
-            task_name: String::new(),
-            task_id: None,
-            torrent: crate::textfield::TextInput::new(),
-            bt_tree: Vec::new(),
-            bt_cursor: 0,
-            bt_scroll: 0,
-            bt_follow: true,
-            trackers: crate::multiline::MultiLineBuf::new(),
-        });
+        let mut dlg = crate::app::Dialog::blank();
+        dlg.ck_open = true;
+        app.dialog = Some(dlg);
         app.dlg_ck_rects = vec![(Rect::new(2, 3, 20, 1), 4)];
         app.on_mouse(mk(MouseEventKind::Down(MouseButton::Left), 5, 3));
         let d = app.dialog.as_ref().unwrap();

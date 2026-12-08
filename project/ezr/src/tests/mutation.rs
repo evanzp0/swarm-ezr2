@@ -39,8 +39,7 @@ fn write_torrent(dir: &std::path::Path, file_name: &str, announce: &str, name: &
 }
 
 fn parse_at(path: &str) -> crate::bt::metainfo::TorrentMeta {
-    let bytes = std::fs::read(path).unwrap();
-    crate::bt::metainfo::TorrentMeta::parse(&bytes).unwrap()
+    crate::tests::support::parse_torrent_at(path)
 }
 
 fn mk_task(id: u32, name: &str, url: &str, dir: &str, proxy: ProxyChoice) -> Task {
