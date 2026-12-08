@@ -7,9 +7,9 @@ A. LT 零速 dash（FR-02-38 v1.23/D108）：下载任务显示速度为 0 B/s �
    先进入拨号（Connecting）阶段，speed 恒 0.0 直到首个带进度的速度 tick
    （窗口 0.2–1.2s，紧轮询 + 至多 3 轮重试）；BT 臂（sintel）与 HTTP 臂
    （ubuntu）两窗。
-B. 修改 BT 对话框文件树「下载进度」列（FR-02-03 v1.17/D109）：树行行尾
-   百分比（分配 = 打开时选中文件序依次灌满 downloaded；目录行聚合；
-   添加对话框无任务进度语义不渲染该列）。
+B. 修改 BT 对话框文件树「下载进度」列（FR-02-03 v1.17/D109；v1.71/D109③⑤ 改判）：树行行尾
+   百分比（列值 = 真实 done piece 分布——done piece ∩ 文件字节范围几何交集；目录行选中集
+   聚合；磁盘态；添加框不渲染）。
    ※ 提取须在原始网格空间定位框列——CONT 过滤串与原始列在行内 CJK 存在时
    错位（v1.64 ttp] 同源的显示伪象族）。
 C. BT 修改框按钮映射修复（D110）：点击 [ 取消 ] = 关窗无操作；
@@ -294,10 +294,10 @@ def main():
                   len(pct_rows) == len(vis) and len(vis) > 0,
                   f"vis={len(vis)} pct={len(pct_rows)} | " +
                   "|".join(t.strip()[-16:] for t in vis))
-            check("B5 存在 100.0% 行（分配按选中序灌满）",
+            check("B5 存在 100.0% 行（done 前缀覆盖满文件臂）",
                   any("100.0%" in t for t in vis),
                   "|".join(t.strip()[-16:] for t in vis))
-            check("B6 存在非 100.0% 行（灌满边界可见）",
+            check("B6 存在非 100.0% 行（piece 交集边界可见）",
                   any(not t.rstrip().endswith("100.0%") for t in vis),
                   "|".join(t.strip()[-16:] for t in vis))
             check("B7 勾选列仍在位（[x]/[ ]/[-]）",

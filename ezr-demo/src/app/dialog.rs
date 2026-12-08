@@ -248,11 +248,16 @@ impl Dialog {
         }
     }
 
-    /// （仅 ModifyBt）文件树「下载进度」列数据（FR-02-03 v1.17/D109）：任务
-    /// downloaded 按打开时选中文件序（bt_prog_files 顺序）依次灌满——每文件
-    /// 灌满其 size 再灌下一文件，未选文件恒 0（FR-02-19 未选不落盘）；返回
-    /// (文件相对路径, 已下载字节) 平铺表，目录行聚合由渲染层按路径前缀派生；
-    /// 任务不存在/无快照 → 空表（无列值）
+    /// （仅 ModifyBt）文件树「下载进度」列数据（FR-02-03 v1.17/D109，20261208
+    /// 两轮改判 D109③⑤ 同构）：列值按**真实 done piece 分布**分摊——BT 模拟
+    /// 的 done piece 为前缀连续集合（chunk_done 计数，与分块网格 🟩 同源），
+    /// 逐文件取 done piece 覆盖与该文件全局字节范围的几何交集字节（与产品
+    /// bt_progress_map 交集算术同构，替代旧的 downloaded 按文件序顺序灌满；
+    /// 模拟器无乱序 piece，前缀连续下灌满序与交集一致），未选文件恒 0
+    /// （FR-02-19 未选不落盘）；Σ 文件值 = chunk_done × piece（磁盘态口径，
+    /// 不含在传 partial——与产品 recompute_downloaded 同构）；目录行聚合
+    /// （选中集，D109⑤）由渲染层按路径前缀派生；任务不存在/无快照 → 空表
+    /// （无列值）
     pub(crate) fn bt_progress_map(&self, tasks: &[Task]) -> Vec<(String, u64)> {
         let Some(id) = self.task_id else {
             return Vec::new();
@@ -260,14 +265,26 @@ impl Dialog {
         let Some(t) = tasks.iter().find(|t| t.id == id) else {
             return Vec::new();
         };
-        let mut remain = t.downloaded;
+        let pl = super::model::chunk_size(t.protocol).max(1);
+        let done = u64::from(t.chunk_done.min(super::model::chunk_total(t.total, pl)));
+        let mut off = 0u64;
         self.bt_prog_files
             .iter()
             .map(|f| {
-                let d = if f.selected {
-                    let take = remain.min(f.size);
-                    remain -= take;
-                    take
+                let start = off;
+                off += f.size;
+                let end = off;
+                let d = if f.selected && f.size > 0 && done > 0 {
+                    let p0 = start / pl;
+                    let p1 = (end - 1) / pl;
+                    let lo = p0.min(done - 1);
+                    let hi = (p1 + 1).min(done);
+                    (lo..hi)
+                        .map(|p| {
+                            let ps = p * pl;
+                            (ps + pl).min(end).saturating_sub(ps.max(start))
+                        })
+                        .sum()
                 } else {
                     0
                 };

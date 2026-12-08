@@ -1947,7 +1947,7 @@ mod ui_v170_tests {
     }
 
     #[test]
-    fn bt_progress_map_fills_selected_files_in_order() {
+    fn bt_progress_map_follows_done_piece_distribution() {
         let mut app = App::new();
         let bi = pick_bt_downloading(&app);
         let tid = app.tasks[app.filtered()[bi]].id;
@@ -1974,32 +1974,37 @@ mod ui_v170_tests {
             ];
         }
         let idx = app.tasks.iter().position(|t| t.id == tid).unwrap();
-        app.tasks[idx].downloaded = 120;
+        app.tasks[idx].chunk_done = 1;
         let d = app.dialog.as_ref().unwrap();
         let m = d.bt_progress_map(&app.tasks);
         assert_eq!(
             m,
             vec![
                 ("a.bin".to_string(), 100),
-                ("sub/b.bin".to_string(), 20),
+                ("sub/b.bin".to_string(), 50),
                 ("sub/c.bin".to_string(), 0),
             ],
-            "分配基准 = 打开时选中序依次灌满，未选恒 0（D109④）"
+            "done piece 前缀覆盖 ∩ 文件字节范围（几何交集，D109③），未选恒 0（D109④）"
         );
         let ti = app.tasks.iter().position(|t| t.id == tid).unwrap();
+        app.tasks[ti].chunk_done = 0;
         app.tasks[ti].downloaded = 1_000_000;
         let m = app.dialog.as_ref().unwrap().bt_progress_map(&app.tasks);
         assert_eq!(
-            m[2],
-            ("sub/c.bin".to_string(), 0),
-            "灌满选中文件后不再溢出未选文件（D109③）"
+            m[0],
+            ("a.bin".to_string(), 0),
+            "列值 = 磁盘态 done piece 口径，不随 downloaded 漂移（D109③ 同源对账）"
         );
+        assert_eq!(m[2], ("sub/c.bin".to_string(), 0), "未选文件恒 0（D109④）");
     }
 
     #[test]
     fn modify_dialog_tree_renders_progress_column_and_add_dialog_does_not() {
         let mut app = App::new();
         let bi = pick_bt_downloading(&app);
+        let tid = app.tasks[app.filtered()[bi]].id;
+        let ti = app.tasks.iter().position(|t| t.id == tid).unwrap();
+        app.tasks[ti].chunk_done = 99_999;
         app.selected = bi;
         app.open_modify_bt_dialog();
         let mut term = Terminal::new(TestBackend::new(120, 40)).unwrap();
@@ -2028,7 +2033,7 @@ mod ui_v170_tests {
         }
         assert!(
             rows.iter().any(|r| r.contains("100.0%")),
-            "分配首文件灌满 100.0%: {rows:?}"
+            "done 全满（chunk_done 钳制总块数）→ 目录/文件行 100.0%: {rows:?}"
         );
 
         app.dialog = None;
