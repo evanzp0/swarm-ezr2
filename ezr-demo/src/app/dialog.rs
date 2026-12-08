@@ -77,6 +77,11 @@ pub struct Dialog {
     /// 回贴光标会让滚动条"失效"（尤其光标停在最后一行时完全无法上滚）
     pub bt_follow: bool,
 
+    /// （仅 ModifyBt）打开时任务文件快照（含打开时勾选态）——修改对话框文件树
+    /// 「下载进度」列的分配基准（FR-02-03 v1.17/D109）：对话框内勾选为待确认
+    /// 编辑态，不影响该列（列值 = 磁盘态）；AddBt 无任务进度语义恒空
+    pub bt_prog_files: Vec<BtFile>,
+
     /// （仅 AddBt/ModifyBt）trackers 多行输入（可复用 MultiLineBuf 编辑模型：
     /// 与命令窗口文本框同构；Alt+Enter / kitty Shift+Enter 换行，Enter = 确认）
     pub trackers: MultiLineBuf,
@@ -241,6 +246,34 @@ impl Dialog {
             DialogKind::ModifyBt => 0,
             _ => 0,
         }
+    }
+
+    /// （仅 ModifyBt）文件树「下载进度」列数据（FR-02-03 v1.17/D109）：任务
+    /// downloaded 按打开时选中文件序（bt_prog_files 顺序）依次灌满——每文件
+    /// 灌满其 size 再灌下一文件，未选文件恒 0（FR-02-19 未选不落盘）；返回
+    /// (文件相对路径, 已下载字节) 平铺表，目录行聚合由渲染层按路径前缀派生；
+    /// 任务不存在/无快照 → 空表（无列值）
+    pub(crate) fn bt_progress_map(&self, tasks: &[Task]) -> Vec<(String, u64)> {
+        let Some(id) = self.task_id else {
+            return Vec::new();
+        };
+        let Some(t) = tasks.iter().find(|t| t.id == id) else {
+            return Vec::new();
+        };
+        let mut remain = t.downloaded;
+        self.bt_prog_files
+            .iter()
+            .map(|f| {
+                let d = if f.selected {
+                    let take = remain.min(f.size);
+                    remain -= take;
+                    take
+                } else {
+                    0
+                };
+                (f.path.clone(), d)
+            })
+            .collect()
     }
 }
 

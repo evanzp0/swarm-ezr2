@@ -32,6 +32,10 @@ pub struct TreeRow {
 
     /// 目录展开状态（▸ 收拢 / ▾ 展开）
     pub expanded: bool,
+
+    /// 下载进度（0.0–1.0；Some = 修改对话框渲染行尾「下载进度」列，
+    /// None = 无进度语义（添加对话框）不渲染该列；FR-02-03 v1.17/D109）
+    pub progress: Option<f64>,
 }
 
 /// `draw_tree_panel` 的渲染产物：调用方据此回填命中映射与滚动条几何。
@@ -100,6 +104,10 @@ pub fn draw_tree_panel(
     }
 
     // 文件树行（占满内容区全宽——滚动条在列表框右边框上；光标行整行 SEL_BG）
+    // 「下载进度」列（FR-02-03 v1.17/D109）：任一行携带进度即整列渲染（列
+    // 宽 6 = "100.0%"，右对齐于内容区行尾；尺寸列左移一位、与进度列 2 列
+    // 间隔；样式随尺寸列 DIM 族）；无进度语义（添加对话框）不占宽度
+    let show_prog = rows.iter().any(|r| r.progress.is_some());
     let mut row_rects = Vec::new();
     for vi in 0..visible.min(inner.height as usize) {
         let i = scroll + vi;
@@ -132,16 +140,24 @@ pub fn draw_tree_panel(
         };
         let head_w = crate::ui::w(&indent) + 4 + 1 + usize::from(snap.is_dir) * 2;
         let size_str = fmt_size(snap.size);
+        let prog_str = show_prog
+            .then(|| {
+                snap.progress
+                    .map(|p| format!("{:5.1}%", (p * 100.0).clamp(0.0, 100.0)))
+            })
+            .flatten();
+        let prog_w = prog_str.as_ref().map_or(0, |s| 2 + crate::ui::w(s));
         let name_disp = if snap.is_dir {
             format!("{}/", snap.name)
         } else {
             snap.name.clone()
         };
         let name_budget = content_w
-            .saturating_sub(head_w + crate::ui::w(&size_str))
+            .saturating_sub(head_w + crate::ui::w(&size_str) + prog_w)
             .max(4);
         let name = crate::ui::truncate(&name_disp, name_budget);
-        let pad = content_w.saturating_sub(head_w + crate::ui::w(&name) + crate::ui::w(&size_str));
+        let pad = content_w
+            .saturating_sub(head_w + crate::ui::w(&name) + crate::ui::w(&size_str) + prog_w);
         let mut spans = Vec::new();
         spans.push(Span::raw("  "));
         spans.push(Span::styled(indent.clone(), Style::default().fg(DIM2)));
@@ -174,6 +190,13 @@ pub fn draw_tree_panel(
             format!("{}{}", " ".repeat(pad), size_str),
             Style::default().fg(if is_cursor { Color::White } else { DIM }),
         ));
+        if let Some(ps) = prog_str {
+            spans.push(Span::raw("  "));
+            spans.push(Span::styled(
+                ps,
+                Style::default().fg(if is_cursor { Color::White } else { DIM }),
+            ));
+        }
         let mut para = Paragraph::new(Line::from(spans));
         if is_cursor {
             // 整行背景（含行尾空区），不再前置空格位移内容

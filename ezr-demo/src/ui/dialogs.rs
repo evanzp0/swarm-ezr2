@@ -716,20 +716,60 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: Dia
         let max = d.bt_row_count().saturating_sub(list_rows.max(1));
         d.bt_scroll = d.bt_scroll.min(max);
     }
-    // 行数据快照（避免与 app 可变借用冲突）
+    // 行数据快照（避免与 app 可变借用冲突）；修改对话框树行携带「下载进度」
+    // 列值（FR-02-03 v1.17/D109）：文件行 = bt_progress_map 按路径取已下载字节
+    // / 文件大小；目录行 = 子树文件已下载合计 / 子树大小合计（未选文件按 0，
+    // 未选不落盘）；添加对话框无任务进度语义不渲染该列（progress = None）
     let (tree_rows, bt_cursor, bt_scroll, sel_cnt, sel_bytes) = {
         let d = app.dialog.as_ref().unwrap();
+        let prog_map = if is_add {
+            Vec::new()
+        } else {
+            d.bt_progress_map(&app.tasks)
+        };
+        let dir_dl = |path: &str| -> u64 {
+            let prefix = format!("{path}/");
+            prog_map
+                .iter()
+                .filter(|(p, _)| p.starts_with(&prefix))
+                .map(|(_, d)| *d)
+                .sum()
+        };
+        let file_dl = |path: &str| -> u64 {
+            prog_map
+                .iter()
+                .find(|(p, _)| p == path)
+                .map(|(_, d)| *d)
+                .unwrap_or(0)
+        };
         let rows: Vec<crate::ui::tree::TreeRow> = d
             .bt_rows()
             .iter()
-            .map(|(_, n)| crate::ui::tree::TreeRow {
-                depth: n.depth,
-                is_dir: n.is_dir,
-                name: n.name.clone(),
-                size: n.size,
-                selected: n.selected,
-                partial: n.partial,
-                expanded: n.expanded,
+            .map(|(_, n)| {
+                let progress = if is_add {
+                    None
+                } else {
+                    let dl = if n.is_dir {
+                        dir_dl(&n.path)
+                    } else {
+                        file_dl(&n.path)
+                    };
+                    Some(if n.size > 0 {
+                        (dl as f64 / n.size as f64).clamp(0.0, 1.0)
+                    } else {
+                        1.0
+                    })
+                };
+                crate::ui::tree::TreeRow {
+                    depth: n.depth,
+                    is_dir: n.is_dir,
+                    name: n.name.clone(),
+                    size: n.size,
+                    selected: n.selected,
+                    partial: n.partial,
+                    expanded: n.expanded,
+                    progress,
+                }
             })
             .collect();
         let sel = d.bt_counts().0;

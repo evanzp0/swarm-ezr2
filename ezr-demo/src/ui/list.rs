@@ -228,12 +228,15 @@ pub(crate) fn task_lines(
                 l3.push(Span::raw("  -/-/-"));
             }
             l3.extend(share_spans(t));
-            if downloading {
+            if downloading && fmt_speed(t.speed) != "0 B/s" {
                 l3.push(Span::styled(
                     format!("  LT {}", fmt_eta(t.eta_secs())),
                     Style::default().fg(DIM),
                 ));
             } else {
+                // 零速 dash 臂（FR-02-38 v1.23/D108）：速度项显示为 0 B/s（含
+                // 速度恰为 0 与微小速度取整显示为 0）→ LT 显示 '-'，不再给出
+                // 不可信的预估时长（含原速度恰为 0 时的 "--:--" 形态）
                 l3.push(Span::raw("  LT "));
                 l3.push(dash.clone());
             }
@@ -249,7 +252,7 @@ pub(crate) fn task_lines(
                 l3.push(Span::raw("↓ "));
                 l3.push(dash.clone());
             }
-            if downloading && known {
+            if downloading && known && fmt_speed(t.speed) != "0 B/s" {
                 l3.push(Span::styled(
                     format!("  LT {}", fmt_eta(t.eta_secs())),
                     Style::default().fg(DIM),

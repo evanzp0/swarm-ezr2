@@ -1,74 +1,74 @@
 # 交接（handoff）
 
-> 流程：six-pack　当前节点：**six-pack/QA（20261207，⑱⑲ 待批裁决轮——操作者授权自裁，规格 v1.68 收口 + 遗留终态）——已完成**
-> 路径：specifier ✓ → coder ✓ → cleaner ✓ → architect ✓ → hardender ✓ → QA ✓ → coder（修改任务三 bug 修复轮）✓ → coder（BT 勾选分块视图修复轮）✓ → coder（HTTP 并发热调收敛轮）✓ → cleaner（chunk_done 收敛轮）✓ → architect（遗留清理轮）✓ → architect（测试基建迁移轮）✓ → hardender（20261205 变异加固轮）✓ → hardender（20261206 遗留清理轮，⑩软 Gherkin 收口）✓ → hardender（20261207 补杀收敛轮，⑪补杀 + ⑧深收敛）✓ → hardender（20261206 四件套执行层重建 + 漂移 348 格复判轮）✓ → specifier（20261206 遗留项收口轮，⑤⑬ 规格文字收口）✓ → specifier（⑭ mission 修订注记结案轮）✓ → hardender（⑯ 销项轮）✓ → QA（⑮ runner 同步 + ① 13-http-turbo 20 场景 runner 构建 + CRAP/DRY 终验轮）✓ → **QA（本轮，⑱⑲ 裁决 + 遗留终态）** ✓
-> 会话：six-pack-QA-20261207-ruling（上游交接 = handoff.md 历史总账 + 操作者 chat 指令「待批内容按代码目前的实现和合理性，你自行裁决，继续 QA 轮，解决遗留与待批」）
-> 环境：nightly 1.102.0-nightly（rust-toolchain.toml 钉定；rustup 双工具链在位）；bin 1445P/0F + clippy 0 + fmt clean + fixture 42P（上轮证据，rust 树位级等同）；13 套件 18P + 2S（上轮全量）+ 本轮受影响 2 用例复跑 P；PMD 7.29.0 重装（gh-proxy 2.1MB/s）
-> 本轮任务（操作者指令）：⑱（QA-HT-19 cap 值）+ ⑲（QA-HT-16 公式张力）按代码实现与合理性自行裁决；遗留受限项逐项复核销项；全程前台串行
+> 流程：six-pack　当前节点：**six-pack/specifier（20261208，操作者 UI 修订轮——mission v1.70：LT 零速 dash + 修改 BT 对话框下载进度列 + 按钮映射漂移修复，demo 同构落地）——已完成**
+> 路径：specifier ✓ → coder ✓ → cleaner ✓ → architect ✓ → hardender ✓ → QA ✓ → coder（修改任务三 bug 修复轮）✓ → coder（BT 勾选分块视图修复轮）✓ → coder（HTTP 并发热调收敛轮）✓ → cleaner（chunk_done 收敛轮）✓ → architect（遗留清理轮）✓ → architect（测试基建迁移轮）✓ → hardender（20261205 变异加固轮）✓ → hardender（20261206 遗留清理轮）✓ → hardender（20261207 补杀收敛轮）✓ → hardender（四件套执行层重建轮）✓ → specifier（遗留项收口轮）✓ → specifier（mission 修订注记结案轮）✓ → hardender（⑯ 销项轮）✓ → QA（runner 构建 + 终验轮）✓ → QA（⑱⑲ 裁决轮）✓ → **specifier（本轮，v1.70 UI 修订轮）** ✓
+> 会话：six-pack-specifier-20261208-ui-revision（上游交接 = handoff.md 历史总账 + 操作者指令「① http/bt 任务列表下载速度为 0 时 LT 显示 '-'；② BT 修改窗口 tree panel 末列新增『下载进度』；③ ezr-demo 实现上述 UI 与交互 + 修复 BT 修改窗口『取消』按钮失效 bug 并排查 http 修改窗口同病」；会话中途中断后由操作者指令「排查原因然后继续，刚才执行到：PTY 验证脚本前先看 MiniTerm harness 的网格语义」续跑）
+> 环境：stable 1.100.1（沙箱回收后 rustup 默认工具链；ezr-demo 无 toolchain 钉定，构建/单测/clippy 全部 stable 通道验证；产品端 ezr 的 nightly 钉定归 coder 轮环境）
+> 本轮任务定性：specifier 会话按操作者显式指令直接落地 ezr-demo（历轮先例：demo 源码 + docs 设计规范 + PTY 验证 + 规格/QA/mission 同步），**产品端 ezr 实现归下一 coder 轮**。
 
 ## 一、产物历史完成情况
 
 ### 项目与需求
-- ezr：Rust TUI 下载器。需求权威 = `mission.md`（v1.69）+ `mission/phase-05.md`（v1.6）+ `mission/phase-01.md`；ezr 不做旧版本兼容沿袭（操作者重申）。
-- 本轮任务：⑱⑲ 待批项裁决（操作者授权 QA 按「代码目前的实现和合理性」自行裁决）——两项均为 **实现维持零改动、features/qa 规格表述收口**；遗留受限项终态复核。
+- ezr：Rust TUI 下载器（HTTP 动态分段引擎 + BT 引擎 + TUI）。需求权威 = `mission.md`（**v1.70**）+ `mission/phase-05.md`（v1.6）+ `mission/phase-02.md`（**v1.26**）+ `mission/phase-01.md`（v1.59）；ezr 不做旧版本兼容（操作者钦定沿袭）。
+- 本轮新增需求三层归位：FR-02-38 v1.23（LT 零速 dash，D108）、FR-02-03 v1.17（修改 BT 对话框文件树「下载进度」列，D109）、D110（按钮命中映射 demo 漂移修复，规格语义零改动）。
 
 ### 产物总账
 | 节点 | 产物 | 完成情况 | 验证状态 |
 |---|---|---|---|
-| （历轮至 QA ⑮+① 终验轮） | 规格三层 + 产品端实现 + 四轮 bug 修复 + 测试基建迁移 + 变异加固（263 体差分）+ ⑨⑪补杀 + ⑧mock fixture 四单源收敛 + ⑫四件套执行层重建 + 漂移 348 格复判 + ⑤⑬⑭ 规格与 mission 文字收口 + ⑯ 三锚重推 + 20 场景 runner 交付 | 已交付（历轮 handoff 归档） | bin 1445P/0F + clippy 0 + 软变异 352/352/0/0 + bb test 51 断言 + 13 套件全量 18P + 2S |
-| **QA 裁决轮（本轮，20261207）** | ① ⑲ 裁决落地：features/13 v1.68（场景 16 公式改述「初始并发拨号上界」+ planner 懒增长收窄注记）+ qa/13 v1.68 同步 + runner docstring + notes/testing.md；② ⑱ 裁决落地：features/13 v1.68（场景 19 学习上限语义增注：= 被拒时刻在收连接数，拓扑敏感实测 3；例列 cap = fixture 拒绝阈值）+ qa/13 v1.68 同步 + runner docstring + notes/testing.md；③ 遗留终态复核（⑰⑦②④⑥，见下）；④ PMD 重装 + CPD 双语言复扫；⑤ notes/environment.md PMD 条目漂移更新 | 已交付 | QA-HT-16 P（17.2s）+ QA-HT-19 P（77.3s）；python CPD 68 组与基线精确一致、修订面零克隆；rust CPD 252 组（csv 253 行含表头，与历轮「253」差 1 = 行/组计数约定，树位级等同） |
+| （历轮至 QA ⑱⑲ 裁决轮） | 规格三层 + 产品端实现 + 四轮 bug 修复 + 测试基建迁移 + 变异加固（263 体差分）+ runner 交付 + ⑱⑲ 规格表述收口 | 已交付（历轮 handoff 归档） | bin 1445P/0F + clippy 0 + 软变异 352/352/0/0 + 13 套件 18P + 2S |
+| **specifier（本轮，20261208）** | ① mission.md v1.70 + phase-02 v1.26（FR-02-38 v1.23 / FR-02-03 v1.17 / D108–D110 登记）；② features/09-bt-engine v1.56（场景 21 LT dash）+ features/01-tui-display v1.53（场景 02 HTTP 臂）+ features/08-modify-bt v1.53（场景 14 新增 + D110 注记）+ features/07-add-bt v1.53 注记（添加框不渲染列）；③ qa/09 v1.56 + qa/01 v1.53 + qa/08 v1.53（QA-MB-14 新增）+ qa/07 注记；④ ezr-demo 同构落地（ui/list.rs 两臂 LT dash + ui/tree.rs/ui/dialogs.rs/app/dialog.rs 进度列 + app/dialogs.rs 按钮映射 + ui_v170_tests 单测 4 项）；⑤ docs 设计规范 v1.70（头部注 + §5.2/§6.9/§6.10）+ README 变更记录 49；⑥ PTY scripts/verify_v170.py（30 项） | 已交付 | demo 单测 **95P/0F** + clippy 0 + fmt clean；PTY verify_v170 **30/30** + 回归 v153/v167/v168 全过（v166 5 项失败 = v1.67 改判后历史遗留，基线对比确证与本轮无关） |
 
-### 裁决记录（⑱⑲ 终态，操作者授权自裁）
-- **⑲ 裁决：实现维持，规格表述修订（features/13 v1.68）**。依据：`planner::initial_connections = min(并发, ⌈size/64KiB⌉)（至少 1）` 与 phase-05 FR-05-01 原文**逐字一致**，planner/tests.rs 两组单测钉定边界与单调性；不可切分臂收窄非产品缺陷，而是 planner assign 语义的自然结果（worker.rs:51-54——assign 无工作即退、**拨号前**退出零请求，fixture 证据 = HT-16 不可切分臂全程恰 1 请求）。合理性：坡道公式本义 = 拨号资源上界（小文件不开满并发），实际并发由 planner 工作量决定——「上界」与「有效并发」两个量纲并存自洽；歧义仅存在于 features 层例列（conns_cap=1 与公式 4 并存同场景），修订措辞而非改代码为正解。修订内容：Then 句改述「初始并发拨号上界」+ 注记懒增长收窄（可切分臂首波到达数 = 上界；不可切分臂无工作坡道连接拨号前退出、fixture 零额外请求，有效初始并发 = conns_cap = 1）。
-- **⑱ 裁决：实现维持，规格表述修订（features/13 v1.68）**。依据：`HostLimits::refused` 语义 = cap := 被拒时刻在收连接数（max(1) 下限）+ 在收数上浮修正，与 phase-05 FR-05-07 原文（「被拒时记录『被拒时在收连接数』为上限候选」「上限随在收数上浮修正」）**逐字一致**，hosts.rs 单测 `refusals_teach_the_most_that_worked` 钉定（含 working=3 上浮断言）。合理性：学「实际成功过的最大并发」比镜像 fixture 拒绝阈值更稳健——不会学到低于已证可行的值（MDM 同源语义）；规格例列 cap=2 把「fixture 拒绝阈值」与「引擎学习值」混同，学习值拓扑敏感（本 fixture 拓扑 = 探测流持续在收 + 坡道竞速 → 实测 3）。修订内容：Then 句增注学习上限语义与实测值口径，Retired{host, cap} 记号中 cap 注明 = 学习上限；runner 断言（rejected==2 / steady≤3 / peak2≤3）与实现口径一致，零改动。
-
-### 遗留受限项（终态）
-- **② CPD 存量口径（终态刷新）**：本轮实测 rust 252 组（csv 253 行含表头；历轮「253」与本次差 1 属行数/组数计数约定，rust 树经 mtime 证明位级等同上轮，无克隆增减）+ **python 68 组与基线精确一致**；修订面 suite_http_turbo.py 在 python 克隆表中**零命中**；download.rs↔flow.rs 1 组 MDM 期存量不变。
-- **④ 单流降级路径不感知代理热切（维持登记）**：不变，实际影响面 ≈ 0。与 feature v1.39 自洽：场景 03 前提为「多块文件」，不覆盖单流臂——登记性质为等价缺口备忘非缺陷。
-- **⑥ handoff 总账自洽纪律（维持有效）**：总账数字必须能从分项明细复算自洽。
-- **⑦ supervise comp=9 / worker 退场区 CRAP（维持登记，证据沿袭）**：本轮 rust 树位级等同上轮（mtime 证明：project/ezr/src 无文件新于上轮归档包）→ 上轮 CRAP 证据原样沿袭（行覆盖 95.2%，锚 mouse.rs:178=77.09 恒等，fresh() 13.75，无新热点）；llvm-cov 两段 ≥580s×2 重跑对零改动树零信息增益，本轮不重跑（诚实声明，非跳过）。
-- **⑰ HT-10 稀疏 S（维持登记，口径精确化）**：沙箱 fs（非 ntfs3）上产品走 FR-05-10 规格内回退链——mark_sparse（ntfs3 xattr）失败 → fs2 posix_fallocate **全额物理分配** → set_len，du 立即满额 = **规格内现象非缺陷**（fs2 源码 posix_fallocate 核证；单测 mark_sparse_on_ext4_is_rejected_gracefully 钉定优雅回退）。**升 P 前提精确化**：仅在稀疏标记可成功的 fs（Linux ntfs3 / Windows NTFS，或回退链上 du 能反映稀疏的 fs）复跑自动升 P；ext4/overlayfs 桌面环境复跑仍为 S（du 满额属规格内回退行为）。qa/13 QA-HT-10 内嵌判据「若文件系统不支持稀疏则记 S」口径已覆盖，无需改动。
-- 已销项归档：③测试基建迁移；⑤QA-MT-03 绕过（⑮ 随 v1.39 直测销项）；⑬QA-DE-09；⑭mission 观察项；⑯APS 环境重建；①13-http-turbo runner 欠账；**⑱⑲（本轮随裁决落地销项）**。
+### 遗留受限项（当前有效）
+- **② CPD 存量口径（沿袭）**：rust 252 组（download.rs↔flow.rs 1 组 MDM 期存量）+ python 68 组与基线一致；本轮修订面（demo 源码/规格/QA）不在 CPD 扫描语义面（产品 ezr 树零改动）。
+- **④ 单流降级路径不感知代理热切（沿袭登记）**：不变，实际影响面 ≈ 0。
+- **⑦ supervise comp=9 / worker 退场区 CRAP（沿袭登记）**：产品树零改动，证据沿袭。
+- **⑰ HT-10 稀疏 S（沿袭登记）**：口径不变（沙箱 fs 规格内回退链）。
+- **NEW：verify_v166.py 断言过期（登记性）**：5 项失败（A2/A4/B1/D1/E1）= v1.67 轮 min_split 默认 12→1024 改判后 v166 脚本仍断言「块大小 12 KiB」形态；本轮以 git stash 基线对比确证改动前即失败、与本轮改动面无关。该脚本已过期（v1.67 起不再作回归载体），后续轮回归载体 = v167/v168/v170 + verify_ezr；是否重写 v166 归操作者裁量（S 级，不阻塞）。
+- 已销项归档：历轮各项（见归档包 handoff）；本轮无新增 blocked 事项。
 
 ### 实现定义值登记（累计覆盖为最新全量）
-- D95–D107 沿袭有效（操作者否决窗口开放）。本轮无新增 D 值：产品行为面零改动（⑱⑲ 裁决均为规格表述收口，实现语义即 phase-05 FR-05-01/FR-05-07 原文）。
+- **D108（本轮，可回退）**：LT 零速 dash 显示口径 = 按**显示层**判定（fmt_speed 显示为 "0 B/s" 即 dash，覆盖速度恰 0 与微小速度取整为 0 两形态；不按原始 f64 比较——0.4 B/s 与 0.0 同臂）。
+- **D109（本轮，可回退）**：①添加对话框不渲染进度列（无任务进度语义，progress = None 不占宽度）；②列值 = 磁盘态（打开时 downloaded 分配，对话框内勾选编辑不影响，确认后才按新勾选集落盘）；③分配基准 = downloaded 按**打开时**选中文件序依次灌满（每文件灌满其 size 再灌下一文件）；④未选文件恒 0（FR-02-19 未选不落盘），灌满选中文件后不溢出未选文件；⑤目录行 = 子树文件已下载合计 ÷ 子树大小合计；⑥progress 列宽 6（"100.0%"）、与尺寸列 2 列间隔、样式随尺寸列 DIM 族；任一行携带进度即整列渲染。
+- **D110（本轮，可回退）**：按钮命中映射以**渲染 idx 为准**（添加 9 立即下载/10 仅添加/11 取消；修改 7 确定/8 取消）——激活映射与之同源对齐；HTTP 添加（7/8/9）与修改（5/6）映射同源核证无同病；产品端映射已是现行焦点表，本轮属 demo 侧漂移修复。
+- D95–D107 沿袭有效（操作者否决窗口开放）。
 
 ## 二、当前产出情况
 
-### 本会话产物清单（20261207 QA 裁决轮）
-1. **`features/13-http-turbo.feature` v1.68**：v1.68 修订注（裁决轮口径 + 授权来源）+ 场景 16 Then 句改述（拨号上界 + 懒增长收窄）+ 场景 19 Then/And 句增注（学习上限语义、例列 cap = fixture 拒绝阈值、Retired cap = 学习值）。
-2. **`qa/13-http-turbo-qa.md` v1.68 同步**：v1.68 同步注 + QA-HT-16/QA-HT-19 判据列同步修订（与 features/13 同轮同口径）。
-3. **`qa/runners/suite_http_turbo.py`**：_case_16/_case_19 docstring 更新为「已裁决」口径（断言零改动）。
-4. **`notes/testing.md`**：两处登记语随裁决收口（产品缺口② cap 语义、拨号经济学 HT-16 公式注记）。
-5. **`notes/environment.md`**：PMD 下载条目漂移更新（gh-proxy 2.1MB/s 单段直拉 + 解压目录名陷阱）。
-6. **PMD 7.29.0 重装**（.tools/pmd-bin-7.29.0，zip 完整性探针 + chmod 启动器）。
+### 本会话产物清单（20261208 UI 修订轮）
+1. **ezr-demo 源码（6 文件）**：ui/list.rs（两臂 LT 零速 dash——显示口径判定 + dash 臂注释）、ui/tree.rs（TreeRow.progress 字段 + 行尾右对齐百分比列渲染 + 名称预算让位）、ui/dialogs.rs（修改对话框树行携带列值：文件行/目录行聚合 + 添加框 progress=None）、app/dialog.rs（bt_prog_files 快照字段 + bt_progress_map 分配函数）、app/dialogs.rs（dlg_activate_add_bt 9/10/11 + dlg_activate_modify_bt 7/8 同源对齐）、ui/mod.rs（ui_v170_tests 单测 4 项，模块名由 ui_v169_tests 更名对齐轮次）。
+2. **PTY scripts/verify_v170.py（新增）**：A 臂 LT 零速 dash 两臂拨号窗实证（11 项：BT/HTTP 基线 + 零速 dash + 无 --:-- + 回时长不粘滞）+ B 臂进度列（修改框行尾百分比/100.0%/非 100%/勾选列在位 + 添加框无列 11 项）+ C/D 臂按钮映射鼠标点击（取消=关窗、确定=确认链 toast、HTTP 同病排查 8 项），30 项全过。脚本含本轮 harness 坐标空间修正（raw_rows 定位/取值断言/双向导航/腾槽编排——经验已沉淀 notes/testing.md）。
+3. **docs 设计规范**：头部 v1.70 修订注（D108–D110 四段）+ §5.2 两臂 LT dash 口径 + §6.9 按钮焦点 9/10/11 对齐与进度列归属说明 + §6.10 进度列规格与焦点表修正（0 文件树/1 并发/2·3 限速/4 代理/5 按顺序下载/6 trackers/7·8 按钮，陈旧 4·5/6·7 引用清退）。
+4. **规格面**：features/09-bt-engine v1.56（v1.56 修订注 + 场景 21 LT dash 判据）、features/01-tui-display v1.53（v1.53 修订注 + 场景 02 表格行注记）、features/08-modify-bt v1.53（v1.53 修订注 + 场景清单 14 行 + 场景 14 新增）、features/07-add-bt v1.53 注记（不渲染列同源口径）。
+5. **QA 面**：qa/09-bt-engine-qa v1.56（QA-BE-21 注记）、qa/01-tui-display-qa v1.53（QA-TD-02 注记）、qa/08-modify-bt-qa v1.53（QA-MB-14 新增 + 对应规格行 13→14 场景 + D110 注记）、qa/07-add-bt-qa 注记（QA-AB-01 缺席判据）。
+6. **mission**：mission.md 标题 v1.70 + v1.70 条目（三需求 + D108–D110 + 归位索引）；mission/phase-02.md v1.26 修订注 + FR-02-03 行内 v1.17 注记 + FR-02-38 行内 v1.23 注记。
+7. **README**：变更记录第 49 条（本轮四段）。
+8. **经验沉淀**：notes/testing.md 追加「MiniTerm PTY 断言的坐标空间混用三坑 + 零速拨号窗/槽位饿死编排 + 导航定位」（宪法第三章）。
 
 ### 验证证据（交接四要素①：本地验证命令清单，按序，cwd = swarm 根，前台串行）
 | 序 | 验证项 | 结果 | 命令 |
 |---|---|---|---|
-| 0 | 工具链 | nightly 1.102.0-nightly（rust-toolchain.toml 钉定，双工具链在位） | `rustup show`（project/ezr 内） |
-| 1 | 二进制重建（target/ 已被上轮 complete 清理） | 2m04s 零警告 | `cargo build --bin ezr --bin ezr-fixture`（CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0） |
-| 2 | QA-HT-16（⑲ 裁决面） | P（17.2s） | `(cd project/qa/runners && QA_ONLY=QA-HT-16 python3 suite_http_turbo.py)` |
-| 3 | QA-HT-19（⑱ 裁决面） | P（77.3s） | `(cd project/qa/runners && QA_ONLY=QA-HT-19 python3 suite_http_turbo.py)` |
-| 4 | CPD rust | 252 组 / 修订面零命中 | `pmd cpd -d project --language rust --minimum-tokens 70 --format csv`（PMD 7.29.0） |
-| 5 | CPD python | 68 组 = 基线精确一致 / suite_http_turbo.py 零命中 | `pmd cpd -d project --language python --minimum-tokens 70 --format csv` |
-| 6 | rust 树位级等同证明 | src 无文件新于上轮归档 | `find project/ezr/src -newer <上轮归档.tar.gz> -type f`（空输出） |
+| 1 | demo 单测 | 95P/0F | `(cd ezr-demo && cargo test --quiet)` |
+| 2 | demo clippy | 0 警告 | `(cd ezr-demo && cargo clippy --quiet --all-targets)` |
+| 3 | demo fmt | clean | `(cd ezr-demo && cargo fmt --check)` |
+| 4 | release 构建 | 零警告 | `(cd ezr-demo && CARGO_INCREMENTAL=0 cargo build --release --quiet)` |
+| 5 | 本轮 PTY | 30/30 | `(cd ezr-demo && python3 scripts/verify_v170.py)` |
+| 6 | 回归 v153/v167/v168 | 全过 | `(cd ezr-demo && python3 scripts/verify_vXXX.py)` |
+| 7 | v166 基线对比 | 改动前即 5 项失败（历史遗留确证） | git stash → verify_v166 → stash pop |
 
 ### 对账口径
-- 13 套件总账 = 上轮全量 18P + 2S（0F）不变；本轮受影响 2 用例（HT-16/HT-19）单测复跑均 P——总账与分项复算自洽。
-- 产品面零改动：bin 1445P/0F + clippy 0 + fmt clean + fixture 42P 沿袭上轮证据（rust 树位级等同，mtime 证明），本轮不重跑（重跑对零改动树零信息增益，诚实声明）。
-- 规格面改动仅 features/13 + qa/13 两文件（v1.68 表述收口），其余 20 个 features 文件与 12 份 qa 规程 pristine；mission.md / mission/ 零改动（QA 只读纪律）。
-- CPD python 68 组与基线**精确一致** = 修订面零克隆的直接证据；rust 252 组与历轮「253」差 1 = 行/组计数约定（csv 行含表头），树位级等同无克隆增减。
+- demo 单测 95P = 历轮 91P + 本轮 ui_v170_tests 4 项；无跳过。
+- PTY 总账 = v170 30P + v153 全过 + v167 全过 + v168 全过 + v166 5F（过期断言登记，基线确证非本轮引入）。
+- 产品端 ezr 树零改动（本轮全部改动面 = ezr-demo + project/{features,qa,mission} + notes）——bin 1445P/0F 等产品证据沿袭 20261207 轮。
 
 ### 交接四要素②③④（沿袭口径重申）
-- ② 会话运行时产物：CPD csv（.work/tmp/qa-cpd-rust.csv / qa-cpd-python.csv）为会话级度量证据，complete 随会话清除；复现命令见验证证据表。PMD 重装落位 .tools/pmd-bin-7.29.0（跨会话工具缓存）。
-- ③ 13 套件分批复跑口径：`QA_ONLY=QA-HT-01,...`（逗号点名）——全量单命令超沙箱 10min 前台窗，分批与 RB/TP 套件同款。
-- ④ 等价突变体清单沿袭不变（FILTERED 17 = equivalence-filter.json 单源承载；本轮零规格语义改动，仅表述收口）。
+- ② 会话运行时产物：/tmp/vv_*.log 回归日志、/tmp/v170-fixture.torrent 会话级临时件，complete 随会话清除；复现命令见验证证据表。
+- ③ PTY 验证串行口径：脚本间无并发；单脚本内自带等待/轮询。
+- ④ 等价突变体清单沿袭不变（FILTERED 17 = equivalence-filter.json 单源承载；本轮规格语义新增 = D108–D109 判据面，产品树零改动，APS 不适用本轮）。
 
 ### 待办与待批（未决项）
-- **无**。⑱⑲ 已随本轮裁决落地销项；⑰⑦②④ 均为登记性受限项（终态见遗留清单），无 blocked 事项。
-- 操作者指令「遗留与待办在 CHAT 详述」的答复：两项裁决理由与遗留终态已在本 CHAT 答复与 handoff 本节同步详述。
+- **无**。本轮三项需求 + 附带 bug 修复全部闭环（规格/规格 QA/mission/demo/docs/PTY/单测七层账目齐平）。
+- 操作者指令「遗留与待办在 CHAT 详述」的答复：v166 过期断言（登记性，S 级）与 D108–D110 否决窗口（开放）已在上文与 CHAT 答复详述；产品端实现归下一 coder 轮属流程正常移交非待办。
 
 ### 移交建议
-- six-pack 链（specifier → coder → cleaner → architect → hardender → QA）全部走完，⑱⑲ 待批项清零、遗留全部收敛为登记性终态：规格、实现、加固、终验四层账目齐平，**工作流完结**。
+- **产品端 ezr 实现归下一 coder 轮**（沿 v1.53+ 先例）：LT 零速 dash（产品 task_lines 同构——注意 D108 显示层口径）+ 修改 BT 对话框文件树「下载进度」列（D109 分配基准/磁盘态口径）+ LT/进度列相关产品单测与 QA runner 断言；按钮映射产品端已是正确焦点表（20261204 轮已修，无需改动）。
 - 如续跑新需求：按宪法「不自动流转」，由操作者显式 `bin/swarm begin <工作流>/<角色>` 开新会话（上游交接 = 本 handoff）。

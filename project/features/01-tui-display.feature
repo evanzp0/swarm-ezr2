@@ -74,6 +74,13 @@
 # 新增标志缩写说明 5 条目（标志 D / d、标志 U / u、标志 O / I、标志 K、标志 ?——qBt Peers
 # Flags 图例口径，语义见 09-bt-engine-18 判定表）；帮助内容总行数 75→80（组标题 12 + 条目 68）；
 # 其余组与窗口形态/交互不变。ezr-demo 帮助窗口同构同步（coder 轮承接）。
+# v1.53 修订注（操作者修订轮指令 20261208「LT 显示优化：当 http/bt 任务列表中下载任务的下载
+# 速度为 0 时，LT 值直接显示为 '-'，而不是显示成一个很大的时间」——phase-01 零新 FR、phase-02
+# v1.26 FR-02-38 v1.23/D108，本文件承载 HTTP 臂）：①场景 02 信息行判据修订——HTTP 下载中且
+# 显示速度 "0 B/s"（速度恰 0 与微小速度取整显示为 0 同臂）→ LT 显 "-"（原速度恰 0 的 "--:--"
+# 与微小速度的巨大时长形态退役）；已暂停/非下载中臂 " LT -" 与未知尺寸臂 " LT -" 不变；
+# ②ezr-demo 同构修改由本轮 specifier 会话按操作者显式指令直接落地（ui/list.rs 两臂 + docs 设计
+# 规范 + PTY verify_v170.py 两臂拨号窗实证 + ui_v170_tests 单测），产品端 ezr 实现归下一 coder 轮。
 # v1.52 修订注（操作者裁决落实 20261113「LT: http和 BT 下载任务都是做 '剩余时间→LT' 这样的改动；
 # share_ratio_gt 允许小数保留1位小数；SR 作用于做种/下载两臂同构；tracker 值未知时括号段省略」；
 # v1.53 轮合成闸门 B + D75–D79 否决窗口关闭，phase-01 v1.53/phase-02 v1.22，FR-02-38 v1.22/D77② 扩面）：
@@ -147,7 +154,7 @@ Feature: 01-tui-display TUI 展示与交互（基线沿用 + 真实数据）
     Examples:
       | state   | file        | info_pattern                                        | total_size |
       | 等待中  | queue1.bin  | 排队第 N 位 · 等待空闲下载槽位                      | <size>     |
-      | 下载中  | active1.bin | ↓ <speed> LT <eta>                                  | <size>     |
+      | 下载中  | active1.bin | ↓ <speed> LT <eta>（速度 0 B/s → LT -，v1.53）      | <size>     |
       | 已暂停  | paused1.bin | ↓ - LT -                                            | <size>     |
       | 已失败  | failed1.bin | 重试 N/5 · Ns 后重试（或「不自动重试」「已达上限」）| <size>     |
       | 已完成  | done1.bin   | （校验情况 · 如「SHA-256 校验成功」或「无校验」）   | <size>     |

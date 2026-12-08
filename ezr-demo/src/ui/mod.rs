@@ -1733,3 +1733,323 @@ mod phase5_sync_tests {
         assert!(s.contains("已达上限"), "达上限 → 已达上限: {s}");
     }
 }
+
+#[cfg(test)]
+mod ui_v170_tests {
+    use ratatui::{backend::TestBackend, Terminal};
+
+    use super::*;
+    use crate::app::{BtFile, DialogKind, TaskState};
+
+    fn flatten_lines(lines: &[ratatui::text::Line<'static>]) -> Vec<String> {
+        lines
+            .iter()
+            .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect())
+            .collect()
+    }
+
+    fn mouse_down_up(app: &mut App, col: u16, row: u16) {
+        use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+        let mev = |kind: MouseEventKind, col: u16, row: u16| MouseEvent {
+            kind,
+            column: col,
+            row,
+            modifiers: KeyModifiers::empty(),
+        };
+        app.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), col, row));
+        app.on_mouse(mev(MouseEventKind::Up(MouseButton::Left), col, row));
+    }
+
+    fn pick_bt_downloading(app: &App) -> usize {
+        app.filtered()
+            .iter()
+            .position(|&i| {
+                app.tasks[i].protocol.is_bt() && app.tasks[i].state == TaskState::Downloading
+            })
+            .expect("演示数据含下载中 BT 任务")
+    }
+
+    fn pick_http_downloading_known(app: &App) -> usize {
+        app.filtered()
+            .iter()
+            .position(|&i| {
+                !app.tasks[i].protocol.is_bt()
+                    && app.tasks[i].state == TaskState::Downloading
+                    && app.tasks[i].size_known()
+            })
+            .expect("演示数据含尺寸已知的下载中 HTTP 任务")
+    }
+
+    #[test]
+    fn lt_dash_when_displayed_speed_is_zero() {
+        let app = App::new();
+
+        let bi = pick_bt_downloading(&app);
+        let mut t = app.tasks[app.filtered()[bi]].clone();
+        t.speed = 0.0;
+        let l3 = &flatten_lines(&list::task_lines(&t, false, 160, 0, 0))[2];
+        assert!(
+            l3.contains("↓ 0 B/s"),
+            "下载中速度恰为 0 显示 0 B/s: {l3:?}"
+        );
+        assert!(l3.contains(" LT -"), "零速 LT 显示 dash（D108）: {l3:?}");
+        assert!(!l3.contains("--:--"), "零速不再显示 --:--: {l3:?}");
+
+        t.speed = 0.4;
+        let l3 = &flatten_lines(&list::task_lines(&t, false, 160, 0, 0))[2];
+        assert!(
+            l3.contains("↓ 0 B/s") && l3.contains(" LT -"),
+            "微小速度取整显示为 0 → LT dash（D108 显示层口径）: {l3:?}"
+        );
+
+        t.speed = 500_000.0;
+        let l3 = &flatten_lines(&list::task_lines(&t, false, 160, 0, 0))[2];
+        let lt = l3.split(" LT ").nth(1).expect("LT 项在位");
+        assert!(
+            lt.chars().next().is_some_and(|c| c.is_ascii_digit()),
+            "正常速度 LT 仍显示预估时长: {l3:?}"
+        );
+
+        let hi = pick_http_downloading_known(&app);
+        let mut h = app.tasks[app.filtered()[hi]].clone();
+        h.speed = 0.0;
+        let l3 = &flatten_lines(&list::task_lines(&h, false, 160, 0, 0))[2];
+        assert!(
+            l3.contains("↓ 0 B/s") && l3.contains(" LT -") && !l3.contains("--:--"),
+            "HTTP 零速臂同口径（D108）: {l3:?}"
+        );
+        h.speed = 0.4;
+        let l3 = &flatten_lines(&list::task_lines(&h, false, 160, 0, 0))[2];
+        assert!(l3.contains(" LT -"), "HTTP 微小速度取整 → LT dash: {l3:?}");
+        h.speed = 500_000.0;
+        let l3 = &flatten_lines(&list::task_lines(&h, false, 160, 0, 0))[2];
+        let lt = l3.split(" LT ").nth(1).expect("LT 项在位");
+        assert!(
+            lt.chars().next().is_some_and(|c| c.is_ascii_digit()),
+            "HTTP 正常速度 LT 不变: {l3:?}"
+        );
+
+        let ui = app
+            .tasks
+            .iter()
+            .position(|t| {
+                t.state == TaskState::Downloading && !t.protocol.is_bt() && !t.size_known()
+            })
+            .expect("演示数据含尺寸未知的下载中 HTTP 任务");
+        let mut u = app.tasks[ui].clone();
+        u.speed = 500_000.0;
+        let l3 = &flatten_lines(&list::task_lines(&u, false, 160, 0, 0))[2];
+        assert!(
+            l3.contains(" LT -"),
+            "尺寸未知 LT dash 臂不受速度影响（既有口径）: {l3:?}"
+        );
+    }
+
+    #[test]
+    fn modify_bt_dialog_buttons_map_to_current_focus_table() {
+        let mut app = App::new();
+        let bi = pick_bt_downloading(&app);
+        let tid = app.tasks[app.filtered()[bi]].id;
+        app.selected = bi;
+        app.open_modify_bt_dialog();
+        assert!(
+            matches!(app.dialog.as_ref().unwrap().kind, DialogKind::ModifyBt),
+            "前置：修改任务：BT 对话框已打开"
+        );
+        let mut term = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        term.draw(|f| draw(f, &mut app)).unwrap();
+
+        let cr = app
+            .dlg_btn_rects
+            .iter()
+            .find(|(_, i)| *i == 8)
+            .map(|(r, _)| *r)
+            .expect("取消按钮矩形在位（idx 8 = 现行焦点表）");
+        let (cx, cy) = (cr.x + cr.width / 2, cr.y);
+        mouse_down_up(&mut app, cx, cy);
+        assert!(
+            app.dialog.is_none(),
+            "取消按钮点击 = 关窗无操作（D110 修复）"
+        );
+
+        app.selected = app
+            .filtered()
+            .iter()
+            .position(|&i| app.tasks[i].id == tid)
+            .expect("任务仍在原页签");
+        app.open_modify_bt_dialog();
+        term.draw(|f| draw(f, &mut app)).unwrap();
+        let or_ = app
+            .dlg_btn_rects
+            .iter()
+            .find(|(_, i)| *i == 7)
+            .map(|(r, _)| *r)
+            .expect("确定按钮矩形在位（idx 7 = 现行焦点表）");
+        let (ox, oy) = (or_.x + or_.width / 2, or_.y);
+        mouse_down_up(&mut app, ox, oy);
+        assert!(
+            app.toast
+                .as_deref()
+                .unwrap_or_default()
+                .contains("BT 任务已更新"),
+            "确定按钮点击 = 确认链生效（修复前误关窗不落库）: {:?}",
+            app.toast
+        );
+        assert!(app.dialog.is_none(), "确认后对话框关闭");
+    }
+
+    #[test]
+    fn add_bt_dialog_buttons_map_to_current_focus_table() {
+        let mut app = App::new();
+        let before = app.tasks.len();
+        app.open_add_bt_dialog_with("/srv/torrents/demo-set.torrent");
+        assert!(
+            matches!(app.dialog.as_ref().unwrap().kind, DialogKind::AddBt),
+            "前置：添加任务：BT 对话框已打开"
+        );
+        let mut term = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        term.draw(|f| draw(f, &mut app)).unwrap();
+
+        let cr = app
+            .dlg_btn_rects
+            .iter()
+            .find(|(_, i)| *i == 11)
+            .map(|(r, _)| *r)
+            .expect("取消按钮矩形在位（idx 11 = 现行焦点表）");
+        let (cx, cy) = (cr.x + cr.width / 2, cr.y);
+        mouse_down_up(&mut app, cx, cy);
+        assert!(
+            app.dialog.is_none(),
+            "取消按钮点击 = 关窗无操作（D110 同因修复）"
+        );
+        assert_eq!(app.tasks.len(), before, "取消不落任务");
+
+        app.open_add_bt_dialog_with("/srv/torrents/demo-set.torrent");
+        term.draw(|f| draw(f, &mut app)).unwrap();
+        let ar = app
+            .dlg_btn_rects
+            .iter()
+            .find(|(_, i)| *i == 10)
+            .map(|(r, _)| *r)
+            .expect("仅添加按钮矩形在位（idx 10 = 现行焦点表）");
+        let (ax, ay) = (ar.x + ar.width / 2, ar.y);
+        mouse_down_up(&mut app, ax, ay);
+        assert_eq!(
+            app.tasks.len(),
+            before + 1,
+            "仅添加按钮点击 = 落任务（修复前误关窗）"
+        );
+        assert!(
+            app.toast.as_deref().unwrap_or_default().contains("已暂停"),
+            "仅添加 toast（暂停态）: {:?}",
+            app.toast
+        );
+    }
+
+    #[test]
+    fn bt_progress_map_fills_selected_files_in_order() {
+        let mut app = App::new();
+        let bi = pick_bt_downloading(&app);
+        let tid = app.tasks[app.filtered()[bi]].id;
+        app.selected = bi;
+        app.open_modify_bt_dialog();
+        {
+            let d = app.dialog.as_mut().unwrap();
+            d.bt_prog_files = vec![
+                BtFile {
+                    path: "a.bin".to_string(),
+                    size: 100,
+                    selected: true,
+                },
+                BtFile {
+                    path: "sub/b.bin".to_string(),
+                    size: 50,
+                    selected: true,
+                },
+                BtFile {
+                    path: "sub/c.bin".to_string(),
+                    size: 80,
+                    selected: false,
+                },
+            ];
+        }
+        let idx = app.tasks.iter().position(|t| t.id == tid).unwrap();
+        app.tasks[idx].downloaded = 120;
+        let d = app.dialog.as_ref().unwrap();
+        let m = d.bt_progress_map(&app.tasks);
+        assert_eq!(
+            m,
+            vec![
+                ("a.bin".to_string(), 100),
+                ("sub/b.bin".to_string(), 20),
+                ("sub/c.bin".to_string(), 0),
+            ],
+            "分配基准 = 打开时选中序依次灌满，未选恒 0（D109④）"
+        );
+        let ti = app.tasks.iter().position(|t| t.id == tid).unwrap();
+        app.tasks[ti].downloaded = 1_000_000;
+        let m = app.dialog.as_ref().unwrap().bt_progress_map(&app.tasks);
+        assert_eq!(
+            m[2],
+            ("sub/c.bin".to_string(), 0),
+            "灌满选中文件后不再溢出未选文件（D109③）"
+        );
+    }
+
+    #[test]
+    fn modify_dialog_tree_renders_progress_column_and_add_dialog_does_not() {
+        let mut app = App::new();
+        let bi = pick_bt_downloading(&app);
+        app.selected = bi;
+        app.open_modify_bt_dialog();
+        let mut term = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        term.draw(|f| draw(f, &mut app)).unwrap();
+        let buf = term.backend().buffer().clone();
+        let rows: Vec<String> = app
+            .dlg_btfile_rects
+            .iter()
+            .map(|(r, _)| {
+                (r.x..r.x + r.width)
+                    .map(|x| buf[(x, r.y)].symbol().to_string())
+                    .collect::<String>()
+            })
+            .collect();
+        assert!(!rows.is_empty(), "文件树行已渲染");
+        for (i, r) in rows.iter().enumerate() {
+            let tail = r.trim_end();
+            assert!(
+                tail.ends_with('%'),
+                "修改对话框树行 {i} 行尾 = 下载进度列: {r:?}"
+            );
+            assert!(
+                r.contains("[x]") || r.contains("[ ]") || r.contains("[-]"),
+                "勾选列仍在位: {r:?}"
+            );
+        }
+        assert!(
+            rows.iter().any(|r| r.contains("100.0%")),
+            "分配首文件灌满 100.0%: {rows:?}"
+        );
+
+        app.dialog = None;
+        app.open_add_bt_dialog_with("/srv/torrents/demo-set.torrent");
+        let mut term2 = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        term2.draw(|f| draw(f, &mut app)).unwrap();
+        let buf2 = term2.backend().buffer().clone();
+        let rows2: Vec<String> = app
+            .dlg_btfile_rects
+            .iter()
+            .map(|(r, _)| {
+                (r.x..r.x + r.width)
+                    .map(|x| buf2[(x, r.y)].symbol().to_string())
+                    .collect::<String>()
+            })
+            .collect();
+        for (i, r) in rows2.iter().enumerate() {
+            assert!(
+                !r.contains('%'),
+                "添加对话框无任务进度语义不渲染进度列（D109①）: 行 {i}: {r:?}"
+            );
+        }
+    }
+}

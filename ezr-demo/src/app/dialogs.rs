@@ -586,6 +586,7 @@ impl App {
             bt_cursor: 0,
             bt_scroll: 0,
             bt_follow: true,
+            bt_prog_files: Vec::new(),
             trackers: MultiLineBuf::new(),
         });
     }
@@ -622,6 +623,7 @@ impl App {
             bt_cursor: 0,
             bt_scroll: 0,
             bt_follow: true,
+            bt_prog_files: Vec::new(),
             trackers: MultiLineBuf::new(),
         });
     }
@@ -696,6 +698,7 @@ impl App {
             bt_cursor: 0,
             bt_scroll: 0,
             bt_follow: true,
+            bt_prog_files: files,
             trackers: {
                 let mut tr = MultiLineBuf::new();
                 tr.set_text(&trackers_src.join("\n"));
@@ -802,6 +805,7 @@ impl App {
             bt_cursor: 0,
             bt_scroll: 0,
             bt_follow: true,
+            bt_prog_files: Vec::new(),
             trackers: MultiLineBuf::new(),
         });
     }
@@ -843,6 +847,7 @@ impl App {
             bt_cursor: 0,
             bt_scroll: 0,
             bt_follow: true,
+            bt_prog_files: Vec::new(),
             trackers: MultiLineBuf::new(),
         });
     }
@@ -974,18 +979,24 @@ impl App {
     }
 
     pub(super) fn dlg_activate_add_bt(&mut self, btn: usize) {
+        // 焦点表（现行）：9 立即下载 / 10 仅添加 / 11 取消——与按钮行渲染 idx
+        // 同源（D110：v1.53 按顺序下载顺延后旧映射 8/9/10 已漂移，鼠标点「取消」
+        // 落空臂、点「仅添加」误关窗，本轮对齐修复）
         match btn {
-            8 => self.dlg_confirm_add_bt(false),
-            9 => self.dlg_confirm_add_bt(true),
-            10 => self.dialog = None,
+            9 => self.dlg_confirm_add_bt(false),
+            10 => self.dlg_confirm_add_bt(true),
+            11 => self.dialog = None,
             _ => {}
         }
     }
 
     pub(super) fn dlg_activate_modify_bt(&mut self, btn: usize) {
+        // 焦点表（现行）：7 确定 / 8 取消——与按钮行渲染 idx 同源（D110：限速
+        // 两字段 + 按顺序下载两轮顺延后旧映射 6/7 已漂移，鼠标点「取消」落空
+        // 臂、点「确定」误关窗不落库，本轮对齐修复）
         match btn {
-            6 => self.dlg_confirm_modify_bt(),
-            7 => self.dialog = None,
+            7 => self.dlg_confirm_modify_bt(),
+            8 => self.dialog = None,
             _ => {}
         }
     }
