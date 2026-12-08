@@ -154,8 +154,10 @@ pub struct Dialog {
     pub bt_scroll: usize,
     pub bt_follow: bool,
     /// （仅 ModifyBt）打开时任务文件快照（含打开时勾选态）——修改对话框文件树
-    /// 「下载进度」列的分配基准（FR-02-03 v1.17/D109）：对话框内勾选为待确认
-    /// 编辑态，不影响该列（列值 = 磁盘态）；AddBt 无任务进度语义恒空
+    /// 「下载进度」列的几何布局基准（文件序/尺寸/勾选态按打开时定格，修复轮
+    /// 20261208 改判：列值 = done piece ∩ 文件字节范围，按此快照分摊）：对话框
+    /// 内勾选为待确认编辑态，不影响该列（列值 = 磁盘态）；AddBt 无任务进度
+    /// 语义恒空
     pub bt_prog_files: Vec<BtFile>,
     pub trackers: crate::multiline::MultiLineBuf,
 }

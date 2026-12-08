@@ -96,11 +96,14 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect) {
     }
     let (tree_rows, bt_cursor, bt_scroll, sel_cnt, sel_bytes) = {
         let d = app.dialog.as_ref().unwrap();
-        // 修改对话框树行携带「下载进度」列值（FR-02-03 v1.17/D109）：文件行 =
-        // bt_progress_map 按路径取已下载字节 ÷ 文件大小；目录行 = 子树文件已
-        // 下载合计 ÷ 子树大小合计（未选文件按 0，未选不落盘）；列值 = 磁盘态
-        // （对话框内勾选为待确认编辑态不影响）；添加对话框无任务进度语义不
-        // 渲染该列（progress = None）
+        // 修改对话框树行携带「下载进度」列值（FR-02-03 v1.17/D109，修复轮
+        // 20261208 改判）：文件行 = bt_progress_map 按路径取该文件真实已落盘
+        // 字节（done piece ∩ 文件字节范围）÷ 文件大小；目录行 = 子树选中文件
+        // 已下载合计 ÷ 子树选中文件 size 合计（D109⑤ 第二条 bug 指令改判 +
+        // qBittorrent recalculateProgress 口径：未选文件剔出分子分母，选中全满
+        // 目录 = 100%；分母 0 → 100% 空臂；size 列仍显子树全部合计）；列值 =
+        // 磁盘态（对话框内勾选为待确认编辑态不影响）；添加对话框无任务进度语
+        // 义不渲染该列（progress = None）
         let prog_map = if is_add {
             Vec::new()
         } else {
@@ -128,13 +131,13 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect) {
                 let progress = if is_add {
                     None
                 } else {
-                    let dl = if n.is_dir {
-                        dir_dl(&n.path)
+                    let (dl, den) = if n.is_dir {
+                        (dir_dl(&n.path), d.bt_dir_selected_size(&n.path))
                     } else {
-                        file_dl(&n.path)
+                        (file_dl(&n.path), n.size)
                     };
-                    Some(if n.size > 0 {
-                        (dl as f64 / n.size as f64).clamp(0.0, 1.0)
+                    Some(if den > 0 {
+                        (dl as f64 / den as f64).clamp(0.0, 1.0)
                     } else {
                         1.0
                     })
@@ -677,8 +680,10 @@ mod tests {
 
     #[tokio::test]
     async fn modify_bt_dialog_shows_progress_column_add_dialog_does_not() {
-        // QA-MB-14 / FR-02-03 v1.17/D109：修改框树行行尾「下载进度」列（列值 =
-        // 磁盘态——对话框内勾选编辑不影响）；添加框无任务进度语义不渲染该列。
+        // QA-MB-14 / FR-02-03 v1.17/D109（修复轮 20261208 改判）：修改框树行行尾
+        // 「下载进度」列（列值 = 真实 done piece 分布——done={0,2} 乱序：a.txt
+        // 4/5=80.0%、b.bin 4/7=57.1%、sub 4/5=80.0%、tor 8/12=66.7%，与分块窗口
+        // 🟩 分布同源；对话框内勾选编辑不影响）；添加框无任务进度语义不渲染该列。
         // 树导航走 on_key 用户可达路径（右展开/下移/空格勾选）。
         use crossterm::event::{KeyCode, KeyModifiers};
         let dir = crate::model::testenv::uniq_tmp_dir("ezr-uibtdlg-prog");
@@ -691,9 +696,10 @@ mod tests {
             .unwrap();
         let s = term.backend().to_string();
         assert!(!s.contains("100.0%"), "添加框无进度列（D109①）: {s}");
-        assert!(!s.contains("50.0%"), "添加框无进度列: {s}");
+        assert!(!s.contains("66.7%"), "添加框无进度列: {s}");
         app.dlg_confirm_add_bt(false);
-        app.tasks[0].downloaded = 6;
+        app.tasks[0].downloaded = 8;
+        app.tasks[0].done_blocks = vec![0, 2];
         app.selected = 0;
         app.modify_dialog_entry();
         let key = |app: &mut App, code: KeyCode| app.on_key(code, KeyModifiers::NONE);
@@ -701,9 +707,13 @@ mod tests {
         term.draw(|f| crate::ui::dialog::draw_dialogs(f, &mut app, f.area()))
             .unwrap();
         let s2 = term.backend().to_string();
-        assert!(s2.contains("50.0%"), "根目录行 = 子树合计 6/12: {s2}");
-        assert!(s2.contains("100.0%"), "子目录行 = 子树合计 5/5: {s2}");
-        assert!(s2.contains("14.3%"), "部分灌文件行（1/7）14.3%: {s2}");
+        assert!(s2.contains("66.7%"), "根目录行 = 子树合计 8/12: {s2}");
+        assert!(s2.contains("80.0%"), "子目录行 = 子树合计 4/5: {s2}");
+        assert!(s2.contains("57.1%"), "乱序分布文件行（4/7）57.1%: {s2}");
+        assert!(
+            !s2.contains("100.0%"),
+            "乱序 done 分布下首文件非灌满（回归判别式）: {s2}"
+        );
         // 列值 = 磁盘态：对话框内取消勾选 b.bin → 重绘列值不变（编辑态不影响）
         key(&mut app, KeyCode::Down);
         key(&mut app, KeyCode::Down);
@@ -713,10 +723,79 @@ mod tests {
             .unwrap();
         let s4 = term.backend().to_string();
         assert!(
-            s4.contains("14.3%"),
+            s4.contains("57.1%"),
             "勾选编辑不影响列值（磁盘态，D109②）: {s4}"
         );
-        assert!(s4.contains("100.0%"), "灌满文件行列值不变: {s4}");
+        assert!(s4.contains("66.7%"), "目录行聚合值不变: {s4}");
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn modify_bt_dialog_dir_progress_excludes_unselected() {
+        // D109⑤ 第二条 bug 指令改判 + qBittorrent recalculateProgress 口径：
+        // 目录行 = 子树选中文件合计（未选剔出分子分母）。fixture 取消勾选
+        // b.bin（tor/sub/a.txt 5 选中、tor/b.bin 7 未选），done={0,1} →
+        // a.txt 5/5、b.bin 恒 0；tor 目录行 = 5/5 = 100.0%（旧口径把未选 size
+        // 计入分母 → 5/12 = 41.7%，选中全满仍到不了 100%——判别式退役）。
+        // 树导航走 on_key 用户可达路径（右展开/下移/空格勾选）。
+        use crossterm::event::{KeyCode, KeyModifiers};
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-uibtdlg-dirsel");
+        let path = write_multi_torrent(&dir, "a.torrent");
+        let meta = TorrentMeta::parse(&std::fs::read(&path).unwrap()).unwrap();
+        let mut app = make_app("dirsel-ui");
+        app.open_add_bt_dialog_with(&path, &meta);
+        let key = |app: &mut App, code: KeyCode| app.on_key(code, KeyModifiers::NONE);
+        key(&mut app, KeyCode::Tab);
+        key(&mut app, KeyCode::Tab);
+        key(&mut app, KeyCode::Right);
+        key(&mut app, KeyCode::Down);
+        key(&mut app, KeyCode::Down);
+        key(&mut app, KeyCode::Char(' '));
+        {
+            let d = app.dialog.as_ref().unwrap();
+            let (sel, total) = d.bt_counts();
+            assert_eq!(
+                sel,
+                1,
+                "space 后仅 a.txt 选中, tree_rows={:?}",
+                d.bt_rows()
+                    .iter()
+                    .map(|(_, n)| (n.name.clone(), n.selected))
+                    .collect::<Vec<_>>()
+            );
+            assert_eq!(total, 2, "共 2 文件");
+        }
+        app.dlg_confirm_add_bt(false);
+        assert_eq!(app.tasks.len(), 1, "confirm 应建任务");
+        app.tasks[0].downloaded = 5;
+        app.tasks[0].done_blocks = vec![0, 1];
+        app.selected = 0;
+        app.modify_dialog_entry();
+        let mut term = Terminal::new(TestBackend::new(110, 36)).unwrap();
+        term.draw(|f| crate::ui::dialog::draw_dialogs(f, &mut app, f.area()))
+            .unwrap();
+        let s = term.backend().to_string();
+        assert!(
+            s.contains("100.0%"),
+            "tor 目录行 = 选中集 5/5（未选 b.bin 剔出分母）: {s}"
+        );
+        assert!(
+            !s.contains("41.7%"),
+            "旧口径 5/12=41.7% 退役（目录分母稀释判别式）: {s}"
+        );
+        key(&mut app, KeyCode::Right);
+        key(&mut app, KeyCode::Down);
+        key(&mut app, KeyCode::Right);
+        key(&mut app, KeyCode::Down);
+        key(&mut app, KeyCode::Char(' '));
+        term.draw(|f| crate::ui::dialog::draw_dialogs(f, &mut app, f.area()))
+            .unwrap();
+        let s2 = term.backend().to_string();
+        assert!(
+            s2.contains("100.0%") && !s2.contains("41.7%"),
+            "编辑态勾选不改列值（磁盘态，快照勾选基准）: {s2}"
+        );
         app.shutdown().await;
         std::fs::remove_dir_all(&dir).ok();
     }

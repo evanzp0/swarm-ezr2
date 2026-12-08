@@ -740,15 +740,24 @@ class ModifyBtSuite(Suite):
 
 
     def _case_14(self):
-        """QA-MB-14 修改对话框文件树「下载进度」列（v1.53 新增，FR-02-03 v1.17/D109）。
+        """QA-MB-14 修改对话框文件树「下载进度」列（FR-02-03 v1.17/D109，修复轮 20261208 改判）。
 
-        门控 = seeder 限上传 64KB/s（≈8s/文件）：首文件灌满、次文件部分灌、
-        尾两文件未灌到的分布时按 M。断言：① 树行行尾「下载进度」列（
-        "100.0%" 形态/与尺寸列 2 列间隔/右对齐）——文件行 = 已下载/大小、
-        目录行 = 子树合计；② 列值 = 磁盘态——对话框内取消勾选为待确认编辑态
-        不改变该列（判别式：取消勾选 b.bin 后 c/d 仍 0.0%、b 仍部分灌形态，
-        若按编辑态分配则字节会重灌入 c/d）；③ Esc 关窗无确认（无更新 toast）；
-        ④ 添加对话框（07-add-bt 同源）不渲染该列。
+        列值 = 真实 done piece 分布（done piece ∩ 文件字节范围，与分块窗口
+        🟩 分布/任务行 downloaded 同源）——不再按文件序顺序灌满（操作者 bug
+        指令：BT 乱序并行下载，首文件先 100% 的顺序灌满形态退役）。
+        门控 = seeder 限上传 24KB/s → 任务百分数进 26–40% 带（≈3/8 piece）
+        后空格暂停（下载冻结 → piece 集稳定）。断言：
+        ① 树行行尾进度列（"100.0%" 形态/与尺寸列 2 列间隔/右对齐）——文件行
+           值全部落在 2 piece/文件的 piece 粒度步进集合 {0.0%, 50.0%, 100.0%}
+           内，且 Σ 文件值（每 50% = 1 piece）== 暂停后任务行百分数 × 8/100
+           （piece 数守恒，与任务行 downloaded 同源对账）；
+        ② 根目录行 = 子树合计 == 任务行百分数（Σ 文件字节 ÷ 总字节）；
+        ③ 列值 = 磁盘态——暂停窗内取消勾选 b.bin（待确认编辑态）→ 四文件
+           读数逐行严格不变（piece 集冻结，比旧 0.0% 锚更强的判别式）；
+        ④ Esc 关窗无确认（无更新 toast）；
+        ⑤ 添加对话框（07-add-bt 同源）不渲染该列。
+        （算法级乱序判别由产品单测 bt_progress_map_follows_done_piece_distribution
+        确定性承载；本套件只经用户可达入口断言。）
         """
         @self.case("QA-MB-14")
         def go(env: Env):
@@ -769,12 +778,12 @@ class ModifyBtSuite(Suite):
                 app = EzrApp(env.home, save_dir=env.save_dir, rows=50)
                 self._cur_app = app
                 _add_bt_task(app, torrent, FILES)
-                # 门控窗：任务行百分数进 26–40% 带（a 已灌满、b 部分灌）。
+                # 门控窗：任务行百分数进 26–40% 带（≈3/8 piece，混合分布）。
                 # 百分比 = 任务列表行内右对齐列（行内以 ││ 与详情面板分界；
                 # piece 粒度 12.5% 步进，带内落点 = 37.5% = 3 piece）。
-                def task_pct():
+                def task_pct(state: str):
                     trow = next((r for r in app.display_rows()
-                                 if "[下载中]" in r and "root" in r), None)
+                                 if f"[{state}]" in r and "root" in r), None)
                     if trow is None:
                         return None
                     left = trow.split("││")[0]
@@ -785,11 +794,19 @@ class ModifyBtSuite(Suite):
                 deadline = time.time() + 90
                 while time.time() < deadline:
                     app.pump(0.3)
-                    pct = task_pct()
+                    pct = task_pct("下载中")
                     if pct is not None and 26.0 <= pct <= 40.0:
                         in_band = True
                         break
-                assert in_band, "应观察到 26–40% 门控带（首文件灌满/次文件部分灌）"
+                assert in_band, "应观察到 26–40% 门控带（混合 piece 分布）"
+                # 暂停冻结 piece 集（下载停止 → 列值稳定，判别窗成立）
+                app.send("space")
+                assert _cycle_to_visible(app, "已暂停", 8), "空格应暂停任务"
+                app.pump(0.5)
+                paused_pct = task_pct("已暂停")
+                assert paused_pct is not None, "暂停行应携任务百分数"
+                assert 12.5 <= paused_pct <= 87.5, \
+                    f"暂停窗应处混合分布带（非空非满）: {paused_pct}"
                 # ① 打开修改对话框 → 展开双层 → 树行行尾进度列
                 app.send("m")
                 assert app.wait_for("修改任务：BT", 5), "M 应打开 BT 修改对话框"
@@ -798,35 +815,40 @@ class ModifyBtSuite(Suite):
                 rows = _tree_prog_rows(app)
                 names = [nm for _mk, nm, _p in rows]
                 assert all(n in names for n in FILES), f"树应含四文件: {rows}"
-                a1, b1, c1, d1 = (_prog_of(rows, n) for n in FILES)
-                assert a1 == "100.0%", f"灌满文件行应 100.0%: {rows}"
-                assert b1 is not None and b1 not in ("0.0%", "100.0%"), \
-                    f"部分灌文件行应中间值: b={b1} rows={rows}"
-                assert c1 == "0.0%" and d1 == "0.0%", \
-                    f"未灌到文件行应 0.0%: c={c1} d={d1} rows={rows}"
+                progs = {n: _prog_of(rows, n) for n in FILES}
+                steps = {"0.0%", "50.0%", "100.0%"}
+                pieces_seen = 0.0
+                for n in FILES:
+                    v = progs[n]
+                    assert v is not None, f"文件行应携进度列: {n} rows={rows}"
+                    assert v in steps, \
+                        f"文件行值应为 2-piece 步进集合之一（真实 piece 分布）: " \
+                        f"{n}={v} rows={rows}"
+                    pieces_seen += float(v[:-1]) / 50.0
+                assert abs(pieces_seen - paused_pct * 8 / 100.0) < 1e-6, \
+                    f"Σ 文件值（piece 数）应 = 任务行百分数×8/100: " \
+                    f"pieces={pieces_seen} P={paused_pct} rows={rows}"
+                # ② 根目录行 = 子树合计 = 任务行百分数
                 root_prog = _prog_of(rows, "root")
-                assert root_prog is not None and root_prog not in ("0.0%", "100.0%"), \
-                    f"目录行应 = 子树合计（部分灌形态）: {rows}"
-                # ② 列值 = 磁盘态：取消勾选 b.bin（待确认编辑态）→ 列值不变。
-                # 判别式：若按编辑态分配，取消勾选 b 的同一帧字节即重灌入 c/d
-                #（c 立即 >0）；按磁盘态则 c/d 保持 0.0%（b 仅随真实 piece 完成
-                # 跳变，不因编辑而动）。piece 粒度跳变与编辑无关，两读数间
-                # 可能恰跨 piece 边界——c/d 稳定锚 + b 仍携列值即充分判别。
+                assert root_prog is not None, f"目录行应携进度列: {rows}"
+                assert abs(float(root_prog[:-1]) - paused_pct) < 1e-6, \
+                    f"目录行 = 子树合计（=任务行百分数）: root={root_prog} " \
+                    f"P={paused_pct} rows={rows}"
+                # ③ 列值 = 磁盘态：暂停窗内取消勾选 b.bin（待确认编辑态）
+                #    → 四文件读数逐行严格不变（piece 集冻结）。
                 _tree_goto(app, "b.bin", "root")
                 app.send("space")
                 app.pump(0.5)
                 rows2 = _tree_prog_rows(app)
-                a2, b2, c2, d2 = (_prog_of(rows2, n) for n in FILES)
-                assert a2 == "100.0%", f"勾选编辑不应影响灌满行: {rows2}"
-                assert c2 == "0.0%" and d2 == "0.0%", \
-                    f"编辑态不得把字节重灌入未勾选行（磁盘态口径）: {rows2}"
-                assert b2 is not None, f"被取消勾选行仍携列值: {rows2}"
-                # ③ Esc 关窗不确认：无更新 toast（无落库）
+                after = {n: _prog_of(rows2, n) for n in FILES}
+                assert after == progs, \
+                    f"编辑态不得改变列值（磁盘态）: before={progs} after={after} rows2={rows2}"
+                # ④ Esc 关窗不确认：无更新 toast（无落库）
                 app.send("esc")
                 app.pump(1.5)
                 assert_not_in("修改任务：BT", app.text(), "Esc 应关闭修改框")
                 assert_not_in("BT 任务已更新", app.text(), "Esc 应无确认落库")
-                # ④ 添加对话框不渲染该列（07-add-bt 同源，D109①）
+                # ⑤ 添加对话框不渲染该列（07-add-bt 同源，D109①）
                 app.send("a")
                 assert app.wait_for("请输入命令或链接", 5), "命令窗口应打开"
                 app.type_text(torrent)

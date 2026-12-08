@@ -1390,10 +1390,22 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
   download_dir，EZR 的 save_dir 参数只 mkdir 不下发）。
 - **BT 任务行百分比按 piece 粒度步进**：列表行百分数 = downloaded/total，
   downloaded 随 piece 完成跳变（piece 256KiB/total 2MiB = 12.5% 步进）——
-  门控带必须按步进落点设计（26–40% 带内唯一落点 37.5% = 3 piece，a 灌满/b
-  半灌的分布）；seeder `upload_limit` 按 libtorrent settings `upload_rate_limit`
-  生效（24KB/s → 8s/piece）。编辑态判别式用 c/d 行（deselect b 后同帧断言
-  c/d 仍 0.0%）——b 行自身随 piece 跳变不可作等值锚。
+  门控带必须按步进落点设计（26–40% 带内唯一落点 37.5% = 3 piece）；seeder
+  `upload_limit` 按 libtorrent settings `upload_rate_limit` 生效（24KB/s →
+  ~10.7s/piece）。**修复轮 20261208 改判**：BT 文件级分布 = rarest-first 乱序，
+  「a 灌满/b 半灌」的顺序分布形态退役——门控带只保证混合分布（非空非满）。
+- **真实 piece 分布的 E2E 断言写结构不变式，不写具体分布**：rarest-first 选片
+  不可预测 → 文件行值断言 = ① piece 粒度步进集合（2 piece/文件 →
+  {0.0%, 50.0%, 100.0%}）；② piece 数守恒 Σ 文件值（每 50% = 1 piece）==
+  任务行百分数 × 8/100；③ 目录行 = 子树合计 == 任务行百分数。算法级乱序
+  判别（首文件非灌满而后置文件先有字节）下沉到确定性产品单测（固定
+  done_blocks fixture 的几何交集断言）——E2E 层不赌随机分布。
+- **编辑态判别窗 = 先暂停冻结 piece 集**：下载中任务树列值随 piece 完成跳变，
+  「勾选前后读数不变」判别式会被恰好落进的 piece 击穿（旧 c/d=0.0% 锚在真实
+  分布下失效）。正解 = 空格暂停（`_cycle_to_visible "已暂停"`）→ BtProgress
+  停发（on_bt_progress 只在 Downloading/Seeding 落值）、on_bt_stopped 一次性
+  落终态 done/partial/downloaded 同帧一致 → 取消勾选后四文件读数**逐行严格
+  相等**（比锚点判别更强，且不受分布影响）。
 - **ui 层集成测试的树导航走 on_key 用户路径**：`bt_list_move/bt_toggle_expand_
   at_cursor/bt_toggle_cursor` 是 `pub(super)`（app 模块内）——ui 测试（crate::ui）
   不可达，cleaner 纪律「不为可测性放宽可见性」下的正解 = 走 `app.on_key`
@@ -1404,3 +1416,4 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
   src 内新增 `#[cfg(test)]` 测试会**同时计入 bins 与 g_live 两个目标**（本轮
   app/bt_dialog.rs +4 → g_live 1030→1034；对账时两目标数字必须按此口径复算，
   「数量对不上」先查挂载结构再怀疑丢测试）。
+- **BT 添加对话框树导航 key 序列陷阱：初始焦点 0 = 种子输入框，树列表焦点 2——树导航 key 序列前必须 Tab×2**：open_add_bt_dialog_with 走 `..Dialog::blank()`（focus=0），照抄修改对话框（初始焦点 0 = 树列表）的树导航序列会整段落空——Right/Down 在非树焦点走焦点移动臂（0→1→2），space 落到焦点 2 才进树，但树光标仍 0（收拢的 tor 目录行）→ bt_toggle_node 目录臂把全树取消勾选（on = !(selected && !partial) = false）→ confirm 因 sel_cnt==0 拒绝建任务，表现为后续 tasks[0] index 越界（距真实错误点隔两步）。正解 = key(Tab)×2 先入树列表（焦点 2）再 Right/Down/space；space 后加 sel 计数状态断言锁树态（诊断断言带 tree_rows 快照直接指认落点）；modify 框初始焦点 0 = 树列表无需 Tab。

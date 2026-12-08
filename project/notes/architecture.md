@@ -1183,3 +1183,15 @@ B 类快照（任务启动烘焙、sidecar 格式即引擎 D89）使 mode 断言
 - **gen 剥头镜像的本质 = 私有 fn 测试背门**：`include!("gen/x_stripped.rs")` 把产品文件内容拼进测试自有模块，私有 fn 经 wrapper（cols/draw_iso/clip_right/hot）暴露给套件；守卫测试逐行锁同步。镜像退役的正确姿势 = 把镜像上下文的测试 1:1 迁入对应产文件的 cfg(test) 模块（原生私有可见，桩环境/App stub 全部不再需要），守卫随之退役。剥头副本≠第二实现（守卫锁死）但它是私有可见性的拐弯杖——产文件内联后即冗余。
 - **CPD 扫描域纪律（域变更对账法）**：tests/ 迁入 src/ 即进入 `pmd cpd --dir src` 扫描域——既有 tests/ 内的 fixture 相似块会「新增」成组。对账口径必须分侧：产品代码克隆组（本轮 214 ≤ 基线 215 恒等）与测试 fixture 克隆组（本轮 30 组）分开报告；跨套件 verbatim helper（stub_trickle/500/pump、mkapp、retry/json 夹具）单源化到 src/tests/support.rs 与套件本地 helper 是本轮消项手段；场景 stub 的响应形态簇（trickle/burst/cut 变体）与 eb↔mod.rs Range-mock 家族属深参数化改造，登记移交（见 handoff）。
 - **共享测试支撑层的形态分类**：顺序 accept（Connection: close，stub_serve + read_request_head）与每连接线程（try_clone 读写分离，stub_per_conn + drain_request_head）是两种不可混用的骨架；stub_serve 的 handler 收 `&mut TcpStream + &str head`，连接生命周期 = 迭代末尾 drop（与显式 drop(c) 等时）；per-conn 线程形态的 after 回调须 Clone + 循环内 clone（move 进多个内层线程）。
+
+## 树进度列真实 piece 分布修复轮（20261208，coder）：文件字节态读侧几何派生
+
+- **BT 修改对话框文件树「下载进度」列 = done piece ∩ 文件字节范围的几何交集（读侧派生），不得用 downloaded 顺序灌满**：顺序灌满（每文件灌满 size 再灌下一文件）与 BT 乱序并行下载事实不符（操作者 bug：分块窗口可见多文件同时推进、树列却自上而下依次 100%）。正解 = UI 层用 Task 已有的 `done_blocks`（done piece 集，与分块窗口 🟩 同源）+ `bt.piece_length/files` 几何布局，逐文件求交集字节和——零引擎新事件、零协议改动。判据：**「每实体分解量」的显示分摊必须复用产生总量同一权威集合（done piece）下钻，另造分配模型（顺序/比例）必然与真实分布漂移**（同族判据：D107 x/y 与网格同源、20261204 分块计数按覆盖集派生）。
+- **Σ 文件值 == 任务 downloaded 恒等（对账口径单点）**：引擎 `downloaded = recompute_downloaded = Σ done piece 的 selected_bytes_of_piece`（= piece ∩ 选中文件），树列逐文件 = 同一 write_plan 几何按文件下钻 → 逐帧 Σ 恒等 downloaded，无需对账修正逻辑；未选文件恒 0 由「未选不落盘」（write_plan 只写选中文件）自然保证，显示层再显式短路（未选 → 0）。目录行 = 子树文件合计（渲染层路径前缀聚合不变）。
+- **实现要点**：`done_blocks` 是 HashSet 迭代产出（无序），分摊前 clone+sort+dedup 后用 `partition_point` 取每文件 piece 区间 [p0, p1] 的连续段（O(D log D + Σ文件跨度)，禁 done 集线性扫描——pieces.rs 二分护栏同源）；piece ∩ 文件贡献 = `min(p_end, f_end).saturating_sub(max(p_start, f_start))`，p1 由 `(end-1)/pl` 收口（size>0 守卫）。
+
+## 目录行进度选中集聚合轮（20261208 第二轮，coder）：未选文件剔出目录聚合分子分母
+
+- **BT 树目录行进度 = Σ 选中文件已下载 ÷ Σ 选中文件 size（未选完全剔除），不是 ÷ 子树全部 size**：渲染层目录行旧分母用 BtNode.size（bt_sync_dir_states 子树全部合计，含未选）——未选文件贡献 0 到分子但贡献 size 到分母，选中文件全满目录仍被稀释（fixture tor = 5/12 = 41.7%，永远到不了 100%；操作者 20261208 第二条 bug 指令）。权威算法 = qBittorrent content panel `TorrentContentModelFolder::recalculateProgress()`：Ignored 优先级子项 `continue` 剔除（不进分子也不进分母）、目录 progress = Σ(子项 progress × 子项 size) ÷ Σ 子项 size、tSize==0 → progress 1.0（无可下载内容的目录 = 完整）。ezr 等价实现：分子 dir_dl（prog_map 前缀和，未选恒 0 天然只含选中字节）、分母新增 app 层 `Dialog::bt_dir_selected_size(path)`（bt_prog_files 快照 selected 前缀和），渲染层空分母臂 → 1.0（与既有 n.size==0 臂合流）。
+- **目录行分母与任务行 downloaded% 分母同源（选中集）**：BT 任务 size 落盘 = `files.filter(selected).map(size).sum()`（dlg_confirm_add_bt）——修后根目录行（子树覆盖全部文件时）恒等任务行百分数，QA-MB-14「根目录行 == 任务行百分数」不变式在新口径下保持。size 列仍显子树全部合计（BtNode.size 不动；qBt Size 列同口径：Size 反映目录内容、Progress 反映要下部分的进度）。
+- **目录聚合分母放 app 层而非渲染层闭包**：纯快照函数（bt_prog_files 前缀和）可 bin 单测直测（3 测：选中集剔除/快照免疫/全未选零分母），渲染层仅消费——沿「确定性判别下沉产品单测」纪律；分母基准 = 打开时快照勾选态，与文件行 D109②「勾选编辑不影响列值」同源（对话框内取消勾选不改快照 → 目录分母冻结）。

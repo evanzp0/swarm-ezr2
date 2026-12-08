@@ -12,11 +12,13 @@ fn trackers_buf(text: &str) -> crate::multiline::MultiLineBuf {
 }
 
 impl Dialog {
-    /// （仅 ModifyBt）文件树「下载进度」列数据（FR-02-03 v1.17/D109）：任务
-    /// downloaded 按**打开时**选中文件序（bt_prog_files 顺序）依次灌满——每文件
-    /// 灌满其 size 再灌下一文件，未选文件恒 0（FR-02-19 未选不落盘）、灌满选中
-    /// 文件后不溢出未选文件；返回 (文件相对路径, 已下载字节) 平铺表，目录行聚合
-    /// 由渲染层按路径前缀派生；任务不存在/无快照 → 空表（无列值）
+    /// （仅 ModifyBt）文件树「下载进度」列数据（FR-02-03 v1.17/D109，修复轮
+    /// 20261208 改判）：列值按**真实 done piece 分布**分摊——每文件取
+    /// done_blocks 各 piece 与该文件全局字节范围的几何交集（与分块窗口 🟩
+    /// 分布、引擎 recompute_downloaded 同源），替代旧的 downloaded 按文件序
+    /// 顺序灌满（与 BT 乱序并行下载事实不符，操作者 bug 指令）。未选文件恒 0
+    /// （FR-02-19 未选不落盘）；Σ 文件值 = 任务 downloaded；目录行聚合由渲染
+    /// 层按路径前缀派生；任务不存在/无快照 → 空表（无列值）
     pub(crate) fn bt_progress_map(&self, tasks: &[Task]) -> Vec<(String, u64)> {
         let Some(id) = self.task_id else {
             return Vec::new();
@@ -24,20 +26,54 @@ impl Dialog {
         let Some(t) = tasks.iter().find(|t| t.id == id) else {
             return Vec::new();
         };
-        let mut remain = t.downloaded;
+        let Some(bt) = t.bt.as_ref() else {
+            return Vec::new();
+        };
+        let pl = u64::from(bt.piece_length).max(1);
+        let mut done = t.done_blocks.clone();
+        done.sort_unstable();
+        done.dedup();
+        let mut off = 0u64;
         self.bt_prog_files
             .iter()
             .map(|f| {
-                let d = if f.selected {
-                    let take = remain.min(f.size);
-                    remain -= take;
-                    take
+                let start = off;
+                off += f.size;
+                let end = off;
+                let d = if f.selected && f.size > 0 {
+                    let p0 = (start / pl) as u32;
+                    let p1 = ((end - 1) / pl) as u32;
+                    let lo = done.partition_point(|&p| p < p0);
+                    let hi = done.partition_point(|&p| p <= p1);
+                    done[lo..hi]
+                        .iter()
+                        .map(|&p| {
+                            let ps = u64::from(p) * pl;
+                            (ps + pl).min(end).saturating_sub(ps.max(start))
+                        })
+                        .sum()
                 } else {
                     0
                 };
                 (f.path.clone(), d)
             })
             .collect()
+    }
+
+    /// 目录行聚合分母（仅 ModifyBt）：子树**选中**文件 size 合计——D109⑤
+    /// 改判，操作者 20261208 第二条 bug 指令 + qBittorrent content panel
+    /// recalculateProgress 口径：Ignored（未选）子项 continue 剔除，不进分子
+    /// 也不进分母（旧口径未选 size 计入分母 → 选中全满仍被稀释到 41.7%，
+    /// 永远到不了 100%）。基准 = bt_prog_files 打开时快照勾选态（磁盘态）；
+    /// 路径按目录前缀（`path/`）匹配；子树无选中文件 → 0（渲染层空分母臂 →
+    /// 100%，qBt tSize==0 → progress 1.0）
+    pub(crate) fn bt_dir_selected_size(&self, path: &str) -> u64 {
+        let prefix = format!("{path}/");
+        self.bt_prog_files
+            .iter()
+            .filter(|f| f.selected && f.path.starts_with(&prefix))
+            .map(|f| f.size)
+            .sum()
     }
 }
 
@@ -2232,24 +2268,87 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn bt_progress_map_fills_open_selected_order() {
-        // FR-02-03 v1.17/D109③：任务 downloaded 按**打开时**选中文件序依次灌满
-        // （每文件灌满其 size 再灌下一文件）。
+    async fn bt_progress_map_follows_done_piece_distribution() {
+        // 修复轮（操作者 20261208 bug 指令）：列值不再按文件序灌满，而按真实
+        // done piece 与文件字节范围的几何交集分摊——与分块窗口 🟩 分布同源。
+        // 布局：a.txt [0,5)（piece 0/1）、b.bin [5,12)（piece 1/2），piece=4。
+        // done = {0, 2}（乱序：b.bin 尾 piece 先完成）→ a=4/5=80%、b=4/7=57.1%；
+        // 顺序灌满旧算法会得 a=5（100%）、b=0——本断言即该 bug 的回归判别式。
         let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-pmap");
         let mut app = make_app("pmap");
         seed_bt_task(&mut app, "pmap", &dir);
-        app.tasks[0].downloaded = 6;
+        app.tasks[0].downloaded = 8;
+        app.tasks[0].done_blocks = vec![2, 0];
         app.selected = 0;
         app.modify_dialog_entry();
         let d = app.dialog.as_ref().unwrap();
         let map = d.bt_progress_map(&app.tasks);
-        assert_eq!(map_value(&map, "tor/sub/a.txt"), 5, "首文件灌满其 size");
-        assert_eq!(map_value(&map, "tor/b.bin"), 1, "剩余灌下一文件");
+        assert_eq!(
+            map_value(&map, "tor/sub/a.txt"),
+            4,
+            "首文件 = done piece 交集 4/5（非灌满 100%）"
+        );
+        assert_eq!(
+            map_value(&map, "tor/b.bin"),
+            4,
+            "后置文件先有字节 4/7（乱序分布，非顺序补零）"
+        );
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn bt_progress_map_boundary_piece_splits_and_sum_matches_downloaded() {
+        // 跨文件边界 piece（piece 1 = [4,8)：a.txt 1 字节 + b.bin 3 字节）按几何
+        // 交集在两文件间拆分；Σ 文件值 = 任务 downloaded（与引擎
+        // recompute_downloaded = Σ done piece 落盘字节同源对账）。
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-pmap-edge");
+        let mut app = make_app("pmapedge");
+        seed_bt_task(&mut app, "pmapedge", &dir);
+        app.tasks[0].downloaded = 4;
+        app.tasks[0].done_blocks = vec![1];
+        app.selected = 0;
+        app.modify_dialog_entry();
+        let d = app.dialog.as_ref().unwrap();
+        let map = d.bt_progress_map(&app.tasks);
+        assert_eq!(
+            map_value(&map, "tor/sub/a.txt"),
+            1,
+            "piece 1 在 a.txt 的 1 字节"
+        );
+        assert_eq!(
+            map_value(&map, "tor/b.bin"),
+            3,
+            "piece 1 在 b.bin 的 3 字节"
+        );
+        let total: u64 = map.iter().map(|(_, v)| *v).sum();
+        assert_eq!(total, 4, "Σ 文件值 = downloaded（对账口径）");
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn bt_progress_map_completed_all_full() {
+        // done = 全覆盖 {0,1,2} → 选中文件全部灌满 100%（完成态全 🟩 同构）。
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-pmapfull");
+        let mut app = make_app("pmapfull");
+        seed_bt_task(&mut app, "pmapfull", &dir);
+        app.tasks[0].downloaded = 12;
+        app.tasks[0].done_blocks = vec![0, 1, 2];
+        app.selected = 0;
+        app.modify_dialog_entry();
+        let d = app.dialog.as_ref().unwrap();
+        let map = d.bt_progress_map(&app.tasks);
+        assert_eq!(map_value(&map, "tor/sub/a.txt"), 5);
+        assert_eq!(map_value(&map, "tor/b.bin"), 7);
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[tokio::test]
     async fn bt_progress_map_unselected_zero_and_no_overflow() {
-        // D109④：未选文件恒 0（FR-02-19 未选不落盘），灌满选中文件后不溢出未选文件。
+        // D109④：未选文件恒 0（FR-02-19 未选不落盘）——piece 1 与未选 b.bin
+        // 几何相交 3 字节，但引擎只写选中文件，b.bin 恒 0、不溢出。
         let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-pmap2");
         let mut app = make_app("pmap2");
         {
@@ -2267,13 +2366,22 @@ mod tests {
             d.bt_toggle_cursor();
         }
         app.dlg_confirm_add_bt(false);
-        app.tasks[0].downloaded = 12;
+        app.tasks[0].downloaded = 5;
+        app.tasks[0].done_blocks = vec![0, 1];
         app.selected = 0;
         app.modify_dialog_entry();
         let d = app.dialog.as_ref().unwrap();
         let map = d.bt_progress_map(&app.tasks);
-        assert_eq!(map_value(&map, "tor/sub/a.txt"), 5, "选中首文件灌满");
-        assert_eq!(map_value(&map, "tor/b.bin"), 0, "未选文件恒 0、不溢出");
+        assert_eq!(
+            map_value(&map, "tor/sub/a.txt"),
+            5,
+            "选中首文件灌满（done∩文件 = 全 size）"
+        );
+        assert_eq!(
+            map_value(&map, "tor/b.bin"),
+            0,
+            "未选文件恒 0（几何相交不落盘）"
+        );
         app.shutdown().await;
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -2285,7 +2393,8 @@ mod tests {
         let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-pmap3");
         let mut app = make_app("pmap3");
         seed_bt_task(&mut app, "pmap3", &dir);
-        app.tasks[0].downloaded = 6;
+        app.tasks[0].downloaded = 8;
+        app.tasks[0].done_blocks = vec![0, 2];
         app.selected = 0;
         app.modify_dialog_entry();
         let before = {
@@ -2315,8 +2424,8 @@ mod tests {
             d.bt_progress_map(&app.tasks)
         };
         assert_eq!(before, after, "对话框内勾选编辑不影响列值（磁盘态）");
-        assert_eq!(map_value(&after, "tor/sub/a.txt"), 5);
-        assert_eq!(map_value(&after, "tor/b.bin"), 1);
+        assert_eq!(map_value(&after, "tor/sub/a.txt"), 4);
+        assert_eq!(map_value(&after, "tor/b.bin"), 4);
         app.shutdown().await;
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -2340,5 +2449,110 @@ mod tests {
         );
         app.shutdown().await;
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn bt_dir_selected_size_excludes_unselected_files() {
+        // D109⑤ 改判（操作者 20261208 第二条 bug 指令 + qBittorrent
+        // recalculateProgress 口径）：目录行分母 = 子树**选中**文件 size 合计——
+        // 未选文件剔出分母（Ignored 子项 continue），否则选中文件全满目录仍
+        // 到不了 100%（未选 size 稀释：tor = 5/12 = 41.7% 的旧口径退役）。
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-dirsel");
+        let mut app = make_app("dirsel");
+        {
+            let path = write_multi_torrent(&dir, "a.torrent");
+            let meta = parse_at(&path);
+            app.open_add_bt_dialog_with(&path, &meta);
+            let d = app.dialog.as_mut().unwrap();
+            d.bt_toggle_expand_at_cursor();
+            let b_row = d
+                .bt_rows()
+                .iter()
+                .position(|(_, n)| !n.is_dir && n.path == "tor/b.bin")
+                .unwrap();
+            d.bt_list_move(b_row as i32);
+            d.bt_toggle_cursor();
+        }
+        app.dlg_confirm_add_bt(false);
+        app.selected = 0;
+        app.modify_dialog_entry();
+        let d = app.dialog.as_ref().unwrap();
+        assert_eq!(
+            d.bt_dir_selected_size("tor"),
+            5,
+            "目录分母 = 选中 a.txt 5（未选 b.bin 7 剔出）"
+        );
+        assert_eq!(
+            d.bt_dir_selected_size("tor/sub"),
+            5,
+            "子目录分母 = 选中子树合计"
+        );
+        assert_eq!(
+            d.bt_dir_selected_size("tor/b.bin"),
+            0,
+            "文件路径非目录前缀 → 0"
+        );
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn bt_dir_selected_size_uses_open_time_snapshot() {
+        // 分母基准 = 打开时快照勾选态（磁盘态，D109② 同源）：对话框内勾选编辑
+        // 不改目录分母（确认后才按新勾选集落盘生效）。
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-dirsnap");
+        let mut app = make_app("dirsnap");
+        seed_bt_task(&mut app, "dirsnap", &dir);
+        app.selected = 0;
+        app.modify_dialog_entry();
+        let before = app.dialog.as_ref().unwrap().bt_dir_selected_size("tor");
+        {
+            let d = app.dialog.as_mut().unwrap();
+            d.bt_toggle_expand_at_cursor();
+            let sub_row = d
+                .bt_rows()
+                .iter()
+                .position(|(_, n)| n.is_dir && n.path == "tor/sub")
+                .unwrap();
+            d.bt_list_move(sub_row as i32);
+            d.bt_toggle_expand_at_cursor();
+            let a_row = d
+                .bt_rows()
+                .iter()
+                .position(|(_, n)| !n.is_dir && n.path == "tor/sub/a.txt")
+                .unwrap();
+            d.bt_list_move(a_row as i32);
+            d.bt_toggle_cursor();
+        }
+        let after = app.dialog.as_ref().unwrap().bt_dir_selected_size("tor");
+        assert_eq!(before, 12, "打开时快照 = 全选 12");
+        assert_eq!(after, before, "编辑态取消勾选不改目录分母（磁盘态）");
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn bt_dir_selected_size_all_unselected_zero_denominator() {
+        // qBittorrent recalculateProgress：子树无选中项（tSize == 0）→ 目录
+        // progress = 1.0——app 层提供分母 0，渲染层空分母臂转 100%（无可下载
+        // 内容的目录 = 完整）；文件行未选恒 0 口径（D109④）不变。
+        let mut d = crate::app::Dialog::blank();
+        d.bt_prog_files = vec![
+            BtFile {
+                path: "tor/a.txt".to_string(),
+                size: 5,
+                selected: false,
+            },
+            BtFile {
+                path: "tor/b.bin".to_string(),
+                size: 7,
+                selected: false,
+            },
+        ];
+        assert_eq!(
+            d.bt_dir_selected_size("tor"),
+            0,
+            "全未选 → 分母 0（渲染层 100% 臂）"
+        );
     }
 }
