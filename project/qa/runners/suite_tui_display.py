@@ -93,6 +93,9 @@ class TuiDisplaySuite(Suite):
             # v1.66 同步（MDM 移植）：速度行为 EMA 连续读数（引擎 500ms 采样、
             # tick 节拍显示），无块完成跳变概念（D83/D92）；门控 100KB/s 下
             # 非零读数即时可见，行文案模式不变。
+            # v1.53 同步（D108）：http_concurrency=1 钉单连接——停滞臂
+            # （stall_until=1 钉探测连接体延迟）下无段请求接管，零速观察窗稳定。
+            env.write_config("[http]\nhttp_concurrency = 1\n")
             app = EzrApp(env.home, save_dir=env.save_dir)
             try:
                 add_task_via_dialog(app, env, self._slow(env, "three-m.bin", 1))
@@ -107,6 +110,23 @@ class TuiDisplaySuite(Suite):
                         ok = True
                         break
                 assert ok, "下载中应出现非零速度行"
+                # v1.53 同步（FR-02-38 v1.23/D108 判据另一半）：正常速度 LT
+                # 时长不变——下载中信息行 `↓ <speed> LT <eta>`（LT 后数字）。
+                eta_ok = False
+                lblock = ""
+                eta_deadline = time.time() + 20
+                while time.time() < eta_deadline:
+                    app.pump(0.5)
+                    rows2 = app.display_rows()
+                    idx2 = next((i for i, r in enumerate(rows2)
+                                 if "three-m.bin" in r and "[HTTP]" in r), None)
+                    if idx2 is None:
+                        continue
+                    lblock = "\n".join(rows2[idx2:idx2 + 3])
+                    if re.search(r"LT [0-9]", lblock):
+                        eta_ok = True
+                        break
+                assert eta_ok, f"正常速度下载中应显示 LT eta: {lblock[:200]}"
                 app.send("space")
                 assert app.wait_for("已暂停", 5), "暂停后应显示已暂停"
                 assert_in("已暂停", app.text(), "暂停态")
@@ -131,6 +151,37 @@ class TuiDisplaySuite(Suite):
                 except AssertionError:
                     # toast 被同刻并发完成 toast 顶替时以落盘为持久证据
                     wait_file_size(target_small, SMALL_SIZE, 10, app=app)
+                # v1.53 同步（FR-02-38 v1.23/D108）：下载中且显示速度 "0 B/s"
+                # → LT 显 "-"（原 --:--/巨大预估时长形态退役）。fixture
+                # ?stall_until=1 钉探测连接体延迟（headers 即发 → 尺寸已知/
+                # resumable）+ http_concurrency=1 无段请求接管 → 读超时前为
+                # 稳定零速观察窗（QA-HT-03 探测连接语义同源）。
+                add_task_via_dialog(
+                    app, env,
+                    env.fixture.url("two-m.bin?stall_ms=600000&stall_until=1"))
+                assert app.wait_for("下载中", 8), "停滞任务应进入下载中"
+                dash_ok = False
+                zero_ok = False
+                sblock = ""
+                dash_deadline = time.time() + 15
+                while time.time() < dash_deadline:
+                    app.pump(0.5)
+                    rows3 = app.display_rows()
+                    idx3 = next((i for i, r in enumerate(rows3)
+                                 if ("two-m.bin" in r.split("││")[0]
+                                     and "[HTTP]" in r.split("││")[0]
+                                     and "[下载中]" in r.split("││")[0])), None)
+                    if idx3 is None or idx3 + 2 >= len(rows3):
+                        continue
+                    # 断言锚定任务列表左段（││ 右侧为详情面板区，不属任务行语义）
+                    sblock = rows3[idx3 + 2].split("││")[0]
+                    if "↓ 0 B/s" in sblock:
+                        zero_ok = True
+                        if " LT -" in sblock and "--:--" not in sblock:
+                            dash_ok = True
+                            break
+                assert zero_ok and dash_ok, \
+                    f"下载中显示速度 0 B/s 应 LT 显 -（D108）: {sblock[:200]}"
             finally:
                 app.graceful_quit()
 

@@ -332,13 +332,50 @@ def _confirm_modify_files(app: EzrApp, actions: list[tuple[str, bool]],
     assert app.wait_for("BT 任务已更新", 5), "确认应出更新 toast"
 
 
+
+def _tree_prog_rows(app: EzrApp) -> "list[tuple[str, str, str | None]]":
+    """当前画面的树行（marker, name, progress）：「下载进度」列值（D109）。
+
+    进度列 = 行尾右对齐 "100.0%" 形态（列宽 6，与尺寸列 2 列间隔）后随
+    内容区 padding 与树框右边框 │；无进度语义（添加对话框）行尾无百分比。
+    """
+    rows: "list[tuple[str, str, str | None]]" = []
+    in_tree = False
+    for line in app.text().split("\n"):
+        if "选择下载文件" in line:
+            in_tree = True
+            continue
+        if not in_tree:
+            continue
+        m = re.match(r".*?(\[x\]|\[-\]|\[ \])\s+(.*?)(?:\s{2,}|$)", line)
+        if not m:
+            continue
+        marker = m.group(1).replace("[", "").replace("]", "")
+        name = (m.group(2).strip().rstrip("/")
+                .lstrip("\u25b8\u25be").strip())
+        prog = None
+        pm = re.search(r"(\d+\.\d)%\s*│", line)
+        if pm:
+            prog = f"{pm.group(1)}%"
+        rows.append((marker, name, prog))
+    return rows
+
+
+def _prog_of(rows, name):
+    """按名取树行进度（未渲染该列/未找到 → None）。"""
+    for _mk, nm, prog in rows:
+        if nm == name:
+            return prog
+    return None
+
+
 class ModifyBtSuite(Suite):
     def __init__(self):
         super().__init__("08-modify-bt", port_base=45900)
         self._cur_app: "EzrApp | None" = None
 
     def run(self) -> list:
-        for i in (3, 10, 11, 12):
+        for i in (3, 10, 11, 12, 14):
             getattr(self, f"_case_{i}")()
         return self.results
 
@@ -700,6 +737,119 @@ class ModifyBtSuite(Suite):
                 if seeder2 is not None:
                     seeder2.shutdown()
                 tracker.stop()
+
+
+    def _case_14(self):
+        """QA-MB-14 修改对话框文件树「下载进度」列（v1.53 新增，FR-02-03 v1.17/D109）。
+
+        门控 = seeder 限上传 64KB/s（≈8s/文件）：首文件灌满、次文件部分灌、
+        尾两文件未灌到的分布时按 M。断言：① 树行行尾「下载进度」列（
+        "100.0%" 形态/与尺寸列 2 列间隔/右对齐）——文件行 = 已下载/大小、
+        目录行 = 子树合计；② 列值 = 磁盘态——对话框内取消勾选为待确认编辑态
+        不改变该列（判别式：取消勾选 b.bin 后 c/d 仍 0.0%、b 仍部分灌形态，
+        若按编辑态分配则字节会重灌入 c/d）；③ Esc 关窗无确认（无更新 toast）；
+        ④ 添加对话框（07-add-bt 同源）不渲染该列。
+        """
+        @self.case("QA-MB-14")
+        def go(env: Env):
+            tr_port = self._next_port()
+            seed_port = self._next_port()
+            tracker_log = os.path.join(env.fixture_root, "tracker.jsonl")
+            tracker = _Tracker(tr_port, tracker_log)
+            seeder = None
+            app = None
+            try:
+                assert tracker.wait_ready(), "tracker 就绪超时"
+                pay = _make_payload(env.fixture_root)
+                torrent = _make_torrent(pay, f"http://127.0.0.1:{tr_port}/announce")
+                seeder = LtPeer("seeder", seed_port, torrent, pay,
+                                upload_limit=24 * 1024)
+                assert seeder.wait_total_done(4 * FSIZE, 25), "seeder 校验超时"
+                _driver_config(env, tr_port, self._next_port() + 10)
+                app = EzrApp(env.home, save_dir=env.save_dir, rows=50)
+                self._cur_app = app
+                _add_bt_task(app, torrent, FILES)
+                # 门控窗：任务行百分数进 26–40% 带（a 已灌满、b 部分灌）。
+                # 百分比 = 任务列表行内右对齐列（行内以 ││ 与详情面板分界；
+                # piece 粒度 12.5% 步进，带内落点 = 37.5% = 3 piece）。
+                def task_pct():
+                    trow = next((r for r in app.display_rows()
+                                 if "[下载中]" in r and "root" in r), None)
+                    if trow is None:
+                        return None
+                    left = trow.split("││")[0]
+                    m = re.search(r"(\d+\.\d)%\s*$", left.rstrip())
+                    return float(m.group(1)) if m else None
+
+                in_band = False
+                deadline = time.time() + 90
+                while time.time() < deadline:
+                    app.pump(0.3)
+                    pct = task_pct()
+                    if pct is not None and 26.0 <= pct <= 40.0:
+                        in_band = True
+                        break
+                assert in_band, "应观察到 26–40% 门控带（首文件灌满/次文件部分灌）"
+                # ① 打开修改对话框 → 展开双层 → 树行行尾进度列
+                app.send("m")
+                assert app.wait_for("修改任务：BT", 5), "M 应打开 BT 修改对话框"
+                app.send("right", "down", "right", "up")
+                app.pump(0.4)
+                rows = _tree_prog_rows(app)
+                names = [nm for _mk, nm, _p in rows]
+                assert all(n in names for n in FILES), f"树应含四文件: {rows}"
+                a1, b1, c1, d1 = (_prog_of(rows, n) for n in FILES)
+                assert a1 == "100.0%", f"灌满文件行应 100.0%: {rows}"
+                assert b1 is not None and b1 not in ("0.0%", "100.0%"), \
+                    f"部分灌文件行应中间值: b={b1} rows={rows}"
+                assert c1 == "0.0%" and d1 == "0.0%", \
+                    f"未灌到文件行应 0.0%: c={c1} d={d1} rows={rows}"
+                root_prog = _prog_of(rows, "root")
+                assert root_prog is not None and root_prog not in ("0.0%", "100.0%"), \
+                    f"目录行应 = 子树合计（部分灌形态）: {rows}"
+                # ② 列值 = 磁盘态：取消勾选 b.bin（待确认编辑态）→ 列值不变。
+                # 判别式：若按编辑态分配，取消勾选 b 的同一帧字节即重灌入 c/d
+                #（c 立即 >0）；按磁盘态则 c/d 保持 0.0%（b 仅随真实 piece 完成
+                # 跳变，不因编辑而动）。piece 粒度跳变与编辑无关，两读数间
+                # 可能恰跨 piece 边界——c/d 稳定锚 + b 仍携列值即充分判别。
+                _tree_goto(app, "b.bin", "root")
+                app.send("space")
+                app.pump(0.5)
+                rows2 = _tree_prog_rows(app)
+                a2, b2, c2, d2 = (_prog_of(rows2, n) for n in FILES)
+                assert a2 == "100.0%", f"勾选编辑不应影响灌满行: {rows2}"
+                assert c2 == "0.0%" and d2 == "0.0%", \
+                    f"编辑态不得把字节重灌入未勾选行（磁盘态口径）: {rows2}"
+                assert b2 is not None, f"被取消勾选行仍携列值: {rows2}"
+                # ③ Esc 关窗不确认：无更新 toast（无落库）
+                app.send("esc")
+                app.pump(1.5)
+                assert_not_in("修改任务：BT", app.text(), "Esc 应关闭修改框")
+                assert_not_in("BT 任务已更新", app.text(), "Esc 应无确认落库")
+                # ④ 添加对话框不渲染该列（07-add-bt 同源，D109①）
+                app.send("a")
+                assert app.wait_for("请输入命令或链接", 5), "命令窗口应打开"
+                app.type_text(torrent)
+                app.send("enter")
+                assert app.wait_for("添加任务：BT", 6), "应打开 BT 添加对话框"
+                app.send("right", "down", "right", "up")
+                app.pump(0.4)
+                add_rows = _tree_prog_rows(app)
+                add_progs = [p2 for _mk, _nm, p2 in add_rows if p2 is not None]
+                assert not add_progs, \
+                    f"添加对话框无任务进度语义不渲染该列（D109①）: {add_rows}"
+                app.send("esc")
+                app.pump(0.5)
+                if "请输入命令或链接" in app.text():
+                    app.send("esc")
+                    app.pump(0.5)
+            finally:
+                if app is not None:
+                    app.graceful_quit()
+                if seeder is not None:
+                    seeder.shutdown()
+                tracker.stop()
+
 
 
 if __name__ == "__main__":

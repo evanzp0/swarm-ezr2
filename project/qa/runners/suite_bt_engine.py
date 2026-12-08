@@ -1133,6 +1133,45 @@ class BtEngineSuite(Suite):
                 if seeder:
                     seeder.shutdown()
                 tr.stop()
+            # v1.56 零速 dash 臂（FR-02-38 v1.23/D108）：tracker 指向死端口
+            # （无 peer 可发现）→ 下载中显示速度恒 "0 B/s" → 明细行 " LT -"，
+            # 无 "--:--"/巨大预估时长形态。独立 app 实例（独立 home/UDS 实例
+            # 锁；同 save_dir 只读不写——无 peer 无落盘字节）。
+            app2 = None
+            try:
+                home2 = os.path.join(env.fixture_root, "home2")
+                os.makedirs(os.path.join(home2, ".ezr"), exist_ok=True)
+                with open(os.path.join(home2, ".ezr", "config.toml"), "w",
+                          encoding="utf-8") as f:
+                    f.write(
+                        "[common]\n"
+                        f'download_dir = "{env.save_dir}"\n'
+                        "\n[bt]\n"
+                        f'trackers = ["http://127.0.0.1:{self._next_port()}/announce"]\n'
+                        f"listen_port = {self._next_port()}\n")
+                app2 = EzrApp(home2, save_dir=env.save_dir, rows=44)
+                self._cur_app = app2
+                self._add_bt_task(app2, torrent)
+                dash_ok = False
+                zero_block = ""
+                dash_deadline = time.time() + 15
+                while time.time() < dash_deadline:
+                    app2.pump(0.5)
+                    rows2 = app2.display_rows()
+                    idx2 = next((i for i, r in enumerate(rows2)
+                                 if "[BT]" in r and "下载中" in r), None)
+                    if idx2 is None:
+                        continue
+                    zero_block = "\n".join(rows2[idx2:idx2 + 3])
+                    if " LT -" in zero_block and "--:--" not in zero_block:
+                        dash_ok = True
+                        break
+                assert dash_ok, \
+                    f"零速下载中 BT 明细行应 LT 显 -（D108）: {zero_block[:200]}"
+            finally:
+                self._quit(app2)
+                tr.stop()
+                tr.stop()
 
     def _case_22(self):
         """QA-BE-22 并发面板相关度列：单 seeder 下载初期 = 100.0%。"""

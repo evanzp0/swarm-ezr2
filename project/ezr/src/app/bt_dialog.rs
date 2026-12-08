@@ -11,6 +11,36 @@ fn trackers_buf(text: &str) -> crate::multiline::MultiLineBuf {
     tr
 }
 
+impl Dialog {
+    /// （仅 ModifyBt）文件树「下载进度」列数据（FR-02-03 v1.17/D109）：任务
+    /// downloaded 按**打开时**选中文件序（bt_prog_files 顺序）依次灌满——每文件
+    /// 灌满其 size 再灌下一文件，未选文件恒 0（FR-02-19 未选不落盘）、灌满选中
+    /// 文件后不溢出未选文件；返回 (文件相对路径, 已下载字节) 平铺表，目录行聚合
+    /// 由渲染层按路径前缀派生；任务不存在/无快照 → 空表（无列值）
+    pub(crate) fn bt_progress_map(&self, tasks: &[Task]) -> Vec<(String, u64)> {
+        let Some(id) = self.task_id else {
+            return Vec::new();
+        };
+        let Some(t) = tasks.iter().find(|t| t.id == id) else {
+            return Vec::new();
+        };
+        let mut remain = t.downloaded;
+        self.bt_prog_files
+            .iter()
+            .map(|f| {
+                let d = if f.selected {
+                    let take = remain.min(f.size);
+                    remain -= take;
+                    take
+                } else {
+                    0
+                };
+                (f.path.clone(), d)
+            })
+            .collect()
+    }
+}
+
 impl App {
     pub(crate) fn open_add_bt_dialog_with(&mut self, source: &str, meta: &TorrentMeta) {
         let files: Vec<BtFile> = meta
@@ -92,6 +122,7 @@ impl App {
             task_name: name,
             task_id: Some(id),
             bt_tree: super::bt_tree::bt_build_tree(&files),
+            bt_prog_files: files.clone(),
             trackers: trackers_buf(&trackers_text),
             ..Dialog::blank()
         });
@@ -2181,6 +2212,132 @@ mod tests {
             "暂停/恢复重启后零上传语义随 spec 存续（D73②）"
         );
         assert!(!spec.seeding);
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    fn seed_bt_task(app: &mut App, tag: &str, dir: &std::path::Path) {
+        let path = write_multi_torrent(dir, "a.torrent");
+        let meta = parse_at(&path);
+        app.open_add_bt_dialog_with(&path, &meta);
+        app.dlg_confirm_add_bt(false);
+        assert_eq!(app.tasks.len(), 1, "种子任务已建立: {tag}");
+    }
+
+    fn map_value(map: &[(String, u64)], path: &str) -> u64 {
+        map.iter()
+            .find(|(p, _)| p == path)
+            .map(|(_, v)| *v)
+            .unwrap_or_else(|| panic!("进度表缺 {path}"))
+    }
+
+    #[tokio::test]
+    async fn bt_progress_map_fills_open_selected_order() {
+        // FR-02-03 v1.17/D109③：任务 downloaded 按**打开时**选中文件序依次灌满
+        // （每文件灌满其 size 再灌下一文件）。
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-pmap");
+        let mut app = make_app("pmap");
+        seed_bt_task(&mut app, "pmap", &dir);
+        app.tasks[0].downloaded = 6;
+        app.selected = 0;
+        app.modify_dialog_entry();
+        let d = app.dialog.as_ref().unwrap();
+        let map = d.bt_progress_map(&app.tasks);
+        assert_eq!(map_value(&map, "tor/sub/a.txt"), 5, "首文件灌满其 size");
+        assert_eq!(map_value(&map, "tor/b.bin"), 1, "剩余灌下一文件");
+    }
+
+    #[tokio::test]
+    async fn bt_progress_map_unselected_zero_and_no_overflow() {
+        // D109④：未选文件恒 0（FR-02-19 未选不落盘），灌满选中文件后不溢出未选文件。
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-pmap2");
+        let mut app = make_app("pmap2");
+        {
+            let path = write_multi_torrent(&dir, "a.torrent");
+            let meta = parse_at(&path);
+            app.open_add_bt_dialog_with(&path, &meta);
+            let d = app.dialog.as_mut().unwrap();
+            d.bt_toggle_expand_at_cursor();
+            let b_row = d
+                .bt_rows()
+                .iter()
+                .position(|(_, n)| !n.is_dir && n.path == "tor/b.bin")
+                .unwrap();
+            d.bt_list_move(b_row as i32);
+            d.bt_toggle_cursor();
+        }
+        app.dlg_confirm_add_bt(false);
+        app.tasks[0].downloaded = 12;
+        app.selected = 0;
+        app.modify_dialog_entry();
+        let d = app.dialog.as_ref().unwrap();
+        let map = d.bt_progress_map(&app.tasks);
+        assert_eq!(map_value(&map, "tor/sub/a.txt"), 5, "选中首文件灌满");
+        assert_eq!(map_value(&map, "tor/b.bin"), 0, "未选文件恒 0、不溢出");
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn bt_progress_map_uses_open_time_snapshot_not_edit_state() {
+        // D109②：列值 = 磁盘态——对话框内勾选/取消勾选为待确认编辑态，不改变该列
+        // （确认后才按新勾选集落盘生效）。
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-pmap3");
+        let mut app = make_app("pmap3");
+        seed_bt_task(&mut app, "pmap3", &dir);
+        app.tasks[0].downloaded = 6;
+        app.selected = 0;
+        app.modify_dialog_entry();
+        let before = {
+            let d = app.dialog.as_ref().unwrap();
+            d.bt_progress_map(&app.tasks)
+        };
+        {
+            let d = app.dialog.as_mut().unwrap();
+            d.bt_toggle_expand_at_cursor();
+            let sub_row = d
+                .bt_rows()
+                .iter()
+                .position(|(_, n)| n.is_dir && n.path == "tor/sub")
+                .unwrap();
+            d.bt_list_move(sub_row as i32);
+            d.bt_toggle_expand_at_cursor();
+            let a_row = d
+                .bt_rows()
+                .iter()
+                .position(|(_, n)| !n.is_dir && n.path == "tor/sub/a.txt")
+                .unwrap();
+            d.bt_list_move(a_row as i32);
+            d.bt_toggle_cursor();
+        }
+        let after = {
+            let d = app.dialog.as_ref().unwrap();
+            d.bt_progress_map(&app.tasks)
+        };
+        assert_eq!(before, after, "对话框内勾选编辑不影响列值（磁盘态）");
+        assert_eq!(map_value(&after, "tor/sub/a.txt"), 5);
+        assert_eq!(map_value(&after, "tor/b.bin"), 1);
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn bt_progress_map_empty_without_snapshot_or_task() {
+        // D109①：添加对话框无任务进度语义（bt_prog_files 恒空）→ 空表；
+        // task_id 缺失 → 空表。
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-pmap4");
+        let mut app = make_app("pmap4");
+        seed_bt_task(&mut app, "pmap4", &dir);
+        let d = crate::app::Dialog::blank();
+        assert!(d.bt_progress_map(&app.tasks).is_empty(), "无快照 → 空表");
+        let path = write_multi_torrent(&dir, "a.torrent");
+        let meta = parse_at(&path);
+        app.open_add_bt_dialog_with(&path, &meta);
+        let d = app.dialog.as_ref().unwrap();
+        assert!(
+            d.bt_progress_map(&app.tasks).is_empty(),
+            "添加对话框（无 task_id）→ 空表"
+        );
         app.shutdown().await;
         std::fs::remove_dir_all(&dir).ok();
     }

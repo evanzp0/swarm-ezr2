@@ -1366,3 +1366,41 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
   首跑 sintel 暂停失败根因）；`row_of(任务名)` 命中的是条目**行 1**（名称行），速度/LT
   在 i+2 行（item_l3 辅助）；单测（TestBackend 120×40）与 PTY（120×44）行为一致性
   依赖同一数据源，但 TestBackend 测不出 PTY 的坐标空间类伪 FAIL，两者互补不可替代。
+
+## 产品端 QA runner 断言锚定与零速窗构造（2026-12-08，coder v1.70 轮追加）
+- **任务行断言锚定 = `││` 左段切分**：EZR 主屏 pyte display 的任务列表行与
+  「任务详情」面板同行拼接（120 列布局），详情面板显示的是**当前选中任务**——
+  按整行找「目标任务名 + [HTTP]」会命中详情面板显示目标任务内容、列表左段
+  实为另一任务的行（QA-TD-02 停滞臂首跑误配根因）。处置：行过滤与项值断言
+  一律先 `row.split("││")[0]`（左段 = 任务列表语义区）再匹配；百分比是任务
+  行内**右对齐列**（与任务名不相邻），取数式 = 左段 rstrip 后 `(\d+\.\d)%$`。
+  与既有「跨行拼接陷阱」（683 行）同族，此为产品端 runner 的可执行口径。
+- **HTTP 零速观察窗构造（D108 runner 臂）**：`?stall_from=2` 不构成零速窗——
+  探测连接（ordinal 1）不受门控且会**整流交付全文件**（2MB 秒完，「会话已
+  下载 2.0 MB」；planner 后续段请求认领时字节已被探测连接喂满）。正解 =
+  config `[http] http_concurrency = 1` 钉单连接 + `?stall_ms=600000&stall_until=1`
+  钉探测连接体延迟——headers 即发（尺寸已知/支持断点续传）、body 停滞、无段
+  请求接管 → 读超时（30s）前为稳定 `↓ 0 B/s  LT -` 观察窗（QA-HT-03 探测
+  连接语义同源）。roots 检查：探测请求 = 序号 1（QA-HT-03 stall_until=1 同源）。
+- **BT 零速任务构造（D108 runner 臂）**：tracker 指向死端口（本机未监听端口）
+  → announce 失败无 peer → 任务下载中恒 `0 B/s`（明细行 ` LT -` 稳定）。第二
+  实例必须**独立 home**（产品 UDS 单例锁按 home 隔离；复用 home 会撞已在运行
+  单例守卫直接退出）；save_dir 可与主实例共享只读（无 peer 无落盘字节，无写
+  冲突）；config 落 `<home2>/.ezr/config.toml`（EZR_BIN 仅经 config 取
+  download_dir，EZR 的 save_dir 参数只 mkdir 不下发）。
+- **BT 任务行百分比按 piece 粒度步进**：列表行百分数 = downloaded/total，
+  downloaded 随 piece 完成跳变（piece 256KiB/total 2MiB = 12.5% 步进）——
+  门控带必须按步进落点设计（26–40% 带内唯一落点 37.5% = 3 piece，a 灌满/b
+  半灌的分布）；seeder `upload_limit` 按 libtorrent settings `upload_rate_limit`
+  生效（24KB/s → 8s/piece）。编辑态判别式用 c/d 行（deselect b 后同帧断言
+  c/d 仍 0.0%）——b 行自身随 piece 跳变不可作等值锚。
+- **ui 层集成测试的树导航走 on_key 用户路径**：`bt_list_move/bt_toggle_expand_
+  at_cursor/bt_toggle_cursor` 是 `pub(super)`（app 模块内）——ui 测试（crate::ui）
+  不可达，cleaner 纪律「不为可测性放宽可见性」下的正解 = 走 `app.on_key`
+  （pub 入口，Right 展开/Down 移动/Space 勾选，dialog_keys 的 bt_special
+  分支按 focus 路由）。app 侧单测（crate::app 内）才可用直接方法调用。
+- **g_live 集成目标计数含产品模块 cfg(test) 测试**：tests/hardening_g_live.rs
+  经 `#[path]` 挂载 src/app、src/bt、src/engine、src/model 等产品模块——产品
+  src 内新增 `#[cfg(test)]` 测试会**同时计入 bins 与 g_live 两个目标**（本轮
+  app/bt_dialog.rs +4 → g_live 1030→1034；对账时两目标数字必须按此口径复算，
+  「数量对不上」先查挂载结构再怀疑丢测试）。

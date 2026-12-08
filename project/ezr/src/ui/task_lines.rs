@@ -165,7 +165,12 @@ fn rest_dash_speed() -> Vec<Span<'static>> {
 }
 
 fn remaining_tail(t: &Task, downloading: bool) -> Vec<Span<'static>> {
-    if downloading && t.size_known() {
+    // 零速 dash 臂（FR-02-38 v1.23/D108，显示层口径）：下载中且速度项
+    // 显示为 "0 B/s"（速度恰 0 与微小速度取整显示为 0 同臂）→ LT 显 "-"，
+    // 不再给出不可信的预估时长（剩余 ÷ 速度在速度趋零时发散，原速度
+    // 恰 0 的 "--:--" 形态与微小速度的巨大时长形态退役）；正常速度 LT
+    // 时长不变，dash 臂不粘滞。
+    if downloading && t.size_known() && fmt_speed(t.speed) != "0 B/s" {
         vec![Span::styled(
             format!("  LT {}", fmt_eta(t.eta_secs())),
             Style::default().fg(DIM),
@@ -709,6 +714,56 @@ mod tests {
             sp[1].style.fg,
             Some(MAGENTA),
             "数字粉红 MAGENTA（操作者钦定）"
+        );
+    }
+
+    #[test]
+    fn lt_dash_when_display_speed_is_zero_both_arms() {
+        // FR-02-38 v1.23/D108：下载中且显示速度 "0 B/s" → LT 显 "-"。
+        // 速度恰 0 的原 "--:--" 形态退役（剩余 ÷ 速度在速度趋零时发散）。
+        let bt = mk(TaskState::Downloading, true);
+        let s = text_of(&stat_bt_rest(&bt));
+        assert!(s.ends_with(" LT -"), "BT 下载臂零速 dash: {s}");
+        assert!(!s.contains("--:--"), "零速不显 ETA 表盘: {s}");
+        let http = mk(TaskState::Downloading, false);
+        let s2 = text_of(&stat_http_rest(&http));
+        assert!(s2.ends_with(" LT -"), "HTTP 下载臂零速 dash: {s2}");
+        assert!(!s2.contains("--:--"), "零速不显 ETA 表盘: {s2}");
+    }
+
+    #[test]
+    fn lt_dash_covers_tiny_speed_rounding_to_zero() {
+        // D108 显示层口径：fmt_speed 显示为 "0 B/s" 即 dash 臂（微小速度
+        // 取整显示为 0 与速度恰 0 同臂），不按原始 f64 比较。
+        let mut bt = mk(TaskState::Downloading, true);
+        bt.speed = 0.4;
+        let s = text_of(&stat_bt_rest(&bt));
+        assert!(s.contains("↓ 0 B/s"), "微小速度显示层 = 0 B/s: {s}");
+        assert!(s.ends_with(" LT -"), "显示层 0 B/s 即 dash: {s}");
+        bt.speed = 1.0;
+        let s2 = text_of(&stat_bt_rest(&bt));
+        assert!(
+            s2.contains("  LT ") && !s2.ends_with(" LT -"),
+            "非零显示速度 LT 时长不变: {s2}"
+        );
+    }
+
+    #[test]
+    fn lt_eta_unchanged_at_normal_speed() {
+        // 正常速度 LT 时长不变、dash 臂不粘滞（下载臂速度恢复即回 eta）。
+        let mut bt = mk(TaskState::Downloading, true);
+        bt.speed = 2_097_152.0;
+        let s = text_of(&stat_bt_rest(&bt));
+        assert!(
+            s.contains("  LT ") && !s.ends_with(" LT -") && !s.contains("--:--"),
+            "BT 正常速度 ETA 不变: {s}"
+        );
+        let mut http = mk(TaskState::Downloading, false);
+        http.speed = 1_048_576.0;
+        let s2 = text_of(&stat_http_rest(&http));
+        assert!(
+            s2.contains("  LT ") && !s2.ends_with(" LT -") && !s2.contains("--:--"),
+            "HTTP 正常速度 ETA 不变: {s2}"
         );
     }
 

@@ -443,6 +443,7 @@ async fn toggle_pause_resume_missing_named_proxy_warns() {
 fn add_dialog(focus: usize, ck_open: bool) -> Dialog {
     Dialog {
         kind: DialogKind::Add,
+        bt_prog_files: Vec::new(),
         url: crate::textfield::TextInput::new(),
         dir: crate::textfield::TextInput::new(),
         conns: crate::textfield::TextInput::new(),

@@ -26,6 +26,10 @@ pub struct TreeRow {
     pub partial: bool,
 
     pub expanded: bool,
+
+    /// 下载进度（0.0–1.0；Some = 修改对话框渲染行尾「下载进度」列，
+    /// None = 无进度语义（添加对话框）不渲染该列；FR-02-03 v1.17/D109）
+    pub progress: Option<f64>,
 }
 
 pub struct TreePanelRendered {
@@ -74,6 +78,10 @@ pub(crate) fn draw_tree_panel(
     }
 
     let mut row_rects = Vec::new();
+    // 「下载进度」列（FR-02-03 v1.17/D109）：任一行携带进度即整列渲染（列
+    // 宽 6 = "100.0%"，右对齐于内容区行尾；尺寸列左移、与进度列 2 列
+    // 间隔；样式随尺寸列 DIM 族）；无进度语义（添加对话框）不占宽度
+    let show_prog = rows.iter().any(|r| r.progress.is_some());
     for vi in 0..visible.min(inner.height as usize) {
         let i = scroll + vi;
         let Some(snap) = rows.get(i) else { break };
@@ -102,14 +110,23 @@ pub(crate) fn draw_tree_panel(
         };
         let head_w = w(&indent) + 4 + 1 + usize::from(snap.is_dir) * 2;
         let size_str = fmt_size(snap.size);
+        let prog_str = show_prog
+            .then(|| {
+                snap.progress
+                    .map(|p| format!("{:5.1}%", (p * 100.0).clamp(0.0, 100.0)))
+            })
+            .flatten();
+        let prog_w = prog_str.as_ref().map_or(0, |s| 2 + w(s));
         let name_disp = if snap.is_dir {
             format!("{}/", snap.name)
         } else {
             snap.name.clone()
         };
-        let name_budget = content_w.saturating_sub(head_w + w(&size_str)).max(4);
+        let name_budget = content_w
+            .saturating_sub(head_w + w(&size_str) + prog_w)
+            .max(4);
         let name = truncate(&name_disp, name_budget);
-        let pad = content_w.saturating_sub(head_w + w(&name) + w(&size_str));
+        let pad = content_w.saturating_sub(head_w + w(&name) + w(&size_str) + prog_w);
         let mut spans = Vec::new();
         spans.push(Span::raw("  "));
         spans.push(Span::styled(indent.clone(), Style::default().fg(DIM2)));
@@ -142,6 +159,13 @@ pub(crate) fn draw_tree_panel(
             format!("{}{}", " ".repeat(pad), size_str),
             Style::default().fg(if is_cursor { Color::White } else { DIM }),
         ));
+        if let Some(ps) = prog_str {
+            spans.push(Span::raw("  "));
+            spans.push(Span::styled(
+                ps,
+                Style::default().fg(if is_cursor { Color::White } else { DIM }),
+            ));
+        }
         let mut para = Paragraph::new(Line::from(spans));
         if is_cursor {
             para = para.style(Style::default().bg(SEL_BG));
@@ -176,7 +200,80 @@ mod tests {
             selected,
             partial: false,
             expanded: false,
+            progress: None,
         }
+    }
+
+    #[test]
+    fn progress_column_renders_right_aligned_when_any_row_carries_progress() {
+        // FR-02-03 v1.17/D109⑥：任一行携带进度即整列渲染——列宽 6（"100.0%"）、
+        // 与尺寸列 2 列间隔、右对齐于行尾；样式随尺寸列 DIM 族。
+        let mut full = row("a.txt", 1, false, 5, true);
+        full.progress = Some(1.0);
+        let mut part = row("b.bin", 1, false, 7, true);
+        part.progress = Some(1.0 / 7.0);
+        let rows = vec![full, part];
+        let mut term = Terminal::new(TestBackend::new(60, 20)).unwrap();
+        term.draw(|f| {
+            draw_tree_panel(
+                f,
+                Rect::new(2, 2, 44, 6),
+                " 选择下载文件 ",
+                "已选 2 个文件，共 12 B",
+                true,
+                None,
+                &rows,
+                0,
+                0,
+                4,
+            );
+        })
+        .unwrap();
+        let s = term.backend().to_string();
+        assert!(s.contains("100.0%"), "灌满文件行 100.0%: {s}");
+        assert!(s.contains("14.3%"), "部分灌文件行 1/7 = 14.3%: {s}");
+        let a_line = s.lines().find(|l| l.contains("a.txt")).expect("a.txt 行");
+        let seg = a_line.split('│').nth(1).unwrap_or(a_line);
+        assert!(seg.contains("5 B  100.0%"), "与尺寸列 2 列间隔: {seg:?}");
+        assert!(
+            seg.trim_end().ends_with("100.0%"),
+            "进度列右对齐于行尾（尾随仅 padding）: {seg:?}"
+        );
+    }
+
+    #[test]
+    fn no_progress_column_when_no_row_carries_progress() {
+        // D109①：无进度语义（添加对话框 progress = None）不占宽度——名称预算
+        // 不让位，行尾无百分比形态。
+        let rows = vec![
+            row("a.txt", 1, false, 5, true),
+            row("b.bin", 1, false, 7, true),
+        ];
+        let mut term = Terminal::new(TestBackend::new(60, 20)).unwrap();
+        term.draw(|f| {
+            draw_tree_panel(
+                f,
+                Rect::new(2, 2, 44, 6),
+                " 选择下载文件 ",
+                "已选 2 个文件，共 12 B",
+                true,
+                None,
+                &rows,
+                0,
+                0,
+                4,
+            );
+        })
+        .unwrap();
+        let s = term.backend().to_string();
+        assert!(!s.contains("100.0%"), "无进度列: {s}");
+        assert!(!s.contains("%"), "无任何百分比形态: {s}");
+        let a_line = s.lines().find(|l| l.contains("a.txt")).expect("a.txt 行");
+        let seg = a_line.split('│').nth(1).unwrap_or(a_line);
+        assert!(
+            seg.trim_end().ends_with("5 B"),
+            "尺寸列仍右对齐行尾（名称预算不让位）: {seg:?}"
+        );
     }
 
     #[test]

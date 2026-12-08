@@ -8,7 +8,7 @@ use crate::model::config::Config;
 #[cfg(test)]
 use crate::model::registry::Registry;
 use crate::model::speed::{SmoothedSpeed, SpeedWindow};
-use crate::model::{slots, Task};
+use crate::model::{slots, BtFile, Task};
 use crate::textfield::TextInput;
 
 mod bt_dialog;
@@ -153,6 +153,10 @@ pub struct Dialog {
     pub bt_cursor: usize,
     pub bt_scroll: usize,
     pub bt_follow: bool,
+    /// （仅 ModifyBt）打开时任务文件快照（含打开时勾选态）——修改对话框文件树
+    /// 「下载进度」列的分配基准（FR-02-03 v1.17/D109）：对话框内勾选为待确认
+    /// 编辑态，不影响该列（列值 = 磁盘态）；AddBt 无任务进度语义恒空
+    pub bt_prog_files: Vec<BtFile>,
     pub trackers: crate::multiline::MultiLineBuf,
 }
 
@@ -184,6 +188,7 @@ impl Dialog {
             bt_cursor: 0,
             bt_scroll: 0,
             bt_follow: true,
+            bt_prog_files: Vec::new(),
             trackers: crate::multiline::MultiLineBuf::new(),
         }
     }

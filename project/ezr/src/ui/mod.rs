@@ -885,6 +885,7 @@ mod ui_tests {
 
         app.dialog = Some(crate::app::Dialog {
             kind: crate::app::DialogKind::Add,
+            bt_prog_files: Vec::new(),
             url: crate::textfield::TextInput::new(),
             dir: crate::textfield::TextInput::new(),
             conns: crate::textfield::TextInput::new(),

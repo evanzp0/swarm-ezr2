@@ -96,17 +96,59 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect) {
     }
     let (tree_rows, bt_cursor, bt_scroll, sel_cnt, sel_bytes) = {
         let d = app.dialog.as_ref().unwrap();
+        // 修改对话框树行携带「下载进度」列值（FR-02-03 v1.17/D109）：文件行 =
+        // bt_progress_map 按路径取已下载字节 ÷ 文件大小；目录行 = 子树文件已
+        // 下载合计 ÷ 子树大小合计（未选文件按 0，未选不落盘）；列值 = 磁盘态
+        // （对话框内勾选为待确认编辑态不影响）；添加对话框无任务进度语义不
+        // 渲染该列（progress = None）
+        let prog_map = if is_add {
+            Vec::new()
+        } else {
+            d.bt_progress_map(&app.tasks)
+        };
+        let dir_dl = |path: &str| -> u64 {
+            let prefix = format!("{path}/");
+            prog_map
+                .iter()
+                .filter(|(p, _)| p.starts_with(&prefix))
+                .map(|(_, v)| *v)
+                .sum()
+        };
+        let file_dl = |path: &str| -> u64 {
+            prog_map
+                .iter()
+                .find(|(p, _)| p == path)
+                .map(|(_, v)| *v)
+                .unwrap_or(0)
+        };
         let rows: Vec<TreeRow> = d
             .bt_rows()
             .iter()
-            .map(|(_, n)| TreeRow {
-                depth: n.depth,
-                is_dir: n.is_dir,
-                name: n.name.clone(),
-                size: n.size,
-                selected: n.selected,
-                partial: n.partial,
-                expanded: n.expanded,
+            .map(|(_, n)| {
+                let progress = if is_add {
+                    None
+                } else {
+                    let dl = if n.is_dir {
+                        dir_dl(&n.path)
+                    } else {
+                        file_dl(&n.path)
+                    };
+                    Some(if n.size > 0 {
+                        (dl as f64 / n.size as f64).clamp(0.0, 1.0)
+                    } else {
+                        1.0
+                    })
+                };
+                TreeRow {
+                    depth: n.depth,
+                    is_dir: n.is_dir,
+                    name: n.name.clone(),
+                    size: n.size,
+                    selected: n.selected,
+                    partial: n.partial,
+                    expanded: n.expanded,
+                    progress,
+                }
             })
             .collect();
         let sel = d.bt_counts().0;
@@ -629,6 +671,52 @@ mod tests {
         let btn_idx: Vec<usize> = app.dlg_btn_rects.iter().map(|(_, i)| *i).collect();
         assert_eq!(btn_idx, vec![7, 8], "按钮焦点表后移一位");
         assert!(s.contains("udp://seed/ann"), "trackers 预填渲染: {s}");
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn modify_bt_dialog_shows_progress_column_add_dialog_does_not() {
+        // QA-MB-14 / FR-02-03 v1.17/D109：修改框树行行尾「下载进度」列（列值 =
+        // 磁盘态——对话框内勾选编辑不影响）；添加框无任务进度语义不渲染该列。
+        // 树导航走 on_key 用户可达路径（右展开/下移/空格勾选）。
+        use crossterm::event::{KeyCode, KeyModifiers};
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-uibtdlg-prog");
+        let path = write_multi_torrent(&dir, "a.torrent");
+        let meta = TorrentMeta::parse(&std::fs::read(&path).unwrap()).unwrap();
+        let mut app = make_app("prog");
+        app.open_add_bt_dialog_with(&path, &meta);
+        let mut term = Terminal::new(TestBackend::new(110, 36)).unwrap();
+        term.draw(|f| crate::ui::dialog::draw_dialogs(f, &mut app, f.area()))
+            .unwrap();
+        let s = term.backend().to_string();
+        assert!(!s.contains("100.0%"), "添加框无进度列（D109①）: {s}");
+        assert!(!s.contains("50.0%"), "添加框无进度列: {s}");
+        app.dlg_confirm_add_bt(false);
+        app.tasks[0].downloaded = 6;
+        app.selected = 0;
+        app.modify_dialog_entry();
+        let key = |app: &mut App, code: KeyCode| app.on_key(code, KeyModifiers::NONE);
+        key(&mut app, KeyCode::Right);
+        term.draw(|f| crate::ui::dialog::draw_dialogs(f, &mut app, f.area()))
+            .unwrap();
+        let s2 = term.backend().to_string();
+        assert!(s2.contains("50.0%"), "根目录行 = 子树合计 6/12: {s2}");
+        assert!(s2.contains("100.0%"), "子目录行 = 子树合计 5/5: {s2}");
+        assert!(s2.contains("14.3%"), "部分灌文件行（1/7）14.3%: {s2}");
+        // 列值 = 磁盘态：对话框内取消勾选 b.bin → 重绘列值不变（编辑态不影响）
+        key(&mut app, KeyCode::Down);
+        key(&mut app, KeyCode::Down);
+        key(&mut app, KeyCode::Down);
+        key(&mut app, KeyCode::Char(' '));
+        term.draw(|f| crate::ui::dialog::draw_dialogs(f, &mut app, f.area()))
+            .unwrap();
+        let s4 = term.backend().to_string();
+        assert!(
+            s4.contains("14.3%"),
+            "勾选编辑不影响列值（磁盘态，D109②）: {s4}"
+        );
+        assert!(s4.contains("100.0%"), "灌满文件行列值不变: {s4}");
         app.shutdown().await;
         std::fs::remove_dir_all(&dir).ok();
     }
