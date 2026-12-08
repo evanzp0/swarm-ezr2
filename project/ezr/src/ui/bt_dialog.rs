@@ -190,9 +190,6 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect) {
             ("全选", all_x, 6u16, 0usize),
             ("全不选", none_x, 8u16, 1usize),
         ] {
-            if bx <= box_rect.x + 1 {
-                continue;
-            }
             let r = Rect {
                 x: bx,
                 y: box_rect.y,
@@ -959,6 +956,72 @@ mod tests {
                 "ModifyBt focus={focus}: 光标列 = 行首+标签宽+2+值宽"
             );
         }
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn modify_bt_dialog_dir_progress_empty_denominator_full() {
+        // D109⑤ 空分母臂（qBittorrent recalculateProgress tSize==0 → progress 1.0）：
+        // 子树无选中文件的目录行恒 100.0%——fixture 取消勾选 sub/a.txt（b.bin 选中，
+        // done={2} → b.bin 4/7），sub 子树选中集为空 → 分母 0 → 100.0%，而其唯一
+        // 子文件 a.txt 行恒 0.0%（未选文件行）、根 tor 行 = 选中集 4/7 = 57.1%。
+        use crossterm::event::{KeyCode, KeyModifiers};
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-uibtdlg-emptyden");
+        let path = write_multi_torrent(&dir, "a.torrent");
+        let meta = TorrentMeta::parse(&std::fs::read(&path).unwrap()).unwrap();
+        let mut app = make_app("emptyden-ui");
+        app.open_add_bt_dialog_with(&path, &meta);
+        let key = |app: &mut App, code: KeyCode| app.on_key(code, KeyModifiers::NONE);
+        key(&mut app, KeyCode::Tab);
+        key(&mut app, KeyCode::Tab);
+        key(&mut app, KeyCode::Right);
+        key(&mut app, KeyCode::Down);
+        key(&mut app, KeyCode::Right);
+        key(&mut app, KeyCode::Down);
+        key(&mut app, KeyCode::Char(' '));
+        {
+            let d = app.dialog.as_ref().unwrap();
+            let (sel, total) = d.bt_counts();
+            assert_eq!(sel, 1, "space 后仅 b.bin 选中");
+            assert_eq!(total, 2, "共 2 文件");
+        }
+        app.dlg_confirm_add_bt(false);
+        assert_eq!(app.tasks.len(), 1, "confirm 应建任务");
+        app.tasks[0].downloaded = 4;
+        app.tasks[0].done_blocks = vec![2];
+        app.selected = 0;
+        app.modify_dialog_entry();
+        key(&mut app, KeyCode::Right);
+        key(&mut app, KeyCode::Down);
+        key(&mut app, KeyCode::Right);
+        let mut term = Terminal::new(TestBackend::new(110, 36)).unwrap();
+        term.draw(|f| crate::ui::dialog::draw_dialogs(f, &mut app, f.area()))
+            .unwrap();
+        let s = term.backend().to_string();
+        let pcts_of = |name: &str| -> Vec<&str> {
+            s.lines()
+                .find(|l| l.contains(name) && l.contains('%'))
+                .unwrap_or_else(|| panic!("{name} 进度行存在: {s}"))
+                .split_whitespace()
+                .filter(|t| t.ends_with('%'))
+                .collect()
+        };
+        assert_eq!(
+            pcts_of("sub"),
+            vec!["100.0%"],
+            "空分母目录行 = 100.0%（tSize==0 → 1.0，非未选文件行的 0.0%）"
+        );
+        assert_eq!(
+            pcts_of("a.txt"),
+            vec!["0.0%"],
+            "未选文件行恒 0（与空分母父目录 100.0% 对照）"
+        );
+        assert_eq!(
+            pcts_of("tor"),
+            vec!["57.1%"],
+            "根目录行 = 选中集 4/7（选中集分母口径）"
+        );
         app.shutdown().await;
         std::fs::remove_dir_all(&dir).ok();
     }

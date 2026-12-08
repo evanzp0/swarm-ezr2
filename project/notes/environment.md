@@ -881,3 +881,8 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - **llvm-cov 分段管线当期实测**：--no-report 段（构建+1445 测）385s；report 段复用 profraw 仍重跑全部测试（385s+）——两段各需 ≥580s 前台窗（400s 窗实录被杀）；lcov 产物 1.3MB；cov-target 810M 用后即删。crap_calc.py 锚恒等（mouse.rs:178=77.09），ACTIONABLE_COUNT=105（树态较 122 基线随 MDM 轮演化），本轮改动面 fresh() CRAP=13.75 无新热点。
 - **PMD 7.29 cpd 无 `-l` 时默认 registry=java**（"matches no known language" 全忽略、0 组假绿）——必须 `-l rust` 与 `-l python` 分扫合并；`--dir` 相对路径可用；csv 每行一组。
 - **磁盘水位**：全量回归 target ~2.5G + cov-target 810M + PMD zip 129M 峰值 82% → 度量后即删恢复 71%；9.9G 小盘三阶段（回归/度量/套件）不可并存纪律再证。
+
+## cleaner 基线复查轮（20261208）追加
+- **nightly train 当日漂移实录（浮动钉陷阱）**：rust-toolchain.toml `channel = "nightly"` 是浮动钉——20261208 当日 dist 清单从 1.102.0-nightly（d25cb0721，20261207 构建）切到 1.103.0 train（cargo 0.103.0-night），同日早间 coder 轮仍解析 1.102.0；接手会话开工先 curl 版本化清单核 rustc train 并与 handoff 基线比对，漂移时用 `RUSTUP_TOOLCHAIN=nightly-<日期>` 环境钉定（不改 rust-toolchain.toml——改钉文件属构建配置变更且浮钉语义保留）；版本化清单 `/dist/<date>/channel-rust-nightly.toml` 会 307，需 `-L` 跟随。
+- **度量三件套重建（本轮实测时序）**：cargo-llvm-cov 0.9.1 与 cargo-mutants 27.1.0 预编译资产名均为无版本前缀形态（gh-proxy 直链，包根即二进制）；直调 `cargo-llvm-cov --version` 报 expected subcommand——两件都须子命令形态（`cargo llvm-cov` / `cargo mutants`）且 PATH 含 ~/.local/bin；PMD 7.29.0 zip 解包根 = pmd-bin-7.29.0，bin/pmd 需 chmod +x。libtorrent pip 走 aliyun wheel 直装（`--only-binary :all:`；裸 pip 走源码编译 300s 超时勿试）；pyte/wcwidth 官方 PyPI 秒装、TUNA 403。
+- **llvm-cov 插桩分段当期实测（0.9.1）**：--no-report 段 bins 386s / g_live 257s；report 段 `--no-run --lcov` 复用 cov_target 内 profraw 快速出报告（1.7MB，117 SF）；插桩构建缓存跨调用有效（首段建缓存后各段只跑测试）；cov_target 全程 ~1.2G（line-tables-only），与 debug target 2.3G 并存峰值 82%——按磁盘水位分段清（release 465M 度量完即删、cov_target 用后即删）。

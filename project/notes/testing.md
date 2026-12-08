@@ -1417,3 +1417,10 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
   app/bt_dialog.rs +4 → g_live 1030→1034；对账时两目标数字必须按此口径复算，
   「数量对不上」先查挂载结构再怀疑丢测试）。
 - **BT 添加对话框树导航 key 序列陷阱：初始焦点 0 = 种子输入框，树列表焦点 2——树导航 key 序列前必须 Tab×2**：open_add_bt_dialog_with 走 `..Dialog::blank()`（focus=0），照抄修改对话框（初始焦点 0 = 树列表）的树导航序列会整段落空——Right/Down 在非树焦点走焦点移动臂（0→1→2），space 落到焦点 2 才进树，但树光标仍 0（收拢的 tor 目录行）→ bt_toggle_node 目录臂把全树取消勾选（on = !(selected && !partial) = false）→ confirm 因 sel_cnt==0 拒绝建任务，表现为后续 tasks[0] index 越界（距真实错误点隔两步）。正解 = key(Tab)×2 先入树列表（焦点 2）再 Right/Down/space；space 后加 sel 计数状态断言锁树态（诊断断言带 tree_rows 快照直接指认落点）；modify 框初始焦点 0 = 树列表无需 Tab。
+
+## cleaner 基线复查清理轮（20261208，six-pack/cleaner）追加
+- **TestBackend 渲染断言用「行内百分号 token 列表精确相等」口径**：`contains("100.0%")` 会被子串 `0.0%` 互相污染（"100.0%".contains("0.0%") 为真，反向断言 `!contains("0.0%")` 恒假红）——按行提取 `split_whitespace().filter(ends_with('%'))` 收集为 Vec 再 assert_eq 精确判别；面板行尾有右边框，行尾 token 不是百分比。
+- **BT 对话框树序 dirs-first 判别法与 modify 框折叠重置**：既有测试 key 序列（Right,Down,Down 落 b.bin）反证目录行排在文件行前——同 fixture 新场景按此推导导航；modify_dialog_entry 重开对话框树**重置为折叠态**（add 阶段的展开不保留），渲染断言涉及子目录行前必须重新展开（Right 进根 → Down 落首目录 → Right 展开它）。
+- **守卫合同死分支证明法（证据化删除的可行形态）**：下游防御分支的不可达性可由上游早退守卫的算术合同证明——`inner.width < 30` 早退守卫下，按钮 all_x = inner.x + width − 18，裁剪条件 all_x ≤ box_x+1 要求 width ≤ 21 < 30，矛盾即死；删除证据 = 合同引用 + 不等式推导（非编译器警告可达此形态），删除后 comp −1 直接收线该函数 CRAP（6.000015 → 5），行为保持由全量 bins+集成+QA 点单复跑背书。
+- **crap_calc 锚恒等再证与 ACTIONABLE 时序账**：mouse.rs:178 = 77.09 与 QA 终验轮逐位一致（工具口径跨轮稳定，可直接对账）；ACTIONABLE_COUNT 时序 = 122（旧基线）→ 105（QA 终验 20261207）→ 107（本轮前），总账漂移须逐个归属到引入轮（D109 两轮产品改动净 +2），本轮改动面收敛后 107→107（收敛函数 comp=5 不进 comp≥7 口径）、CRAP>6 全表 314→313。
+- **CPD 轮内 delta 精确归因 = stash 双扫**：`git stash push -- <改动文件>` → 前置态扫描 → `stash pop` → 同口径复扫，两数之差即本轮净增量（241→244，+3 全为新测试沿用既有 idiom 的测试克隆）；登记基线（252）可能是更早轮口径，接手先实测前置态再对账，勿拿登记数硬凑「零新增」结论。
