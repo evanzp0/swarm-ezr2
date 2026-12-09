@@ -529,6 +529,8 @@ impl App {
                         return;
                     }
 
+                    self.sb_arrow_follow(m);
+
                     if self.sb_drag.is_some() {
                         self.sb_drag_move(m);
                         return;

@@ -484,6 +484,7 @@ mod cmd_confirm_tests {
         let token = format!("{}/alphadir", dir.to_string_lossy());
         app.open_cmd_window();
         app.cmd.set_text(&token);
+        app.cmd.line_mut().cursor_end();
         app.cmd_complete_path();
         assert_eq!(
             app.cmd.line().value,
@@ -508,6 +509,7 @@ mod cmd_confirm_tests {
         let token = format!("{}/alpha", dir.to_string_lossy());
         app.open_cmd_window();
         app.cmd.set_text(&token);
+        app.cmd.line_mut().cursor_end();
         app.cmd_complete_path();
         assert!(
             app.cmd.line().value.ends_with("/alpha"),
@@ -530,6 +532,7 @@ mod cmd_confirm_tests {
         let token = format!("{}/zzz", dir.to_string_lossy());
         app.open_cmd_window();
         app.cmd.set_text(&token);
+        app.cmd.line_mut().cursor_end();
         app.cmd_complete_path();
         assert_eq!(app.cmd.line().value, token, "无匹配不应改动输入行");
         assert!(

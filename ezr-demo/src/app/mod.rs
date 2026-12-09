@@ -30,7 +30,7 @@ pub use panel::*;
 pub use scroll::*;
 
 #[cfg(test)]
-pub(crate) use dialogs::{cookies_buf, cookies_joined};
+pub(crate) use dialogs::cookies_buf;
 
 pub const FILTERS: [&str; 2] = ["正在下载", "已完成"];
 

@@ -919,3 +919,14 @@ clone 多出历轮全部修复），begin 会话照常建立。
   约 6.5 分钟（首编 + 全量跑）超 10 分钟工具超时上限——按目标分块（--bin ezr /
   --test <f> / --bin <其余>）前台续跑，cargo 缓存使续跑只补增量。
 - gh 分工沿用：clone 走 ghfast.top 前缀（直连 443 握手成功但数据流被断）。
+
+## 滚动条交互修复轮沙箱重建（20261209）：rsproxy 复测 + lld 桥接复核
+- rustup dist 走 rsproxy（rustup-init 21MB/1.3s 实测最快；TUNA/USTC/aliyun/上证
+  同路径返回错误页或 KB 级不可用）；nightly-2026-12-07（1.102.0-nightly d25cb0721）
+  minimal + rustfmt + clippy（--component 逐个传参，逗号合并会被拒）。
+- lld 桥接两件套复核有效：`rustflags = ["-Z","unstable-options","-C",
+  "linker-features=+lld"]`（fuse-ld 替代）+ rust-lld 符号链接 ~/.local/bin/ld.lld；
+  探针 = rustc -Z unstable-options -C linker-features=+lld 单文件编译运行。
+- 全量验证分块口径复用：CARGO_INCREMENTAL=0 + CARGO_PROFILE_DEV_DEBUG=0；
+  bin 全量 ~6.5 分钟/轮、g_live ~4.3 分钟/轮，cargo test 按 --bin/--test 分块
+  前台串行续跑，缓存命中只补增量。

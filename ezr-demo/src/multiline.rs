@@ -91,11 +91,13 @@ impl MultiLineBuf {
         self.wrap = true;
     }
 
-    /// 预填多行文本（\n 分隔；用于对话框演示数据）
+    /// 预填多行文本（\n 分隔；用于对话框演示数据）：光标落缓冲首、视口展示
+    /// 首行（光标与视口一致，不藏光标）
     pub fn set_text(&mut self, text: &str) {
         self.reset();
         self.insert_str(text);
-        // 展示首行（不跟随光标到底部）
+        self.row = 0;
+        self.lines[0].cursor_home();
         self.follow = false;
         self.view = 0;
     }
@@ -112,6 +114,16 @@ impl MultiLineBuf {
     /// 是否为空缓冲（单空行）——渲染层用于显示占位提示
     pub fn is_buffer_empty(&self) -> bool {
         self.lines.len() == 1 && self.lines[0].value.is_empty()
+    }
+
+    /// 取缓冲原文（[`set_text`] 的逆：逻辑行以 `\n` 连接，逐字保留，
+    /// 含空行与行首尾空白；空缓冲 = 空串）——Cookies 盒确认落库用
+    pub fn text(&self) -> String {
+        self.lines
+            .iter()
+            .map(|l| l.value.as_str())
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     /// 各逻辑行 trim 后的非空行（确认分流用）
@@ -135,29 +147,49 @@ impl MultiLineBuf {
         true
     }
 
-    /// Backspace：光标前删除；行首则与上一行合并（光标落接缝 = 被合并行首字符处）
+    /// Backspace：光标前删除；行首则与上一行合并（光标落接缝 = 被合并行首字符处）。
+    /// 无物可删时视作空操作，不重新武装视口跟随
     pub fn backspace(&mut self) {
-        self.follow = true;
+        let before = (
+            self.row,
+            self.lines.len(),
+            self.line().cursor,
+            self.line().len_chars(),
+        );
         if self.row == 0 {
             self.line_mut().backspace();
-            return;
-        }
-        let at_start = self.line().cursor == 0;
-        if at_start {
-            let cur = self.lines.remove(self.row);
-            self.row -= 1;
-            let junction = self.lines[self.row].len_chars();
-            self.lines[self.row].cursor_end();
-            self.lines[self.row].insert_at_cursor(&cur.value);
-            self.lines[self.row].set_cursor(junction);
         } else {
-            self.line_mut().backspace();
+            let at_start = self.line().cursor == 0;
+            if at_start {
+                let cur = self.lines.remove(self.row);
+                self.row -= 1;
+                let junction = self.lines[self.row].len_chars();
+                self.lines[self.row].cursor_end();
+                self.lines[self.row].insert_at_cursor(&cur.value);
+                self.lines[self.row].set_cursor(junction);
+            } else {
+                self.line_mut().backspace();
+            }
+        }
+        let after = (
+            self.row,
+            self.lines.len(),
+            self.line().cursor,
+            self.line().len_chars(),
+        );
+        if before != after {
+            self.follow = true;
         }
     }
 
-    /// Delete：光标处删除；行尾则吞并下一行
+    /// Delete：光标处删除；行尾则吞并下一行。无物可删时不重新武装视口跟随
     pub fn delete(&mut self) {
-        self.follow = true;
+        let before = (
+            self.row,
+            self.lines.len(),
+            self.line().cursor,
+            self.line().len_chars(),
+        );
         let at_end = self.line().cursor >= self.line().len_chars();
         if at_end && self.row + 1 < self.lines.len() {
             let next = self.lines.remove(self.row + 1);
@@ -165,16 +197,31 @@ impl MultiLineBuf {
         } else {
             self.line_mut().delete_at_cursor();
         }
+        let after = (
+            self.row,
+            self.lines.len(),
+            self.line().cursor,
+            self.line().len_chars(),
+        );
+        if before != after {
+            self.follow = true;
+        }
     }
 
     pub fn left(&mut self) {
-        self.follow = true;
+        let before = self.line().cursor;
         self.line_mut().left();
+        if self.line().cursor != before {
+            self.follow = true;
+        }
     }
 
     pub fn right(&mut self) {
-        self.follow = true;
+        let before = self.line().cursor;
         self.line_mut().right();
+        if self.line().cursor != before {
+            self.follow = true;
+        }
     }
 
     /// ↑：上一可视行——wrap 模式含 word wrap 分段行，无 wrap 模式即上一
@@ -183,21 +230,21 @@ impl MultiLineBuf {
     /// 列保持口径：目标行当前列有字符 → 光标移到该列字符位置处；当前列
     /// 超出目标行内容（无字符）→ 光标落在目标行末尾。
     pub fn up(&mut self) {
-        self.follow = true;
         let (rows, ri, vcol) = self.visual_pos();
         if ri == 0 {
             return;
         }
+        self.follow = true;
         self.move_to_visual_row(&rows, ri - 1, vcol);
     }
 
-    /// ↓：下一可视行（口径同 [`Self::up`]）
+    /// ↓：下一可视行（口径同 [`Self::up`]）；末行空操作不重新武装视口跟随
     pub fn down(&mut self) {
-        self.follow = true;
         let (rows, ri, vcol) = self.visual_pos();
         if ri + 1 >= rows.len() {
             return;
         }
+        self.follow = true;
         self.move_to_visual_row(&rows, ri + 1, vcol);
     }
 
@@ -243,20 +290,27 @@ impl MultiLineBuf {
         self.lines[li].set_cursor(s + off);
     }
 
-    /// Home：全文首（首行行首）
+    /// Home：全文首（首行行首）；已在框首时视作空操作
     #[allow(clippy::wrong_self_convention)]
     pub fn to_first(&mut self) {
-        self.follow = true;
+        let moved = self.row != 0 || self.line().cursor != 0;
         self.row = 0;
         self.line_mut().cursor_home();
+        if moved {
+            self.follow = true;
+        }
     }
 
-    /// End：全文尾（末行行尾）
+    /// End：全文尾（末行行尾）；已在框尾时视作空操作
     #[allow(clippy::wrong_self_convention)]
     pub fn to_last(&mut self) {
-        self.follow = true;
-        self.row = self.lines.len() - 1;
+        let last = self.lines.len() - 1;
+        let moved = self.row != last || self.line().cursor != self.lines[last].len_chars();
+        self.row = last;
         self.line_mut().cursor_end();
+        if moved {
+            self.follow = true;
+        }
     }
 
     /// 光标处插入单字符
@@ -628,5 +682,82 @@ mod tests {
         assert_eq!(b.lines[0].cursor, 3);
         b.down();
         assert_eq!(b.lines[0].cursor, 3);
+    }
+
+    #[test]
+    fn set_text_places_cursor_at_buffer_start() {
+        let mut b = MultiLineBuf::new();
+        b.set_text("a=1\nb=2\nc=3");
+        assert_eq!(b.row, 0, "光标落缓冲首（与视口一致，不藏光标）");
+        assert_eq!(b.lines[0].cursor, 0);
+        assert_eq!(b.view, 0, "视口展示首行");
+        assert!(!b.follow, "预填不触发跟随回贴");
+        assert_eq!(b.text(), "a=1\nb=2\nc=3", "原文不变");
+    }
+
+    #[test]
+    fn noop_edge_moves_do_not_rearm_follow() {
+        let mut b = buf_with(&["l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8"], true, 40);
+        b.follow = false;
+        b.view = 2;
+        b.down();
+        assert!(
+            !b.follow,
+            "末行 ↓ 空操作不得重新武装跟随（否则视口被拽回光标）"
+        );
+        assert_eq!(b.view, 2, "空操作不改变视口");
+        b.to_first();
+        assert!(b.follow, "Home 真实跳转武装跟随");
+        b.follow = false;
+        b.up();
+        assert!(!b.follow, "首行 ↑ 空操作不武装");
+        b.left();
+        assert!(!b.follow, "行首 ← 空操作不武装");
+        b.backspace();
+        assert!(!b.follow, "框首退格（无物可删）不武装");
+        b.to_first();
+        assert!(!b.follow, "已在框首时 Home 空操作不武装");
+        b.to_last();
+        assert!(b.follow, "End 真实跳转武装跟随");
+        b.follow = false;
+        b.to_last();
+        assert!(!b.follow, "已在框尾时 End 空操作不武装");
+        b.delete();
+        assert!(!b.follow, "框尾 Delete（无物可删）不武装");
+        b.right();
+        assert!(!b.follow, "框尾 → 空操作不武装");
+        assert_eq!(b.view, 2, "全程视口未被空操作拽动");
+    }
+
+    #[test]
+    fn real_cursor_moves_rearm_follow() {
+        let mut b = buf_with(&["l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8"], true, 40);
+        b.follow = false;
+        b.up();
+        assert!(b.follow, "真实 ↑ 武装跟随");
+        b.follow = false;
+        b.down();
+        assert!(b.follow, "真实 ↓ 武装跟随");
+        b.follow = false;
+        b.to_first();
+        assert!(b.follow, "End→Home 真实跳转武装跟随");
+        b.follow = false;
+        b.lines[0].set_cursor(1);
+        b.left();
+        assert!(b.follow, "真实 ← 武装跟随");
+        b.follow = false;
+        b.right();
+        assert!(b.follow, "真实 → 武装跟随");
+        b.follow = false;
+        b.lines[0].set_cursor(1);
+        b.backspace();
+        assert!(b.follow, "真实退格武装跟随");
+        b.follow = false;
+        b.lines[0].set_cursor(0);
+        b.delete();
+        assert!(b.follow, "真实删除武装跟随");
+        b.follow = false;
+        b.to_last();
+        assert!(b.follow, "Home→End 真实跳转武装跟随");
     }
 }

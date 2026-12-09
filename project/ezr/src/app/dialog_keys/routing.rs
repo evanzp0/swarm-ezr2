@@ -52,8 +52,12 @@ impl Dialog {
     pub fn focus_field(&mut self, f: usize) {
         self.focus = f;
         if self.cookies_focus() == Some(f) {
-            self.cookies.line_mut().cursor_end();
+            self.cookies.to_last();
             self.cookies.follow = true;
+        }
+        if self.trackers_focus() == Some(f) {
+            self.trackers.to_last();
+            self.trackers.follow = true;
         }
         if let Some(t) = text_field_at(self.kind, f) {
             self.field_mut(t).cursor_end();

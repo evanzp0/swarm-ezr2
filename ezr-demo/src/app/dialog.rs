@@ -141,12 +141,12 @@ impl Dialog {
     pub fn focus_field(&mut self, f: usize) {
         self.focus = f;
         if self.trackers_focus() == Some(f) {
-            // 多行输入：光标迁至当前行尾 + 拉回视口跟随
-            self.trackers.line_mut().cursor_end();
+            // 多行输入：光标迁至缓冲末（追加约定）+ 拉回视口跟随（显式聚焦即露出光标）
+            self.trackers.to_last();
             self.trackers.follow = true;
         }
         if self.cookies_focus() == Some(f) {
-            self.cookies.line_mut().cursor_end();
+            self.cookies.to_last();
             self.cookies.follow = true;
         }
         if let Some(t) = self.text_field_at(f) {

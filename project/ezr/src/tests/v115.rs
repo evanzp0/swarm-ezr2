@@ -52,9 +52,9 @@ async fn field_display_exact_width_shows_full_value() {
         d.focus = 0;
     }
     let buf = render(&mut a, 120, 40);
-    assert_eq!(cell(&buf, 35, 13), "x", "恰宽值首字符必须原样显示");
-    assert_eq!(cell(&buf, 93, 13), "x", "恰宽值末字符（35+58）");
-    assert_ne!(cell(&buf, 35, 13), "…", "不得进入尾部省略分支");
+    assert_eq!(cell(&buf, 35, 12), "x", "恰宽值首字符必须原样显示");
+    assert_eq!(cell(&buf, 93, 12), "x", "恰宽值末字符（35+58）");
+    assert_ne!(cell(&buf, 35, 12), "…", "不得进入尾部省略分支");
     a.shutdown().await;
     let _ = std::fs::remove_file(&reg);
 }
@@ -87,23 +87,23 @@ async fn add_dialog_field_rows_exact_geometry() {
     let (mut a, reg) = app_with_add_dialog();
     let buf = render(&mut a, 120, 40);
     assert!(
-        row_text(&buf, 13, 120).contains("URL"),
-        "URL 行 y=13（74×18 居中 inner.y=12）"
+        row_text(&buf, 12, 120).contains("URL"),
+        "URL 行 y=12（74×19 居中 inner.y=11）"
     );
-    assert_eq!(cell(&buf, 26, 14), "保", "保存到行 y=14、label 自 x=26");
-    assert_eq!(cell(&buf, 26, 15), "并", "并发行 y=15");
-    assert_eq!(cell(&buf, 26, 16), "下", "下载限速行 y=16（FR-02-29）");
+    assert_eq!(cell(&buf, 26, 13), "保", "保存到行 y=13、label 自 x=26");
+    assert_eq!(cell(&buf, 26, 14), "并", "并发行 y=14");
+    assert_eq!(cell(&buf, 26, 15), "下", "下载限速行 y=15（FR-02-29）");
     assert_eq!(
-        cell(&buf, 26, 17),
+        cell(&buf, 26, 16),
         "校",
-        "校验行 y=17（bug21：上传限速行退役）"
+        "校验行 y=16（bug21：上传限速行退役）"
     );
     assert!(
-        row_text(&buf, 17, 120).contains("NONE"),
+        row_text(&buf, 16, 120).contains("NONE"),
         "校验行显示默认 NONE（v1.32/FR-01-01：NONE 首行默认）"
     );
-    assert_eq!(cell(&buf, 26, 13), "U", "URL label 首字符恰在 x=26");
-    for y in 12..28 {
+    assert_eq!(cell(&buf, 26, 12), "U", "URL label 首字符恰在 x=26");
+    for y in 11..27 {
         assert!(
             !row_text(&buf, y, 120).contains('▏'),
             "内联字形光标已退役（行 {y}）"
@@ -111,7 +111,7 @@ async fn add_dialog_field_rows_exact_geometry() {
     }
     assert_eq!(
         a.dlg_cursor_screen,
-        Some((35, 13)),
+        Some((35, 12)),
         "聚焦文本字段原生光标屏幕位（值区起点）"
     );
     a.shutdown().await;
@@ -124,7 +124,7 @@ async fn add_dialog_button_and_hint_rows_exact_geometry() {
     let buf = render(&mut a, 120, 40);
     assert!(
         !a.dlg_btn_rects.is_empty() && a.dlg_btn_rects.iter().all(|(r, _)| r.y == 26),
-        "三个按钮的命中区 y 必须恰为 26（Cookies 盒占 5 行后顺延；got {:?}）",
+        "三个按钮的命中区 y 必须恰为 26（Cookies 盒占 6 行后顺延；got {:?}）",
         a.dlg_btn_rects.iter().map(|(r, _)| r.y).collect::<Vec<_>>()
     );
     assert_eq!(a.dlg_btn_rects.len(), 3, "三钮（FR-01-103）");
@@ -185,9 +185,9 @@ async fn proxy_dropdown_single_item_exact_geometry() {
         d.proxy_open = true;
     }
     let buf = render(&mut a, 120, 40);
-    assert_eq!(cell(&buf, 33, 20), "╭", "代理下拉左上角 (33,20)");
-    assert!(row_text(&buf, 21, 120).contains("直"), "唯一选项行 y=21");
-    assert_eq!(cell(&buf, 33, 22), "╰", "代理下拉左下角 (33,22)（ph=3）");
+    assert_eq!(cell(&buf, 33, 19), "╭", "代理下拉左上角 (33,19)");
+    assert!(row_text(&buf, 20, 120).contains("直"), "唯一选项行 y=20");
+    assert_eq!(cell(&buf, 33, 21), "╰", "代理下拉左下角 (33,21)（ph=3）");
     a.shutdown().await;
     let _ = std::fs::remove_file(&reg);
 }
@@ -507,9 +507,9 @@ async fn dialog_clamps_out_of_range_ck_type() {
     }
     let buf = render(&mut a, 120, 40);
     assert!(
-        row_text(&buf, 17, 120).contains("Adler-32"),
+        row_text(&buf, 16, 120).contains("Adler-32"),
         "越界 ck_type 必须钳制显示末项算法（got {:?}）",
-        row_text(&buf, 17, 120).trim()
+        row_text(&buf, 16, 120).trim()
     );
     a.shutdown().await;
     let _ = std::fs::remove_file(&reg);
@@ -959,16 +959,16 @@ async fn proxy_dropdown_left_clamp_at_narrow_width() {
     }
     let buf = render(&mut a, 27, 40);
     assert_eq!(
-        cell(&buf, 1, 20),
+        cell(&buf, 1, 19),
         "╭",
-        "窄端代理下拉左上角必须在 (1,20)（px = area.x + 1 = 1）"
+        "窄端代理下拉左上角必须在 (1,19)（px = area.x + 1 = 1）"
     );
     assert_eq!(
-        cell(&buf, 0, 20),
+        cell(&buf, 0, 19),
         "│",
         "x=0 必须仍是对话框左边框（px 下限钳制留 1 列边距；+ → * 变异体贴边覆盖为 ╭）"
     );
-    assert!(row_text(&buf, 21, 27).contains("直"), "唯一选项行仍在 y=21");
+    assert!(row_text(&buf, 20, 27).contains("直"), "唯一选项行仍在 y=20");
     a.shutdown().await;
     let _ = std::fs::remove_file(&reg);
 }
@@ -982,10 +982,10 @@ async fn proxy_dropdown_no_panic_at_26_cols() {
         d.proxy_open = true;
     }
     let buf = render(&mut a, 26, 40);
-    assert_eq!(cell(&buf, 1, 20), "╭", "下拉左上角仍在 (1,20)");
-    assert_eq!(cell(&buf, 0, 20), "│", "x=0 仍是对话框左边框");
-    assert!(row_text(&buf, 21, 26).contains("直"), "唯一选项行仍在 y=21");
-    assert_eq!(cell(&buf, 25, 20), "╮", "浮层右缘钳在末列 x=25");
+    assert_eq!(cell(&buf, 1, 19), "╭", "下拉左上角仍在 (1,19)");
+    assert_eq!(cell(&buf, 0, 19), "│", "x=0 仍是对话框左边框");
+    assert!(row_text(&buf, 20, 26).contains("直"), "唯一选项行仍在 y=20");
+    assert_eq!(cell(&buf, 25, 19), "╮", "浮层右缘钳在末列 x=25");
     a.shutdown().await;
     let _ = std::fs::remove_file(&reg);
 }

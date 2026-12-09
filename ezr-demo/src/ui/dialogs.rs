@@ -109,12 +109,13 @@ struct Row {
 
 pub(crate) fn draw_task_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: DialogKind) {
     let is_add = kind == DialogKind::Add;
-    // 尺寸（FR-01-120/D111）：74×13 → 74×18 / 74×11 → 74×16——Cookies 多行输入盒
-    // （外框 5 行 = 边框标题 2 + 可视内容 3）插在代理字段之后
+    // 尺寸（FR-01-120/D111 + 滚动条交互修复轮）：74×18 → 74×19 / 74×16 → 74×17——
+    // Cookies 多行输入盒外框 5 → 6 行（可视 3 → 4），垂直滚动条 track_len 1 → 2，
+    // 箭头/轨道/拖拽恢复可命中（track_len < 2 时 hit() 设计性静默）
     let (title, dw, dh) = if is_add {
-        (" 添加任务：HTTP(S) ", 74u16, 18u16)
+        (" 添加任务：HTTP(S) ", 74u16, 19u16)
     } else {
-        (" 修改任务：HTTP(S) ", 74, 16)
+        (" 修改任务：HTTP(S) ", 74, 17)
     };
 
     let dlg = dialog_rect_at(area, app.dialog_pos, dw, dh);
@@ -134,7 +135,7 @@ pub(crate) fn draw_task_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: D
     f.render_widget(block, dlg);
 
     app.popup_close_rect = draw_close_btn(f, app, dlg, w(title));
-    let min_h = if is_add { 16 } else { 14 };
+    let min_h = if is_add { 17 } else { 15 };
     if inner.width < 24 || inner.height < min_h {
         return;
     }
@@ -303,15 +304,15 @@ pub(crate) fn draw_task_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: D
 
     let n_rows = rows.len() as u16;
 
-    // Cookies 多行输入盒（FR-01-120/D112）：外框 5 行 = 圆角边框 + 标题 ` Cookies `
-    // + 可视内容 3 行；wrap 自动换行、仅垂直滚动条（内容可视行 > 3 按需出现）；
-    // 焦点 = 代理之后末位（添加 7 / 修改 5，D111）
+    // Cookies 多行输入盒（FR-01-120/D112 + 滚动条交互修复轮）：外框 6 行 = 圆角边框
+    // + 标题 ` Cookies ` + 可视内容 4 行；wrap 自动换行、仅垂直滚动条（内容可视行
+    // > 4 按需出现）；焦点 = 代理之后末位（添加 7 / 修改 5，D111）
     let cookies_focus = if is_add { 7usize } else { 5usize };
     let cookies_rect = Rect {
         x: inner.x + 2,
         y: inner.y + 1 + n_rows,
         width: inner.width.saturating_sub(4),
-        height: 5,
+        height: 6,
     };
     let cookies_focused = focus == cookies_focus;
     let cookies_pressed_v = app.sb_arrow_pressed(crate::app::SbKey::DlgCookies);
@@ -337,8 +338,8 @@ pub(crate) fn draw_task_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: D
     }
     app.dlg_field_rects.push((cookies_rect, cookies_focus));
 
-    // 按钮行（FR-01-120/D111 顺延）：Cookies 盒占 5 行，按钮行随之下移
-    let btn_row = inner.y + n_rows + 2 + 5;
+    // 按钮行（FR-01-120/D111 顺延）：Cookies 盒占 6 行，按钮行随之下移
+    let btn_row = inner.y + n_rows + 2 + 6;
     let buttons: Vec<(&str, usize)> = if is_add {
         vec![("立即下载", 8), ("仅添加", 9), ("取消", 10)]
     } else {

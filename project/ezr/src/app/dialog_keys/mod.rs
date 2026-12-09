@@ -1105,6 +1105,7 @@ mod dialog_key_tests {
             .unwrap()
             .trackers
             .set_text("udp://x/ann");
+        app.dialog.as_mut().unwrap().focus_field(6);
         for _ in 0..4 {
             app.on_dialog_key(KeyCode::Backspace, crossterm::event::KeyModifiers::NONE);
         }

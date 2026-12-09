@@ -1,4 +1,6 @@
 # 项目经验索引（notes/）
+；coder 对话框滚动条状态机轮（20261209）：对话框滚动交互全错仅命令窗口正确的真凶 = on_mouse_dialog 缺 Up→sb_release/Drag→sb_drag_move/sb_arrow_follow 三臂（sb_hold 挂 App 全模式生效不释放即连发到死=「向下滚动自动回滚」根因，press/release/drag 三件成套搬运纪律）+ PTY 实测滚动交互三坑（pyte 宽字空胞 `"" in "↑↓"` 恒真陷阱与列号映射 find / 连发不确定步数须先锚定视口再单步断言 / demo 模拟噪声用盒区域裁剪签名）
+；coder 滚动条交互修复轮（20261209）：盒高与滚动条可交互硬联动判据（track_len≥2 ⇒ 外框≥6 行，+1 行是唯一不触碰 scrollbar 核心的解）+ 值语义分层（输入层 text() 原文往返保留 / 引擎 identity_get 装配点 "; " 归一并兜底 HeaderValue 非法值）+ 盒高 +1 行几何基线平移清单（按钮行 −1+1 抵消、follow 吸附先 scroll_to(0) 再断言步进）+ demo 测试模块 tasksi] 显示吞字甄别（od 字节级核查，非仓库缺陷）
 ；coder Cookies 轮（20261209）：请求级任务头单点装配模式（TaskSpec→Hub→identity_get）+ 5 行滚动条「展示+滚轮」面语义（hit() 门槛不动）+ 加字段轮测试面五处同步清单（旧按钮索引/proptest 矩阵/v115 几何基线/arch_check 白名单/headless 几何发布）+ rustc 1.102 nightly 移除 fuse-ld 的 linker-features 替代
 ；specifier Cookies 轮（20261209）：通用滚动条垂直 min_len 6→5 放行（5 行盒内滚动条静默不渲染的布局常量门槛）+ HTTP 对话框加字段九处顺延锚点清单（按钮映射漂移根因族收口动作）+ 镜像复测（rsproxy 全链路最快 / gh-proxy 与 api.github.com 分工）
 ；specifier 改判落账轮（20261208）：PTY 恢复臂槽位竞争者三类回流（等待队列/Failed 自动重试/Verifying 完成回流）与删除优于暂停纪律 + 任务列表选中双向扫描（删除序列后光标落已删项原位，单向扫描永不收敛）+ 过时 PTY 脚本处置 = 断言适配 + 操作序列根因重构（verify_v166 D1 实例）+ demo 树进度列几何交集同构（模拟器前缀连续约束下的算法形态同构）

@@ -1,5 +1,25 @@
 # 架构经验
 
+# 架构经验
+
+## 对话框滚动条状态机三件成套：Down→sb_press 必须paired Up→sb_release、Drag→sb_drag_move
+- **现象**：HTTP 添加/修改 cookies 盒与 BT trackers 盒「滚动条 + 上下箭头交互全错、命令
+  窗口正确」——对话框内点一次滚动条箭头后连发永不停止（`sb_hold` 每 120ms 步进到钳制
+  边界，用户随后滚轮下滚被持续拽回，即「向下滚动自动向上回滚」）；滑块拖拽无响应；
+  按压高亮卡死。多轮修 `MultiLineBuf` 跟随语义/set_text 落点都不见效，因为真凶不在
+  多行缓冲层。
+- **处置**：`on_mouse_dialog`（src/app/mouse.rs）Drag 臂补 `sb_arrow_follow` +
+  `sb_drag_move`（`sb_drag` 活跃时优先消费再落窗体拖拽），Up 臂两分支（x_press 与普通）
+  补 `sb_release()`，并镜像命令窗口的 ✗ 闭锁拖出解除（Drag 内 `x_press =
+  pointer_in(popup_close_rect)`）；ezr-demo 同款 Drag 臂补 `sb_arrow_follow`（demo 的
+  release/拖拽路由原本就齐，产品侧反而缺失）。
+- **根因**：命令窗口与其余面板（help/pieces/trackers 弹窗/主面板）鼠标处理器都有
+  「Up→sb_release、Drag→sb_drag_move/sb_arrow_follow」臂，唯独对话框处理器只在 Down 里
+  `sb_press` 而无释放与拖拽臂——`sb_hold/sb_drag` 挂在 App 上与面板无关，
+  `tick.sb_hold_tick` 对所有模式生效，不释放就连发到死。**新面板接入滚动条时
+  press/release/drag 三臂必须成套搬运**；排查滚动交互问题先比对各 `on_mouse_*` 处理器
+  的臂完整性，再怀疑滚动原语与跟随语义。
+
 ## 任务启动必须经槽位单点路径，协议分流集中在 tick 层
 - **现象**：BT 任务获槽后被发 HTTP `Cmd::Start`（url=本地 .torrent 路径），HTTP 引擎报
   「builder error: relative URL without a base」并被归类为「网络错误」；确认添加 BT 还有
@@ -1244,3 +1264,38 @@ B 类快照（任务启动烘焙、sidecar 格式即引擎 D89）使 mode 断言
 - 这是 demo 镜像同款语义（D112「min_len 一处放行」口径，PTY 18 项验证过）；
   若未来要求 5 行盒可拖拽，需另案动 hit()/track 几何（改动面 = scrollbar 核心，
   波及全部 ≥6 行视图回归），不属加字段轮。
+
+## 滚动条可交互门槛 = 盒高 ≥ 6（20261209 滚动条交互修复轮，取代「5 行 = 展示 + 滚轮」口径）
+- 现象：Cookies 盒外框 5 行时滚动条箭头点击无响应、滑块视觉冻结——h=5 → track_len=1
+  < 2 → `hit()` 设计性静默，且 travel=0 → thumb_pos 恒 0，滚轮滚动后滑块也不动，
+  「展示 + 滚轮」面在用户视角等同「滚动条坏了」。
+- 处置：盒高 5 → 6（操作者授权 +1 行，可视 3 → 4 行），track_len=1 → 2：hit() 恢复
+  （Head/Tail/Track/Thumb 全命中）、travel ≥ 1 滑块可动，对话框 74×18/74×16 →
+  74×19/74×17、min_h 16/14 → 17/15 同步。「5 行 = 展示 + 滚轮」条目就此销案。
+- 根因/纪律：「需要可交互的滚动条」与「盒高」是硬联动——hit 门槛 track_len ≥ 2
+  加上两行箭头 ⇒ 外框至少 6 行；需求方提出「滚动条可点」时先核对盒高，盒高不足
+  时加 1 行是唯一不触碰 scrollbar 核心的解（动 hit()/track 几何会波及全部 ≥6 行
+  视图回归，禁止为单盒特判）。
+- 值语义分层判例（同轮）：输入框原文保留（MultiLineBuf::text() = set_text 的逆，
+  \n 连接逐字往返，不去行、不加分号）与线上合法头归一（引擎 identity_get 装配点
+  按 \n 分行、行 trim、去空行、"; " 连接，空串/非法 HeaderValue 不发头）必须分层
+  ——变换塞进输入框会改写用户原文（回显即穿帮），塞进每个请求调用点会裸奔；
+  装配点归一兼修 HeaderValue 非法值 panic 风险（from_str().ok() 兜底）。
+
+## 视口跟随只在真实光标移动时武装（20261209 视口回拽修复轮）
+- 现象：cookies 盒手动滚离光标后，按一下已在边缘的方向键（或无物可删的退格/删除、
+  已在框首尾的 Home/End），视口被瞬间拽回光标处——用户视角即「向下滚动被自动回滚」。
+- 根因：`MultiLineBuf` 的 `up/down/left/right/backspace/delete/to_first/to_last`
+  在操作前无条件 `follow = true`，边缘空操作（光标没动）也重新武装跟随；下一帧渲染
+  消费 follow 时 `scroll_follow` 把视口拉回光标。另一处：`set_text`（对话框预填）
+  留「光标在缓冲末 + 视口在首行」的不一致态，光标不可见，正是「光标在最后一行而
+  滚动条停留第一行」的观感来源。
+- 处置（ezr 与 ezr-demo 同构）：①光标类操作只在真实改变光标/缓冲时武装跟随——
+  up/down/to_first/to_last 先做边缘判定再置 follow，backspace/delete/left/right
+  用前后状态对比（row、lines.len()、cursor、len_chars）判定；②`set_text` 光标落
+  缓冲首 (0,0)、视口留首行——打开即「光标可见 + 视口一致」（命令窗打开态同构）；
+  ③`focus_field` 落点 = `to_last()`（缓冲末，保追加/尾部退格约定）+ 显式
+  `follow = true`（显式聚焦即露出光标）——预填后 tab 进入仍到缓冲末，追加语义不变。
+- 纪律：follow 的语义 = 「光标动了，视口去看它」，不是「发生了输入事件」；滚动类
+  操作解除跟随、空操作不武装跟随，两者合起来视口才不被程序拽动。点击定位
+  （click_at）与粘贴（insert_str）总是真实改变光标/内容，保持无条件武装。

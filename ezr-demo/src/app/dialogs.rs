@@ -19,13 +19,9 @@ fn demo_bt_trackers() -> Vec<String> {
     ]
 }
 
-/// Cookies 多行值 → 落库单串（FR-01-120/D114：各行 trim、去空行、以 "; " 连接；
-/// 单行输入原样保留、确认往返稳定——修改框预填不改写）
-pub(crate) fn cookies_joined(buf: &MultiLineBuf) -> String {
-    buf.trim_lines().join("; ")
-}
-
-/// 存储值 → 多行缓冲预填（FR-01-120/D115：预填 = 存储值原样单串，wrap 显示；
+/// 确认落库 = 盒内原文逐字保留（`cookies.text()`：\n 连接，不去行、不加分号）；
+/// 线上 Cookie 头归一在引擎装配点完成（产品端 identity_get 同口径）。
+/// 存储值 → 多行缓冲预填（FR-01-120/D115 修订：存储值为原文，按 \n 分行回显；
 /// 空串 = 空缓冲）
 pub(crate) fn cookies_buf(text: &str) -> MultiLineBuf {
     let mut b = MultiLineBuf::new();
@@ -277,7 +273,7 @@ impl App {
         let down_raw = d.down_limit.value.trim().to_string();
         let ck_raw = d.ck_value.value.trim().to_string();
         let ck_type = d.ck_type;
-        let cookies_val = cookies_joined(&d.cookies);
+        let cookies_val = d.cookies.text();
         let proxy_sel = d.proxy_sel.min(self.proxy_options.len().saturating_sub(1));
         let proxy = self.proxy_options[proxy_sel].clone();
 
@@ -366,7 +362,7 @@ impl App {
         let down_raw = d.down_limit.value.trim().to_string();
         let ck_raw = d.ck_value.value.trim().to_string();
         let ck_type = d.ck_type;
-        let cookies_val = cookies_joined(&d.cookies);
+        let cookies_val = d.cookies.text();
 
         let proxy_sel = d.proxy_sel.min(self.proxy_options.len() - 1);
 

@@ -636,6 +636,15 @@ impl App {
                 }
             }
             MouseEventKind::Drag(MouseButton::Left) => {
+                if self.x_press {
+                    self.x_press = pointer_in(&self.popup_close_rect, m.column, m.row);
+                    return;
+                }
+                self.sb_arrow_follow(m.column, m.row);
+                if self.sb_drag.is_some() {
+                    self.sb_drag_move(m.column, m.row);
+                    return;
+                }
                 if let Some((dx, dy)) = self.dlg_drag {
                     self.dlg_pos = Some((m.column.saturating_sub(dx), m.row.saturating_sub(dy)));
                 }
@@ -645,10 +654,13 @@ impl App {
                 if self.x_press {
                     let hit = pointer_in(&self.popup_close_rect, m.column, m.row);
                     self.x_press = false;
+                    self.sb_release();
                     if hit {
                         self.dialog = None;
                     }
+                    return;
                 }
+                self.sb_release();
             }
             _ => {}
         }
@@ -2085,6 +2097,260 @@ mod trackers_mouse_tests {
         assert!(app.trackers_drag.is_none(), "非左键事件落通配臂不建抓取");
         assert!(!app.x_press);
         assert_eq!(app.trackers_scroll, 2, "通配臂不改滚动位");
+        app.shutdown().await;
+    }
+}
+
+#[cfg(test)]
+mod dialog_sb_mouse_tests {
+
+    use std::time::{Duration, Instant};
+
+    use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+    use ratatui::layout::Rect;
+
+    use super::*;
+
+    fn mev(kind: MouseEventKind, col: u16, row: u16) -> MouseEvent {
+        MouseEvent {
+            kind,
+            column: col,
+            row,
+            modifiers: KeyModifiers::NONE,
+        }
+    }
+
+    fn make_app(tag: &str) -> crate::app::App {
+        crate::app::testutil::make_app_in("ezr-dsb", tag)
+    }
+
+    fn seed_cookies(app: &mut crate::app::App) {
+        app.dialog = Some(crate::app::testutil::dialog(DialogKind::Add, 7));
+        {
+            let d = app.dialog.as_mut().unwrap();
+            d.cookies.set_text("l1\nl2\nl3\nl4\nl5\nl6\nl7");
+            d.cookies.max_scroll = 3;
+            d.focus_field(7);
+            d.cookies.scroll_to(0);
+        }
+        app.dlg_cookies_sb = Some(crate::scrollbar::Bar::vertical(
+            Rect::new(40, 10, 1, 6),
+            7,
+            4,
+            0,
+        ));
+        app.dlg_cookies_area = Some(Rect::new(20, 10, 20, 4));
+    }
+
+    fn seed_trackers(app: &mut crate::app::App) {
+        app.dialog = Some(crate::app::testutil::dialog(DialogKind::AddBt, 8));
+        {
+            let d = app.dialog.as_mut().unwrap();
+            d.trackers.set_text("t1\nt2\nt3\nt4\nt5\nt6\nt7");
+            d.trackers.max_scroll = 3;
+            d.focus_field(8);
+            d.trackers.scroll_to(0);
+        }
+        app.dlg_trackers_sb = Some(crate::scrollbar::Bar::vertical(
+            Rect::new(40, 10, 1, 7),
+            7,
+            4,
+            0,
+        ));
+        app.dlg_trackers_area = Some(Rect::new(20, 10, 20, 5));
+    }
+
+    #[tokio::test]
+    async fn cookie_arrow_hold_released_on_mouse_up_no_yank_back() {
+        let mut app = make_app("hold");
+        seed_cookies(&mut app);
+        let bar = app.dlg_cookies_sb.unwrap();
+        let col = bar.panel.x;
+        let head_row = bar.panel.y + 1;
+        app.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), col, head_row));
+        assert!(
+            app.sb_hold.is_some(),
+            "上箭头按下进入连发（与命令窗口同款状态机）"
+        );
+        app.on_mouse(mev(MouseEventKind::Up(MouseButton::Left), col, head_row));
+        assert!(
+            app.sb_hold.is_none() && app.sb_drag.is_none() && app.sb_pressed.is_none(),
+            "松开即释放：连发/拖拽/按压高亮全部清空"
+        );
+        app.on_mouse(mev(MouseEventKind::ScrollDown, 30, 12));
+        assert_eq!(
+            app.dialog.as_ref().unwrap().cookies.view,
+            1,
+            "滚轮下滚 1 行"
+        );
+        let now = Instant::now();
+        for ms in [0u64, 450, 580, 720] {
+            app.sb_hold_tick(now + Duration::from_millis(ms));
+        }
+        assert_eq!(
+            app.dialog.as_ref().unwrap().cookies.view,
+            1,
+            "松开上箭头后连发停止：向下滚动不再被自动拽回"
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn cookie_tail_arrow_hold_stops_after_release() {
+        let mut app = make_app("tail");
+        seed_cookies(&mut app);
+        let bar = app.dlg_cookies_sb.unwrap();
+        let col = bar.panel.x;
+        let tail_row = bar.panel.y + bar.panel.height - 2;
+        app.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), col, tail_row));
+        assert_eq!(app.dialog.as_ref().unwrap().cookies.view, 1, "尾箭头步进 1");
+        app.on_mouse(mev(MouseEventKind::Up(MouseButton::Left), col, tail_row));
+        assert!(app.sb_hold.is_none(), "松开即停");
+        let now = Instant::now();
+        for ms in [0u64, 450, 580, 720, 860] {
+            app.sb_hold_tick(now + Duration::from_millis(ms));
+        }
+        assert_eq!(
+            app.dialog.as_ref().unwrap().cookies.view,
+            1,
+            "松开后不再自动前滚"
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn cookie_thumb_drag_moves_view_and_release_clears() {
+        let mut app = make_app("drag");
+        seed_cookies(&mut app);
+        let bar = app.dlg_cookies_sb.unwrap();
+        let col = bar.panel.x;
+        let thumb_row = bar.panel.y + 2;
+        app.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), col, thumb_row));
+        assert_eq!(
+            app.sb_drag,
+            Some((SbKey::DlgCookies, 0)),
+            "滑块按下进入拖拽（grab=0）"
+        );
+        app.on_mouse(mev(
+            MouseEventKind::Drag(MouseButton::Left),
+            col,
+            thumb_row + 1,
+        ));
+        assert_eq!(
+            app.dialog.as_ref().unwrap().cookies.view,
+            3,
+            "滑块拖拽随动（travel=1、max=3 → 拖到末格 = 3）"
+        );
+        app.on_mouse(mev(
+            MouseEventKind::Up(MouseButton::Left),
+            col,
+            thumb_row + 1,
+        ));
+        assert!(app.sb_drag.is_none(), "松开清除拖拽态");
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn cookie_pressed_arrow_unhighlights_when_drag_off() {
+        let mut app = make_app("press");
+        seed_cookies(&mut app);
+        let bar = app.dlg_cookies_sb.unwrap();
+        let col = bar.panel.x;
+        let tail_row = bar.panel.y + bar.panel.height - 2;
+        app.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), col, tail_row));
+        assert_eq!(
+            app.sb_pressed,
+            Some((SbKey::DlgCookies, crate::scrollbar::Arrow::Tail)),
+            "按下尾箭头高亮"
+        );
+        app.on_mouse(mev(
+            MouseEventKind::Drag(MouseButton::Left),
+            col,
+            bar.panel.y + 1,
+        ));
+        assert_eq!(
+            app.sb_pressed, None,
+            "拖离箭头解除高亮（与命令窗口/其余面板一致）"
+        );
+        app.on_mouse(mev(
+            MouseEventKind::Up(MouseButton::Left),
+            col,
+            bar.panel.y + 1,
+        ));
+        assert!(app.sb_hold.is_none(), "松开释放连发");
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn tracker_arrow_hold_released_on_mouse_up() {
+        let mut app = make_app("thold");
+        seed_trackers(&mut app);
+        let bar = app.dlg_trackers_sb.unwrap();
+        let col = bar.panel.x;
+        let tail_row = bar.panel.y + bar.panel.height - 2;
+        app.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), col, tail_row));
+        assert_eq!(
+            app.dialog.as_ref().unwrap().trackers.view,
+            1,
+            "尾箭头步进 1"
+        );
+        app.on_mouse(mev(MouseEventKind::Up(MouseButton::Left), col, tail_row));
+        assert!(app.sb_hold.is_none() && app.sb_drag.is_none(), "松开即释放");
+        let now = Instant::now();
+        for ms in [0u64, 450, 580] {
+            app.sb_hold_tick(now + Duration::from_millis(ms));
+        }
+        assert_eq!(
+            app.dialog.as_ref().unwrap().trackers.view,
+            1,
+            "trackers 盒松开后连发停止"
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn tracker_thumb_drag_moves_view() {
+        let mut app = make_app("tdrag");
+        seed_trackers(&mut app);
+        let bar = app.dlg_trackers_sb.unwrap();
+        let col = bar.panel.x;
+        let thumb_row = bar.panel.y + 2;
+        app.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), col, thumb_row));
+        assert_eq!(
+            app.sb_drag,
+            Some((SbKey::BtTrackers, 0)),
+            "滑块按下进入拖拽"
+        );
+        app.on_mouse(mev(
+            MouseEventKind::Drag(MouseButton::Left),
+            col,
+            thumb_row + 2,
+        ));
+        let t = bar.track_index_at(col, thumb_row + 2);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().trackers.view,
+            bar.pos_from_thumb(t),
+            "trackers 滑块拖拽随动"
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn close_x_latch_drag_out_cancels_dialog_close() {
+        let mut app = make_app("xlatch");
+        seed_cookies(&mut app);
+        app.popup_close_rect = Some(Rect::new(60, 5, 3, 1));
+        app.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 61, 5));
+        assert!(app.x_press, "✗ 按下进入闭锁");
+        app.on_mouse(mev(MouseEventKind::Drag(MouseButton::Left), 61, 5));
+        assert!(app.x_press, "闭锁内拖拽保持");
+        app.on_mouse(mev(MouseEventKind::Drag(MouseButton::Left), 10, 20));
+        assert!(!app.x_press, "拖出 ✗ 区解除闭锁（与命令窗口一致）");
+        assert!(app.dialog.is_some(), "拖出后松开不关闭对话框");
+        app.on_mouse(mev(MouseEventKind::Up(MouseButton::Left), 10, 20));
+        app.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 61, 5));
+        app.on_mouse(mev(MouseEventKind::Up(MouseButton::Left), 61, 5));
+        assert!(app.dialog.is_none(), "✗ 上原地释放关闭对话框");
         app.shutdown().await;
     }
 }

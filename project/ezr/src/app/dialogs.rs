@@ -9,10 +9,6 @@ use crate::model::{
 use crate::multiline::MultiLineBuf;
 use crate::textfield::TextInput;
 
-pub(crate) fn cookies_joined(buf: &MultiLineBuf) -> String {
-    buf.trim_lines().join("; ")
-}
-
 pub(crate) fn cookies_buf(text: &str) -> MultiLineBuf {
     let mut b = MultiLineBuf::new();
     if !text.is_empty() {
@@ -224,7 +220,7 @@ impl App {
         let down_raw = d.down_limit.value.trim().to_string();
         let ck_raw = d.ck_value.value.trim().to_string();
         let ck_type = d.ck_type;
-        let cookies_val = cookies_joined(&d.cookies);
+        let cookies_val = d.cookies.text();
         let proxy_sel = d.proxy_sel.min(self.proxy_options.len().saturating_sub(1));
         let proxy = self.proxy_options[proxy_sel].clone();
 
@@ -308,7 +304,7 @@ impl App {
         let down_prefill = d.down_prefill;
         let ck_raw = d.ck_value.value.trim().to_string();
         let ck_type = d.ck_type;
-        let cookies_val = cookies_joined(&d.cookies);
+        let cookies_val = d.cookies.text();
         let proxy = self.proxy_options[d.proxy_sel.min(self.proxy_options.len() - 1)].clone();
 
         let Some(checksum) = self.checksum_from_input(ck_type, &ck_raw, 5) else {
@@ -1143,36 +1139,40 @@ mod cookies_flow_tests {
     }
 
     #[test]
-    fn cookies_joined_semantics_and_buf_roundtrip() {
+    fn cookies_raw_semantics_and_buf_roundtrip() {
         let mut b = MultiLineBuf::new();
         b.set_text("  k1=v1  \n\nk2=v2\n");
         assert_eq!(
-            cookies_joined(&b),
-            "k1=v1; k2=v2",
-            "各行 trim、去空行、以 ; 连接（D114）"
+            b.text(),
+            "  k1=v1  \n\nk2=v2\n",
+            "落库 = 盒内原文逐字保留（不去 \\n、不加分号）"
         );
         assert!(
-            cookies_joined(&MultiLineBuf::new()).is_empty(),
+            MultiLineBuf::new().text().is_empty(),
             "空缓冲 = 空串（空值不发头）"
         );
-        let back = cookies_buf("k1=v1; k2=v2");
+        let back = cookies_buf("k1=v1\nk2=v2");
         assert_eq!(
-            back.trim_lines(),
-            vec!["k1=v1; k2=v2"],
-            "预填 = 存储值原样单串（D115）"
+            back.lines
+                .iter()
+                .map(|l| l.value.as_str())
+                .collect::<Vec<_>>(),
+            vec!["k1=v1", "k2=v2"],
+            "预填按 \\n 分行，多行原文回显"
         );
+        assert_eq!(back.text(), "k1=v1\nk2=v2", "预填→取文往返不变");
         assert!(cookies_buf("").is_buffer_empty(), "空串 = 空缓冲");
         let mut single = MultiLineBuf::new();
-        single.set_text("sid=abc");
+        single.set_text("k1=v1; k2=v2");
         assert_eq!(
-            cookies_joined(&single),
-            "sid=abc",
-            "单行输入原样保留（往返稳定）"
+            single.text(),
+            "k1=v1; k2=v2",
+            "单行分号串原样保留（往返稳定）"
         );
     }
 
     #[tokio::test]
-    async fn add_confirm_stores_joined_cookies() {
+    async fn add_confirm_stores_raw_cookies() {
         let mut app = mkapp("addck");
         app.open_add_dialog();
         {
@@ -1188,8 +1188,8 @@ mod cookies_flow_tests {
             .position(|t| t.url == "http://example.com/ck.bin")
             .expect("任务已创建");
         assert_eq!(
-            app.tasks[idx].cookies, "a=1; b=2",
-            "添加确认 = 多行 trim 去空行拼接落库（D114）"
+            app.tasks[idx].cookies, "a=1\nb=2",
+            "添加确认 = 盒内原文落库（不去 \\n 不加分号）"
         );
         app.shutdown().await;
     }
@@ -1231,26 +1231,31 @@ mod cookies_flow_tests {
             crate::model::ProxyChoice::Direct,
             0,
         ));
-        app.tasks[0].cookies = "k1=v1; k2=v2".to_string();
+        app.tasks[0].cookies = "k1=v1\nk2=v2".to_string();
         app.selected = 0;
         app.open_modify_dialog();
         {
             let d = app.dialog.as_ref().unwrap();
             assert_eq!(d.kind, DialogKind::Modify);
             assert_eq!(
-                d.cookies.trim_lines(),
-                vec!["k1=v1; k2=v2"],
-                "修改框 Cookies 预填存储值原样（D115）"
+                d.cookies
+                    .lines
+                    .iter()
+                    .map(|l| l.value.as_str())
+                    .collect::<Vec<_>>(),
+                vec!["k1=v1", "k2=v2"],
+                "修改框 Cookies 预填：多行存储值按 \\n 回显原文"
             );
+            assert_eq!(d.cookies.text(), "k1=v1\nk2=v2", "预填不改写原文");
         }
         app.dialog.as_mut().unwrap().cookies.set_text("sid=abc");
         app.dlg_confirm_modify();
         assert!(app.dialog.is_none(), "确认关闭对话框");
-        assert_eq!(app.tasks[0].cookies, "sid=abc", "确认回写任务（D114）");
+        assert_eq!(app.tasks[0].cookies, "sid=abc", "确认回写任务（原文口径）");
         app.open_modify_dialog();
         app.dialog.as_mut().unwrap().cookies.set_text("");
         app.dlg_confirm_modify();
-        assert_eq!(app.tasks[0].cookies, "", "清空确认 = 清除（D114 清除臂）");
+        assert_eq!(app.tasks[0].cookies, "", "清空确认 = 清除（空值臂）");
         app.open_modify_dialog();
         app.dlg_confirm_modify();
         assert_eq!(

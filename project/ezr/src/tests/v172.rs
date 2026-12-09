@@ -169,6 +169,34 @@ async fn engine_requests_carry_task_cookie_header() {
 }
 
 #[tokio::test]
+async fn engine_multiline_raw_cookies_join_on_wire() {
+    let (addr, log) = stub_recording();
+    let (dir, reg) = workspace("ck-e2e-ml");
+    let cfg = crate::model::config::Config::default();
+    let (etx, mut erx) = tokio::sync::mpsc::channel(1024);
+    let handle = EngineHandle::start(&cfg, etx);
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    handle
+        .send(Cmd::Start {
+            spec: spec_for(addr, &dir, "sid=abc\ntheme=dark"),
+        })
+        .await;
+    run_to_done(&handle, &mut erx).await;
+    let recs = log.lock().unwrap().clone();
+    assert!(!recs.is_empty(), "请求已发生");
+    for r in &recs {
+        assert_eq!(
+            r.cookie.as_deref(),
+            Some("cookie: sid=abc; theme=dark"),
+            "多行原文 → 装配点归一为合法单头值（行 trim 去空 ; 连接）：{:?}",
+            r.cookie
+        );
+    }
+    handle.send(Cmd::Shutdown).await;
+    cleanup(&dir, &reg);
+}
+
+#[tokio::test]
 async fn engine_requests_without_cookies_send_no_header() {
     let (addr, log) = stub_recording();
     let (dir, reg) = workspace("nock-e2e");

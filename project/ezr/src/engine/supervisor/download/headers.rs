@@ -9,6 +9,20 @@ use reqwest::Response;
 use super::*;
 use crate::engine::fault::Error as Fault;
 
+pub(super) fn cookie_header_value(raw: &str) -> Option<String> {
+    let joined = raw
+        .split('\n')
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join("; ");
+    if joined.is_empty() {
+        None
+    } else {
+        Some(joined)
+    }
+}
+
 pub(super) fn identity_get(
     client: &reqwest::Client,
     url: &str,
@@ -18,10 +32,12 @@ pub(super) fn identity_get(
         .get(url)
         .header(ACCEPT_ENCODING, "identity")
         .header("User-Agent", USER_AGENT);
-    if cookies.is_empty() {
-        req
+    if let Some(v) =
+        cookie_header_value(cookies).and_then(|s| reqwest::header::HeaderValue::from_str(&s).ok())
+    {
+        req.header(COOKIE, v)
     } else {
-        req.header(COOKIE, cookies)
+        req
     }
 }
 
@@ -150,4 +166,33 @@ pub(super) fn mime_is_page(ct: Option<&str>) -> bool {
         let mime = ct.split(';').next().unwrap_or("").trim();
         mime.eq_ignore_ascii_case("text/html") || mime.eq_ignore_ascii_case("application/xhtml+xml")
     })
+}
+
+#[cfg(test)]
+mod cookie_header_tests {
+    use super::*;
+
+    #[test]
+    fn multiline_raw_normalizes_to_semicolon_joined() {
+        assert_eq!(
+            cookie_header_value("sid=abc\ntheme=dark").as_deref(),
+            Some("sid=abc; theme=dark"),
+            "多行原文 → 行 trim 去空以 ; 连接（线上合法单头值）"
+        );
+        assert_eq!(
+            cookie_header_value(" sid=abc \n\n  \n theme=dark \n").as_deref(),
+            Some("sid=abc; theme=dark"),
+            "空白行与行首尾空白剔除"
+        );
+        assert_eq!(
+            cookie_header_value("k=v").as_deref(),
+            Some("k=v"),
+            "单行原样（边 trim）"
+        );
+        assert!(cookie_header_value("").is_none(), "空串不发头");
+        assert!(
+            cookie_header_value("\n \n\t\n").is_none(),
+            "全空行 = 视为空值不发头"
+        );
+    }
 }
