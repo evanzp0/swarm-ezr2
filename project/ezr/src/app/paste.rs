@@ -25,6 +25,10 @@ impl App {
             d.trackers.insert_str(text);
             return;
         }
+        if d.cookies_focus() == Some(focus) {
+            d.cookies.insert_str(text);
+            return;
+        }
         dlg_apply_paste(kind, d, focus, text);
         if kind == DialogKind::Add && focus == 0 {
             self.sync_default_conns_after_url_change();
@@ -379,6 +383,22 @@ mod paste_tests {
             app.dialog.as_ref().unwrap().url.is_empty(),
             "Delete 忽略粘贴"
         );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn on_paste_cookies_box_splits_lines() {
+        let mut app = make_app("ckpaste");
+        app.dialog = Some(add_dialog(7));
+        app.dialog.as_mut().unwrap().focus_field(7);
+        app.on_paste("a=1\nb=2\r\n\nc=3");
+        let d = app.dialog.as_ref().unwrap();
+        assert_eq!(
+            d.cookies.trim_lines(),
+            vec!["a=1", "b=2", "c=3"],
+            "Cookies 盒粘贴多行自动分行、空行剔除（D113/D114）"
+        );
+        assert_eq!(d.url.value, "", "URL 字段不受影响");
         app.shutdown().await;
     }
 }

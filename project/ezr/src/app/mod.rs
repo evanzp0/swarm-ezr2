@@ -160,6 +160,7 @@ pub struct Dialog {
     /// 语义恒空
     pub bt_prog_files: Vec<BtFile>,
     pub trackers: crate::multiline::MultiLineBuf,
+    pub cookies: crate::multiline::MultiLineBuf,
 }
 
 impl Dialog {
@@ -192,6 +193,7 @@ impl Dialog {
             bt_follow: true,
             bt_prog_files: Vec::new(),
             trackers: crate::multiline::MultiLineBuf::new(),
+            cookies: crate::multiline::MultiLineBuf::new(),
         }
     }
 }
@@ -316,6 +318,8 @@ pub struct App {
     pub dlg_trackers_sb: Option<SbBar>,
     pub dlg_trackers_h_sb: Option<SbBar>,
     pub dlg_trackers_area: Option<Rect>,
+    pub dlg_cookies_sb: Option<SbBar>,
+    pub dlg_cookies_area: Option<Rect>,
     pub cmd_open: bool,
     pub cmd: crate::multiline::MultiLineBuf,
     pub cmd_focus: usize,
@@ -529,6 +533,8 @@ impl App {
             dlg_trackers_sb: None,
             dlg_trackers_h_sb: None,
             dlg_trackers_area: None,
+            dlg_cookies_sb: None,
+            dlg_cookies_area: None,
             cmd_open: false,
             cmd: crate::multiline::MultiLineBuf::new(),
             cmd_focus: 0,

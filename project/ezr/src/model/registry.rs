@@ -63,6 +63,8 @@ pub struct TaskSnapshot {
     pub checksum: Option<ChecksumCompat>,
     #[serde(default)]
     pub proxy: ProxyChoiceCompat,
+    #[serde(default)]
+    pub cookies: String,
     pub verify_ok: Option<bool>,
     pub etag: Option<String>,
     pub last_modified: Option<String>,
@@ -105,6 +107,7 @@ impl From<&Task> for TaskSnapshot {
             invalidation_streak: t.invalidation_streak,
             checksum: t.checksum.as_ref().map(ChecksumCompat::from),
             proxy: ProxyChoiceCompat::from(&t.proxy),
+            cookies: t.cookies.clone(),
             verify_ok: t.verify_ok,
             etag: t.etag.clone(),
             last_modified: t.last_modified.clone(),
@@ -157,6 +160,7 @@ impl From<&TaskSnapshot> for Task {
                 .as_ref()
                 .and_then(|c| TryInto::<Checksum>::try_into(c).ok()),
             proxy: s.proxy.clone().into(),
+            cookies: s.cookies.clone(),
             verify_ok: s.verify_ok,
             etag: s.etag.clone(),
             last_modified: s.last_modified.clone(),
@@ -316,6 +320,37 @@ mod tests {
         assert_eq!(back[0].name, t.name);
         assert_eq!(back[0].state, TaskState::Completed);
         assert_eq!(back[0].checksum.as_ref().map(|c| c.algo), Some("MD5"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn cookies_roundtrip_and_snapshot_key() {
+        let mut t = sample_task();
+        t.id = 7;
+        t.cookies = "k1=v1; k2=v2".to_string();
+        let reg = Registry::from_tasks(&[t.clone()]);
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-reg-ck");
+        let p = dir.join("registry.json");
+        reg.save(p.to_str().unwrap()).unwrap();
+        let raw = std::fs::read_to_string(&p).unwrap();
+        assert!(
+            raw.contains("\"cookies\": \"k1=v1; k2=v2\""),
+            "快照键 cookies 落盘: {raw}"
+        );
+        let loaded = Registry::load(p.to_str().unwrap()).unwrap();
+        let back = loaded.restore_tasks();
+        assert_eq!(
+            back[0].cookies, "k1=v1; k2=v2",
+            "cookies 随注册表往返保留（D115）"
+        );
+        let stripped_raw = raw.replace("\"cookies\": \"k1=v1; k2=v2\",", "");
+        std::fs::write(&p, stripped_raw).unwrap();
+        let old = Registry::load(p.to_str().unwrap()).unwrap();
+        assert_eq!(
+            old.restore_tasks()[0].cookies,
+            "",
+            "旧快照无 cookies 键按空串加载（serde default）"
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

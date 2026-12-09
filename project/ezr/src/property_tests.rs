@@ -856,6 +856,7 @@ proptest! {
         d.ck_value.set(seed_s.clone());
         d.down_limit.set(seed_s.clone());
         d.up_limit.set(seed_s.clone());
+        d.cookies.set_text(&seed_s);
         let is_bs_field = matches!(
             (kind, focus),
             (DialogKind::Add, 0)
@@ -863,9 +864,11 @@ proptest! {
                 | (DialogKind::Add, 2)
                 | (DialogKind::Add, 3)
                 | (DialogKind::Add, 5)
+                | (DialogKind::Add, 7)
                 | (DialogKind::Modify, 0)
                 | (DialogKind::Modify, 1)
                 | (DialogKind::Modify, 3)
+                | (DialogKind::Modify, 5)
         );
         let (url0, dir0, conns0, ck0) = (
             d.url.value.clone(),
@@ -905,6 +908,16 @@ proptest! {
             (DialogKind::Modify, 3) => {
                 expect_pop(&ck0, &d.ck_value.value);
                 follow(cursor0.3, d.ck_value.len_chars(), d.ck_value.cursor);
+            }
+            (DialogKind::Add, 7) | (DialogKind::Modify, 5) => {
+                assert!(
+                    !d.cookies.lines.is_empty(),
+                    "Cookies 盒退格后至少保留一行"
+                );
+                assert!(
+                    d.cookies.line().cursor <= d.cookies.line().len_chars(),
+                    "Cookies 盒退格后光标不越界（合并/行内弹出语义由 MultiLineBuf 单测覆盖）"
+                );
             }
             (DialogKind::Add, 3) | (DialogKind::Modify, 1) => {
                 expect_pop(&seed_s, &d.down_limit.value);

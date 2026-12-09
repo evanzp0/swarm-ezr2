@@ -1226,3 +1226,21 @@ B 类快照（任务启动烘焙、sidecar 格式即引擎 D89）使 mode 断言
   ⑨键层多行输入 focused 分支（direction/Home/End/Delete/Enter-ALT/paste）。
   漏改任何一处即按钮映射漂移（v1.70 D110 同病根因族）；锚点清单按此核对一遍为
   加字段轮的固定收口动作。
+
+## 请求级任务上下文头的单点装配模式（20261209 coder Cookies 轮）
+- 需求「任务级 Cookie 头随全部 HTTP 请求携带」的装配面收口为单点：TaskSpec 加
+  `cookies` 字段 → build_hub 透传 Hub.cookies → `identity_get` 三参化（空串 =
+  不加头）。探测（probe_once 三处调用点）与分段数据（worker request()）两类
+  请求面共用 identity_get；FR-05-04 原地重试与端点改道后的重请求走同一
+  request()，天然覆盖，无需逐路径加头。
+- 收口纪律：后续再加「请求级任务上下文头」（如 Referer、Range 策略外的自定义
+  头）沿同一模式——spec 字段 + Hub 透传 + identity_get 单点，禁止在调用点各自
+  拼 builder（漏改一处即该请求面裸奔）。
+
+## 5 行滚动条 =「展示 + 滚轮」面，hit() 门槛不动（20261209 coder Cookies 轮）
+- min_span_ok 垂直 6→5 放行后，`hit()` 的 `track_len() < 2 → None` 门槛保持
+  不变：h=5 时 track_len=1、travel=0 → 箭头/轨道/滑块拖拽命中静默无响应，可用
+  面 = 渲染展示 + 滚轮滚动（滚轮走 dlg_cookies_area 命中不经 hit()）。
+- 这是 demo 镜像同款语义（D112「min_len 一处放行」口径，PTY 18 项验证过）；
+  若未来要求 5 行盒可拖拽，需另案动 hit()/track 几何（改动面 = scrollbar 核心，
+  波及全部 ≥6 行视图回归），不属加字段轮。

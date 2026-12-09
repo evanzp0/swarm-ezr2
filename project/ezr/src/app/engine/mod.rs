@@ -103,6 +103,7 @@ impl App {
             resume_orphan: t.resume_orphan,
             added_at: t.added_at,
             proxy_endpoint,
+            cookies: t.cookies.clone(),
             progress_tick_ms: self.cfg.progress_tick_ms,
             sidecar_flush_secs: self.cfg.sidecar_flush_secs,
             task_max_download_speed: t.max_download_speed,

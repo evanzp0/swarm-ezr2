@@ -101,6 +101,7 @@ pub(super) fn build_hub(
         size,
         file: Arc::new(file),
         direct: direct_client(&launch.spec.url).unwrap_or_else(|| launch.shared.client.clone()),
+        cookies: launch.spec.cookies.clone(),
         shared: Arc::clone(&launch.shared),
         planner: Mutex::new(None),
         validators: Mutex::new(validators),
@@ -137,6 +138,7 @@ pub(super) async fn probe_once(
     shared: Arc<crate::engine::EngineShared>,
     ep_rx: watch::Receiver<SharedEndpoint>,
     url: String,
+    cookies: String,
     range: Option<String>,
 ) -> Result<((Response, SharedEndpoint), Duration), Fault> {
     let attempt = || {
@@ -146,7 +148,7 @@ pub(super) async fn probe_once(
             Some(ep) => shared.client_for(Some(ep)),
             None => direct_client(&url).unwrap_or_else(|| shared.client.clone()),
         };
-        let mut req = identity_get(&client, &url);
+        let mut req = identity_get(&client, &url, &cookies);
         if let Some(r) = &range {
             req = req.header(RANGE, r.clone());
         }
@@ -213,6 +215,7 @@ pub(super) async fn seg_to_flow(
                 Arc::clone(&launch.shared),
                 launch.ep_rx.clone(),
                 launch.spec.url.clone(),
+                launch.spec.cookies.clone(),
                 None,
             )
             .await
@@ -249,6 +252,7 @@ pub(super) async fn fresh(launch: &mut Launch) -> Flow {
             Arc::clone(&launch.shared),
             launch.ep_rx.clone(),
             launch.spec.url.clone(),
+            launch.spec.cookies.clone(),
             None,
         );
         match probe_with_cmds(fut, &mut launch.cmd_rx, &launch.tuners, &launch.task_stop).await {
@@ -445,6 +449,7 @@ pub(super) async fn resume(launch: &mut Launch) -> Option<Flow> {
             Arc::clone(&launch.shared),
             launch.ep_rx.clone(),
             launch.spec.url.clone(),
+            launch.spec.cookies.clone(),
             Some("bytes=0-0".to_string()),
         );
         match probe_with_cmds(fut, &mut launch.cmd_rx, &launch.tuners, &launch.task_stop).await {

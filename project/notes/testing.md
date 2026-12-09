@@ -1436,3 +1436,25 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 - **写误臂（write_all err → return）在 loopback 上不可确定性强制**：std `TcpStream::set_linger` 属 unstable `tcp_linger`（E0658），plain drop 后首写仍入缓冲成功、次写撞 RST 时序不定——写误臂按误差臂登记口径处理（cov 地板 = 全读臂 + 全决策臂），不为凑 cov=1.0 硬造测试；handle_socks5 实测地板 cov=0.962（106 DA 行剩 4 写误臂）。
 - **弹窗滚动条测试先探针后断言**：thumb 长度/轨道区间是 page/total 派生几何（Bar::vertical(Rect(62,3,1,14),40,14,0) 实测 row4=Head、5–8=Thumb(0..3)、9–14=Track、15=Tail、3/16+=None），凭直觉写坐标必错；先 `--nocapture` 打印整列 hit 表再落断言。夹具漏设 `trackers_max_scroll` 时 sb_set 被 sb_max min 钳制静默归 0——Track 页滑后断言 0 的假失败根因是夹具缺字段而非产品缺陷（先查夹具再疑产品）。
 - **交互层 match 的通配臂 `_ => {}` 是真覆盖缺口不是幻影行**：非左键事件落入通配臂无任何断言路径，补一枚 `Down(Right)` 即闭（mouse.rs:178 cov 0.977→1.000）；if-let 收尾 `}` 行恒为幻影（crap_calc ph 计数中和，rust.md 判据）不追。CRAP 收敛的可执行终点 = 通配臂闭 + 全决策臂覆盖 → REG(cov=1)，ACTIONABLE 107→105。
+
+## 加字段轮的测试面同步清单（20261209 coder Cookies 轮，与 architecture.md 九处锚点清单配对）
+- 产品九处锚点之外，**测试面也有五处必须同步**，漏一处即红或漏覆盖：
+  ①旧按钮索引直调测试（dlg_activate_add/dlg_btn_rects 夹具序号整体顺延）；
+  ②Tab/BackTab 环绕与 wrap 断言的目标值（nfocus 变化）；
+  ③proptest 消费矩阵（is_text/is_bs_field 表 + match 臂）随字段锚点扩展，
+  矩阵漏改 = 属性测试红（旧按钮位落入新字段域）或假绿（新字段位未覆盖）；
+  ④v115 精确几何基线随 dh 平移（居中 y = (H−dh)/2，dh 13→18 → 全部行号 −2、
+  按钮行 = inner.y+n_rows+2+盒高5）；min_h 提高会把「浮层高于终端」类用例
+  逼出早退——终端尺寸随 min_h 一起换大（80×12 → 80×24），语义（上翻钳制）
+  不变，行号按新 ph 重算（注意 items = 配置代理数 + 直连，勿按代理数算 ph）；
+  ⑤arch_check 规则 14 回填白名单（新增渲染回填字段须显式扩列，脚本注释即
+  裁决记录，扩列前 FAIL 行即阳性对照）。
+- **headless 键路由测试的 MultiLineBuf 几何发布**：wrap 模式 ↑↓ 走可视行
+  （wrap_rows(text_w)），无渲染帧时 text_w=0 → 每字符一段、方向键原地不动
+  （假失败）。测试在按键前手动发布渲染层契约字段 `buf.wrap = true;
+  buf.text_w = <盒内容宽>`（发布语义与 draw_multi_line_input 逐字段一致），
+  不拉真渲染帧——g_live 类 include 复用编译无 ui 模块，crate::ui::draw 会
+  E0433 炸掉非 bin 测试目标。
+- **跨目标编译口径自检**：`cargo check --all-targets` 过 ≠ 全绿——include 型
+  测试（hardening_g_live）对源文件的编译上下文与 bin 不同（模块树裁剪），
+  测试代码引用 crate::ui 等根路径前先确认该文件是否被 include 复用。

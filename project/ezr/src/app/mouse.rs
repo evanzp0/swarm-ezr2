@@ -395,6 +395,10 @@ impl App {
     fn on_mouse_dialog(&mut self, m: MouseEvent) {
         match m.kind {
             MouseEventKind::ScrollUp => {
+                if pointer_in(&self.dlg_cookies_area, m.column, m.row) {
+                    self.sb_scroll(SbKey::DlgCookies, -1);
+                    return;
+                }
                 if pointer_in(&self.dlg_trackers_area, m.column, m.row) {
                     self.sb_scroll(SbKey::BtTrackers, -1);
                     return;
@@ -408,6 +412,10 @@ impl App {
                 }
             }
             MouseEventKind::ScrollDown => {
+                if pointer_in(&self.dlg_cookies_area, m.column, m.row) {
+                    self.sb_scroll(SbKey::DlgCookies, 1);
+                    return;
+                }
                 if pointer_in(&self.dlg_trackers_area, m.column, m.row) {
                     self.sb_scroll(SbKey::BtTrackers, 1);
                     return;
@@ -480,6 +488,7 @@ impl App {
                 }
                 for (key, bar) in [
                     (SbKey::BtFiles, self.dlg_bt_sb),
+                    (SbKey::DlgCookies, self.dlg_cookies_sb),
                     (SbKey::BtTrackers, self.dlg_trackers_sb),
                     (SbKey::BtTrackersH, self.dlg_trackers_h_sb),
                 ] {
@@ -571,9 +580,22 @@ impl App {
                         .as_ref()
                         .is_some_and(|d| d.trackers_focus() == Some(i));
                     let trackers_area = self.dlg_trackers_area;
+                    let is_cookies = self
+                        .dialog
+                        .as_ref()
+                        .is_some_and(|d| d.cookies_focus() == Some(i));
+                    let cookies_area = self.dlg_cookies_area;
                     let d = self.dialog.as_mut().unwrap();
                     d.focus_field(i);
-                    if is_trackers {
+                    if is_cookies {
+                        if let Some(a) = cookies_area {
+                            if m.row >= a.y && m.row < a.y.saturating_add(a.height) {
+                                let tw = a.width.max(1) as usize;
+                                d.cookies
+                                    .click_at(tw, (m.row - a.y) as usize, m.column, a.x);
+                            }
+                        }
+                    } else if is_trackers {
                         if let Some(a) = trackers_area {
                             if m.row >= a.y && m.row < a.y.saturating_add(a.height) {
                                 d.trackers
@@ -1279,7 +1301,7 @@ mod mouse_tests {
                     width: 10,
                     height: 1,
                 },
-                7,
+                8,
             ),
             (
                 Rect {
@@ -1288,7 +1310,7 @@ mod mouse_tests {
                     width: 10,
                     height: 1,
                 },
-                8,
+                9,
             ),
             (
                 Rect {
@@ -1297,7 +1319,7 @@ mod mouse_tests {
                     width: 10,
                     height: 1,
                 },
-                9,
+                10,
             ),
         ];
 
@@ -1373,7 +1395,7 @@ mod mouse_tests {
                 width: 10,
                 height: 1,
             },
-            6,
+            7,
         )];
         app.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 16, 12));
         assert!(app.dialog.is_none(), "Modify 取消按钮关闭");
@@ -1386,7 +1408,7 @@ mod mouse_tests {
                 width: 10,
                 height: 1,
             },
-            5,
+            6,
         )];
         app.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 4, 12));
         assert!(app.dialog.is_some(), "确认不生效（无任务上下文）");

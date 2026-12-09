@@ -191,6 +191,10 @@ fi
 #   与 _scrollbar 白名单同类命中几何回填；bug19/24 轮与命令窗新增面未登记的
 #   存量收口，architect 本轮白名单扩展，阳性对照实测本轮会话：扩展前
 #   即红、扩展后全绿、策略字段注入仍红。）
+#   coder Cookies 轮（20261209）白名单扩展：dlg_cookies_sb（HTTP 对话框
+#   Cookies 多行盒滚动条渲染态回填，dlg_(bt|trackers)_sb 同类——渲染派生
+#   SbBar 回填，消费点 SbKey::DlgCookies 映射与 mouse 命中测试；
+#   dlg_cookies_area 经 _area 后缀既有白名单命中，不另列。）
 #   cmd_cursor_screen（命令窗原生光标屏幕位发布：渲染重置/发布，
 #   ui::draw 光标绘制消费——dlg_cursor_screen 同款 v1.34 原生光标模式，
 #   architect 本轮白名单扩展。）
@@ -213,7 +217,7 @@ ui_product_lines=$(for f in src/ui/*.rs; do
 done)
 hit=$(printf '%s\n' "$ui_product_lines" \
   | grep -E 'app\.[a-z_]+([[:space:]]*=[^=]|\.(push|clear|insert|remove|retain|swap|drain|resize|append|truncate)\()' \
-  | grep -vE 'app\.[a-z_]*(rect|area|visible|_pos|_scrollbar|max_hscroll|max_scroll|follow|dlg_field_wins|dlg_cursor_screen|cmd_cursor_screen|(dlg_(bt|trackers|trackers_h)|cmd|trackers)_sb)' \
+  | grep -vE 'app\.[a-z_]*(rect|area|visible|_pos|_scrollbar|max_hscroll|max_scroll|follow|dlg_field_wins|dlg_cursor_screen|cmd_cursor_screen|(dlg_(bt|trackers|trackers_h|cookies)|cmd|trackers)_sb)' \
   | grep -vE 'app\.(help|pieces|val|trackers)_scroll\b' \
   | grep -vE 'app\.selected[[:space:]]*=[[:space:]]*idxs\.len\(\) - 1;' \
   | grep -vE 'app\.scroll[[:space:]]*=[[:space:]]*max_scroll;' \

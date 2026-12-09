@@ -51,6 +51,10 @@ impl Dialog {
 
     pub fn focus_field(&mut self, f: usize) {
         self.focus = f;
+        if self.cookies_focus() == Some(f) {
+            self.cookies.line_mut().cursor_end();
+            self.cookies.follow = true;
+        }
         if let Some(t) = text_field_at(self.kind, f) {
             self.field_mut(t).cursor_end();
         }
@@ -268,6 +272,10 @@ pub fn text_backspace(kind: DialogKind, d: &mut Dialog, focus: usize) -> bool {
         }
         (DialogKind::AddBt, 8) | (DialogKind::ModifyBt, 6) => {
             d.trackers.backspace();
+            true
+        }
+        (DialogKind::Add, 7) | (DialogKind::Modify, 5) => {
+            d.cookies.backspace();
             true
         }
         _ => false,

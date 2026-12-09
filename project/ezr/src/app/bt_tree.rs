@@ -348,6 +348,14 @@ impl Dialog {
         }
     }
 
+    pub(crate) fn cookies_focus(&self) -> Option<usize> {
+        match self.kind {
+            super::DialogKind::Add => Some(7),
+            super::DialogKind::Modify => Some(5),
+            _ => None,
+        }
+    }
+
     pub(crate) fn trackers_focus_of(kind: super::DialogKind) -> usize {
         match kind {
             super::DialogKind::AddBt => 8,

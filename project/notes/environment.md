@@ -904,3 +904,18 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - lld 桥接（notes/rust.md 口径）重建：`ln -sf <tc>/lib/rustlib/x86_64-unknown-linux-gnu/
   bin/rust-lld ~/.local/bin/ld.lld` + `~/.cargo/config.toml` rustflags fuse-ld=lld；
   全程 CARGO_INCREMENTAL=0（9.9G 盘 6.2G 余量下 demo build+release+测试稳定）。
+
+## coder Cookies 轮沙箱重建（20261209）：rustc 1.102 nightly 移除 fuse-ld
+- 同镜像（rsproxy）重装 nightly-2026-12-07（1.102.0-nightly d25cb0721）minimal +
+  rustfmt + clippy；cargo registry sparse+rsproxy。
+- **`-C fuse-ld=lld` 已被该 nightly 移除**（`error: unknown codegen option: fuse-ld`，
+  cargo 会在 build script 探针步即挂）——等价替代 = `~/.cargo/config.toml`
+  `rustflags = ["-Z", "unstable-options", "-C", "linker-features=+lld"]`（nightly
+  only）；rust-lld 符号链接桥接（~/.local/bin/ld.lld）仍保留作 PATH 兜底，且
+  `~/.local/bin` 必须在 PATH。探针 = 单文件 `rustc -Z unstable-options -C
+  linker-features=+lld p.rs -o p && ./p`。
+- 全量验证磁盘口径：CARGO_INCREMENTAL=0 + CARGO_PROFILE_DEV_DEBUG=0（9.9G 盘
+  余 4.2G 下 ezr 全目标 build+2591+30 测试稳定）；单次 cargo test --bin ezr
+  约 6.5 分钟（首编 + 全量跑）超 10 分钟工具超时上限——按目标分块（--bin ezr /
+  --test <f> / --bin <其余>）前台续跑，cargo 缓存使续跑只补增量。
+- gh 分工沿用：clone 走 ghfast.top 前缀（直连 443 握手成功但数据流被断）。

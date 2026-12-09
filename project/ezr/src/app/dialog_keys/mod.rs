@@ -38,8 +38,8 @@ impl super::App {
             None => return,
         };
         let nfocus = match kind {
-            DialogKind::Add => 10,
-            DialogKind::Modify => 7,
+            DialogKind::Add => 11,
+            DialogKind::Modify => 8,
             DialogKind::Delete => 3,
             DialogKind::AddBt => 12,
             DialogKind::ModifyBt => 9,
@@ -111,6 +111,22 @@ impl super::App {
                     }
                     return;
                 }
+                if self
+                    .dialog
+                    .as_ref()
+                    .is_some_and(|d| d.cookies_focus() == Some(d.focus))
+                {
+                    if let Some(d) = self.dialog.as_mut() {
+                        match code {
+                            KeyCode::Up => d.cookies.up(),
+                            KeyCode::Down => d.cookies.down(),
+                            KeyCode::Left => d.cookies.left(),
+                            KeyCode::Right => d.cookies.right(),
+                            _ => {}
+                        }
+                    }
+                    return;
+                }
                 let on_text = self
                     .dialog
                     .as_ref()
@@ -146,6 +162,19 @@ impl super::App {
                         .is_some_and(|d| d.trackers_focus() == Some(d.focus))
                 {
                     self.bt_trackers_newline();
+                } else if self
+                    .dialog
+                    .as_ref()
+                    .is_some_and(|d| d.cookies_focus() == Some(d.focus))
+                {
+                    if let Some(d) = self.dialog.as_mut() {
+                        if !d.cookies.newline() {
+                            self.set_toast(format!(
+                                "⚠ Cookies 最多 {} 行",
+                                crate::multiline::MULTI_MAX_LINES
+                            ));
+                        }
+                    }
                 }
             }
             KeyCode::Enter => match kind {
@@ -167,6 +196,8 @@ impl super::App {
                 if let Some(d) = self.dialog.as_mut() {
                     if d.trackers_focus() == Some(d.focus) {
                         d.trackers.delete();
+                    } else if d.cookies_focus() == Some(d.focus) {
+                        d.cookies.delete();
                     }
                 }
             }
@@ -174,6 +205,8 @@ impl super::App {
                 if let Some(d) = self.dialog.as_mut() {
                     if d.trackers_focus() == Some(d.focus) {
                         d.trackers.to_first();
+                    } else if d.cookies_focus() == Some(d.focus) {
+                        d.cookies.to_first();
                     }
                 }
             }
@@ -181,6 +214,8 @@ impl super::App {
                 if let Some(d) = self.dialog.as_mut() {
                     if d.trackers_focus() == Some(d.focus) {
                         d.trackers.to_last();
+                    } else if d.cookies_focus() == Some(d.focus) {
+                        d.cookies.to_last();
                     }
                 }
             }
@@ -252,6 +287,12 @@ impl super::App {
             if let Some(d) = self.dialog.as_mut() {
                 push_hex_capped(d, c);
             }
+        } else if focus == 7 {
+            if !c.is_control() {
+                if let Some(d) = self.dialog.as_mut() {
+                    d.cookies.insert_char(c);
+                }
+            }
         } else if c == ' ' {
             if focus == 6 {
                 let d = self.dialog.as_mut().unwrap();
@@ -278,6 +319,12 @@ impl super::App {
         } else if focus == 3 {
             if let Some(d) = self.dialog.as_mut() {
                 push_hex_capped(d, c);
+            }
+        } else if focus == 5 {
+            if !c.is_control() {
+                if let Some(d) = self.dialog.as_mut() {
+                    d.cookies.insert_char(c);
+                }
             }
         } else if c == ' ' {
             if focus == 4 {
@@ -530,7 +577,7 @@ mod dialog_key_tests {
         app.dlg_confirm_add();
         assert!(app.dialog.is_some(), "重复任务拒绝");
         assert_eq!(app.tasks.len(), 1);
-        app.dlg_activate_add(9);
+        app.dlg_activate_add(10);
         assert!(app.dialog.is_none(), "取消按钮关闭对话框");
         app.shutdown().await;
     }
@@ -567,11 +614,19 @@ mod dialog_key_tests {
         assert_eq!(app.dialog.as_ref().unwrap().focus, 1);
         app.on_dialog_key(KeyCode::BackTab, crossterm::event::KeyModifiers::NONE);
         app.on_dialog_key(KeyCode::BackTab, crossterm::event::KeyModifiers::NONE);
-        assert_eq!(app.dialog.as_ref().unwrap().focus, 9, "BackTab 环绕到末位");
+        assert_eq!(
+            app.dialog.as_ref().unwrap().focus,
+            10,
+            "BackTab 环绕到末位（取消 10）"
+        );
         app.on_dialog_key(KeyCode::Left, crossterm::event::KeyModifiers::NONE);
-        assert_eq!(app.dialog.as_ref().unwrap().focus, 8, "按钮行 Left 后退");
+        assert_eq!(
+            app.dialog.as_ref().unwrap().focus,
+            9,
+            "按钮行 Left 后退（仅添加 9）"
+        );
         app.on_dialog_key(KeyCode::Down, crossterm::event::KeyModifiers::NONE);
-        assert_eq!(app.dialog.as_ref().unwrap().focus, 9, "按钮行 Down 前进");
+        assert_eq!(app.dialog.as_ref().unwrap().focus, 10, "按钮行 Down 前进");
 
         app.on_dialog_key(KeyCode::Esc, crossterm::event::KeyModifiers::NONE);
         assert!(app.dialog.is_none(), "Esc 关闭对话框");
@@ -676,6 +731,7 @@ mod dialog_key_tests {
         assert!(!app.dialog.as_ref().unwrap().proxy_open);
 
         app.on_dialog_key(KeyCode::Tab, crossterm::event::KeyModifiers::NONE);
+        app.on_dialog_key(KeyCode::Tab, crossterm::event::KeyModifiers::NONE);
         app.on_dialog_key(KeyCode::Char(' '), crossterm::event::KeyModifiers::NONE);
         assert!(app.dialog.is_some(), "非法校验码不生效");
         assert_eq!(app.dialog.as_ref().unwrap().focus, 3, "聚焦回校验码");
@@ -691,10 +747,14 @@ mod dialog_key_tests {
 
         app.selected = 0;
         app.on_key(KeyCode::Char('m'), crossterm::event::KeyModifiers::NONE);
-        for _ in 0..6 {
+        for _ in 0..7 {
             app.on_dialog_key(KeyCode::Tab, crossterm::event::KeyModifiers::NONE);
         }
-        assert_eq!(app.dialog.as_ref().unwrap().focus, 6);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().focus,
+            7,
+            "取消按钮位（D111 顺延）"
+        );
         app.on_dialog_key(KeyCode::Char(' '), crossterm::event::KeyModifiers::NONE);
         assert!(app.dialog.is_none(), "取消按钮直接关闭");
         app.shutdown().await;
@@ -769,7 +829,7 @@ mod dialog_key_tests {
         d.proxy_open = true;
         proxy_dropdown_open_key(&mut d, 2, KeyCode::Tab);
         assert!(!d.proxy_open);
-        assert_eq!(d.focus, 7, "Add 布局 Tab 跳确认按钮");
+        assert_eq!(d.focus, 7, "Add 布局 Tab 跳 Cookies（D111）");
         d.proxy_open = true;
         proxy_dropdown_open_key(&mut d, 2, KeyCode::BackTab);
         assert!(!d.proxy_open);
@@ -781,7 +841,7 @@ mod dialog_key_tests {
         let mut m = modify_dlg();
         m.proxy_open = true;
         proxy_dropdown_open_key(&mut m, 3, KeyCode::Tab);
-        assert_eq!(m.focus, 5, "Modify 布局 Tab 跳确认按钮");
+        assert_eq!(m.focus, 5, "Modify 布局 Tab 跳 Cookies（D111）");
         m.proxy_open = true;
         proxy_dropdown_open_key(&mut m, 3, KeyCode::BackTab);
         assert_eq!(m.focus, 3, "Modify 布局 BackTab 跳校验码");
@@ -827,6 +887,7 @@ mod dialog_key_tests {
         assert!(app.dialog.as_ref().unwrap().proxy_open);
         app.on_dialog_key(KeyCode::Esc, crossterm::event::KeyModifiers::NONE);
 
+        app.on_dialog_key(KeyCode::Tab, crossterm::event::KeyModifiers::NONE);
         app.on_dialog_key(KeyCode::Tab, crossterm::event::KeyModifiers::NONE);
         app.on_dialog_key(KeyCode::Char(' '), crossterm::event::KeyModifiers::NONE);
         assert!(app.dialog.is_some(), "空 URL 确认被拒");

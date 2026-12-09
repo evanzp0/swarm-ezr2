@@ -1,18 +1,28 @@
 use std::time::Duration;
 
 use reqwest::header::{
-    HeaderMap, ACCEPT_ENCODING, ACCEPT_RANGES, CONTENT_RANGE, ETAG, LAST_MODIFIED, RETRY_AFTER,
+    HeaderMap, ACCEPT_ENCODING, ACCEPT_RANGES, CONTENT_RANGE, COOKIE, ETAG, LAST_MODIFIED,
+    RETRY_AFTER,
 };
 use reqwest::Response;
 
 use super::*;
 use crate::engine::fault::Error as Fault;
 
-pub(super) fn identity_get(client: &reqwest::Client, url: &str) -> reqwest::RequestBuilder {
-    client
+pub(super) fn identity_get(
+    client: &reqwest::Client,
+    url: &str,
+    cookies: &str,
+) -> reqwest::RequestBuilder {
+    let req = client
         .get(url)
         .header(ACCEPT_ENCODING, "identity")
-        .header("User-Agent", USER_AGENT)
+        .header("User-Agent", USER_AGENT);
+    if cookies.is_empty() {
+        req
+    } else {
+        req.header(COOKIE, cookies)
+    }
 }
 
 pub(super) fn digest_kind(d: &str) -> &str {

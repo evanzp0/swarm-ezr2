@@ -221,7 +221,7 @@ fn glyph_set(vertical: bool) -> (&'static str, &'static str, &'static str, &'sta
 
 fn min_span_ok(bar: &Bar) -> bool {
     let (long_ok, cross_ok) = if bar.vertical {
-        (bar.panel.height >= 2 + 2 + 2, bar.panel.width > 0)
+        (bar.panel.height > 2 + 2, bar.panel.width > 0)
     } else {
         (
             bar.panel.width >= 2 + 2 * EDGE_PAD + 2 + 2 * ARROW_PAD + 2,
@@ -503,5 +503,48 @@ mod tests {
         let bar = Bar::vertical(Rect::new(0, 0, 40, 8), 100, 10, 0);
         let mut term = Terminal::new(TestBackend::new(10, 5)).unwrap();
         term.draw(|f| render(f, &bar, Color::Blue, None)).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod min_len_tests {
+    use ratatui::backend::TestBackend;
+    use ratatui::Terminal;
+
+    use super::*;
+
+    fn render_glyphs(h: u16) -> String {
+        let bar = Bar::vertical(Rect::new(0, 0, 40, h), 100, 10, 0);
+        let mut term = Terminal::new(TestBackend::new(40, h)).unwrap();
+        term.draw(|f| render(f, &bar, Color::White, None)).unwrap();
+        term.backend().to_string()
+    }
+
+    #[test]
+    fn vertical_bar_renders_at_height_five() {
+        let s = render_glyphs(5);
+        assert!(s.contains('↑'), "5 行高度渲染头箭头: {s}");
+        assert!(s.contains('↓'), "5 行高度渲染尾箭头: {s}");
+        assert!(s.contains('║'), "5 行高度渲染轨道/滑块: {s}");
+        let bar = Bar::vertical(Rect::new(0, 0, 40, 5), 100, 10, 0);
+        assert_eq!(bar.track_len(), 1, "h=5 → 轨道 1 行居中（D112）");
+        let six = Bar::vertical(Rect::new(0, 0, 40, 6), 100, 10, 0);
+        assert_eq!(six.track_len(), 2, "h=6 轨道长度与既有口径一致");
+    }
+
+    #[test]
+    fn vertical_bar_absent_below_five_and_horizontal_unchanged() {
+        let bar = Bar::vertical(Rect::new(0, 0, 40, 4), 100, 10, 0);
+        let mut term = Terminal::new(TestBackend::new(40, 4)).unwrap();
+        term.draw(|f| render(f, &bar, Color::White, None)).unwrap();
+        let s = term.backend().to_string();
+        assert!(!s.contains('↑'), "4 行高度不渲染垂直条: {s}");
+        let hbar = Bar::horizontal(Rect::new(0, 0, 12, 3), 100, 10, 0);
+        let mut term2 = Terminal::new(TestBackend::new(12, 3)).unwrap();
+        term2
+            .draw(|f| render(f, &hbar, Color::White, None))
+            .unwrap();
+        let s2 = term2.backend().to_string();
+        assert!(s2.contains('←') && s2.contains('→'), "水平条渲染不变: {s2}");
     }
 }

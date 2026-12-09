@@ -242,7 +242,8 @@ pub(super) async fn request(
         .if_range(hub.host.as_deref());
     let body_ep = hub.ep_snapshot();
     let client = hub.client();
-    let mut req = identity_get(&client, &hub.url).header(RANGE, format!("bytes={from}-{}", to - 1));
+    let mut req = identity_get(&client, &hub.url, &hub.cookies)
+        .header(RANGE, format!("bytes={from}-{}", to - 1));
     if let Some(v) = &sent {
         req = req.header(IF_RANGE, v.clone());
     }

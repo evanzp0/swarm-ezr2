@@ -6,7 +6,20 @@ use crate::model::sidecar::Sidecar;
 use crate::model::{
     checksum, is_http_url, namegen, protocol_of_url, unix_now, Checksum, Task, TaskState,
 };
+use crate::multiline::MultiLineBuf;
 use crate::textfield::TextInput;
+
+pub(crate) fn cookies_joined(buf: &MultiLineBuf) -> String {
+    buf.trim_lines().join("; ")
+}
+
+pub(crate) fn cookies_buf(text: &str) -> MultiLineBuf {
+    let mut b = MultiLineBuf::new();
+    if !text.is_empty() {
+        b.set_text(text);
+    }
+    b
+}
 
 fn validate_add_url(url: &str) -> Result<(), String> {
     if url.is_empty() {
@@ -181,17 +194,17 @@ impl App {
 
     pub(super) fn dlg_activate_add(&mut self, btn: usize) {
         match btn {
-            7 => self.dlg_confirm_add(),
-            8 => self.dlg_add_only(),
-            9 => self.dialog = None,
+            8 => self.dlg_confirm_add(),
+            9 => self.dlg_add_only(),
+            10 => self.dialog = None,
             _ => {}
         }
     }
 
     pub(super) fn dlg_activate_modify(&mut self, btn: usize) {
         match btn {
-            5 => self.dlg_confirm_modify(),
-            6 => self.dialog = None,
+            6 => self.dlg_confirm_modify(),
+            7 => self.dialog = None,
             _ => {}
         }
     }
@@ -211,6 +224,7 @@ impl App {
         let down_raw = d.down_limit.value.trim().to_string();
         let ck_raw = d.ck_value.value.trim().to_string();
         let ck_type = d.ck_type;
+        let cookies_val = cookies_joined(&d.cookies);
         let proxy_sel = d.proxy_sel.min(self.proxy_options.len().saturating_sub(1));
         let proxy = self.proxy_options[proxy_sel].clone();
 
@@ -252,6 +266,7 @@ impl App {
             t.concurrency = concurrency;
             t.checksum = checksum;
             t.proxy = proxy;
+            t.cookies = cookies_val;
             t.max_download_speed = new_down;
         }
         self.dialog = None;
@@ -293,6 +308,7 @@ impl App {
         let down_prefill = d.down_prefill;
         let ck_raw = d.ck_value.value.trim().to_string();
         let ck_type = d.ck_type;
+        let cookies_val = cookies_joined(&d.cookies);
         let proxy = self.proxy_options[d.proxy_sel.min(self.proxy_options.len() - 1)].clone();
 
         let Some(checksum) = self.checksum_from_input(ck_type, &ck_raw, 5) else {
@@ -331,6 +347,7 @@ impl App {
             t.resume_orphan = true;
         }
         t.max_download_speed = down_limit;
+        t.cookies = cookies_val;
         self.register_new_task(t);
         self.announce_add_task(paused, resumed, id, &name);
         self.save_registry();
@@ -435,6 +452,7 @@ impl App {
             t.max_download_speed,
             t.max_upload_speed,
         );
+        let cookies_src = t.cookies.clone();
         let ck_type = checksum
             .as_ref()
             .map(|c| checksum::algo_index_exact_or_default(c.algo) + 1)
@@ -462,6 +480,7 @@ impl App {
             proxy_sel,
             task_name: name,
             task_id: Some(id),
+            cookies: cookies_buf(&cookies_src),
             ..Dialog::blank()
         });
     }
@@ -584,7 +603,7 @@ mod add_dialog_flow_tests {
             "http://example.com/paused.bin",
             dir.to_string_lossy().into_owned(),
         ));
-        app.dlg_activate_add(8);
+        app.dlg_activate_add(9);
         assert!(app.dialog.is_none(), "仅添加后关闭对话框");
         assert_eq!(app.tasks.len(), 1);
         let t = &app.tasks[0];
@@ -621,7 +640,7 @@ mod add_dialog_flow_tests {
             dir.to_string_lossy().into_owned(),
         ));
         crate::app::testutil::preset_resume_sidecar(&dir);
-        app.dlg_activate_add(8);
+        app.dlg_activate_add(9);
         assert!(app.dialog.is_none(), "仅添加后关闭");
         assert_eq!(app.tasks[0].name, "r.bin", "断点接续沿用原名");
         assert!(
@@ -775,7 +794,7 @@ mod add_dialog_flow_tests {
             dir.join("registry.json").to_string_lossy().into_owned(),
         );
         app.dialog = Some(add_dlg("ftp://x/f.bin", ""));
-        app.dlg_activate_add(8);
+        app.dlg_activate_add(9);
         assert!(app.dialog.is_some(), "非法 URL 拒绝，对话框保持");
         assert!(app.tasks.is_empty(), "无任务创建");
         assert!(app
@@ -1103,5 +1122,303 @@ mod add_dialog_flow_tests {
         );
         app.shutdown().await;
         std::fs::remove_dir_all(&dir).ok();
+    }
+}
+
+#[cfg(test)]
+mod cookies_flow_tests {
+    use crossterm::event::{KeyCode, KeyModifiers};
+
+    use super::*;
+    use crate::model::config::Config;
+    use crate::model::Protocol;
+
+    fn mkapp(tag: &str) -> App {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-dlg-ck");
+        let reg = dir
+            .join(format!("{tag}.json"))
+            .to_string_lossy()
+            .to_string();
+        App::new(Config::default(), reg)
+    }
+
+    #[test]
+    fn cookies_joined_semantics_and_buf_roundtrip() {
+        let mut b = MultiLineBuf::new();
+        b.set_text("  k1=v1  \n\nk2=v2\n");
+        assert_eq!(
+            cookies_joined(&b),
+            "k1=v1; k2=v2",
+            "各行 trim、去空行、以 ; 连接（D114）"
+        );
+        assert!(
+            cookies_joined(&MultiLineBuf::new()).is_empty(),
+            "空缓冲 = 空串（空值不发头）"
+        );
+        let back = cookies_buf("k1=v1; k2=v2");
+        assert_eq!(
+            back.trim_lines(),
+            vec!["k1=v1; k2=v2"],
+            "预填 = 存储值原样单串（D115）"
+        );
+        assert!(cookies_buf("").is_buffer_empty(), "空串 = 空缓冲");
+        let mut single = MultiLineBuf::new();
+        single.set_text("sid=abc");
+        assert_eq!(
+            cookies_joined(&single),
+            "sid=abc",
+            "单行输入原样保留（往返稳定）"
+        );
+    }
+
+    #[tokio::test]
+    async fn add_confirm_stores_joined_cookies() {
+        let mut app = mkapp("addck");
+        app.open_add_dialog();
+        {
+            let d = app.dialog.as_mut().unwrap();
+            d.url.set("http://example.com/ck.bin");
+            d.cookies.set_text("a=1\nb=2");
+        }
+        app.dlg_confirm_add();
+        assert!(app.dialog.is_none());
+        let idx = app
+            .tasks
+            .iter()
+            .position(|t| t.url == "http://example.com/ck.bin")
+            .expect("任务已创建");
+        assert_eq!(
+            app.tasks[idx].cookies, "a=1; b=2",
+            "添加确认 = 多行 trim 去空行拼接落库（D114）"
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn add_confirm_empty_cookies_stores_empty() {
+        let mut app = mkapp("addck-empty");
+        app.open_add_dialog();
+        {
+            let d = app.dialog.as_mut().unwrap();
+            d.url.set("http://example.com/nock.bin");
+        }
+        app.dlg_confirm_add();
+        assert!(app.dialog.is_none());
+        let idx = app
+            .tasks
+            .iter()
+            .position(|t| t.url == "http://example.com/nock.bin")
+            .expect("任务已创建");
+        assert_eq!(
+            app.tasks[idx].cookies, "",
+            "Cookies 留空 = 落空串（D114 空值臂）"
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn modify_dialog_cookies_prefill_writeback_and_clear() {
+        let mut app = mkapp("modck");
+        app.tasks.push(crate::model::Task::new_queued(
+            1,
+            "m.bin".to_string(),
+            Protocol::Http,
+            "http://example.com/m.bin".to_string(),
+            "/tmp".to_string(),
+            2,
+            5,
+            None,
+            crate::model::ProxyChoice::Direct,
+            0,
+        ));
+        app.tasks[0].cookies = "k1=v1; k2=v2".to_string();
+        app.selected = 0;
+        app.open_modify_dialog();
+        {
+            let d = app.dialog.as_ref().unwrap();
+            assert_eq!(d.kind, DialogKind::Modify);
+            assert_eq!(
+                d.cookies.trim_lines(),
+                vec!["k1=v1; k2=v2"],
+                "修改框 Cookies 预填存储值原样（D115）"
+            );
+        }
+        app.dialog.as_mut().unwrap().cookies.set_text("sid=abc");
+        app.dlg_confirm_modify();
+        assert!(app.dialog.is_none(), "确认关闭对话框");
+        assert_eq!(app.tasks[0].cookies, "sid=abc", "确认回写任务（D114）");
+        app.open_modify_dialog();
+        app.dialog.as_mut().unwrap().cookies.set_text("");
+        app.dlg_confirm_modify();
+        assert_eq!(app.tasks[0].cookies, "", "清空确认 = 清除（D114 清除臂）");
+        app.open_modify_dialog();
+        app.dlg_confirm_modify();
+        assert_eq!(
+            app.tasks[0].cookies, "",
+            "未触碰字段不回写（保持清除后的值）"
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn cookies_focus_alt_enter_newlines_and_plain_enter_confirms() {
+        let mut app = mkapp("ckkeys");
+        app.open_add_dialog();
+        app.dialog.as_mut().unwrap().focus_field(7);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().focus,
+            7,
+            "Cookies = 添加框焦点 7（D111）"
+        );
+        for c in "k1=v1".chars() {
+            app.on_key(KeyCode::Char(c), KeyModifiers::NONE);
+        }
+        app.on_key(KeyCode::Enter, KeyModifiers::ALT);
+        for c in "k2=v2".chars() {
+            app.on_key(KeyCode::Char(c), KeyModifiers::NONE);
+        }
+        {
+            let d = app.dialog.as_ref().unwrap();
+            assert_eq!(d.cookies.lines.len(), 2, "ALT+ENTER 换行生效（D113）");
+            assert_eq!(d.cookies.trim_lines(), vec!["k1=v1", "k2=v2"]);
+            assert_eq!(d.cookies.row, 1, "光标停在第二行");
+        }
+        app.dialog.as_mut().unwrap().url.clear();
+        app.on_key(KeyCode::Enter, KeyModifiers::NONE);
+        assert!(
+            app.dialog.is_some(),
+            "裸 Enter = 确认对话框（URL 空被拒不关窗）"
+        );
+        assert!(app
+            .toast
+            .as_deref()
+            .is_some_and(|m| m.contains("请输入下载 URL")));
+        app.on_key(KeyCode::Tab, KeyModifiers::NONE);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().focus,
+            8,
+            "Tab 环绕：Cookies 7 → 立即下载 8（按钮顺延 D111）"
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn cookies_line_limit_toast_at_64() {
+        let mut app = mkapp("cklimit");
+        app.open_add_dialog();
+        app.dialog.as_mut().unwrap().focus_field(7);
+        {
+            let d = app.dialog.as_mut().unwrap();
+            for i in 0..63 {
+                d.cookies.newline();
+                let _ = i;
+            }
+            d.cookies.line_mut().set("last");
+        }
+        assert_eq!(
+            app.dialog.as_ref().unwrap().cookies.lines.len(),
+            crate::multiline::MULTI_MAX_LINES,
+            "预置到 64 行上限"
+        );
+        app.on_key(KeyCode::Enter, KeyModifiers::ALT);
+        assert!(app.dialog.is_some());
+        assert!(
+            app.toast
+                .as_deref()
+                .is_some_and(|m| m == "⚠ Cookies 最多 64 行"),
+            "第 65 行换行被拒 + toast（D113）：{:?}",
+            app.toast
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn cookies_nav_keys_and_char_routing() {
+        let mut app = mkapp("cknav");
+        app.open_add_dialog();
+        app.dialog.as_mut().unwrap().focus_field(7);
+        for c in "k1=v1".chars() {
+            app.on_key(KeyCode::Char(c), KeyModifiers::NONE);
+        }
+        app.on_key(KeyCode::Enter, KeyModifiers::ALT);
+        for c in "k2=v2".chars() {
+            app.on_key(KeyCode::Char(c), KeyModifiers::NONE);
+        }
+        {
+            let d = app.dialog.as_ref().unwrap();
+            assert_eq!(d.cookies.lines.len(), 2, "两行就绪");
+        }
+        {
+            let d = app.dialog.as_mut().unwrap();
+            d.cookies.wrap = true;
+            d.cookies.text_w = 68;
+        }
+        app.on_key(KeyCode::Up, KeyModifiers::NONE);
+        assert_eq!(app.dialog.as_ref().unwrap().cookies.row, 0, "↑ 跨行上行");
+        app.on_key(KeyCode::Down, KeyModifiers::NONE);
+        assert_eq!(app.dialog.as_ref().unwrap().cookies.row, 1, "↓ 跨行下行");
+        app.on_key(KeyCode::Home, KeyModifiers::NONE);
+        {
+            let d = app.dialog.as_ref().unwrap();
+            assert_eq!(d.cookies.row, 0, "Home = 框首");
+            assert_eq!(d.cookies.line().cursor, 0, "Home 列归零");
+        }
+        app.on_key(KeyCode::End, KeyModifiers::NONE);
+        {
+            let d = app.dialog.as_ref().unwrap();
+            assert_eq!(d.cookies.row, 1, "End = 框尾");
+            assert_eq!(d.cookies.line().cursor, d.cookies.line().len_chars());
+        }
+        for _ in 0..5 {
+            app.on_key(KeyCode::Left, KeyModifiers::NONE);
+        }
+        {
+            let d = app.dialog.as_ref().unwrap();
+            assert_eq!(d.cookies.line().cursor, 0, "←×5 退到行首列");
+        }
+        app.on_key(KeyCode::Backspace, KeyModifiers::NONE);
+        {
+            let d = app.dialog.as_ref().unwrap();
+            assert_eq!(
+                d.cookies.trim_lines(),
+                vec!["k1=v1k2=v2"],
+                "Backspace 行首跨行合并（D113）"
+            );
+            assert_eq!(d.cookies.row, 0, "合并后光标落上行接缝");
+            assert_eq!(d.cookies.line().cursor, 5, "接缝列 = 上行原长度");
+        }
+        app.on_key(KeyCode::Delete, KeyModifiers::NONE);
+        {
+            let d = app.dialog.as_ref().unwrap();
+            assert_eq!(
+                d.cookies.trim_lines(),
+                vec!["k1=v12=v2"],
+                "Delete 行内删除（D113）"
+            );
+        }
+        let before = app.dialog.as_ref().unwrap().cookies.line().len_chars();
+        app.on_key(KeyCode::Char('\u{1}'), KeyModifiers::NONE);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().cookies.line().len_chars(),
+            before,
+            "控制字符不入盒"
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn proxy_dropdown_tab_jumps_to_cookies() {
+        let mut app = mkapp("cktab");
+        app.open_add_dialog();
+        app.dialog.as_mut().unwrap().focus_field(6);
+        app.dialog.as_mut().unwrap().proxy_open = true;
+        app.on_key(KeyCode::Tab, KeyModifiers::NONE);
+        assert!(!app.dialog.as_ref().unwrap().proxy_open, "下拉关闭");
+        assert_eq!(
+            app.dialog.as_ref().unwrap().focus,
+            7,
+            "代理下拉 Tab → Cookies（焦点 7，D111）"
+        );
+        app.shutdown().await;
     }
 }

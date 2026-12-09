@@ -16,6 +16,7 @@ pub enum SbKey {
     BtFiles,
     BtTrackers,
     BtTrackersH,
+    DlgCookies,
 }
 
 impl SbKey {
@@ -40,6 +41,7 @@ impl SbKey {
             SbKey::BtFiles => app.dlg_bt_sb,
             SbKey::BtTrackers => app.dlg_trackers_sb,
             SbKey::BtTrackersH => app.dlg_trackers_h_sb,
+            SbKey::DlgCookies => app.dlg_cookies_sb,
         }
     }
 }
@@ -87,6 +89,7 @@ impl App {
             }),
             SbKey::BtTrackers => self.dialog.as_ref().map_or(0, |d| d.trackers.max_scroll),
             SbKey::BtTrackersH => self.dialog.as_ref().map_or(0, |d| d.trackers.max_scroll_x),
+            SbKey::DlgCookies => self.dialog.as_ref().map_or(0, |d| d.cookies.max_scroll),
         }
     }
 
@@ -131,6 +134,11 @@ impl App {
                     }
                 }
             }
+            SbKey::DlgCookies => {
+                if let Some(d) = self.dialog.as_mut() {
+                    d.cookies.scroll_by(delta);
+                }
+            }
         }
     }
 
@@ -160,6 +168,11 @@ impl App {
             SbKey::BtTrackersH => {
                 if let Some(d) = self.dialog.as_mut() {
                     d.trackers.scroll_x_to(v);
+                }
+            }
+            SbKey::DlgCookies => {
+                if let Some(d) = self.dialog.as_mut() {
+                    d.cookies.scroll_to(v);
                 }
             }
         }

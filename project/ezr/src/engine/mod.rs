@@ -836,6 +836,7 @@ mod main_loop_tests {
             resume_orphan: false,
             added_at: 0,
             proxy_endpoint: None,
+            cookies: String::new(),
             progress_tick_ms: 100,
             sidecar_flush_secs: 2,
             task_max_download_speed: 0,

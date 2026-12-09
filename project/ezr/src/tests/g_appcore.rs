@@ -468,6 +468,7 @@ fn add_dialog(focus: usize, ck_open: bool) -> Dialog {
         bt_scroll: 0,
         bt_follow: true,
         trackers: crate::multiline::MultiLineBuf::new(),
+        cookies: crate::multiline::MultiLineBuf::new(),
     }
 }
 

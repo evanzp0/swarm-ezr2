@@ -6,12 +6,14 @@ use ratatui::Frame;
 
 use super::btn::{clip_wide_at_edges, draw_button_row};
 use super::delete::draw_delete_dialog;
+use super::multiline::draw_multi_line_input;
 use super::text::{pad_right, truncate, w};
 use super::{
     panel_border_style, panel_title_style, popup_frame, PopupSlot, ACCENT, DIM, DIM2, FG, YELLOW,
 };
 use crate::app::{App, DialogKind, FieldWin};
 use crate::model::checksum::checksum_dropdown;
+use crate::scrollbar::Arrow as SbArrow;
 use crate::textfield::TextInput;
 
 fn dropdown_rect(area: Rect, inner: Rect, type_row_y: u16, pw: u16, ph: u16) -> Rect {
@@ -169,12 +171,12 @@ struct Row {
 fn draw_task_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: DialogKind) {
     let is_add = kind == DialogKind::Add;
     let (title, dw, dh) = if is_add {
-        (" 添加任务：HTTP(S) ", 74u16, 13u16)
+        (" 添加任务：HTTP(S) ", 74u16, 18u16)
     } else {
-        (" 修改任务：HTTP(S) ", 74, 11)
+        (" 修改任务：HTTP(S) ", 74, 16)
     };
     let inner = popup_frame(f, app, area, dw, dh, title, PopupSlot::Dialog);
-    let min_h = if is_add { 10 } else { 8 };
+    let min_h = if is_add { 16 } else { 14 };
     if inner.width < 24 || inner.height < min_h {
         return;
     }
@@ -326,12 +328,45 @@ fn draw_task_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: DialogKind) 
     }
 
     let n_rows = rows.len() as u16;
-    let buttons: Vec<(&str, usize)> = if is_add {
-        vec![("立即下载", 7), ("仅添加", 8), ("取消", 9)]
-    } else {
-        vec![("确定", 5), ("取消", 6)]
+
+    let cookies_focus = if is_add { 7usize } else { 5usize };
+    let cookies_rect = Rect {
+        x: inner.x + 2,
+        y: inner.y + 1 + n_rows,
+        width: inner.width.saturating_sub(4),
+        height: 5,
     };
-    draw_button_row(f, app, inner, inner.y + n_rows + 2, &buttons, focus);
+    let cookies_focused = focus == cookies_focus;
+    let cookies_pressed_v: Option<SbArrow> = app.sb_arrow_pressed(crate::app::SbKey::DlgCookies);
+    let ck_box = {
+        let d = app.dialog.as_mut().unwrap();
+        draw_multi_line_input(
+            f,
+            cookies_rect,
+            Some(" Cookies "),
+            "",
+            cookies_focused,
+            cookies_pressed_v,
+            None,
+            true,
+            true,
+            &mut d.cookies,
+        )
+    };
+    app.dlg_cookies_sb = ck_box.sb;
+    app.dlg_cookies_area = Some(ck_box.inner);
+    if let Some((cx, cy)) = ck_box.cursor {
+        app.dlg_cursor_screen = Some((cx, cy));
+    }
+    app.dlg_field_rects.push((cookies_rect, cookies_focus));
+
+    let btn_row = inner.y + n_rows + 2 + 5;
+    let buttons: Vec<(&str, usize)> = if is_add {
+        vec![("立即下载", 8), ("仅添加", 9), ("取消", 10)]
+    } else {
+        vec![("确定", 6), ("取消", 7)]
+    };
+    draw_button_row(f, app, inner, btn_row, &buttons, focus);
 
     if ck_open {
         let items: Vec<(String, Option<String>)> = checksum_dropdown()
@@ -482,13 +517,13 @@ mod tests {
         term.draw(|f| crate::ui::draw(f, &mut app)).unwrap();
         assert_eq!(
             app.dlg_cursor_screen,
-            Some((43, 15)),
-            "聚焦文本行光标屏幕位（值区起点 + pre 宽）"
+            Some((43, 13)),
+            "聚焦文本行光标屏幕位（值区起点 + pre 宽；74×18 居中 y=11，字段行 0 = y+2）"
         );
         let pos = term.get_cursor_position().unwrap();
         assert_eq!(
             (pos.x, pos.y),
-            (43, 15),
+            (43, 13),
             "Terminal 收口把原生光标位下发后端"
         );
         let s = term.backend().to_string();
@@ -500,9 +535,18 @@ mod tests {
         assert_eq!(win.cols.last().copied(), Some(16), "cols 末位 = 窗口总宽");
         assert!(app.dlg_field_wins[4].is_none(), "下拉行无窗口几何");
         assert!(app.dlg_field_wins[6].is_none(), "代理行无窗口几何");
+        assert!(
+            app.dlg_cookies_area.is_some(),
+            "Cookies 盒内容区回填（FR-01-120）"
+        );
+        assert_eq!(
+            app.dlg_field_rects.last().map(|(_, i)| *i),
+            Some(7),
+            "Cookies 盒热区 = 焦点 7（D111 顺延）"
+        );
         app.dialog.as_mut().unwrap().url.set_cursor(2);
         term.draw(|f| crate::ui::draw(f, &mut app)).unwrap();
-        assert_eq!(app.dlg_cursor_screen, Some((37, 15)), "光标列随 cursor");
+        assert_eq!(app.dlg_cursor_screen, Some((37, 13)), "光标列随 cursor");
         app.shutdown().await;
     }
 
@@ -512,9 +556,9 @@ mod tests {
         app.open_add_dialog();
         let mut term = Terminal::new(TestBackend::new(100, 30)).unwrap();
         term.draw(|f| crate::ui::draw(f, &mut app)).unwrap();
-        assert_eq!(app.dlg_pos, Some((13, 8)), "首帧居中并记忆");
+        assert_eq!(app.dlg_pos, Some((13, 6)), "首帧居中并记忆");
         let a = app.dlg_area.expect("dlg_area 回填");
-        assert_eq!((a.x, a.y, a.width, a.height), (13, 8, 74, 13));
+        assert_eq!((a.x, a.y, a.width, a.height), (13, 6, 74, 18));
         app.shutdown().await;
     }
 
@@ -529,11 +573,77 @@ mod tests {
         let a = app.dlg_area.expect("dlg_area 回填");
         assert_eq!(
             (a.x, a.y, a.width, a.height),
-            (26, 17, 74, 13),
+            (26, 12, 74, 18),
             "绘制矩形钳制终端内"
         );
         let s = term.backend().to_string();
         assert!(s.contains("添加任务：HTTP(S)"), "拖拽位置渲染: {s}");
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn add_dialog_74x18_with_cookies_box_three_rows() {
+        let mut app = testfx::make_app_in("ezr-ckgeo", "add-geo");
+        app.open_add_dialog();
+        let mut term = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        term.draw(|f| crate::ui::draw(f, &mut app)).unwrap();
+        let a = app.dlg_area.expect("对话框区域回填");
+        assert_eq!(
+            (a.width, a.height),
+            (74, 18),
+            "添加框 74×18（FR-01-120/D111）"
+        );
+        let s = term.backend().to_string();
+        assert!(s.contains(" Cookies "), "Cookies 盒标题渲染: {s}");
+        let box_area = app.dlg_cookies_area.expect("Cookies 盒内容区回填");
+        assert_eq!(box_area.height, 3, "可视内容 3 行（外框 5 行，D112）");
+        assert!(
+            app.dlg_cookies_sb.is_none(),
+            "空内容不出现垂直滚动条（按需显示）"
+        );
+        let btns: Vec<usize> = app.dlg_btn_rects.iter().map(|(_, i)| *i).collect();
+        assert_eq!(
+            btns,
+            vec![8, 9, 10],
+            "按钮序号顺延 = 立即下载 8 / 仅添加 9 / 取消 10（D111）"
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn cookies_box_vertical_scrollbar_appears_when_overflow() {
+        let mut app = testfx::make_app_in("ezr-ckgeo", "sb");
+        app.open_add_dialog();
+        {
+            let d = app.dialog.as_mut().unwrap();
+            d.cookies.set_text("l1\nl2\nl3\nl4\nl5");
+            d.focus_field(7);
+        }
+        let mut term = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        term.draw(|f| crate::ui::draw(f, &mut app)).unwrap();
+        assert!(
+            app.dlg_cookies_sb.is_some(),
+            "内容可视行 > 3 → 垂直滚动条出现（D112）"
+        );
+        let bar = app.dlg_cookies_sb.unwrap();
+        assert_eq!(bar.panel.height, 5, "5 行盒内滚动条（min_len 5 放行形态）");
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn modify_dialog_74x16_geometry() {
+        let mut app = testfx::make_app_in("ezr-ckgeo", "mod-geo");
+        app.tasks.push(crate::model::sample_task());
+        app.selected = 0;
+        app.open_modify_dialog();
+        let mut term = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        term.draw(|f| crate::ui::draw(f, &mut app)).unwrap();
+        let a = app.dlg_area.expect("修改框区域回填");
+        assert_eq!((a.width, a.height), (74, 16), "修改框 74×16（D111）");
+        let box_area = app.dlg_cookies_area.expect("Cookies 盒内容区回填");
+        assert_eq!(box_area.height, 3, "可视内容 3 行（外框 5 行，D112）");
+        let btns: Vec<usize> = app.dlg_btn_rects.iter().map(|(_, i)| *i).collect();
+        assert_eq!(btns, vec![6, 7], "按钮序号顺延 = 确定 6 / 取消 7（D111）");
         app.shutdown().await;
     }
 }
