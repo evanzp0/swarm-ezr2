@@ -145,7 +145,7 @@ fn hash_stream<D: Digest, R: std::io::Read>(r: &mut R, buf: &mut [u8]) -> Result
 }
 
 #[must_use]
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn digest_bytes(data: &[u8], algo_idx: usize) -> String {
     match algo_idx {
         0 => hex(&Md5::digest(data)),
@@ -158,12 +158,12 @@ pub fn digest_bytes(data: &[u8], algo_idx: usize) -> String {
     }
 }
 
-#[allow(dead_code)]
+#[cfg(test)]
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-#[allow(dead_code)]
+#[cfg(test)]
 fn adler32_slice(data: &[u8]) -> u32 {
     adler::adler32_slice(data)
 }

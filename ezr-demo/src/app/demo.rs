@@ -2,7 +2,6 @@ use std::time::{Duration, Instant};
 
 use super::*;
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn mk(
     id: u32,
     name: &str,

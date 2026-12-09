@@ -48,7 +48,7 @@ impl PieceMap {
             .sum()
     }
 
-    #[allow(dead_code)]
+    #[cfg(test)]
     #[must_use]
     pub fn total_all(&self) -> u64 {
         self.total_all
@@ -88,7 +88,7 @@ impl PieceMap {
         out
     }
 
-    #[allow(dead_code)]
+    #[cfg(test)]
     #[must_use]
     pub fn pieces_of_file(&self, file_idx: usize) -> (u32, u32) {
         let pl = u64::from(self.piece_length).max(1);
@@ -100,12 +100,6 @@ impl PieceMap {
         let first = start / pl;
         let last = (start + size - 1) / pl;
         (first as u32, last as u32)
-    }
-
-    #[allow(dead_code)]
-    #[must_use]
-    pub fn recompute_covered(&self) -> Vec<u32> {
-        PieceMap::new(&self.files, self.piece_length).covered
     }
 }
 

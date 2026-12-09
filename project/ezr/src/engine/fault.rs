@@ -20,8 +20,8 @@ pub(crate) const MAX_REDIRECTS: usize = 20;
 /// 归属：BotCheck = MDM 浏览器化/sites 机制（cf-mitigated，#376）——D96 不移植面；
 /// LinkExpired = MDM 链接刷新流（应用层）——D96；BadState = MDM 续传状态机——ezr
 /// 由 consistency::check 的 Invalidated/FileChanged 臂承载；ChecksumMismatch = MDM
-/// 引擎摘要发布校验——ezr 校验在应用层（D96 应用层职责保留）。NoSpace/DiskFull/
-/// TooBigForDrive/DriveGone/DestinationUnavailable 由 disk 预检与写路径构造（在消费）。
+/// 引擎摘要发布校验——ezr 校验在应用层（D96 应用层职责保留）。NoSpace/DiskFull/TooBigForDrive/DriveGone 由 From<io::Error> 磁盘写路径构造（在消费）；
+/// DestinationUnavailable 零 ezr 触发源（D96 完全移植面保留，同上分支归属）。
 #[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum NetKind {
@@ -334,5 +334,155 @@ mod tests {
             "connection refused"
         );
         assert_eq!(strip_os_error_code("no such file"), "no such file");
+    }
+    #[test]
+    fn describe_net_arms_are_mdm_wording() {
+        assert_eq!(
+            describe_net(NetKind::Connect, ""),
+            "cannot connect to the server"
+        );
+        assert_eq!(
+            describe_net(NetKind::Timeout, ""),
+            "the server did not answer in time"
+        );
+        assert_eq!(
+            describe_net(NetKind::Lost, ""),
+            "the connection was lost while receiving data"
+        );
+        assert_eq!(
+            describe_net(NetKind::Tls, ""),
+            "the secure connection failed"
+        );
+        assert_eq!(
+            describe_net(NetKind::Connect, "no route"),
+            "cannot connect to the server (no route)"
+        );
+    }
+
+    async fn bind_loopback() -> (tokio::net::TcpListener, std::net::SocketAddr) {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("loopback bind");
+        let addr = l.local_addr().expect("addr");
+        (l, addr)
+    }
+
+    async fn serve_loopback(l: tokio::net::TcpListener, payload: Vec<u8>, hold: bool) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        loop {
+            let Ok((mut s, _)) = l.accept().await else {
+                break;
+            };
+            let mut buf = [0u8; 1024];
+            let _ = tokio::time::timeout(Duration::from_millis(500), s.read(&mut buf)).await;
+            if hold {
+                tokio::time::sleep(Duration::from_secs(3)).await;
+            } else {
+                let _ = s.write_all(&payload).await;
+            }
+            let _ = s.shutdown().await;
+        }
+    }
+
+    #[tokio::test]
+    async fn describe_http_arms_classify_on_loopback_errors() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_millis(800))
+            .build()
+            .expect("client");
+
+        let refused_addr = {
+            let l = tokio::net::TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("bind");
+            let a = l.local_addr().expect("addr");
+            drop(l);
+            a
+        };
+        let e = client
+            .get(format!("http://{refused_addr}/f.bin"))
+            .send()
+            .await
+            .expect_err("已关闭端口必须拒连");
+        assert!(e.is_connect(), "refused 场景应判 connect");
+        let out = describe_http(&e);
+        assert!(
+            out.starts_with("cannot connect to the server"),
+            "got: {out}"
+        );
+        assert!(!out.contains("os error"), "os error 码剥离，got: {out}");
+
+        let (l, addr) = bind_loopback().await;
+        tokio::spawn(serve_loopback(l, b"NOT-HTTP\r\n\r\n".to_vec(), false));
+        let e = client
+            .get(format!("http://{addr}/f.bin"))
+            .send()
+            .await
+            .expect_err("非 HTTP 头必须解码失败");
+        assert!(
+            !e.is_decode(),
+            "reqwest 0.12 实测：hyper 头解析错误归 Request 类而非 Decode，err={e:?}"
+        );
+        assert_eq!(
+            describe_http(&e),
+            "network error (invalid HTTP version parsed)",
+            "Parse(Version) 落 else 臂 + cause 括注格式化"
+        );
+
+        let (l, addr) = bind_loopback().await;
+        tokio::spawn(serve_loopback(
+            l,
+            b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nabc".to_vec(),
+            false,
+        ));
+        let r = client
+            .get(format!("http://{addr}/f.bin"))
+            .send()
+            .await
+            .expect("头已到");
+        let e = r.bytes().await.expect_err("截断 body 必报错");
+        assert!(
+            e.is_decode(),
+            "reqwest 0.12 实测：body 读错误包 Decode 外层（is_body=false），err={e:?}"
+        );
+        let out = describe_http(&e);
+        assert!(
+            out.starts_with("the connection was lost while receiving data"),
+            "got: {out}"
+        );
+        assert!(!out.contains("os error"), "got: {out}");
+
+        let (l, addr) = bind_loopback().await;
+        let redir =
+            format!("HTTP/1.1 302 Found\r\nLocation: http://{addr}/r\r\nContent-Length: 0\r\n\r\n");
+        tokio::spawn(serve_loopback(l, redir.into_bytes(), false));
+        let e = client
+            .get(format!("http://{addr}/r"))
+            .send()
+            .await
+            .expect_err("重定向环必须报错");
+        assert!(e.is_redirect(), "重定向环场景应判 redirect");
+        assert_eq!(
+            describe_http(&e),
+            "too many redirects (too many redirects)",
+            "cause 与主文同词时括注保留（hyper 重定向哨兵）"
+        );
+
+        let (l, addr) = bind_loopback().await;
+        tokio::spawn(serve_loopback(l, Vec::new(), true));
+        let e = client
+            .get(format!("http://{addr}/slow"))
+            .send()
+            .await
+            .expect_err("不应答必须超时");
+        assert!(e.is_timeout(), "静默服务器场景应判 timeout");
+        assert_eq!(
+            describe_http(&e),
+            "the server did not answer in time (operation timed out)"
+        );
     }
 }

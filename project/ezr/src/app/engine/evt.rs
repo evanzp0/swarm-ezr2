@@ -410,8 +410,6 @@ impl App {
             }
         }
     }
-
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn handle_failure(
         &mut self,
         id: u32,

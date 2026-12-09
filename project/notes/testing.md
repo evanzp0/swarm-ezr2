@@ -1499,3 +1499,49 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
   尾部退格）需在 set_text 后显式 `line_mut().cursor_end()` 或走 `focus_field`
   （to_last 到缓冲末），直接退格会因光标在 (0,0) 而空操作——旧行为（set_text
   留光标在缓冲末）已被语义修订取代，别沿用旧构造。
+
+## allow 抑制器全量取证与跨编译单元 dead_code 假阳性（cleaner 20261209 轮）
+- **现象**：43 处 #[allow(dead_code)] 抑制器来历不一；仅凭「移除 allow 后
+  cargo check --all-targets 的警告清单」处置会把 3 项活体误删——thread_count/
+  active_conn_count/BtSpec.source 在其他文件的 cfg(test) 区被加固杀伤断言引用
+  （注释明标 mutant 描述），警告只来自非测试编译单元，--all-targets 也无法区分
+  「仅测试使用」与「全死」。
+- **处置**：两段取证法——①移除全部 allow 编译取警告清单；②逐项以**编译错误现场**
+  为终审（真删/转换后重编译，E0609/E0599 即暴露跨文件测试引用）。终态三分类：
+  全仓零引用 → 删；仅 cfg(test) 引用 → `#[allow(dead_code)]` 换 `#[cfg(test)]`
+  （方法在非测试构建整体不存在，警告根除且加固观察面保留）；D95/D96 契约面
+  （MDM 完全移植变体集）与多 bin include!/unsafe 面 → allow 承重保留。
+- **根因**：rustc dead_code 分析按编译单元判定，cfg(test) 引用对非测试单元
+  不可见；derived Debug/Clone 不豁免字段告警（nightly 1.102 实测）。分类器只扫
+  定义文件必漏跨文件引用，编译错误才是全仓引用面的权威证据。
+
+## reqwest 0.12 错误分类实测口径与 loopback fixture 两坑（fault.rs describe_http 轮）
+- **分类口径（错误构造不可伪造 → loopback 实测锚定）**：hyper 头解析错误
+  （Parse(Version)）归 **Request** 类（is_decode=false）→ describe_http 落 else 臂；
+  body 读错误（IncompleteBody）外层包 **Decode**（is_body=false、is_decode=true）；
+  is_connect/is_redirect/is_timeout 环回可构造。describe 各臂输出实测：
+  connect = `cannot connect to the server (Connection refused)`（cause 括注 +
+  os error 码剥离）；redirect = `too many redirects (too many redirects)`（cause
+  与主文同词仍括注）；timeout = `... (operation timed out)`；decode =
+  `the connection was lost while receiving data (...)`。reqwest::Error 无公开
+  构造器，头解析类与 body 类只能经真实环回场景区分——断言必须锚定实测输出
+  而非文档直觉。
+- **坑 1（bind→drop→rebind 竞速）**：fixture 先 bind 取 addr 后 drop、spawn 任务内
+  重新 bind——客户端连接落在 drop→rebind 间隙即 ConnectionRefused 假红（表象 =
+  「connect refused」出现在本应 decode/timeout 的场景）。正解：测试内 bind 后把
+  **已绑定 listener 移交 spawn 任务**（bind-first）。
+- **坑 2（fmt 重排锚点）**：cargo fmt 会拆长 format! 字符串与 else 块为多行——
+  以「fmt 前文本」为锚点的补丁脚本静默失配（assert 失败即中止，写盘不发生）。
+  补丁锚点必须取 fmt 后实文，或补丁后统一 fmt 再回归。
+
+## PMD CPD 克隆集 A/B 恒等判法的行号平移噪声（cleaner DRY 轮）
+- **现象**：工作区 vs git archive HEAD 双扫描 diff 出 57 增 53 删，绝大多数
+  形如 `-mod.rs:1794<->1812` 对 `+mod.rs:1790<->1808`——同一克隆因本轮删行
+  整体平移，逐位置 diff 全是噪声；真正新增只有 fault.rs 测试内 4 个 spawn-server
+  块的骨架重复。
+- **处置**：A/B 判据改按 **(行数, tokens, 双文件, 双行号) 四元组集合差**归因后，
+  行号平移对仍两两配对出现；净新增仅真实新克隆。产品克隆 43=43 即「零新增」
+  证据；测试内新克隆按 fixture 提取纪律收敛（serve_loopback helper 吸收四块）
+  后复扫 new=0，工作区克隆集与 HEAD 逐位恒等（277/43/234）。
+- **根因**：CPD 报告无克隆 ID，位置即身份；删行必然平移后续行号。判读时
+  必须先按形状配对再谈增减，禁止单边计数下结论。

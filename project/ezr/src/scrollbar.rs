@@ -243,8 +243,6 @@ fn pressed_arrow_style(
         normal
     }
 }
-
-#[allow(clippy::too_many_arguments)]
 fn edge_glyph(
     p: u16,
     a: u16,
@@ -273,8 +271,6 @@ fn edge_glyph(
     }
     None
 }
-
-#[allow(clippy::too_many_arguments)]
 fn track_glyph(
     p: u16,
     org: u16,

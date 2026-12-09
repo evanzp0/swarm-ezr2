@@ -699,8 +699,6 @@ async fn direct_finalize_total_zero_empty_file_not_intact() {
     shutdown(a).await;
     let _ = std::fs::remove_dir_all(&dir);
 }
-
-#[allow(dead_code)]
 fn tiles_from_blocks(size: u64, block: u64, blocks: Vec<u64>) -> Vec<(u64, u64, u64)> {
     let mut tiles = Vec::new();
     let mut pos = 0u64;

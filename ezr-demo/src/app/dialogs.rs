@@ -6,6 +6,7 @@ use crate::textfield::TextInput;
 use crate::ui::fmt_size;
 
 use super::demo::mk;
+#[cfg(test)]
 use super::model::ADD_POOL;
 use super::*;
 
@@ -577,7 +578,7 @@ impl App {
 
     /// 打开「添加任务：HTTP(S)」（ADD_POOL 轮换预填；A 键已改为命令窗口入口，
     /// 本入口保留给回归测试与未来直加通道使用）
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn open_add_dialog(&mut self) {
         let prefill = ADD_POOL[(self.prefill_seq as usize) % ADD_POOL.len()];
         self.open_add_dialog_with(prefill);

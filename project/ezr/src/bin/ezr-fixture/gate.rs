@@ -25,7 +25,7 @@ pub struct Gate {
 }
 
 impl Gate {
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn all() -> Gate {
         Gate {
             from: 1,

@@ -781,4 +781,62 @@ mod tests {
         t.scroll_x_to(2);
         assert_eq!(t.view_x, 2);
     }
+    #[test]
+    fn click_at_nowrap_out_of_view_rows_is_noop() {
+        let mut b = buf_with(&["alpha", "beta"], false, 40);
+        b.row = 0;
+        b.lines[0].set_cursor(1);
+        b.click_at_nowrap(5, 0, 0);
+        assert_eq!(b.row, 0, "视区外行点击不改行");
+        assert_eq!(b.lines[0].cursor, 1);
+    }
+
+    #[test]
+    fn click_at_nowrap_lands_on_char_midpoints() {
+        let mut b = buf_with(&["abcd"], false, 40);
+        b.click_at_nowrap(0, 3, 0);
+        assert_eq!(b.row, 0);
+        assert_eq!(b.lines[0].cursor, 3, "字符 3 左半点击落字符 3");
+        b.click_at_nowrap(0, 0, 0);
+        assert_eq!(b.lines[0].cursor, 0);
+        b.click_at_nowrap(0, 9, 0);
+        assert_eq!(b.lines[0].cursor, 4, "点在文本右侧 → 游标落行尾");
+    }
+
+    #[test]
+    fn click_at_nowrap_wide_char_halves_and_view_x_offset() {
+        let mut b = buf_with(&["中文"], false, 40);
+        b.click_at_nowrap(0, 0, 0);
+        assert_eq!(b.lines[0].cursor, 0, "宽字符左半起点");
+        b.click_at_nowrap(0, 1, 0);
+        assert_eq!(b.lines[0].cursor, 1, "宽字符半宽界归右字");
+        b.click_at_nowrap(0, 2, 0);
+        assert_eq!(b.lines[0].cursor, 1, "第二字左半");
+        b.click_at_nowrap(0, 4, 0);
+        assert_eq!(b.lines[0].cursor, 2, "点在文本右侧 → 游标落行尾");
+        let mut b2 = buf_with(&["abcdef"], false, 40);
+        b2.view_x = 2;
+        b2.click_at_nowrap(0, 0, 0);
+        assert_eq!(b2.lines[0].cursor, 2, "base = view_x + col − x = 2");
+        b2.click_at_nowrap(0, 4, 0);
+        assert_eq!(b2.lines[0].cursor, 6, "base=6 超行尾 → 游标钳到行尾");
+    }
+
+    #[test]
+    fn click_at_wrapped_segments_land_line_and_offset() {
+        let mut b = buf_with(&["aaa bbb ccc ddd", "zz"], true, 10);
+        let rows = b.wrap_rows(10);
+        assert!(rows.len() >= 2, "15 字符在宽 10 下至少两段");
+        b.click_at(10, 1, 0, 0);
+        assert_eq!(b.row, rows[1].0, "点击第 1 视区行落其宿主行");
+        assert_eq!(b.lines[b.row].cursor, rows[1].1, "段首 col=0 → 段起始字符");
+        b.click_at(10, 0, 0, 0);
+        assert_eq!(b.lines[0].cursor, rows[0].1);
+        b.click_at(10, 0, 12, 0);
+        assert_eq!(
+            b.lines[b.row].cursor,
+            rows[0].1 + rows[0].2,
+            "col 越段尾 → 段尾游标"
+        );
+    }
 }

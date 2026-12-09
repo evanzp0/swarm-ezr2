@@ -105,9 +105,7 @@ pub struct Task {
     pub peers: usize,
     pub tracker_seeds: Option<usize>,
     pub tracker_peers: Option<usize>,
-    #[allow(dead_code)]
     pub seed_left: f64,
-    #[allow(dead_code)]
     pub seed_elapsed: f64,
     /// 种子健康度（FR-02-37：qBt Availability 同源，3 位小数显示）；
     /// 随 BtConns 事件同帧刷新，非活跃/未知时保持 0（UI 按状态臂渲染 dash）。
@@ -122,7 +120,6 @@ pub struct Task {
 
 impl Task {
     #[must_use]
-    #[allow(clippy::too_many_arguments)]
     pub fn new_queued(
         id: u32,
         name: String,
@@ -246,7 +243,7 @@ impl Task {
         }
     }
 
-    #[allow(dead_code)]
+    #[cfg(test)]
     #[must_use]
     pub fn thread_count(&self) -> usize {
         if self.state == TaskState::Downloading {

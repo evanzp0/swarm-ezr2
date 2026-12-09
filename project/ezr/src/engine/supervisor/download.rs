@@ -1178,4 +1178,61 @@ mod tests {
             "unparsable url must yield None so callers fall back to shared client"
         );
     }
+    #[test]
+    fn same_file_validators_gate() {
+        use reqwest::header::{HeaderMap, HeaderValue, ETAG, LAST_MODIFIED};
+
+        let hub = test_hub();
+        let empty = HeaderMap::new();
+        assert!(
+            validate::same_file(&hub, &empty, Some(hub.size)),
+            "无校验器：纯长度门，长度相同即同文件"
+        );
+        assert!(
+            !validate::same_file(&hub, &empty, Some(hub.size - 1)),
+            "无校验器：长度不同即不同文件"
+        );
+        assert!(
+            !validate::same_file(&hub, &empty, None),
+            "长度未知不冒充同文件"
+        );
+
+        let hub = test_hub();
+        {
+            let mut v = hub.validators.lock().expect("validators 锁");
+            v.etag = Some("\"strong-etag\"".into());
+        }
+        let mut h_etag = HeaderMap::new();
+        h_etag.insert(
+            ETAG,
+            HeaderValue::from_str("\"strong-etag\"").expect("etag 值"),
+        );
+        assert!(
+            validate::same_file(&hub, &h_etag, Some(hub.size)),
+            "强 etag 匹配 + 长度相同 → 同文件"
+        );
+        assert!(
+            !validate::same_file(&hub, &h_etag, Some(hub.size - 1)),
+            "etag 匹配但长度不同 → 不同文件"
+        );
+        let mut h_lm = HeaderMap::new();
+        h_lm.insert(
+            LAST_MODIFIED,
+            HeaderValue::from_str("yesterday").expect("lm 值"),
+        );
+        assert!(
+            !validate::same_file(&hub, &h_lm, Some(hub.size)),
+            "强 etag 在位时 if_range 走 etag，LM 头不参与"
+        );
+        let hub = test_hub();
+        {
+            let mut v = hub.validators.lock().expect("validators 锁");
+            v.etag = Some("W/\"weak\"".into());
+            v.last_modified = Some("yesterday".into());
+        }
+        assert!(
+            validate::same_file(&hub, &h_lm, Some(hub.size)),
+            "弱 etag → if_range 落 LM，LM 匹配即同文件"
+        );
+    }
 }

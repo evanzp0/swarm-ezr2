@@ -71,7 +71,7 @@ impl App {
         }
     }
 
-    #[allow(dead_code)]
+    #[cfg(test)]
     #[must_use]
     pub fn active_conn_count(&self, t: &Task) -> usize {
         if !t.state.shows_conns() {

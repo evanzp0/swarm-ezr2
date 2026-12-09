@@ -417,8 +417,6 @@ pub(super) async fn apply_choker(
     }
     optimistic_slot
 }
-
-#[allow(clippy::too_many_arguments)]
 pub(super) async fn on_block(
     conn_id: usize,
     index: u32,

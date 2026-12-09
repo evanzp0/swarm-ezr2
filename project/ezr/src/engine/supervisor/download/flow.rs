@@ -71,8 +71,6 @@ pub(super) fn name_for(launch: &Launch, head: &Head, final_url: &str) -> String 
         })
     }
 }
-
-#[allow(clippy::too_many_arguments)]
 pub(super) fn build_hub(
     launch: &Launch,
     name: String,

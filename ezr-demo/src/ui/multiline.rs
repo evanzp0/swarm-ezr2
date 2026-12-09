@@ -48,7 +48,6 @@ pub struct MultiLineRendered {
 ///   滚动条列）；
 /// - 原生光标位通过返回值发布，由调用方收口（cmd_cursor_screen /
 ///   dlg_cursor_screen）。
-#[allow(clippy::too_many_arguments)]
 pub fn draw_multi_line_input(
     f: &mut Frame,
     rect: Rect,

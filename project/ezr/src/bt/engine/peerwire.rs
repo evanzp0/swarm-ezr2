@@ -216,8 +216,6 @@ pub(super) async fn graceful_close<W>(
     let _ = tokio::time::timeout(grace, &mut reader).await;
     reader.abort();
 }
-
-#[allow(clippy::too_many_arguments)]
 pub(super) async fn handle_peer_msg(
     conn_id: usize,
     msg: peer::PeerMsg,

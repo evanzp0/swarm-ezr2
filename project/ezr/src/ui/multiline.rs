@@ -19,8 +19,6 @@ pub struct MultiLineRendered {
 
     pub cursor: Option<(u16, u16)>,
 }
-
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_multi_line_input(
     f: &mut Frame,
     rect: Rect,

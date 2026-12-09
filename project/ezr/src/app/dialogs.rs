@@ -417,7 +417,7 @@ impl App {
         }
     }
 
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn open_add_dialog(&mut self) {
         self.set_dialog(Dialog {
             dir: TextInput::with_value(crate::model::config::default_save_dir_prefill(&self.cfg)),

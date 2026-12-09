@@ -139,13 +139,13 @@ impl TorrentMeta {
         })
     }
 
-    #[allow(dead_code)]
+    #[cfg(test)]
     #[must_use]
     pub fn total_len(&self) -> u64 {
         self.files.iter().map(|f| f.length).sum()
     }
 
-    #[allow(dead_code)]
+    #[cfg(test)]
     #[must_use]
     pub fn num_pieces(&self) -> u32 {
         let total = self.total_len();

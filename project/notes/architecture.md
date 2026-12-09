@@ -1299,3 +1299,15 @@ B 类快照（任务启动烘焙、sidecar 格式即引擎 D89）使 mode 断言
 - 纪律：follow 的语义 = 「光标动了，视口去看它」，不是「发生了输入事件」；滚动类
   操作解除跟随、空操作不武装跟随，两者合起来视口才不被程序拽动。点击定位
   （click_at）与粘贴（insert_str）总是真实改变光标/内容，保持无条件武装。
+
+## 产品写测试读字段/方法的三态处置与镜像保真清理（cleaner 20261209 轮）
+- **三态处置**（dead_code allow 取证后的终态分流）：①全仓零引用 → 删除；
+  ②仅 cfg(test) 引用（加固杀伤断言的观察面）→ `#[cfg(test)]` 转换——非测试构建
+  整体剥离，生产二进制零负担而测试可见性不变，是 allow(dead_code) 的结构化替代；
+  ③产品写/测试读的字段（BtSpec.source：make_bt_spec 注入 t.url、engine 测试断言
+  「BT 启动必须携带种子来源」）→ allow 承重保留，字段即测试契约面。
+- **镜像保真清理**：ezr-demo 与产品 ezr 的同构面清理前先对照产品——
+  demo 的 Protocol::Ftp/ScrollbarMode::Horizontal 在产品枚举中无对照且永不构造
+  （连 match 臂都是不可达形态），删除变体即恢复镜像一致；反向（产品有而 demo 无）
+  不在本轮范围。supports_pieces 的 `!matches!(Ftp) && resumable` 恒等 resumable、
+  has_horizontal 的 Horizontal 臂恒空——不可达形态清理与产品逐字对齐。

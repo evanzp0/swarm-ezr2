@@ -930,3 +930,17 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - 全量验证分块口径复用：CARGO_INCREMENTAL=0 + CARGO_PROFILE_DEV_DEBUG=0；
   bin 全量 ~6.5 分钟/轮、g_live ~4.3 分钟/轮，cargo test 按 --bin/--test 分块
   前台串行续跑，缓存命中只补增量。
+
+## cleaner 清理轮（20261209）装机复测
+- rustup 镜像复测（全新沙箱）：rsproxy 直链 rustup-init 0.24s + 二进制抽样
+  5.3MB/s 断层最快（TUNA/USTC 返回异常壳、SJTU 0B）——script+dist 双轴再证；
+  `rustup toolchain install nightly-2026-12-07 --profile minimal --component
+  rustfmt,clippy,llvm-tools-preview` 经 RUSTUP_DIST_SERVER=rsproxy 前台一次装齐
+  （rustc 1.102.0-nightly d25cb0721，与交接 RUSTUP_TOOLCHAIN 精确对齐）。
+- 度量三件套复用 gh-proxy 预编译直链（llvm-cov 0.9.1/mutants 27.1.0 资产名
+  无版本前缀形态、包根即二进制，历史口径原样复用）；PMD 7.29.0 bin.zip 134MB
+  gh-proxy 下载本轮稳定秒级（content-length 预检吻合，无续传）；cpd 阳性对照
+  （同内容双 .rs）命中 6 行/74 token 后方可采信空结果。
+- cargo-llvm-cov bin ezr 单目标口径本轮一次调用内完成（插桩构建 + 1509 测 +
+  报告 <10min），未触发逐目标分块；CARGO_TARGET_DIR 隔离落 .work/tmp/cov-target
+  约 2G，跑完即删。

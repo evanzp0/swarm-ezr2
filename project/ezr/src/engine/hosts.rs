@@ -61,7 +61,7 @@ impl HostLimits {
     }
 
     /// 学习表面（FR-05-07 事件文案/UI 展示归批次 4）。
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub(crate) fn learned(&self) -> Vec<(String, u32)> {
         let hosts = self.hosts.lock().expect("hosts 锁");
         let mut v: Vec<(String, u32)> = hosts

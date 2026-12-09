@@ -538,8 +538,6 @@ pub(super) mod tests {
         spec.sidecar_path = Some(dir.join("f.bin.ezr").to_str().unwrap().to_string());
         spec
     }
-
-    #[allow(clippy::type_complexity)]
     fn launch_spec(
         spec: TaskSpec,
     ) -> (
@@ -549,8 +547,6 @@ pub(super) mod tests {
     ) {
         launch_spec_with(spec, throttle_free(), 10)
     }
-
-    #[allow(clippy::type_complexity)]
     fn launch_spec_with(
         spec: TaskSpec,
         shared: Arc<super::super::EngineShared>,

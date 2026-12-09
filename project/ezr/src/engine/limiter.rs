@@ -56,7 +56,7 @@ impl Limiter {
     }
 
     /// 累计计量面（MDM Limiter::taken 同源；消费面归批次 4 UI）。
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub(crate) fn taken(&self) -> u64 {
         self.taken.load(Ordering::Relaxed)
     }

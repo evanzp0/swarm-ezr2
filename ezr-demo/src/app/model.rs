@@ -6,9 +6,6 @@ pub enum Protocol {
     Http,
     Https,
     Bt,
-
-    #[allow(dead_code)]
-    Ftp,
 }
 
 impl Protocol {
@@ -17,7 +14,6 @@ impl Protocol {
             Protocol::Http => "HTTP",
             Protocol::Https => "HTTPS",
             Protocol::Bt => "BT",
-            Protocol::Ftp => "FTP",
         }
     }
 
@@ -466,7 +462,7 @@ impl Task {
         if self.protocol.is_bt() {
             return true;
         }
-        !matches!(self.protocol, Protocol::Ftp) && self.resumable
+        self.resumable
     }
 
     /// 分块状态四色网格（与产品 ezr Task::pieces 同构）：
@@ -1101,7 +1097,7 @@ pub(super) fn fail_case(n: u32) -> (&'static str, FailKind, Option<f64>) {
     }
 }
 
-#[allow(dead_code)]
+#[cfg(test)]
 pub(super) const ADD_POOL: [&str; 6] = [
     "https://developer.download.nvidia.com/compute/cuda/12.8.0/cuda_12.8.0_linux.tar.xz",
     "https://dl.k8s.io/v1.32.2/kubernetes-server-linux-amd64.tar.gz",

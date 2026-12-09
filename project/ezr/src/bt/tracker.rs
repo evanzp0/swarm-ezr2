@@ -314,7 +314,7 @@ fn parse_ws_announce_value(root: &serde_json::Value) -> Result<WsAnnounceRespons
 }
 
 /// str 入口（测试/调试用；运行时路径经 classify_ws_message → parse_ws_announce_value）。
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn parse_ws_announce_response(text: &str) -> Result<WsAnnounceResponse, BtError> {
     let root: serde_json::Value = serde_json::from_str(text)
         .map_err(|e| BtError::Tracker(format!("ws announce 响应非 JSON：{e}")))?;

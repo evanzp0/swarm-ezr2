@@ -4,13 +4,10 @@ use crate::scrollbar::{self, Arrow, Bar};
 use crate::ui::BORDER;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[allow(dead_code)]
 pub enum ScrollbarMode {
     None,
 
     Vertical,
-
-    Horizontal,
 
     Both,
 }
@@ -21,7 +18,7 @@ impl ScrollbarMode {
     }
 
     pub fn has_horizontal(self) -> bool {
-        matches!(self, ScrollbarMode::Horizontal | ScrollbarMode::Both)
+        matches!(self, ScrollbarMode::Both)
     }
 }
 
