@@ -50,6 +50,7 @@ Feature: 01-download-engine HTTP 下载内核（探测 · 分块 · 重定向 ·
   ④场景 03 无 Range 降级暂停后从头下载 = MDM 无台账语义（13-http-turbo-15 同口径）；
   ⑤D93 的「Range 全拒降级完成不失败」语义由 FR-05-12 MDM 收口承载（口径等效，条款载体
   转入 phase-05 v1.3）；其余场景（重定向权威模型/HTTPS/压缩禁用/速度窗口/槽位）不受本轮影响。
+  v1.66 修订注（操作者 20261209 轮指令「如果 Cookies 有值，则在下载的 http 请求的 header 中需要带上 Cookies」，FR-01-120 + D114/D117）：新增场景 17——Cookies 有值任务的全部 HTTP 请求（探测 + 分段数据 + 重试/端点改道重请求）请求头携带 `Cookie: <值>`（值 = 各行 trim 去空行 "; " 连接单串，D114）；空 Cookies 任务不发 Cookie 头（不发空值头）。请求观察面 = fixture 服务器请求日志记录 Cookie 头。
 
   Background:
     Given ezr 以干净环境启动（独立 HOME，无历史注册表与配置文件）
@@ -198,3 +199,18 @@ Feature: 01-download-engine HTTP 下载内核（探测 · 分块 · 重定向 ·
     And 分段交付为多连接乱序形态
     And 完成后任务转「已完成」且显示「SHA-256 校验成功」（源与目标校验值一致）
     And 目标文件字节数为 104857600
+
+  # v1.66 新增（操作者 20261209 轮指令，FR-01-120/D114）：请求携带任务级 Cookie 头。
+  # 观察面 = fixture 服务器请求日志（记录每个请求的 Cookie 头）；值语义 D114（各行 trim 去空行 "; " 连接单串）。
+  Scenario: 01-download-engine-17 请求携带任务级 Cookie 头（v1.66 新增，FR-01-120/D114）
+    Given fixture 服务器记录全部经手请求的 Cookie 头（请求日志）
+    And 添加任务时 Cookies 填 "<cookie>"（添加对话框 Cookies 盒两行输入 "<cookie_line1>" + ALT+ENTER + "<cookie_line2>"，FR-01-120/D114）并确认开始下载（多块文件，多连接分段）
+    Then 该任务的探测请求（首次完整 GET，FR-01-120：探测即请求面之一）请求头包含 "Cookie: <joined>"
+    And 该任务的全部分段数据请求（Range GET，含 FR-05-04 原地重试与端点改道后的重请求）请求头均包含 "Cookie: <joined>"
+    And 下载正常完成且文件正确（Cookie 携带不影响既有引擎语义）
+    When 另添加 Cookies 留空的任务 "<url_empty>" 并下载至完成
+    Then 该任务的全部请求均不包含 Cookie 头（空值不发头，D114 空值臂）
+
+    Examples:
+      | cookie_line1 | cookie_line2 | joined             | url_empty                              |
+      | sid=abc      | theme=dark   | sid=abc; theme=dark | http://fixture.local/files/no-ck.bin |

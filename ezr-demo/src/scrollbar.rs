@@ -200,8 +200,11 @@ pub fn render(f: &mut Frame, bar: &Bar, thumb_color: Color, pressed: Option<Arro
         return;
     }
 
+    // 垂直条最低高度 6 → 5（FR-01-120/D112）：Cookies 盒外框 5 行（可视内容 3 行）
+    // 需按需出现垂直滚动条——箭头形态在 5 行内几何自洽（head=首内容行、track=1 行居中、
+    // tail=末内容行）；5 行以下仍不渲染（无轨道）。水平条与既有 ≥6 行视图渲染不变。
     let min_len = if bar.vertical {
-        2 + 2 + 2
+        2 + 2 + 1
     } else {
         2 + 2 * EDGE_PAD + 2 + 2 * ARROW_PAD + 2
     };

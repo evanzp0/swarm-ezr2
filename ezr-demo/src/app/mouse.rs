@@ -374,6 +374,11 @@ impl App {
         if self.dialog.is_some() {
             match m.kind {
                 MouseEventKind::ScrollUp => {
+                    if Self::pointer_in(&self.dlg_cookies_area, m.column, m.row) {
+                        // 滚轮滚动 Cookies 盒视口（scroll_by 内部解除跟随，FR-01-120/D112）
+                        self.sb_scroll(SbKey::DlgCookies, -1);
+                        return;
+                    }
                     if Self::pointer_in(&self.dlg_trackers_area, m.column, m.row) {
                         // 滚轮滚动 trackers 视口（scroll_by 内部解除跟随）
                         self.sb_scroll(SbKey::BtTrackers, -1);
@@ -389,6 +394,10 @@ impl App {
                     }
                 }
                 MouseEventKind::ScrollDown => {
+                    if Self::pointer_in(&self.dlg_cookies_area, m.column, m.row) {
+                        self.sb_scroll(SbKey::DlgCookies, 1);
+                        return;
+                    }
                     if Self::pointer_in(&self.dlg_trackers_area, m.column, m.row) {
                         self.sb_scroll(SbKey::BtTrackers, 1);
                         return;
@@ -481,6 +490,13 @@ impl App {
                     if let Some(bar) = self.dlg_bt_sb {
                         if let Some(h) = bar.hit(m.column, m.row) {
                             self.sb_press(SbKey::BtFiles, &bar, h);
+                            return;
+                        }
+                    }
+
+                    if let Some(bar) = self.dlg_cookies_sb {
+                        if let Some(h) = bar.hit(m.column, m.row) {
+                            self.sb_press(SbKey::DlgCookies, &bar, h);
                             return;
                         }
                     }
@@ -886,12 +902,27 @@ impl App {
                 .as_ref()
                 .is_some_and(|d| d.trackers_focus() == Some(i));
             let trackers_area = self.dlg_trackers_area;
+            let is_cookies = self
+                .dialog
+                .as_ref()
+                .is_some_and(|d| d.cookies_focus() == Some(i));
+            let cookies_area = self.dlg_cookies_area;
             {
                 let d = self.dialog.as_mut().unwrap();
 
                 d.focus_field(i);
 
-                if is_trackers {
+                if is_cookies {
+                    // 点击 Cookies 盒文本区 = 定位光标（wrap 模式：行 = 视口 +
+                    // 相对可视行、列按显示宽度半格映射，FR-01-120/D112）
+                    if let Some(a) = cookies_area {
+                        if m.row >= a.y && m.row < a.y.saturating_add(a.height) {
+                            let tw = a.width.max(1) as usize;
+                            d.cookies
+                                .click_at(tw, (m.row - a.y) as usize, m.column, a.x);
+                        }
+                    }
+                } else if is_trackers {
                     // 点击 trackers 文本区 = 定位光标（与命令窗口同约定；
                     // 无 wrap 模式：行 = 视口 + 相对行，列 = view_x + 点击列）
                     if let Some(a) = trackers_area {

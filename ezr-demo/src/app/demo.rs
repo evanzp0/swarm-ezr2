@@ -92,6 +92,7 @@ pub(super) fn mk(
         bt_files: Vec::new(),
         task_max_down: 0,
         task_max_up: 0,
+        cookies: String::new(),
         trackers: Vec::new(),
     }
 }

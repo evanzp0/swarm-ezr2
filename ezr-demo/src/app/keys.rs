@@ -228,9 +228,11 @@ impl App {
             Some(d) => (d.kind, d.focus),
             None => return,
         };
+        // 焦点表（FR-01-120/D111 顺延）：Add = 7 Cookies + 按钮 8/9/10 共 11 位；
+        // Modify = 5 Cookies + 按钮 6/7 共 8 位
         let nfocus = match kind {
-            DialogKind::Add => 10,
-            DialogKind::Modify => 7,
+            DialogKind::Add => 11,
+            DialogKind::Modify => 8,
             DialogKind::Delete => 3,
             DialogKind::AddBt => 12,
             DialogKind::ModifyBt => 9,
@@ -244,6 +246,10 @@ impl App {
             .dialog
             .as_ref()
             .is_some_and(|d| d.trackers_focus() == Some(d.focus));
+        let cookies_focused = self
+            .dialog
+            .as_ref()
+            .is_some_and(|d| d.cookies_focus() == Some(d.focus));
         // 按顺序下载复选项（FR-02-39）：Space/Enter = 切换勾选（不确认不关窗）
         let seq_focused = matches!(
             (kind, focus),
@@ -280,7 +286,19 @@ impl App {
             }
 
             KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right => {
-                if trackers_focused {
+                if cookies_focused {
+                    // Cookies 多行输入盒（FR-01-120/D113）：↑↓ 跨行导航（wrap 可视
+                    // 行，列保持）、←→ 行内移动，不跳焦点
+                    if let Some(d) = self.dialog.as_mut() {
+                        match code {
+                            KeyCode::Up => d.cookies.up(),
+                            KeyCode::Down => d.cookies.down(),
+                            KeyCode::Left => d.cookies.left(),
+                            KeyCode::Right => d.cookies.right(),
+                            _ => {}
+                        }
+                    }
+                } else if trackers_focused {
                     // trackers 多行输入：↑↓ 可视行导航（列保持，短行落行尾），
                     // ←→ 行内移动，不跳焦点
                     if let Some(d) = self.dialog.as_mut() {
@@ -330,12 +348,19 @@ impl App {
                 }
             }
             KeyCode::Enter => {
-                // trackers 焦点：Alt+Enter（ESC 前缀，任何终端可区分）/
+                // 多行输入焦点：Alt+Enter（ESC 前缀，任何终端可区分）/
                 // Shift+Enter（kitty 协议 CSI 13;2u）= 文本框内换行；
-                // 裸 Enter = 确认（与按钮 click 同义，与整窗口径一致）
+                // 裸 Enter = 确认（与按钮 click 同义，与整窗口径一致——
+                // Cookies 盒同口径，FR-01-120/D113）
                 if trackers_focused && mods.intersects(KeyModifiers::ALT | KeyModifiers::SHIFT) {
                     if !self.dialog.as_mut().unwrap().trackers.newline() {
                         self.set_toast("⚠ trackers 最多 64 行");
+                    }
+                } else if cookies_focused
+                    && mods.intersects(KeyModifiers::ALT | KeyModifiers::SHIFT)
+                {
+                    if !self.dialog.as_mut().unwrap().cookies.newline() {
+                        self.set_toast("⚠ Cookies 最多 64 行");
                     }
                 } else {
                     match kind {
@@ -350,11 +375,15 @@ impl App {
             KeyCode::Home => {
                 if trackers_focused {
                     self.dialog.as_mut().unwrap().trackers.to_first();
+                } else if cookies_focused {
+                    self.dialog.as_mut().unwrap().cookies.to_first();
                 }
             }
             KeyCode::End => {
                 if trackers_focused {
                     self.dialog.as_mut().unwrap().trackers.to_last();
+                } else if cookies_focused {
+                    self.dialog.as_mut().unwrap().cookies.to_last();
                 }
             }
             KeyCode::Backspace => {
@@ -370,6 +399,8 @@ impl App {
             KeyCode::Delete => {
                 if trackers_focused {
                     self.dialog.as_mut().unwrap().trackers.delete();
+                } else if cookies_focused {
+                    self.dialog.as_mut().unwrap().cookies.delete();
                 }
             }
             KeyCode::Char(c) => {
@@ -378,6 +409,13 @@ impl App {
                     match kind {
                         DialogKind::AddBt => self.add_bt_dialog_char(focus, c),
                         DialogKind::ModifyBt => self.modify_bt_dialog_char(focus, c),
+                        _ => {}
+                    }
+                } else if cookies_focused {
+                    // Cookies 盒字符插入在 add/modify_dialog_char 内处理（控制字符忽略）
+                    match kind {
+                        DialogKind::Add => self.add_dialog_char(focus, c),
+                        DialogKind::Modify => self.modify_dialog_char(focus, c),
                         _ => {}
                     }
                 } else {
@@ -419,10 +457,15 @@ impl App {
             return;
         }
         let (kind, focus) = (d.kind, d.focus);
-        // trackers 多行输入：粘贴保留换行分段（\n 拆行、段内过滤控制字符），
-        // 与命令窗口文本框同径；单行字段仍走 dlg_apply_paste（控制字符全剔除）
+        // trackers / Cookies 多行输入：粘贴保留换行分段（\n 拆行、段内过滤控制
+        // 字符），与命令窗口文本框同径；单行字段仍走 dlg_apply_paste（控制字符
+        // 全剔除）。Cookies 盒粘贴多行自动分行（FR-01-120/D113）
         if d.trackers_focus() == Some(focus) {
             d.trackers.insert_str(text);
+            return;
+        }
+        if d.cookies_focus() == Some(focus) {
+            d.cookies.insert_str(text);
             return;
         }
         dlg_apply_paste(kind, d, focus, text);

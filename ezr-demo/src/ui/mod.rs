@@ -568,13 +568,13 @@ mod cursor_tests {
 
         assert_eq!(
             app.dlg_cursor_screen,
-            Some((43, 15)),
-            "聚焦文本行光标屏幕位（值区起点 + pre 宽）"
+            Some((43, 13)),
+            "聚焦文本行光标屏幕位（值区起点 + pre 宽；74×18 居中 y=11，字段行 0 = y+2）"
         );
         let pos = term.get_cursor_position().unwrap();
         assert_eq!(
             (pos.x, pos.y),
-            (43, 15),
+            (43, 13),
             "Terminal 收口把原生光标位下发后端"
         );
 
@@ -589,10 +589,19 @@ mod cursor_tests {
 
         assert!(app.dlg_field_wins[4].is_none(), "下拉行无窗口几何");
         assert!(app.dlg_field_wins[6].is_none(), "代理行无窗口几何");
+        assert!(
+            app.dlg_cookies_area.is_some(),
+            "Cookies 盒内容区回填（FR-01-120）"
+        );
+        assert_eq!(
+            app.dlg_field_rects.last().map(|(_, i)| *i),
+            Some(7),
+            "Cookies 盒热区 = 焦点 7（D111 顺延）"
+        );
 
         app.dialog.as_mut().unwrap().url.set_cursor(2);
         term.draw(|f| draw(f, &mut app)).unwrap();
-        assert_eq!(app.dlg_cursor_screen, Some((37, 15)), "光标列随 cursor");
+        assert_eq!(app.dlg_cursor_screen, Some((37, 13)), "光标列随 cursor");
     }
 
     #[test]
@@ -622,13 +631,13 @@ mod cursor_tests {
             app.on_mouse(mev(MouseEventKind::Up(MouseButton::Left), col, row));
         };
 
-        click(&mut app, 40, 15);
+        click(&mut app, 40, 13);
         let d = app.dialog.as_ref().unwrap();
         assert_eq!(d.focus, 0, "点击聚焦 URL 行");
         assert_eq!(d.url.cursor, 5, "光标落点击列对应字符偏移（: 前）");
         let _ = KeyCode::Esc;
 
-        click(&mut app, 90, 15);
+        click(&mut app, 90, 13);
         assert_eq!(app.dialog.as_ref().unwrap().url.cursor, 24, "越末 → 字段尾");
     }
 
@@ -1731,6 +1740,183 @@ mod phase5_sync_tests {
         let lines = list::task_lines(&app.tasks[idx], false, 80, 0, 0);
         let s: String = lines[2].spans.iter().map(|x| x.content.as_ref()).collect();
         assert!(s.contains("已达上限"), "达上限 → 已达上限: {s}");
+    }
+}
+
+#[cfg(test)]
+mod ui_v172_tests {
+    use ratatui::{backend::TestBackend, Terminal};
+
+    use super::*;
+    use crate::app::{cookies_buf, cookies_joined, DialogKind};
+    use crate::multiline::MultiLineBuf;
+    use crossterm::event::{KeyCode, KeyModifiers};
+
+    fn render_app(app: &mut App) -> String {
+        let mut term = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        term.draw(|f| draw(f, app)).unwrap();
+        term.backend().to_string()
+    }
+
+    #[test]
+    fn add_dialog_74x18_with_cookies_box_three_rows() {
+        let mut app = App::new();
+        app.open_add_dialog();
+        let s = render_app(&mut app);
+        let a = app.dialog_area.expect("对话框区域回填");
+        assert_eq!(
+            (a.width, a.height),
+            (74, 18),
+            "添加框 74×18（FR-01-120/D111）"
+        );
+        assert!(s.contains(" Cookies "), "Cookies 盒标题渲染: {s}");
+        let box_area = app.dlg_cookies_area.expect("Cookies 盒内容区回填");
+        assert_eq!(box_area.height, 3, "可视内容 3 行（外框 5 行，D112）");
+        assert!(
+            app.dlg_cookies_sb.is_none(),
+            "空内容不出现垂直滚动条（按需显示）"
+        );
+    }
+
+    #[test]
+    fn cookies_box_vertical_scrollbar_appears_when_overflow() {
+        let mut app = App::new();
+        app.open_add_dialog();
+        {
+            let d = app.dialog.as_mut().unwrap();
+            d.cookies.set_text("l1\nl2\nl3\nl4\nl5");
+            d.focus_field(7);
+        }
+        render_app(&mut app);
+        assert!(
+            app.dlg_cookies_sb.is_some(),
+            "内容可视行 > 3 → 垂直滚动条出现（D112）"
+        );
+    }
+
+    #[test]
+    fn cookies_focus_alt_enter_newlines_and_plain_enter_confirms() {
+        let mut app = App::new();
+        app.open_add_dialog();
+        app.dialog.as_mut().unwrap().focus_field(7);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().focus,
+            7,
+            "Cookies = 添加框焦点 7"
+        );
+        for c in "k1=v1".chars() {
+            app.on_dialog_key(KeyCode::Char(c), KeyModifiers::NONE);
+        }
+        app.on_dialog_key(KeyCode::Enter, KeyModifiers::ALT);
+        for c in "k2=v2".chars() {
+            app.on_dialog_key(KeyCode::Char(c), KeyModifiers::NONE);
+        }
+        let d = app.dialog.as_ref().unwrap();
+        assert_eq!(d.cookies.lines.len(), 2, "ALT+ENTER 换行生效（D113）");
+        assert_eq!(d.cookies.trim_lines(), vec!["k1=v1", "k2=v2"]);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().cookies.row,
+            1,
+            "光标停在第二行"
+        );
+        // 裸 Enter = 确认对话框：URL 清空后被拒，不关窗（D113 Enter 语义）
+        app.dialog.as_mut().unwrap().url.clear();
+        app.on_dialog_key(KeyCode::Enter, KeyModifiers::NONE);
+        assert!(app.dialog.is_some(), "确认被拒（URL 空）对话框保持");
+        assert!(
+            app.toast
+                .as_deref()
+                .is_some_and(|m| m.contains("请输入下载 URL")),
+            "空 URL 确认拒绝 toast"
+        );
+        // Tab 环绕：7 → 8（立即下载）
+        app.on_dialog_key(KeyCode::Tab, KeyModifiers::NONE);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().focus,
+            8,
+            "焦点环绕顺延（D111）"
+        );
+    }
+
+    #[test]
+    fn modify_dialog_cookies_prefill_writeback_and_clear() {
+        let mut app = App::new();
+        let hi = app
+            .filtered()
+            .iter()
+            .copied()
+            .find(|&i| !app.tasks[i].protocol.is_bt())
+            .expect("演示数据含 HTTP 任务");
+        app.selected = app.filtered().iter().position(|&i| i == hi).unwrap();
+        app.tasks[hi].cookies = "k1=v1; k2=v2".to_string();
+        app.open_modify_dialog();
+        assert_eq!(app.dialog.as_ref().unwrap().kind, DialogKind::Modify);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().cookies.trim_lines(),
+            vec!["k1=v1; k2=v2"],
+            "修改框 Cookies 预填存储值原样（D115）"
+        );
+        let _ = render_app(&mut app);
+        let a = app.dialog_area.expect("修改框区域回填");
+        assert_eq!((a.width, a.height), (74, 16), "修改框 74×16（D111）");
+        let d = app.dialog.as_mut().unwrap();
+        d.cookies.set_text("sid=abc");
+        app.on_dialog_key(KeyCode::Enter, KeyModifiers::NONE);
+        assert!(app.dialog.is_none(), "Enter 确认关闭对话框（D113）");
+        let idx = app
+            .tasks
+            .iter()
+            .position(|x| x.id == app.tasks[hi].id)
+            .unwrap();
+        assert_eq!(app.tasks[idx].cookies, "sid=abc", "确认回写任务（D114）");
+        app.open_modify_dialog();
+        app.dialog.as_mut().unwrap().cookies.set_text("");
+        app.on_dialog_key(KeyCode::Enter, KeyModifiers::NONE);
+        assert_eq!(app.tasks[idx].cookies, "", "清空确认 = 清除（D114 清除臂）");
+    }
+
+    #[test]
+    fn cookies_joined_semantics_and_buf_roundtrip() {
+        let mut b = MultiLineBuf::new();
+        b.set_text("  k1=v1  \n\nk2=v2\n");
+        assert_eq!(
+            cookies_joined(&b),
+            "k1=v1; k2=v2",
+            "各行 trim、去空行、; 连接（D114）"
+        );
+        assert!(
+            cookies_joined(&MultiLineBuf::new()).is_empty(),
+            "空缓冲 = 空串"
+        );
+        let back = cookies_buf("k1=v1; k2=v2");
+        assert_eq!(
+            back.trim_lines(),
+            vec!["k1=v1; k2=v2"],
+            "预填 = 原样单串（D115）"
+        );
+        assert!(cookies_buf("").is_buffer_empty(), "空串 = 空缓冲");
+    }
+
+    #[test]
+    fn add_confirm_stores_joined_cookies() {
+        let mut app = App::new();
+        app.open_add_dialog();
+        {
+            let d = app.dialog.as_mut().unwrap();
+            d.url.set("http://example.com/ck.bin");
+            d.cookies.set_text("a=1\nb=2");
+        }
+        app.on_dialog_key(KeyCode::Enter, KeyModifiers::NONE);
+        assert!(app.dialog.is_none());
+        let idx = app
+            .tasks
+            .iter()
+            .position(|x| x.url == "http://example.com/ck.bin")
+            .expect("任务已创建");
+        assert_eq!(
+            app.tasks[idx].cookies, "a=1; b=2",
+            "添加确认 = 多行拼接落库（D114）"
+        );
     }
 }
 

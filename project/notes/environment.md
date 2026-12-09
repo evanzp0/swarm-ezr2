@@ -890,3 +890,17 @@ clone 多出历轮全部修复），begin 会话照常建立。
 ## architect 收敛裁决轮（20261208，six-pack/architect）追加
 - **度量轮磁盘账（os error 28 实录）**：llvm-cov 全 bin 采集 ×3 轮 + 全量 bins/集成多轮后，产品 target 4.7G + demo target 956M 把 9.9G 盘顶到 100%，编译挂死「No space left on device」；长会话每两个度量轮清一次 `cargo clean`，demo clippy 前先清产品 target（释放 4.6G）——构建缓存全部可重建，验证账已落盘不受清理影响。
 - **fresh 沙箱度量四件套重建（本轮实测口径）**：rustup 经 USTC rust-static（rustup-init 11MB/s 实测最快，TUNA 5MB/s、直连官方 0.2MB/s；nightly-2026-12-07 补装同 commit）+ ld.lld 符号链接桥接；cargo-llvm-cov 0.9.4 / cargo-mutants 27.1.0 经 rsproxy 源码安装（各 1–2min）；PMD 7.29.0 本轮 GitHub 直连可达（1.25MB/s 134MB 一次拉齐，ghfast 仅 0.27MB/s、gh-proxy.com 0B/s）——镜像速度按当期实测排序，历史「直连不可达」结论不跨会话沿用。
+
+## specifier Cookies 轮镜像复测（20261209）：rsproxy 全链路最快 + gh-proxy 分工
+- rustup dist + cargo registry 均走 rsproxy（rustup-init 实测 15.5MB/s 最快；
+  TUNA/USTC/aliyun 同路径 0.3KB/s–19KB/s 不可用级）；nightly-2026-12-07
+  （1.102.0-nightly d25cb0721）minimal + rustfmt + clippy 一次装齐——注意 rustc
+  --version 须带 `RUSTUP_TOOLCHAIN=nightly-2026-12-07` 探针（rust-toolchain.toml
+  channel = "nightly" 会自动安装最新 nightly，多占 1G+ 磁盘，误装即删）。
+- GitHub 分工：git clone 直连不可达（443 连接超时）→ gh-proxy.com 前缀秒过（APS
+  仓库）；GitHub API（releases 清单）直连 api.github.com 可用，经 gh-proxy 中转会
+  触发其 rate limit（返回 rate-limit JSON，资产下载仍走 gh-proxy 前缀）。
+- bb v1.13.231 静态包 + APS clone 均 gh-proxy 秒级；bb/APS/.tools 结构与历史口径一致。
+- lld 桥接（notes/rust.md 口径）重建：`ln -sf <tc>/lib/rustlib/x86_64-unknown-linux-gnu/
+  bin/rust-lld ~/.local/bin/ld.lld` + `~/.cargo/config.toml` rustflags fuse-ld=lld；
+  全程 CARGO_INCREMENTAL=0（9.9G 盘 6.2G 余量下 demo build+release+测试稳定）。

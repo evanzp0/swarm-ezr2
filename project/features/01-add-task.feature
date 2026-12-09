@@ -25,6 +25,9 @@
 #   01-add-task-19 URL 输入自动回填默认并发与 Esc 取消（v1.30 新增，对齐 ezr-demo 重构版 §6.1）
 #   01-add-task-20 限速字段预填 config 任务级默认值且可修改（v1.39 新增，FR-02-29；v1.40 修订：二进制单位 + 输入即规范化显示 + HTTP 单字段）
 #   01-add-task-21 并发字段满容量重启录入（v1.40 新增，bug21 修订轮）
+#   01-add-task-22 Cookies 多行输入盒形态与编辑（v1.52 新增，FR-01-120/D112/D113：74×13→74×18、代理之后焦点 7、按钮 8/9/10 顺延）
+#   01-add-task-23 Cookies 有值落库与留空臂（v1.52 新增，FR-01-120/D114/D115）
+# v1.52 修订注（操作者 20261209 轮指令「添加和修改 http 下载任务窗口，增加一个 Cookies 的多行文本输入框，要有垂直滚动条，高度有三行。如果 Cookies 有值，则在下载的 http 请求的 header 中需要带上 Cookies」+ 自主决策授权；FR-01-120 + D111–D117）：①添加对话框 74×13 → **74×18**（内框 16 = 字段 7 + Cookies 盒 5 + 空 1 + 按钮 1 + 底 padding 2；字段 7 行不变、Cookies 多行输入盒插在代理之后 = 焦点 7，按钮顺延 = 立即下载 8 / 仅添加 9 / 取消 10，D111）；②Cookies 输入盒 = 圆角边框 + 标题 ` Cookies ` + 可视内容 3 行（外框 5 行，「高度有三行」取文本可视行口径）+ wrap 自动换行 + 仅垂直滚动条（内容可视行 > 3 按需出现，ScrollablePanel 同 trackers 框口径；D112）；③编辑键位 = ALT+ENTER 换行（行满 64 toast `⚠ Cookies 最多 64 行`）+ Enter 确认对话框 + ↑↓←→ 框内光标 + Home/End 框首尾 + 粘贴多行自动分行（D113）；④值语义 = 各行 trim 去空行以 "; " 连接单串落 Task.cookies；非空 → 全部 HTTP 请求携带 Cookie 头（请求面断言见 01-download-engine-17）；修改框语义见 03-modify-task v1.40（D114/D115）。ezr-demo 同构由 specifier 会话按操作者显式指令直接落地。
 # v1.39 修订注（操作者 bug18 轮指令五项功能之二「任务级上传/下载速度限制」；FR-02-29，D67）：
 # ①添加对话框 74×12 → 74×14（字段 6→8：URL / 保存目录 / 并发 / 下载限速 / 上传限速 /
 # 校验算法 / 校验码 + 空行；下载/上传限速两字段插在并发之后、校验算法之前；焦点表扩展
@@ -81,7 +84,7 @@ Feature: 01-add-task 任务添加（对话框与 CLI）
     And 本地 fixture 服务器已启动且根目录含测试文件
 
   Scenario: 01-add-task-01 对话框六字段创建任务（v1.39：+下载限速/上传限速 74×14；v1.40：上传限速退役 74×13）
-    When 按 A 打开「添加任务：HTTP(S)」对话框（74×13 圆角边框浮层、终端内居中；v1.32 标题更名，原「添加下载任务」退役；v1.34/FR-01-115：74×11 → 74×12 底部补齐 1 行 padding；v1.39/FR-02-29：74×12 → 74×14 新增限速两字段；v1.40/FR-02-29 v1.10：74×14 → 74×13「上传限速」字段退役，字段行 x = 内框 + 2、行宽 = 内框 − 4）
+    When 按 A 打开「添加任务：HTTP(S)」对话框（74×18 圆角边框浮层、终端内居中；v1.32 标题更名，原「添加下载任务」退役；v1.34/FR-01-115：74×11 → 74×12 底部补齐 1 行 padding；v1.39/FR-02-29：74×12 → 74×14 新增限速两字段；v1.40/FR-02-29 v1.10：74×14 → 74×13「上传限速」字段退役，字段行 x = 内框 + 2、行宽 = 内框 − 4；v1.52/FR-01-120：74×13 → 74×18 新增 Cookies 多行输入盒——代理之后焦点 7，按钮顺延 8/9/10，D111）
     And 在 URL 字段输入 "<url>"
     And 在保存目录字段输入 "<dir>"
     And 在并发数字段输入 "<concurrency>"
@@ -354,3 +357,36 @@ Feature: 01-add-task 任务添加（对话框与 CLI）
       | before | typed |
       | 64     | 8     |
       | 12     | 3     |
+
+
+  # v1.52 新增（操作者 20261209 轮指令，FR-01-120 + D111–D113）：Cookies 多行输入盒形态与编辑。
+  # 74×13 → 74×18（内框 16 = 字段 7 + Cookies 盒 5 + 空 1 + 按钮 1 + 底 padding 2），
+  # 焦点 7 = Cookies、按钮 8/9/10 顺延（D111）；盒形态与键位 D112/D113。
+  Scenario: 01-add-task-22 Cookies 多行输入盒形态与编辑（v1.52 新增，FR-01-120/D112/D113）
+    When 按 A 打开「添加任务：HTTP(S)」对话框
+    Then 对话框 74×18（v1.52/FR-01-120：74×13 → 74×18 新增 Cookies 输入盒）且 Cookies 输入盒位于代理字段之后：外框 5 行 = 圆角边框 + 标题 ` Cookies ` + 可视内容 3 行（「高度有三行」取文本可视行口径，D112），聚焦时边框高亮同弹窗聚焦口径
+    And Cookies 盒初始为空且无占位提示；按钮行显示 [ 立即下载 ] [ 仅添加 ] [ 取消 ]（序 8/9/10 顺延，v1.52/D111）
+    And 焦点经 Tab/BackTab 环绕可达 Cookies 盒（校验码 → 代理 → Cookies → 立即下载；键入路由 = Cookies 聚焦时字符入盒）
+    When 在 Cookies 盒键入 "<line1>" 后按 ALT+ENTER 换行再键入 "<line2>"
+    Then 换行生效且两行分置（可视 3 行内、无滚动条）；↑↓ 在两行间移动光标、←←→→ 行内移动、Home 跳框首、End 跳框尾（D113）
+    When 向 Cookies 盒以 bracketed paste 粘贴 4 行文本 "<pasted>"
+    Then 粘贴自动分行（4 行落盒）且内容可视行 > 3 → 垂直滚动条出现（wrap 自动换行、无水平滚动条，D112）；滚轮/拖拽可滚动查看被遮行
+    When 继续换行至 64 行后再按 ALT+ENTER
+    Then 换行被拒绝且 toast 显示 "⚠ Cookies 最多 64 行"（行上限，D113；单行超 300 字符静默截断沿文本字段上限口径）
+
+    Examples:
+      | line1 | line2 | pasted             |
+      | k1=v1 | k2=v2 | a=1\nb=2\nc=3\nd=4 |
+
+  Scenario: 01-add-task-23 Cookies 有值落库与留空臂（v1.52 新增，FR-01-120/D114/D115）
+    When 按 A 打开「添加任务：HTTP(S)」对话框并输入合法 URL "<url>"
+    And 在 Cookies 盒第一行输入 "<cookie_a>"、按 ALT+ENTER 换行后在第二行输入 "<cookie_b>"
+    And 按 Enter 确认（Enter 在 Cookies 盒 = 确认对话框，D113）
+    Then 任务创建成功且注册表该任务 cookies = "<joined>"（各行 trim、去空行、以 "; " 连接单串，D114）
+    And 立即 Q 退出后重启，重开该任务修改框 Cookies 盒回显 "<joined>"（注册表持久化，D115）
+    When 按 A 再开对话框、输入合法 URL "<url2>" 且 Cookies 盒保持空后确认
+    Then 任务创建成功且注册表该任务 cookies 为空串（空 Cookies 任务下载请求不携带 Cookie 头——请求面断言见 01-download-engine-17，D114 空值臂）
+
+    Examples:
+      | url                                 | cookie_a  | cookie_b | joined       | url2                                |
+      | http://fixture.local/files/ck-a.bin | k1=v1     | k2=v2    | k1=v1; k2=v2 | http://fixture.local/files/ck-b.bin |

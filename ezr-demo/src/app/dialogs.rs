@@ -19,6 +19,22 @@ fn demo_bt_trackers() -> Vec<String> {
     ]
 }
 
+/// Cookies 多行值 → 落库单串（FR-01-120/D114：各行 trim、去空行、以 "; " 连接；
+/// 单行输入原样保留、确认往返稳定——修改框预填不改写）
+pub(crate) fn cookies_joined(buf: &MultiLineBuf) -> String {
+    buf.trim_lines().join("; ")
+}
+
+/// 存储值 → 多行缓冲预填（FR-01-120/D115：预填 = 存储值原样单串，wrap 显示；
+/// 空串 = 空缓冲）
+pub(crate) fn cookies_buf(text: &str) -> MultiLineBuf {
+    let mut b = MultiLineBuf::new();
+    if !text.is_empty() {
+        b.set_text(text);
+    }
+    b
+}
+
 fn tracker_reject(lines: &[String]) -> Option<String> {
     lines
         .iter()
@@ -78,6 +94,8 @@ pub(super) fn format_speed_limit(v: u64) -> String {
 
 impl App {
     pub(super) fn add_dialog_enter(&mut self, focus: usize) {
+        // 焦点表（FR-01-120/D111 顺延）：0 URL / 1 保存到 / 2 并发 / 3 下载限速 /
+        // 4 校验 / 5 校验码 / 6 代理 / 7 Cookies / 8 立即下载 / 9 仅添加 / 10 取消
         if focus == 4 {
             let d = self.dialog.as_mut().unwrap();
             d.ck_open = true;
@@ -85,9 +103,9 @@ impl App {
         } else if focus == 6 {
             let d = self.dialog.as_mut().unwrap();
             d.proxy_open = true;
-        } else if focus == 8 {
-            self.dlg_add_only();
         } else if focus == 9 {
+            self.dlg_add_only();
+        } else if focus == 10 {
             self.dialog = None;
         } else {
             self.dlg_confirm_add(false);
@@ -99,6 +117,8 @@ impl App {
     }
 
     pub(super) fn modify_dialog_enter(&mut self, focus: usize) {
+        // 焦点表（FR-01-120/D111 顺延）：0 并发 / 1 下载限速 / 2 校验 / 3 校验码 /
+        // 4 代理 / 5 Cookies / 6 确定 / 7 取消
         if focus == 2 {
             let d = self.dialog.as_mut().unwrap();
             d.ck_open = true;
@@ -106,7 +126,7 @@ impl App {
         } else if focus == 4 {
             let d = self.dialog.as_mut().unwrap();
             d.proxy_open = true;
-        } else if focus == 6 {
+        } else if focus == 7 {
             self.dialog = None;
         } else {
             self.dlg_confirm_modify();
@@ -168,6 +188,12 @@ impl App {
                     .ck_value
                     .insert(&c.to_string(), 128);
             }
+        } else if focus == 7 {
+            // Cookies 多行输入盒（FR-01-120/D113）：字符入盒（控制字符忽略）
+            if !c.is_control() {
+                let d = self.dialog.as_mut().unwrap();
+                d.cookies.insert_char(c);
+            }
         } else if c == ' ' {
             if focus == 6 {
                 let d = self.dialog.as_mut().unwrap();
@@ -203,6 +229,12 @@ impl App {
                     .ck_value
                     .insert(&c.to_string(), 128);
             }
+        } else if focus == 5 {
+            // Cookies 多行输入盒（FR-01-120/D113）：字符入盒（控制字符忽略）
+            if !c.is_control() {
+                let d = self.dialog.as_mut().unwrap();
+                d.cookies.insert_char(c);
+            }
         } else if c == ' ' {
             if focus == 4 {
                 let d = self.dialog.as_mut().unwrap();
@@ -215,17 +247,17 @@ impl App {
 
     pub(super) fn dlg_activate_add(&mut self, btn: usize) {
         match btn {
-            7 => self.dlg_confirm_add(false),
-            8 => self.dlg_add_only(),
-            9 => self.dialog = None,
+            8 => self.dlg_confirm_add(false),
+            9 => self.dlg_add_only(),
+            10 => self.dialog = None,
             _ => {}
         }
     }
 
     pub(super) fn dlg_activate_modify(&mut self, btn: usize) {
         match btn {
-            5 => self.dlg_confirm_modify(),
-            6 => self.dialog = None,
+            6 => self.dlg_confirm_modify(),
+            7 => self.dialog = None,
             _ => {}
         }
     }
@@ -245,6 +277,7 @@ impl App {
         let down_raw = d.down_limit.value.trim().to_string();
         let ck_raw = d.ck_value.value.trim().to_string();
         let ck_type = d.ck_type;
+        let cookies_val = cookies_joined(&d.cookies);
         let proxy_sel = d.proxy_sel.min(self.proxy_options.len().saturating_sub(1));
         let proxy = self.proxy_options[proxy_sel].clone();
 
@@ -301,6 +334,7 @@ impl App {
             t.concurrency = concurrency;
             t.checksum = checksum;
             t.proxy = proxy;
+            t.cookies = cookies_val;
             if changed {
                 let old_speeds: Vec<f64> = t.connections.iter().map(|c| c.speed).collect();
                 let (mut conns_new, segs_new) =
@@ -332,6 +366,7 @@ impl App {
         let down_raw = d.down_limit.value.trim().to_string();
         let ck_raw = d.ck_value.value.trim().to_string();
         let ck_type = d.ck_type;
+        let cookies_val = cookies_joined(&d.cookies);
 
         let proxy_sel = d.proxy_sel.min(self.proxy_options.len() - 1);
 
@@ -453,6 +488,7 @@ impl App {
         t.checksum = checksum;
         t.proxy = proxy;
         t.task_max_down = parse_speed_limit(&down_raw).unwrap_or(down_prefill);
+        t.cookies = cookies_val;
         self.tasks.push(t);
         self.dialog = None;
 
@@ -588,6 +624,7 @@ impl App {
             bt_follow: true,
             bt_prog_files: Vec::new(),
             trackers: MultiLineBuf::new(),
+            cookies: MultiLineBuf::new(),
         });
     }
 
@@ -625,6 +662,7 @@ impl App {
             bt_follow: true,
             bt_prog_files: Vec::new(),
             trackers: MultiLineBuf::new(),
+            cookies: MultiLineBuf::new(),
         });
     }
 
@@ -704,6 +742,7 @@ impl App {
                 tr.set_text(&trackers_src.join("\n"));
                 tr
             },
+            cookies: MultiLineBuf::new(),
         });
     }
 
@@ -760,6 +799,7 @@ impl App {
             t.task_max_down,
             t.task_max_up,
         );
+        let cookies_src = t.cookies.clone();
         let ck_type = CHECKSUM_ALGOS
             .iter()
             .position(|(n, _)| checksum.as_ref().is_some_and(|c| c.algo == *n))
@@ -807,6 +847,7 @@ impl App {
             bt_follow: true,
             bt_prog_files: Vec::new(),
             trackers: MultiLineBuf::new(),
+            cookies: cookies_buf(&cookies_src),
         });
     }
 
@@ -849,6 +890,7 @@ impl App {
             bt_follow: true,
             bt_prog_files: Vec::new(),
             trackers: MultiLineBuf::new(),
+            cookies: MultiLineBuf::new(),
         });
     }
 }

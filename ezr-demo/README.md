@@ -22,6 +22,30 @@ chmod +x bin/ezr-tui-demo
 
 ## 变更记录（相对上游）
 
+50. **HTTP 任务 Cookies 多行输入盒轮（操作者 20261209 需求轮「添加和修改 http 下载任务
+    窗口，增加一个 Cookies 的多行文本输入框，要有垂直滚动条，高度有三行。如果 Cookies
+    有值，则在下载的 http 请求的 header 中需要带上 Cookies」+「根据上面的需求，修改下
+    ezr-demo」；phase-01 v1.60/FR-01-120/D111–D117；产品端 ezr 实现归下一 coder 轮）**
+    - **对话框几何（D111）**：添加 74×13 → **74×18**（内框 = 字段 7 + Cookies 盒 5 + 空 1
+      + 按钮 1 + 底 padding）、修改 74×11 → **74×16**；Cookies 盒 = 代理之后末位
+      （添加焦点 7 / 修改焦点 5），按钮顺延（添加 立即下载/仅添加/取消 = 8/9/10、修改
+      确定/取消 = 6/7）；enter/char/焦点表/按钮激活映射/代理下拉 Tab 跳转等既有锚点全链
+      同源顺延。
+    - **Cookies 输入盒（D112/D113）**：圆角边框 + 标题 ` Cookies `、可视内容 3 行、wrap
+      自动换行、仅垂直滚动条（内容可视行 > 3 按需出现，ScrollablePanel 同 trackers 框；
+      通用滚动条垂直最低高度 6 → 5 一处放行——5 行盒内箭头紧凑形态 head/1 行轨道/tail，
+      ≥6 行视图与水平条渲染不变）；
+      MultiLineBuf 同源编辑（ALT+ENTER 换行、Enter 确认、↑↓←→ 跨行光标、Home/End、
+      Backspace/Delete 跨行合并/吞并、粘贴多行自动分行、行上限 64 toast
+      `⚠ Cookies 最多 64 行`、单行 300）；点击定位光标（wrap 半格映射）、滚轮滚动、
+      滚动条拖拽（SbKey::DlgCookies）。
+    - **值语义与存储（D114/D115）**：确认 = 各行 trim、去空行、`"; "` 连接单串存
+      Task.cookies（cookies_joined）；修改框预填 = 存储值原样（cookies_buf）、清空确认 =
+      清除、未触碰不回写；demo 无真实 HTTP 面「请求头携带 Cookie」不做演示镜像（D117）。
+    - **测试与验证**：新增 ui_v172_tests 单测 6 项（74×18/盒 3 行/空无滚动条、溢出滚动条
+      出现、焦点 7 + ALT+ENTER 换行 + Enter 确认 + Tab 顺延、修改框预填/回写/清空、
+      joined 语义与 buf 往返、添加确认落库）；单测 **101P/0F**（基线 95 + 6）、clippy
+      零警告、fmt clean；PTY `scripts/verify_v172.py`（见脚本头注释）。
 49. **LT 零速 dash + 修改对话框下载进度列 + 按钮映射修复轮（操作者 20261208 三需求轮
     「LT 显示优化 / BT 修改窗口 tree panel 下载进度列 / 取消按钮 bug 修复并排查 http 同病」；
     phase-02 v1.26/FR-02-38 v1.23·FR-02-03 v1.17/D108–D110；产品端 ezr 实现归下一 coder 轮）**

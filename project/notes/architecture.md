@@ -1207,3 +1207,22 @@ B 类快照（任务启动烘焙、sidecar 格式即引擎 D89）使 mode 断言
 - **bt_dialog 两文件变异点 >100 裁决维持不拆（175/182，沿前三轮判例）**：密度带内（0.18–0.23/行产品区）、无接口收窄收益、拆分触及全模块签名与 pub(super) 链（`impl Dialog/App` 多块 + 长分派键路由属 SKILL 不安全类）；收益仅兑现在 hardender `--file` 分块（可选节点默认链不含，操作者 20261109 裁决）——登记更新为「hardender 消费面就绪」口径：单文件点数 <250 一次 `--list --file` 可扫，拆分收益评估归 hardender 开工时。
 - **CRAP 收敛裁决四分法（TOP4 热点全部落账，ACTIONABLE 107→105）**：①交互层弹窗路由（mouse.rs:178 on_mouse_trackers）rust.md TestBackend+on_mouse 判例单测可开 → 6+1 真实事件路径测试收敛至 REG(cov=1)（77.09→12.00）；②线协议状态机（ezr-proxy.rs:271 handle_socks5）环回桩客户端分段截断收敛至写误臂地板（74.35→26.04，cov 0.962）；③webrtc 信令 IO 编排（trackpool.rs:413 ws_prepare_offers）决策核心已单源 plan_offer_targets、残余 comp 全是 IO 错误臂 → 维持登记（集成覆盖 g_live ws 场景）；④引擎事件臂（bt/engine/mod.rs:281）→ 维持登记（supervise 0.8316 同判例：覆盖主体在集成目标）。
 - **Dialog 测试构造单点化**：测试区 Dialog 24 字段字面量统一改 `Dialog::blank()` 基 + 字段覆盖（blank 是产品构造器，与手写字面量逐字段恒等——ck_type/ck_sel 的 CK_NONE=0 与测试期望同值），混合克隆组（g_appcore↔ui/mod.rs tok90）即刻消除；bt_dialog 新测试前置序落 5 件成组夹具（modify_selected / modify_selected_with_progress / seeded_modify_selected / open_add_dialog_only_b_selected / dialog_edit_toggle_sub_a），立夹具判据 = 消费点 ≥2，单消费点的个性化前置序留在测试体内。
+
+## 通用滚动条垂直最低高度与「小盒 + 滚动条」需求（20261209 Cookies 轮）
+- 现象：Cookies 盒外框 5 行（边框标题 2 + 可视内容 3）内，内容超 3 行时垂直滚动条
+  静默不渲染——`scrollbar::render` 的 `min_len`（垂直 6 行）判 `span_ok` 失败直接跳过，
+  非组件损坏。
+- 处置：垂直 `min_len` 6 → 5 放行一处。5 行几何自洽：head ↑ = 首内容行、track 1 行
+  居中（track_len = h − 4）、tail ↓ = 末内容行；≥6 行视图与水平条渲染不变（h=6 时
+  track_len 2 与原值一致，仅 h=5 从「无」变「有」——放行只影响此前渲染空白的形态）。
+- 根因/纪律：`min_len` 是「head + 2 轨道 + tail」的保守下限，任何「小盒 + 滚动条」
+  需求先核对组件 `min_len` 与目标盒高——盒高 < min_len 时滚动条静默消失，表象是
+  「需求没实现」，实为布局常量门槛。
+
+## HTTP 对话框加字段的九处顺延锚点清单（20261209 Cookies 轮实例）
+- 加一个字段（如 Cookies）不止改 struct：①nfocus（键层焦点环长度）；②enter 路由
+  按钮臂序号；③char 路由字段臂；④text_backspace 臂；⑤dlg_activate 按钮映射；
+  ⑥下拉 Tab/BackTab 跳转目标序号；⑦渲染层按钮 vec idx；⑧field_rects/热区推送；
+  ⑨键层多行输入 focused 分支（direction/Home/End/Delete/Enter-ALT/paste）。
+  漏改任何一处即按钮映射漂移（v1.70 D110 同病根因族）；锚点清单按此核对一遍为
+  加字段轮的固定收口动作。

@@ -14,6 +14,8 @@
 #   03-modify-task-08 修改后注册表立即落盘（重启保留新参数）
 #   03-modify-task-09 修改对话框支持粘贴（校验码/并发字段，v1.17 新增）
 #   03-modify-task-10 修改限速立即生效（v1.36 新增，FR-02-29/FR-02-26；v1.37 修订：下载限速单字段 + 二进制单位 + 非法 toast 新文案；v1.38 修订：清空回填 config 默认 + fmt 回显）
+#   03-modify-task-11 修改对话框 Cookies 预填、修改立即生效与清空清除（v1.40 新增，FR-01-120/D114/D115：74×11→74×16、代理之后焦点 5、按钮 6/7 顺延）
+# v1.40 修订注（操作者 20261209 轮指令「添加和修改 http 下载任务窗口，增加一个 Cookies 的多行文本输入框，要有垂直滚动条，高度有三行。如果 Cookies 有值，则在下载的 http 请求的 header 中需要带上 Cookies」+ 自主决策授权；FR-01-120 + D111–D117）：①修改对话框 74×11 → **74×16**（内框 14 = 字段 5 + Cookies 盒 5 + 空 1 + 按钮 1 + 底 padding 2；Cookies 多行输入盒插在代理之后 = 焦点 5，按钮顺延 = 确定 6 / 取消 7，D111）；②Cookies 盒形态/键位与添加框同口径（圆角边框 + 标题 ` Cookies ` + 可视 3 行 + wrap + 仅垂直滚动条；ALT+ENTER 换行、Enter 确定、↑↓←→ 框内光标、粘贴多行分行，D112/D113）；③打开预填 = 任务存储 cookies 原样；确认 = 各行 trim 去空行 "; " 连接落库，非空 → 全部 HTTP 请求携带 Cookie 头（请求面断言见 01-download-engine-17），清空确认 = 清除（落空串不再携带），未触碰不回写（D114/D115）。
 # v1.38 修订注（操作者 bug23 轮批准；FR-02-29 v1.11，D67②）：①修改框限速字段**清空（留空）后
 # 确认 = 回填 config 任务级默认** task_max_download_speed（HTTP 无上传字段；原 v1.36/v1.37
 # 「留空 = 保持当前值」口径退役，操作者面板批准反转）；非法不生效并聚焦口径不变；
@@ -205,3 +207,22 @@ Feature: 03-modify-task 任务修改对话框（并发/校验/代理热生效）
       | 0         | 2 MiB/s | 1 MiB/s   |
       | 1 MiB/s   | 2 MiB/s | 500 KiB/s |
       | 500 KiB/s | 2 MiB/s | 0         |
+
+  # v1.40 新增（操作者 20261209 轮指令，FR-01-120 + D114/D115）：Cookies 预填、修改立即生效与清空清除。
+  # 74×11 → 74×16（内框 14 = 字段 5 + Cookies 盒 5 + 空 1 + 按钮 1 + 底 padding 2），焦点 5 = Cookies、按钮 6/7 顺延（D111）。
+  Scenario: 03-modify-task-11 修改对话框 Cookies 预填、修改立即生效与清空清除（v1.40 新增，FR-01-120/D114/D115）
+    Given 任务以 Cookies "<orig>" 创建（Cookies 有值任务，下载中或已暂停）
+    When 列表选中该任务按 m
+    Then 弹出「修改任务：HTTP(S)」对话框 74×16（v1.40/FR-01-120：74×11 → 74×16 新增 Cookies 输入盒——代理之后焦点 5，按钮 6/7 顺延）且 Cookies 盒预填 "<orig>"（存储值原样回显，D115）
+    And 焦点次序 = 并发 → 下载限速 → 算法 → 校验码 → 代理 → Cookies → 确定 → 取消（v1.40 顺延，键盘可完整操作）
+    When 将 Cookies 改为 "<after>" 并确定（Enter 在 Cookies 盒 = 确定）
+    Then 对话框关闭、任务参数更新且注册表 cookies = "<after>"（toast 与落盘沿 03-modify-task-08 口径；重启后下载请求按新值携带——请求面断言见 01-download-engine-17）
+    And 重开修改框 Cookies 盒回显 "<after>"（回读一致，D115）
+    When 清空 Cookies 盒（删除全部内容）后直接确定
+    Then 注册表该任务 cookies 为空串（清空确认 = 清除，D114；后续请求不再携带 Cookie 头）且重开修改框 Cookies 盒为空
+    When 按 m 修改其他参数（如并发）并确定（Cookies 盒不触碰）
+    Then cookies 保持清空后的值不变（未触碰字段不回写）
+
+    Examples:
+      | orig         | after               |
+      | k1=v1; k2=v2 | sid=abc; theme=dark |

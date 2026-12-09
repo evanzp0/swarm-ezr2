@@ -404,6 +404,10 @@ pub struct Task {
 
     pub task_max_up: u64,
 
+    /// 任务级 Cookies 头值（FR-01-120/D114：各行 trim 去空行 "; " 连接单串；
+    /// 非空 = 下载请求携带 `Cookie: <值>` 头，空 = 不携带；修改框预填/回写原样）
+    pub cookies: String,
+
     pub trackers: Vec<String>,
 }
 

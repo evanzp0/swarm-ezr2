@@ -29,6 +29,9 @@ pub use model::*;
 pub use panel::*;
 pub use scroll::*;
 
+#[cfg(test)]
+pub(crate) use dialogs::{cookies_buf, cookies_joined};
+
 pub const FILTERS: [&str; 2] = ["正在下载", "已完成"];
 
 /// 页签列表视图状态快照（页签切换保留/还原，FR-01-117）：
@@ -247,6 +250,11 @@ pub struct App {
     pub dlg_bt_visible: usize,
 
     /// （仅 BT 对话框）trackers 输入框垂直滚动条几何（拖拽/点击轨道）
+    pub dlg_cookies_sb: Option<scrollbar::Bar>,
+
+    /// HTTP 对话框 Cookies 输入盒内容区热区（点击定位光标/滚轮滚动命中，FR-01-120）
+    pub dlg_cookies_area: Option<Rect>,
+
     pub dlg_trackers_sb: Option<scrollbar::Bar>,
 
     /// （仅 BT 对话框）trackers 输入框水平滚动条几何（拖拽/点击轨道/箭头）
@@ -433,6 +441,8 @@ impl App {
             dlg_bt_sb: None,
             dlg_bt_area: None,
             dlg_bt_visible: 0,
+            dlg_cookies_sb: None,
+            dlg_cookies_area: None,
             dlg_trackers_sb: None,
             dlg_trackers_h_sb: None,
             dlg_trackers_area: None,

@@ -85,6 +85,10 @@ pub struct Dialog {
     /// （仅 AddBt/ModifyBt）trackers 多行输入（可复用 MultiLineBuf 编辑模型：
     /// 与命令窗口文本框同构；Alt+Enter / kitty Shift+Enter 换行，Enter = 确认）
     pub trackers: MultiLineBuf,
+
+    /// （仅 HTTP Add/Modify）Cookies 多行输入盒（FR-01-120/D112：可视 3 行 wrap
+    /// 仅垂直滚动条；Alt+Enter 换行、Enter = 确认对话框，D113）
+    pub cookies: MultiLineBuf,
 }
 
 impl Dialog {
@@ -124,12 +128,26 @@ impl Dialog {
         }
     }
 
+    /// （仅 HTTP Add/Modify）Cookies 多行输入盒在对话框内的 focus 编号
+    /// （FR-01-120/D111：添加 = 代理之后 7、修改 = 5；按钮 8/9/10 与 6/7 顺延）
+    pub fn cookies_focus(&self) -> Option<usize> {
+        match self.kind {
+            DialogKind::Add => Some(7),
+            DialogKind::Modify => Some(5),
+            _ => None,
+        }
+    }
+
     pub fn focus_field(&mut self, f: usize) {
         self.focus = f;
         if self.trackers_focus() == Some(f) {
             // 多行输入：光标迁至当前行尾 + 拉回视口跟随
             self.trackers.line_mut().cursor_end();
             self.trackers.follow = true;
+        }
+        if self.cookies_focus() == Some(f) {
+            self.cookies.line_mut().cursor_end();
+            self.cookies.follow = true;
         }
         if let Some(t) = self.text_field_at(f) {
             self.field_mut(t).cursor_end();
@@ -528,6 +546,11 @@ pub(super) fn text_backspace(kind: DialogKind, d: &mut Dialog, focus: usize) -> 
         // trackers 多行输入：退格与上一行合并由 MultiLineBuf 处理
         (DialogKind::AddBt, 8) | (DialogKind::ModifyBt, 6) => {
             d.trackers.backspace();
+            true
+        }
+        // Cookies 多行输入盒（FR-01-120/D113）：退格与上一行合并同 MultiLineBuf 口径
+        (DialogKind::Add, 7) | (DialogKind::Modify, 5) => {
+            d.cookies.backspace();
             true
         }
         _ => false,

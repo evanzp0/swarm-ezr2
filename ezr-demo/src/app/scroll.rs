@@ -33,6 +33,9 @@ pub enum SbKey {
 
     /// BT 对话框 trackers 输入框（无 wrap 水平列滚动）
     BtTrackersH,
+
+    /// HTTP 对话框 Cookies 多行输入盒（可视行滚动，FR-01-120/D112）
+    DlgCookies,
 }
 
 impl SbKey {
@@ -56,6 +59,7 @@ impl SbKey {
             SbKey::BtFiles => app.dlg_bt_sb,
             SbKey::BtTrackers => app.dlg_trackers_sb,
             SbKey::BtTrackersH => app.dlg_trackers_h_sb,
+            SbKey::DlgCookies => app.dlg_cookies_sb,
         }
     }
 }
@@ -117,6 +121,11 @@ impl App {
                 .as_ref()
                 .map(|d| d.trackers.max_scroll_x)
                 .unwrap_or(0),
+            SbKey::DlgCookies => self
+                .dialog
+                .as_ref()
+                .map(|d| d.cookies.max_scroll)
+                .unwrap_or(0),
         }
     }
 
@@ -166,6 +175,11 @@ impl App {
                     d.trackers.scroll_by_x(delta);
                 }
             }
+            SbKey::DlgCookies => {
+                if let Some(d) = self.dialog.as_mut() {
+                    d.cookies.scroll_by(delta);
+                }
+            }
         }
     }
 
@@ -197,6 +211,11 @@ impl App {
             SbKey::BtTrackersH => {
                 if let Some(d) = self.dialog.as_mut() {
                     d.trackers.scroll_x_to(pos);
+                }
+            }
+            SbKey::DlgCookies => {
+                if let Some(d) = self.dialog.as_mut() {
+                    d.cookies.scroll_to(pos);
                 }
             }
         }
