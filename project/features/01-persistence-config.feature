@@ -10,7 +10,7 @@
 #    判据由「允许缺失」改为「缺失时自动生成」，生成细则见 01-config-template.feature）
 #   01-persistence-config-03 配置文件缺失时全部使用默认值（v1.25：默认行为描述「max_speed 不限」改「不限速」，退役键名标签清理）
 #   01-persistence-config-04 配置非法值拒绝启动并报错（v1.21 行为翻转：语义非法值 fail-fast，FR-02-35；v1.24：seed_duration_secs 拒绝行改判 default_seed_duration_m = 0；v1.25：max_speed 退役键拒绝行删除；v1.65/D97①：block_size_http/throttle_burst_secs/throttle_sleep_ms/dns_race_grace_ms 四行改判退役键拒绝启动——孤儿键无替代 = 拒绝，D91 口径推广）
-#   01-persistence-config-05 block_size_http 可配置生效【退役，留空不重排——v1.63/族A：blocks 块模型断言面随 blocks 引擎退役；block_size_http 现行语义（动态网格细化上限）由 05-ui-pieces-01/13-http-turbo-02 承载，D92】
+#   01-persistence-config-05 min_split_kib 合法值两轮接受探针（v1.7/D109③ 恢复重填——原 block_size_http 块模型场景随 blocks 引擎退役；runner v1.66 min_split_kib 两轮探针追认）
 #   01-persistence-config-06 download_slots 可配置生效
 #   01-persistence-config-07 单实例保护
 #   01-persistence-config-08 Q 优雅退出断点保留重启恢复
@@ -166,16 +166,22 @@ Feature: 01-persistence-config 持久化 · 配置 · 单实例与退出语义
       | bt.trackers                | ["ftp://x/ann"]（白名单外 scheme = 未知值） |
       | bt.peer_connection_protocol | ["tcp","tcp"]（重复项） |
 
-  Scenario: 01-persistence-config-05 [退役，留空不重排]
-    # 原「block_size_http 可配置生效」场景断言面 = blocks 块模型分块行（v1.51 钉定
-    # scheduler = "blocks"），随 blocks 引擎退役失去 premise（v1.63/族A 操作者裁决 20261127，
-    # phase-05 v1.1/D91）。
-    # 场景序号保留追溯、不重排（修订纪律：删除类修订三层同步口径）。
-    # block_size_http 现行语义 = 动态模式网格细化上限（v1.63/D92：refine_http_grid 入参，
-    # 默认 1 MB、下限 256 KiB），观察载体 = pieces 弹窗元信息行网格（05-ui-pieces-01）与
-    # 13-http-turbo-02 自适应切分；键合法域（下限 256 KiB）非法拒绝启动由键校验族与
-    # 13-http-turbo-08b 同源承载。
-    # 本场景无可执行步骤：QA 对应用例 QA-PC-05 同步退役（qa/01-persistence-config-qa.md 注记）。
+  Scenario: 01-persistence-config-05 min_split_kib 合法值两轮接受探针
+    # v1.7 恢复重填（D109③；原「block_size_http 可配置生效」场景断言面 = blocks 块模型分块行
+    # （v1.51 钉定 scheduler = "blocks"），随 blocks 引擎退役失去 premise（v1.63/族A 操作者裁决
+    # 20261127，phase-05 v1.1/D91）——D91/D95 退役裁决不变、序号保留不重排；本场景按现行
+    # 键面语义承载：块概念退役（D97①）后 min_split_kib = 切分下限唯一键，两轮合法值接受
+    # 探针与 runner v1.66 同步追认；块大小无 UI 展示面（切分粒度无直读面，生效面由引擎
+    # 单元测试承载，D83 动态分段标签承载健康观察）。
+    Given ezr 以独立 EZR_HOME 启动且 config.toml 预置 [http] min_split_kib = <msk>（两轮：<msk> = 512 与 64）
+    When 启动并添加 fixture 文件下载任务
+    Then 启动成功零警告（min_split_kib 合法域正整数，无拒绝/无回退警告）且下载完成字节完整
+    And 任务详情分块行显示动态分段口径（`<已下载>/<总字节> · 动态分段`，D83）且无块大小展示面（块概念退役，D97①/D92 沿袭）
+
+    Examples:
+      | msk |
+      | 512 |
+      | 64  |
 
   Scenario: 01-persistence-config-06 download_slots 可配置生效（v1.17：迁入 [common]）
     Given 配置文件设 [common] 表 download_slots = <slots>

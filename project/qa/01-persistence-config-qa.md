@@ -7,7 +7,7 @@
 > **v1.66 同步（QA runner 同步轮 20261201，coder；v1.65/D97 runner 行集扩充销项）**：
 > PC-04 行集退役键 4 行移出非法值集，补 D97① 退役键拒绝启动探针矩阵（四键各一行合法值
 > + 键名组合 + min_split_kib=0 标量非法行，notes:1143 口径）+ http_concurrency 合法域
-> 1–128（D97⑧：非法样例 99 → 129）；PC-05 改 min_split_kib 两轮接受探针（块语义退役
+> 1–128（D97⑧：非法样例 99 → 129）；PC-05 改 min_split_kib 两轮接受探针（块语义退役——v1.7/D109③：features/01-persistence-config 场景 05 与本表 QA-PC-05 行随 runner v1.66 追认同步，退役留空口径销案
 > D83/D92，切分粒度无 UI 展示面）；PC-12/13 默认并发 8（v1.62）+ 动态分段标签；PC-13
 > 键集 41 → 37（D97①）含 min_split_kib=512；PC-14 模板替换 http_concurrency=8。runner
 > 实跑 14/14 绿。
@@ -56,7 +56,7 @@
 | QA-PC-02 | 01-persistence-config-02 | 添加任务后检查主目录 | 存在 `.ezr/state/`（注册表）；`.ezr/config.toml` 存在（v1.4/FR-01-85：缺失时启动自动生成全注释默认模板，细则见 `qa/01-config-template-qa.md`）；sidecar 随目标文件 |
 | QA-PC-03 | 01-persistence-config-03 | 删除 config.toml 后下载 | 默认并发 8（v1.51：4 → 8，FR-05-05）/槽位 5/动态分段调度（v1.51：scheduler 默认 dynamic，FR-05-12）/重试 5/auto_retry 开/不限速/download_dir=用户主目录下载目录（Linux ~/Downloads）；BT 侧默认并发 20/做种 1800s（v1.17 口径注记；「块 1MB」默认随动态分段引擎退役——块模型默认沿 blocks 回退模式口径 1 MB） |
 | QA-PC-04 | 01-persistence-config-04 | 分别写入非法值（v1.17/v1.19 点路径全量：`[http] block_size_http=abc`、`[common] download_slots=0`、`[http] max_retries=-1`、`[http] http_concurrency=99` + 调优键 0/负值样例全集（同 feature Examples 表）+ `[bt] trackers=["ftp://x/ann"]`（未知 scheme）+ `[bt] peer_connection_protocol=["tcp","tcp"]`（重复项） | **v1.21 行为翻转（FR-02-35）**：每行均启动失败并报错——错误信息含配置文件路径、键点路径与非法原因，非零退出码退出，配置文件字节级不变（原「启动不报错 + 逐键回退/钳制 + udp_trackers 非法 URL 忽略警告」口径整体退役）；**v1.24 同步（FR-02-40②）**：调优键全集拒绝行改判 `bt.default_seed_duration_m = 0`（新键标量非法；退役键 seed_duration_secs 不入拒绝集——按未知键口径静默废弃，不报错不生效），另附退役键静默忽略正探针（`[bt] seed_duration_secs=0` → 启动成功，与 runner QA-PC-04 v1.24 对账）；**v1.25 结案（待批① 裁决 20261116，FR-01-60 v1.42）**：`[common] max_speed=xyz` 拒绝行删除——退役键不入拒绝集（按未知键静默忽略，场景 12/单测 legacy_max_speed_key_retired_as_unknown 承载），替代键拒绝行不新增（沿 runner 行集 32 行锚）；feature↔runner 行集对账 32=32 归零，runner QA-PC-04 注记结案回填归 QA 面 |
-| QA-PC-05 | 01-persistence-config-05 | **（退役，不执行）** 原 blocks 块模型块大小用例随 blocks 引擎退役（v1.63/族A，D91——scheduler 键退役，块模型断言面不复存在） | **（无判据）** 本用例退役留空不重排（修订纪律三层同步口径）；block_size_http 现行语义 = 动态模式网格细化上限（D92），观察载体 = QA-UP-01（pieces 元信息行网格）与 QA-HT-02（自适应切分），执行时直接记 S 并注记「D91 退役，行为归 QA-UP-01/QA-HT-02」 |
+| QA-PC-05 | 01-persistence-config-05 | min_split_kib = 512 与 64 两轮（各独立 EZR_HOME）：启动后添加 fixture 文件下载任务 | 两轮启动成功零警告（合法域正整数无拒绝/无回退警告）且下载完成字节完整；详情分块行动态分段口径（D83）且无块大小展示面（块概念退役 D97①/D92 沿袭，切分粒度无 UI 直读面——生效面由引擎单元测试承载，本用例承载配置接受与下载健康；v1.7/D109③ 场景与文档行随 runner v1.66 追认同步） |
 | QA-PC-06 | 01-persistence-config-06 | `[common] download_slots=2` 后添加 4 任务 | 前 2 下载；队列栏「下载槽位 n/2」；其余排队 |
 | QA-PC-07 | 01-persistence-config-07 | 运行中二次启动 ezr | 第二实例提示「ezr 已在运行」非零退出；首实例正常；全程单实例（AC-11） |
 | QA-PC-08 | 01-persistence-config-08 | 下载至 30% 按 Q→重启 | 断点保留（sidecar 完整）；终端恢复；重启续传完成（AC-9） |

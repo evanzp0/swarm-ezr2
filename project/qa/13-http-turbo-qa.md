@@ -1,6 +1,7 @@
 # QA 套件 · 13-http-turbo HTTP 引擎 MDM 完全移植（期号 05，v1.3 重写）
 
-> 对应规格：`project/features/13-http-turbo.feature`（15 既有场景修订 + 16–20 新增 + 12/13b 退役留空）。
+> 对应规格：`project/features/13-http-turbo.feature`（15 既有场景修订 + 16–20 新增 + 12/13b 退役留空；**v1.7 同步（遗留清理轮 20261210，phase-05 v1.7/D108/D109）：QA-HT-12/13b 退役留空恢复重填（QA-HT-12 = 无长度单流臂、QA-HT-13b = 恢复遇 norange 不可保收口臂）+ 新增 QA-HT-21（单流降级端点热切感知），23 用例；原 D91/D95 退役裁决不变**）。
+> **v1.7 同步注（遗留清理轮 20261210，phase-05 v1.7/D108/D109）**：QA-HT-12 恢复重填为无长度单流臂（FR-05-12 第一臂：无 Content-Length → 单连接顺序下载、无台账、暂停后继续 = 从头重下；fixture 新增 chunked 无长度应答能力）；QA-HT-13b 恢复重填为恢复遇 norange 不可保收口臂（恢复段请求 200 → NO → NoRanges → 台账删除 + 单流重启新 GET；fixture 新增同 URL 运行期模式切换能力；B 类快照键语义仍由 QA-RC-07 承载不变）；QA-HT-21 新增 = 单流降级端点热切感知（FR-05-12 v1.7/D108 第四臂：在传响应体弃旧换新 + 跳过已落盘前缀，fixture 新增双 HTTP 代理能力）。三用例 runner 可执行化归下一 QA/coder 轮。
 > **v1.3 重写口径（MDM 完全移植轮 20261128，phase-05 v1.3/D95–D100；操作者指令「废弃 ezr 原
 > HTTP 下载的策略、算法和代码，完全移植 mdm 的策略和算法」）**：本套件按 MDM 引擎行为重写——
 > 探测 = 不带 Range 的完整 GET 即数据流；分段请求 = 封闭区间 `bytes=<from>-<to-1>`（原开区间
@@ -40,12 +41,16 @@
   - 指定请求返回 429 + Retry-After 头（引擎级重试用）；
   - 对第 N 条之后的连接一律 403（主机上限学习用）；
   - 忽略 Range 头模式（一律 200 全量应答）与 text/html 网页应答模式（GotWebPage 用）；
+  - chunked 编码应答模式（无 Content-Length，QA-HT-12 用）与同 URL 运行期模式切换
+    （Range 支持 ↔ 忽略 Range，QA-HT-13b 恢复场景用）；
+  - 双 HTTP 代理 fixture（pa/pb 可独立启停与请求日志，QA-HT-21 用，01-throttle-proxy 既有
+    代理 fixture 能力族）；
   - 1 GiB 流式生成文件（不预写盘、支持 Range）；
   - big-100m.bin（100 MB 稀疏）+ `.sha256` 伴随沿既有夹具。
 - fixture 文件族：`ten-m.bin`(10 MB)、`one-m.bin`(1 MB)、`quarter-m.bin`(256 KB)、
   `twelve-m.bin`(12 MB)、`five-m.bin`(5 MB)、`eight-m.bin`(8 MB)、`stall-20m.bin`(20 MB 可延迟)、
   `flappy-always.bin`(首段即断连)、`sparse-g.bin`(1 GiB 流式)、`norange-8m.bin`(忽略 Range)、
-  `retry-429.bin`(可控 429)、`shed-20m.bin`(可控限速)、`hostcap-8m.bin`(可控 403 拒绝)、
+  `chunked-8m.bin`(chunked 无 Content-Length)、`retry-429.bin`(可控 429)、`shed-20m.bin`(可控限速)、`hostcap-8m.bin`(可控 403 拒绝)、
   `page/app.html`(网页应答)。
 - 磁盘采样：`du`/`st_blocks` 读数采样口径固定（同文件系统、下载中暂停态采样避免抖动）。
 - kill -9 驱动：进程组信号注入 + 重启续传（01-resume-sidecar-qa 既有口径）。
@@ -66,9 +71,9 @@
 | QA-HT-09 | 13-http-turbo-09 | 默认配置下载 big-100m.bin（含 .sha256 伴随） | 「SHA-256 校验成功」；字节数 104857600；日志多连接封闭区间分段交付 |
 | QA-HT-10 | 13-http-turbo-10 | sparse-g.bin（1 GiB）限速 64 MiB/s 下载至约 64 MB 后 Space 暂停，采样磁盘占用；Space 继续 | part 名义 1073741824 B 且 du/st_blocks ≪ 名义（随接收增长）；继续后完成且字节完整；若文件系统不支持稀疏则记 S（内嵌判据文案） |
 | QA-HT-11 | 13-http-turbo-11 | eight-m.bin 下载至 ≥2 MB 后 kill -9；重启续传 | sidecar 声称字节 ≤ 磁盘实际数据量（snapshot→flush→write）；从 sidecar 进度续传不从头；完成「SHA-256 校验成功」 |
-| QA-HT-12 | 13-http-turbo-12 | **（退役，不执行）** 原 blocks 回退开关用例随 blocks 引擎退役（v1.63/族A，D91）；v1.3 MDM 移植后引擎单形态（D95） | **（无判据）** 本用例退役留空不重排；执行时直接记 S 并注记「D91/D95 退役」 |
+| QA-HT-12 | 13-http-turbo-12 | chunked-8m.bin（无 Content-Length）默认下载；下载至已收字节 ≥ 2 MB 后 Space 暂停；Space 继续（日志开） | 首请求无 Range 头、fixture 全程恰 1 条连接、无分段请求（无长度 → 单流顺序下载，FR-05-12）；完成后字节完整且无 sidecar 台账文件（无长度无台账）；暂停后任务「已暂停」且已收字节保留（part 保留）；继续后从头重新下载（fixture 新的完整 GET、无 Range 头，进度自 0 重新推进——无台账不续传，D109①/D96⑤）；最终字节完整 |
 | QA-HT-13 | 13-http-turbo-13 | 键面矩阵：min_split_kib=1024/64/0；各含 block_size_http、throttle_burst_secs、throttle_sleep_ms、dns_race_grace_ms、scheduler 键的 config 启动 | 1024/64 启动成功（默认口径/合法非默认）；0 拒绝启动（FR-02-35）；五个退役键（任意值）均拒绝启动并报错（D97①/D91） |
-| QA-HT-13b | 13-http-turbo-13b | **（退役，不执行）** 原调度模式烘焙用例随 scheduler 键退役失去 premise（v1.63/族A，D91） | **（无判据）** 本用例退役留空不重排；B 类快照键语义由 QA-RC-07（http_concurrency/min_split_kib/max_retries）继续承载，执行时直接记 S 并注记「D91 退役，行为归 QA-RC-07」 |
+| QA-HT-13b | 13-http-turbo-13b | eight-m.bin 下载至 ≥30% Space 暂停（台账存在）；fixture 同 URL 切换忽略 Range 模式后 Space 继续（日志开） | 恢复段请求收到 200（Range 证据失效）→ Range 学习态转 NO 且 toast「⚠ 服务器不支持断点续传，单线程下载: <name>」（NO 首学触发点）；台账删除 + 单流重启（fixture 新的完整 GET、无 Range 头，从头下载——FR-05-12 收口第二分支对恢复路径适用，D109②/D98）；最终完成且文件字节完整（原地补齐不截断） |
 | QA-HT-14 | 13-http-turbo-14 | eight-m.bin 下载至 ≥30% → Space 暂停 → Space 继续（日志开） | 续传请求 = 封闭区间 bytes=(cursor−64)-(end−1)（64 B 覆叠重取）；已提交字节零重复写入；进度从 sidecar 平铺台账值继续；最终完整 |
 | QA-HT-15 | 13-http-turbo-15 | norange-8m.bin 默认下载；同任务下载至有进度后暂停再继续 | 分段请求收 200 后静默退出不写入；toast「⚠ 服务器不支持断点续传，单线程下载: <name>」；探测流吸收收口（fixture 无对同文件的全量重发，首连接以既有数据流完成）；暂停后继续 = 从头重新下载（无台账） |
 | QA-HT-16 | 13-http-turbo-16 | quarter-m.bin(256 KB) 与 twelve-m.bin 并发 8 下载（日志开） | 初始并发拨号上界 = min(8, ⌈size/64 KiB⌉)（256 KB → 4；12 MB → 8），planner 懒增长按 assign 可得工作收窄真实拨号（v1.68）：quarter-m 每半 < min_split 1 MiB 不可切分 → 坡道连接拨号前退出（fixture 全程恰探测 1 请求、零额外请求）、单连接完成（有效初始并发 = conns_cap = 1，不可切分臂）；twelve-m 首波到达 8（= 上界）、经切分活跃并发回升至 8、段边界 = min_split 倍数（切分回升臂）；两文件最终字节完整 |
@@ -76,6 +81,7 @@
 | QA-HT-18 | 13-http-turbo-18 | shed-20m.bin 并发 4：指定连接限速 64 KiB/s（其余全速、全局不限速） | 慢连接 ≥2 s 后被剔除重连（fixture 见其段区间新请求）；面板行回「正在连接...」；最终字节完整 |
 | QA-HT-19 | 13-http-turbo-19 | hostcap-8m.bin：第 3 条起连接一律 403（恰 2 次拒绝）；并发 2 下载；完成后同 host 第二任务 | 被拒连接 2 次观察（NEEDED=2）后 Retired{host, 学习上限} 退场不耗重试；学习上限 = 被拒时刻在收连接数、随在收数上浮修正（拓扑敏感，本拓扑实测 3，v1.68）→ 学习后稳态并发 ≤3；同 host 第二任务并发 ≤3（学习跨任务生效、同进程前提）；两任务完成字节完整 |
 | QA-HT-20 | 13-http-turbo-20 | 添加 page/app.html 地址任务 | 任务「已失败」（URL 失效类）；不产生 part/台账文件；「不自动重试」不占槽位 |
+| QA-HT-21 | 13-http-turbo-21 | 双代理 fixture（pa/pb）；norange-8m.bin 任务以 pa 下载中且已降级单流（进度 ≥ 30%）；按 m 改代理为 pb 确定（日志开） | pb 端 fixture 收到无 Range 头的完整 GET（D108 重发形态）；pa 连接关闭；进度单调不减（不回退不重写）；任务全程「下载中」无失败行（不暂停）；连接行 1 保持且信息列经「正在连接...」回「正在接收数据...」；最终完成且文件字节完整 |
 
 ## 通过准则
 
@@ -98,9 +104,18 @@
   校验通过；旧格式台账（无平铺段）按无台账从头（D98）——以预置旧格式台账负探针承载（QA 轮
   接手面）。
 - 稀疏判据（QA-HT-10）按文件系统实际能力记 S 兜底，判据文案内嵌（du/名义比 + fs 类型）。
+- 无长度判据（QA-HT-12）：无 Content-Length 下 ezr 不建 planner/台账——fixture 全程恰 1 连接
+  与无 .ezr 文件为唯一事实来源；暂停/继续的从头重下以新 GET + 进度归零重推进断言。
+- 不可保收口判据（QA-HT-13b）：恢复段 200 → NO 学习 + toast（NO 首学触发点）+ 台账删除
+  （.ezr 消失）+ 新完整 GET 为唯一事实来源；原 v1.63「保留断点稍后重试」口径已退役
+  （FR-05-12）。
+- 单流热切判据（QA-HT-21）：新端点完整 GET 无 Range 头（单流无 Range 续传面）；跳过前缀
+  不可直接观察 → 以「进度单调不减 + 最终字节完整 + 双端请求日志」承载；重发失败臂
+  （新端点不可达 → 任务级失败 auto_retry 接管）不进本轮判据（单元面承载，D108）。
 - 关联回归：QA-HT-14 与 01-resume-sidecar（一致性/孤儿分支）、QA-HT-05 与 01-retry-backoff
-  （任务级退避序列）、QA-HT-13 与 01-persistence-config-04（退役键拒绝族）、QA-HT-13b 与
-  12-reload-config（固定文案 toast + B 类快照族）、QA-HT-01/14/15 与 01-download-engine
+  （任务级退避序列）、QA-HT-13 与 01-persistence-config-04（退役键拒绝族）、QA-HT-21 与
+  03-modify-task（端点改道族，分段路径同源语义）及 12-reload-config（代理热切触发面）
+  联合回归、QA-HT-01/14/15 与 01-download-engine
   （探测/重定向/单流族）联合回归——MDM 移植不得破坏既有应用层语义。
 - 性能基准（EZR/MDM 同机同文件对表）属操作者线下验收口径，不进自动化判据（受限项：沙箱
   无 MDM 运行环境，登记 handoff）。

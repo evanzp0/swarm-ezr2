@@ -6,7 +6,10 @@
 > 新端点观察面以探测流断连重拨承载（disconnect=800000，MDM 长连接无块界重拨）；
 > RC-06/14 直连重拨请求基线移至 reload 之前（直连请求亚秒级到达）+ 两任务断言加窗 +
 > 门控降速；RC-07 B 类示例键 block_size_http → min_split_kib（D97①）+ 失败行观察面；
-> RC-08 C 类键集 = upload_read_concurrency/listen_port（D97①）。产品配套：引用消失
+> RC-08 C 类键集 = upload_read_concurrency/listen_port（D97①）。
+> **v1.7 同步（遗留清理轮 20261210，phase-05 v1.7/D109）**：QA-RC-07/QA-RC-08 用例表正文行
+> 随上述 v1.65/D97① 同步修正（正文行仍写 block_size_http/throttle_burst_secs 的脱节遗留），
+> 判据面与 runner/feature 现状对齐，runner 零改动。产品配套：引用消失
 > 直连热切改「优雅暂停收尾即自动重排」（FR-01-119⑤/12-reload-config-06/14 直连来源
 > 亚秒级在案，任务级不中断不失败）。runner 实跑 14/14 绿。
 > 对应规格：`project/features/12-reload-config.feature`（14 场景）。
@@ -68,8 +71,8 @@
 | QA-RC-04 | 12-reload-config-04 | auto_retry 两相位（true→false 与 false→true 各一轮）：fixture 约 30% 断连失败，外部改 auto_retry → Ctrl+R 后再次触发同形失败 | 首次失败判定按初值语义（true = 自动重试倒计时；false = 直接已失败无倒计时）；热加载后（toast `✓ 配置已重新加载`）下一次失败判定按新值语义呈现 |
 | QA-RC-05 | 12-reload-config-05 | 命名代理 p1 = http 127.0.0.1:18081 启动，HTTP 任务（代理 = p1）下载中；外部改 p1 为 127.0.0.1:18082 → Ctrl+R | toast `✓ 配置已重新加载`（代理端点变化仍发切换命令，N 段不再呈现，v1.57/D81②⑤）；存量连接不打断（当前块跑完、进度不回退、无失败）；代理 fixture 日志出现 18082 新连接来源；任务最终完成且文件字节完整 |
 | QA-RC-06 | 12-reload-config-06 | p1/p2 双代理启动，两 HTTP 任务分别引用并下载中；外部删除 p1 → Ctrl+R；打开 p1 任务修改对话框；重启 ezr 后开修改对话框复查；外部重加 p1 → Ctrl+R；再次 Ctrl+R（配置未变） | toast 仅 `✓ 配置已重新加载`（引用消失不追加专属提示段，统一固定文案 toast，D82②——M 段退役、v1.57 起无任何可选段）；p1 任务按直连继续（fixture 直连来源出现、不中断不失败）；p2 任务无切换；添加对话框代理下拉 = 直连 + p2（p1 不再出现）；p1 任务修改对话框代理预填 直连 且选项 = 直连 + p2（p1 不被重新注入，D82①）；重启后该任务代理仍 直连（落库持久化、旧名不复活）；重加 p1 → Ctrl+R 后 p1 重现两对话框下拉、该任务保持直连不复挂（不随重加自动迁移，无任何可选段）；第二次 Ctrl+R toast 仅 `✓ 配置已重新加载` |
-| QA-RC-07 | 12-reload-config-07 | block_size_http = 1 MB / http_concurrency = 4 / max_retries = 5 启动，任务 a 下载中；外部改 2 MB / 8 / 9 → Ctrl+R；再添加任务 b | toast `✓ 配置已重新加载`；任务 a 块大小/并发/重试上限维持烘焙值（分块口径与并发面板连接数不变）；任务 b 按新值烘焙（2 MB / 8 / 9）；添加对话框并发预填 8 |
-| QA-RC-08 | 12-reload-config-08 | throttle_burst_secs = 0.5 + listen_port = 51444 启动，BT 任务 t1 下载中（announce 来源 = 51444）；外部改 burst = 1.5 → Ctrl+R；外部改 listen_port = 51555 → Ctrl+R；不改再按 Ctrl+R；新添加 BT 任务 t2 | 第一次 toast `✓ 配置已重新加载`（仅 burst 变化；重启提示段不再呈现，v1.57/D81③）；t1 传输无异常；第二次 toast `✓ 配置已重新加载`（仅 listen_port 相对运行配置变化，重启提示段不再呈现，v1.57/D81③）；BT 监听仍 51444（t2 announce 来源 = 51444——listen_port 启动绑定一次）；第三次 toast 仅 `✓ 配置已重新加载`（无任何可选段） |
+| QA-RC-07 | 12-reload-config-07 | min_split_kib = 256 / http_concurrency = 4 / max_retries = 5 启动，任务 a 下载中；外部改 512 / 8 / 9 → Ctrl+R；再添加任务 b | toast `✓ 配置已重新加载`；任务 a 切分粒度/并发/重试上限维持烘焙值（动态分段标签与并发面板连接数不变——块大小展示面退役 D83，切分粒度无 UI 直读面）；任务 b 按新值烘焙（512 KiB / 8 / 9，失败行 N/9 可观察）；添加对话框并发预填 8（v1.65/D97① 文档行随 runner/feature 同步——本行原 block_size_http 正文为 v1.65 同步轮遗留脱节，specifier 20261210 修正） |
+| QA-RC-08 | 12-reload-config-08 | upload_read_concurrency = 128 + listen_port = 51444 启动，BT 任务 t1 下载中（announce 来源 = 51444）；外部改 upload_read_concurrency = 256（listen_port 不变）→ Ctrl+R；外部改 listen_port = 51555 → Ctrl+R；不改再按 Ctrl+R；新添加 BT 任务 t2（v1.65/D97① 文档行随 runner/feature 同步——本行原 throttle_burst_secs 正文为 v1.65 同步轮遗留脱节，throttle_burst_secs 已整键退役，specifier 20261210 修正） | 第一次 toast `✓ 配置已重新加载`（仅 burst 变化；重启提示段不再呈现，v1.57/D81③）；t1 传输无异常；第二次 toast `✓ 配置已重新加载`（仅 listen_port 相对运行配置变化，重启提示段不再呈现，v1.57/D81③）；BT 监听仍 51444（t2 announce 来源 = 51444——listen_port 启动绑定一次）；第三次 toast 仅 `✓ 配置已重新加载`（无任何可选段） |
 | QA-RC-09 | 12-reload-config-09 | download_slots = 5 + global_max_download_speed = 1 MiB/s 启动，慢速任务下载中；①外部写 download_slots = "abc" → Ctrl+R；②同时写 global_max_download_speed = 2 MiB/s 与非法 download_slots → Ctrl+R；③修正全部非法值 → Ctrl+R | ①toast `⚠ 配置热加载失败：…`（含「键 common.download_slots」逐键文案语义、单行无换行）；旧配置原样保留（0/5、限速仍 1 MiB/s、无半新半旧）；②整体拒绝（合法键也不生效，仍 1 MiB/s）；③toast `✓ 配置已重新加载`（全部合法后成功生效） |
 | QA-RC-10 | 12-reload-config-10 | ezr 以 --max-speed 256 KiB/s 启动（config 文件值 1 MiB/s），慢速任务下载中；外部改文件值 2 MiB/s → Ctrl+R | toast `✓ 配置已重新加载`；生效全局限速仍 256 KiB/s（CLI 覆盖贯穿热加载重应用，不被文件值冲掉）；任务速度与头部仪表按 256 KiB/s 呈现 |
 | QA-RC-11 | 12-reload-config-11 | download_slots = 2 + 命名代理 p1 启动（队列栏 0/2）；删除 $EZR_HOME/config.toml → Ctrl+R | toast `✓ 配置已重新加载`；默认配置整体生效（队列栏 0/5、全局限速回默认不限）；$EZR_HOME/config.toml 未被重新生成（模板生成属启动逻辑，D81①）；代理下拉仅剩 直连 |

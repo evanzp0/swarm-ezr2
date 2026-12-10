@@ -7,10 +7,10 @@
 #   01-download-engine-01 探测结果与详情如实显示（支持断点续传）
 #   01-download-engine-02 无 Content-Length 降级单并发
 #   01-download-engine-03 服务器不响应 Range 降级且暂停后从头下载
-#   01-download-engine-04 分块总数按 1 MB 块计算且末块吸收余数【退役，留空不重排——v1.63/族A：blocks 钉定臂随 blocks 引擎退役】
-#   01-download-engine-05 多连接动态领块乱序完成【退役，留空不重排——v1.63/族A：同上】
-#   01-download-engine-06 队列临近结束多余连接转待命【退役，留空不重排——v1.63/族A：同上】
-#   01-download-engine-07 续传不重写已下载块【退役，留空不重排——v1.63/族A：同上；动态续传断言由 01-resume-sidecar-03/13-http-turbo-14 承载】
+#   01-download-engine-04 分块总数按 1 MB 块计算且末块吸收余数（v1.7/D109③ 恢复重填——原 blocks premise 退役）
+#   01-download-engine-05 多连接动态领块乱序完成（v1.7/D109③ 恢复重填——原 blocks premise 退役）
+#   01-download-engine-06 队列临近结束多余连接转待命（v1.7/D109③ 恢复重填——原 blocks premise 退役）
+#   01-download-engine-07 续传不重写已下载块（v1.7/D109③ 恢复重填——原 blocks premise 退役）
 #   01-download-engine-08 重定向跟随完成下载（原始 URL 唯一权威，各连接独立跟跳转）
 #   01-download-engine-09 重定向超过 20 次停等（v1.3：上限 10 → 20 = MDM MAX_REDIRECTS，D97③）
 #   01-download-engine-10 重定向目标非 http(s) 停等
@@ -42,6 +42,9 @@ Feature: 01-download-engine HTTP 下载内核（探测 · 分块 · 重定向 ·
   不变）。族B：worker 块请求面 4xx/断连按 FR-05-04 失败粒度原地重试 + Transient 分类、
   Range 全拒降级完成不失败、有进展反复断连不失败（D93，旧预期废弃）；探测面（URL 级）
   4xx → Fatal 停等口径不变（场景 09/10/11 不受影响）。
+  v1.7 修订注（遗留清理轮 20261210，phase-05 v1.7/D109③）：场景 04/05/06/07 退役留空恢复
+  重填为 runner v1.66 既有实现口径的追认（动态分段标签/完成行/无连接级明细+待命移除/
+  覆叠容差续传四口径；原 blocks premise 退役裁决 D91/D95 不变、序号保留不重排）。
   v1.65 修订注（MDM 完全移植轮 20261128，phase-05 v1.3/D95–D100）：HTTP 引擎 = MDM crates/engine
   策略与算法整体移植——①重定向上限 10 → 20（MDM MAX_REDIRECTS = 浏览器 20，D97③）：场景 09
   同步改判（链长 21 停等；报错文案与不自动重试语义不变）；②探测 = 不带 Range 的完整 GET
@@ -89,32 +92,40 @@ Feature: 01-download-engine HTTP 下载内核（探测 · 分块 · 重定向 ·
       | file       | progress |
       | three-m.bin | 30%      |
 
-  Scenario: 01-download-engine-04 [退役，留空不重排]
-    # 原「分块总数按 1 MB 块计算且末块吸收余数」场景钉定 blocks 回退模式（v1.51），随 blocks
-    # 引擎退役失去 premise（v1.63/族A 操作者裁决 20261127，phase-05 v1.1/D91）。
-    # 场景序号保留追溯、不重排（修订纪律：删除类修订三层同步口径）；动态分段显示口径由
-    # 13-http-turbo-01/02（D83）与 05-ui-pieces 元信息行承载。
-    # 本场景无可执行步骤：QA 对应用例 QA-DE-04 同步退役（qa/01-download-engine-qa.md 注记）。
+  Scenario: 01-download-engine-04 详情分块行动态分段口径（多文件轮巡）
+    # v1.7 恢复重填（D109③ 同类追认；原「分块总数按 1 MB 块计算且末块吸收余数」场景钉定
+    # blocks 回退模式（v1.51），随 blocks 引擎退役失去 premise（v1.63/族A，D91）——D91/D95
+    # 退役裁决不变、序号保留不重排；本场景按 runner v1.66 实现追认为动态分段标签口径，
+    # 块计数与 1 MB/块 口径退役（D83/D92/D97①）。
+    Given fixture 文件 "two-half-m.bin"、"one-m.bin"、"half-m.bin"、"ten-m.bin" 可控限速 20 KB/s
+    When 依次添加四文件下载任务并轮巡任务详情
+    Then 每个任务详情分块行均显示动态分段口径（`<已下载>/<总字节> · 动态分段`，D83）且无块计数展示（块概念退役，D97①）
 
-  Scenario: 01-download-engine-05 [退役，留空不重排]
-    # 原「多连接动态领块乱序完成」场景钉定 blocks 回退模式（v1.51），随 blocks 引擎退役失去
-    # premise（v1.63/族A，D91）；动态多连接乱序形态由 13-http-turbo-01/02（D83/FR-05-06）
-    # 与 01-download-engine-16 承载。
-    # 场景序号保留追溯、不重排（修订纪律：删除类修订三层同步口径）。
-    # 本场景无可执行步骤：QA 对应用例 QA-DE-05 同步退役（qa/01-download-engine-qa.md 注记）。
+  Scenario: 01-download-engine-05 动态分段多连接领块与完成行口径
+    # v1.7 恢复重填（D109③ 同类追认；原「多连接动态领块乱序完成」blocks premise 退役，
+    # v1.63/族A，D91）——按 runner v1.66 实现追认为动态分段完成行 + 请求日志多起始 Range 口径。
+    Given fixture 文件 "twelve-m.bin" 与 "three-m.bin" 可控限速 800 KB/s
+    When 分别以并发 4 与并发 8 添加下载并等待完成
+    Then 完成分块行 = `12.0 MB/12.0 MB · 动态分段` 与 `3.0 MB/3.0 MB · 动态分段`（D83）
+    And fixture 请求日志中 twelve-m.bin 出现 ≥ 2 个不同起始的封闭区间 Range（动态领块，FR-05-06）且两文件字节完整
 
-  Scenario: 01-download-engine-06 [退役，留空不重排]
-    # 原「队列临近结束多余连接转待命」场景钉定 blocks 回退模式（v1.51），随 blocks 引擎退役
-    # 失去 premise（v1.63/族A，D91）；并发上限与待命观察由 13-http-turbo-02/07 承载。
-    # 场景序号保留追溯、不重排（修订纪律：删除类修订三层同步口径）。
-    # 本场景无可执行步骤：QA 对应用例 QA-DE-06 同步退役（qa/01-download-engine-qa.md 注记）。
+  Scenario: 01-download-engine-06 无连接级明细与动态分段完成行
+    # v1.7 恢复重填（D109③ 同类追认；原「队列临近结束多余连接转待命」blocks premise 退役，
+    # v1.63/族A，D91）——按 runner v1.66 实现追认为「连接级明细已移除（FR-01-81 修订二）+
+    # 动态分段完成行」口径，待命态随明细表移除不复存在。
+    Given fixture 文件 "two-m.bin" 可控限速 300 KB/s
+    When 以并发 4 添加下载
+    Then 全程无「并发分块明细」面板与「待命」状态（FR-01-81 修订二，连接级明细整体移除）
+    And 完成分块行 = `2.0 MB/2.0 MB · 动态分段`（D83）且文件字节完整
 
-  Scenario: 01-download-engine-07 [退役，留空不重排]
-    # 原「续传不重写已下载块」场景钉定 blocks 封闭区间续传断言（v1.51），随 blocks 引擎退役
-    # 失去 premise（v1.63/族A，D91）；动态续传「已提交字节零重复写入」由 01-resume-sidecar-03
-    # 与 13-http-turbo-14 承载（开区间认领不覆盖已提交字节，D87）。
-    # 场景序号保留追溯、不重排（修订纪律：删除类修订三层同步口径）。
-    # 本场景无可执行步骤：QA 对应用例 QA-DE-07 同步退役（qa/01-download-engine-qa.md 注记）。
+  Scenario: 01-download-engine-07 暂停续传与已提交字节零重复写入
+    # v1.7 恢复重填（D109③ 同类追认；原「续传不重写已下载块」blocks premise 退役，v1.63/族A，
+    # D91）——按 runner v1.66 实现追认为「行内百分比暂停触发 + cursor−64 覆叠容差续传」口径
+    # （块进度 4/8 展示随块概念退役 D83/D92；动态续传判据与 01-resume-sidecar-03/13-14 同源）。
+    Given fixture 文件 "eight-m.bin" 可控限速 900 KB/s
+    When 默认配置下载至行内百分比 ≥ 40% 后按 Space 暂停，再按 Space 继续
+    Then 续传请求起点 = 首个未提交字节 − 64（覆叠容差，D97⑤）且已提交区间零重复写入
+    And 最终完成且文件字节完整
 
   Scenario: 01-download-engine-08 重定向跟随完成下载（原始 URL 唯一权威，各连接独立跟跳转）
     Given fixture 提供从 "<origin_url>" 重定向（<redirects> 次）至 "<landing_url>" 的下载链

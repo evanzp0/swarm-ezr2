@@ -11,9 +11,9 @@
 #   13-http-turbo-09 大文件端到端正确性（Writer 写流水线）
 #   13-http-turbo-10 稀疏预分配磁盘占用随进度增长
 #   13-http-turbo-11 kill -9 崩溃一致性续传
-#   13-http-turbo-12 blocks 回退开关旧行为【退役，留空不重排——v1.63/族A：blocks 引擎退役】
+#   13-http-turbo-12 无长度单流下载与暂停重启（无 Content-Length 臂，v1.7/D109 恢复重填——原 blocks 回退开关场景退役）
 #   13-http-turbo-13 config 键面严格校验（v1.3/D97：四退役键拒绝启动 + min_split_kib 默认 1024，v1.67/D105）
-#   13-http-turbo-13b 调度模式烘焙于任务启动（B 类快照）【退役，留空不重排——v1.63/族A：scheduler 键退役】
+#   13-http-turbo-13b 恢复遇服务器不再支持 Range：不可保收口单流重启（v1.7/D109 恢复重填——原调度模式烘焙场景退役）
 #   13-http-turbo-14 断点续传（封闭区间 + 64 B 覆叠校验 + 平铺台账）
 #   13-http-turbo-15 服务器不支持 Range 降级单流（探测流吸收收口）
 #   13-http-turbo-16 启动坡道（INITIAL_PIECE 64 KiB/连接，v1.3 新增）
@@ -21,6 +21,7 @@
 #   13-http-turbo-18 慢连接剔除重连（shed，v1.3 新增）
 #   13-http-turbo-19 主机连接上限学习与退役（v1.3 新增）
 #   13-http-turbo-20 网页应答拒收（GotWebPage，v1.3 新增）
+#   13-http-turbo-21 单流降级端点热切感知（v1.7/D108 新增，遗留④销项）
 Feature: 13-http-turbo HTTP 引擎 MDM 完全移植（phase-05 v1.3：planner 动态分段 · 探测即数据流 · MDM 重试节奏 · Writer 流水线 · Limiter/DNS/主机上限）
   v1.68 修订注（QA 待批裁决轮 20261207，操作者授权 QA 按「代码目前的实现和合理性」
   自行裁决待批项，产品实现零改动）：场景 16 初始并发公式改述为「拨号上界」并增注
@@ -30,6 +31,10 @@ Feature: 13-http-turbo HTTP 引擎 MDM 完全移植（phase-05 v1.3：planner �
   （FR-05-07 原文即此语义，hosts.rs 单测钉定；拓扑敏感，本 fixture 拓扑实测 3），
   例列 cap 为 fixture 拒绝阈值非学习值本身。phase-05 FR-05-01/FR-05-07 原文与实现
   逐字一致，本次仅消解 features 层例列与公式两个量纲并存的表述歧义。
+  v1.7 修订注（遗留清理轮 20261210，phase-05 v1.7/D108/D109）：①场景 12/13b 退役留空
+  恢复重填（原退役裁决 D91/D95 不变、序号保留不重排，新内容按现行引擎语义承载——
+  D109）；②场景 21 新增 = 单流降级端点热切感知（FR-05-12 v1.7/D108 第四臂，遗留④销项）。
+  runner 可执行化（QA-HT-12/13b/21）归下一 QA/coder 轮。
   v1.67 修订注（min_split_kib 默认值改判轮 20261202，phase-05 v1.5/D97② v1.5/D105）：
   min_split_kib 默认 12 → 1024（KiB，= 1 MiB，操作者钦定覆盖 MDM 默认值口径；合法域
   正整数不变、非法拒绝启动不变；其余 planner 常量不受默认值影响）。连锁同步：场景 02
@@ -191,12 +196,18 @@ Feature: 13-http-turbo HTTP 引擎 MDM 完全移植（phase-05 v1.3：planner �
     And 任务从 sidecar 进度续传（不从头重下）且下载最终完成
     And 完成后「SHA-256 校验成功」且文件字节完整
 
-  Scenario: 13-http-turbo-12 [退役，留空不重排]
-    # 原「blocks 回退开关旧行为」场景随 blocks 引擎退役（v1.63/族A 操作者裁决 20261127，
-    # phase-05 v1.1/D91：scheduler 键整键退役，blocks 模式不复存在；v1.3 MDM 完全移植后
-    # HTTP 引擎仅存 MDM 移植单形态，D95）。
-    # 场景序号保留追溯、不重排（修订纪律：删除类修订三层同步口径）。
-    # 本场景无可执行步骤：QA 对应用例 QA-HT-12 同步退役（qa/13-http-turbo-qa.md 注记）。
+  Scenario: 13-http-turbo-12 无长度单流下载与暂停重启（无 Content-Length 臂）
+    # v1.7 恢复重填（D109①；原「blocks 回退开关旧行为」场景随 blocks 引擎退役留空——
+    # v1.63/族A，D91/D95 退役裁决不变；本场景按现行引擎语义承载 FR-05-12 无长度臂，序号保留不重排）。
+    Given fixture 文件 "chunked-8m.bin" 以 chunked 编码应答（无 Content-Length）
+    When 以默认配置添加并开始下载
+    Then 任务以单连接顺序下载完成（fixture 全程恰 1 条连接、请求无 Range 头、无分段请求，FR-05-12 无长度臂）
+    And 完成后文件字节完整且无 sidecar 台账文件（无长度无台账，FR-05-12）
+    When 下载至已收字节 ≥ 2 MB 后按 Space 暂停
+    Then 任务「已暂停」且已收字节保留（part 文件保留已写入字节）
+    When 按 Space 继续
+    Then 任务从头重新下载（无台账不续传：fixture 收到新的完整 GET、无 Range 头，part 自字节 0 覆写重下，FR-05-12/D96⑤）
+    And 最终完成且文件字节完整
 
   Scenario: 13-http-turbo-13 config 键面严格校验
     # v1.3/D97① 修订：scheduler 退役沿袭（v1.63/D91）；block_size_http/throttle_burst_secs/
@@ -219,14 +230,16 @@ Feature: 13-http-turbo HTTP 引擎 MDM 完全移植（phase-05 v1.3：planner �
       | [http] min_split_kib = 12 与 dns_race_grace_ms = 800       | 启动失败并报错（dns_race_grace_ms 键退役 = 未知键，D97①） |
       | [http] min_split_kib = 12 与 scheduler = "any"             | 启动失败并报错（scheduler 键退役沿袭，D91） |
 
-  Scenario: 13-http-turbo-13b [退役，留空不重排]
-    # 原「调度模式烘焙于任务启动（B 类快照）」场景随 scheduler 键退役失去 premise
-    # （v1.63/族A 操作者裁决 20261127，phase-05 v1.1/D91）；v1.3 沿袭退役不重排。
-    # 场景序号保留追溯、不重排（修订纪律：删除类修订三层同步口径）；
-    # B 类快照键语义（任务启动烘焙、热加载只影响新任务）由 features/12-reload-config.feature
-    # 场景 07（QA-RC-07：http_concurrency/min_split_kib/max_retries）继续承载
-    # （v1.3：block_size_http 臂随键退役移出，D97①）。
-    # 本场景无可执行步骤：QA 对应用例 QA-HT-13b 同步退役（qa/13-http-turbo-qa.md 注记）。
+  Scenario: 13-http-turbo-13b 恢复遇服务器不再支持 Range（不可保收口 → 删台账单流重启）
+    # v1.7 恢复重填（D109②；原「调度模式烘焙于任务启动（B 类快照）」场景随 scheduler 键
+    # 退役失去 premise（v1.63/族A，D91）；B 类快照键语义由 features/12-reload-config.feature
+    # 场景 07（QA-RC-07）继续承载不变；本场景按现行引擎语义承载 FR-05-12 NoRanges 收口
+    # 不可保臂对恢复路径的适用（v1.66 单测追认），序号保留不重排。
+    Given fixture 文件 "eight-m.bin" 支持 Range 且任务下载至进度 ≥ 30% 后按 Space 暂停（sidecar 台账存在）
+    When fixture 同 URL 切换为忽略 Range 模式（一律 200 全量应答）后按 Space 继续
+    Then 恢复段请求收到 200（Range 证据失效）→ Range 学习态转 NO 且 toast 显示「⚠ 服务器不支持断点续传，单线程下载: <name>」（NO 首学触发点，FR-05-02/FR-05-12）
+    And 探测流不可保（FR-05-12 收口第二分支）→ 台账删除 + 单流重启：fixture 收到新的完整 GET（无 Range 头）从头下载（D98）
+    And 最终完成且文件字节完整（原地补齐不截断语义）
 
   Scenario: 13-http-turbo-14 断点续传（封闭区间 + 64 B 覆叠校验 + 平铺台账）
     Given fixture 文件 "eight-m.bin" 支持且请求区间可被记录
@@ -306,3 +319,15 @@ Feature: 13-http-turbo HTTP 引擎 MDM 完全移植（phase-05 v1.3：planner �
     Examples:
       | url                              |
       | http://fixture.local/page/app.html |
+
+  Scenario: 13-http-turbo-21 单流降级端点热切感知（在传流弃旧换新，进度保留）
+    # v1.7 新增（FR-05-12 v1.7/D108 第四臂，遗留④销项）：单流降级路径端点热切语义与
+    # 分段路径端点改道（features/03-modify-task 场景 03，v1.39）对齐——单流无 Range 续传面，
+    # 重请求 = 完整 GET + 跳过已落盘前缀。
+    Given fixture 文件 "norange-8m.bin" 忽略 Range 头（一律 200 全量应答）
+    And 命名代理 pa = <proxy_a> 与 pb = <proxy_b> 已配置，任务以代理 pa 下载中且已降级单流（进度 ≥ 30%）
+    When 修改任务代理为 pb（修改对话框确定，热切确定）
+    Then 在传响应体弃置且 fixture <proxy_a> 连接关闭；fixture <proxy_b> 收到无 Range 头的完整 GET（D108）
+    And 新响应体跳过已落盘前缀后从已落盘字节数处续写——任务详情进度单调不减（不回退不重写）、任务全程「下载中」无失败行（不暂停）
+    And 连接行 1 保持且信息列经「正在连接...」回「正在接收数据...」（D99② 形态）
+    And 下载最终完成且文件字节完整
