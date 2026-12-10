@@ -6,9 +6,10 @@
 + 重启续传；不使用项目内部 API。
 「立即生效」判定沿规程 D19 口径：不要求在途请求/在途块被打断重连；**下调即时收缩
 （v1.16/D30 改判）**——确定后约 1 秒内连接数降至目标值（不等块边界）。
-焦点/字段口径（product dialogs.rs）：Add 六行 URL/保存到/并发/校验/校验码/代理
-（v1.38 限速字段插入后：URL0/保存到1/并发2/下载限速3/校验4/校验码5/代理6，立即下载 7 仅添加 8 取消 9）；
-Modify 五行 并发0/下载限速1/校验2/校验码3/代理4（确认 5 取消 6，v1.38 限速字段插入后）；
+焦点/字段口径（product dialogs.rs）：Add 七行 URL/保存到/并发/下载限速/校验/校验码/代理
+（D111 Cookies 盒顺延后 11 站：URL0/保存到1/并发2/下载限速3/校验4/校验码5/代理6/Cookies7，
+立即下载 8 仅添加 9 取消 10）；
+Modify 五行 并发0/下载限速1/校验2/校验码3/代理4 + Cookies5（D111 八站：确定 6 取消 7）；
 v1.32：校验下拉 8 项默认 NONE（校验码禁输入），设/改校验值须先在下拉选算法。
 
 v1.17 同步（QA v138 会话）：新增 QA-MT-09（对话框粘贴，FR-01-06 v1.17 修订）——
@@ -53,10 +54,12 @@ def _open_modify(app: EzrApp) -> None:
 
 
 def _confirm(app: EzrApp, tabs: int = 5) -> None:
-    """从当前焦点 Tab×tabs 到确认按钮（焦点 5）并 Enter。
+    """从当前焦点 Tab×tabs 确认修改（Enter）。
 
-    v1.38 限速字段插入后：并发字段（0）起步 tabs=5；校验码字段（3）与
-    代理字段（4）起步 tabs=2/1 不变（确认 = 焦点 5）。
+    D111 Cookies 盒顺延后八站：并发0/下载限速1/校验2/校验码3/代理4/
+    Cookies5/确定6/取消7。tabs=5 自并发0 落 Cookies5，Enter 走确认对话框
+    契约（D113：Cookies 盒 Enter 确认，ALT+ENTER 换行）——与确定钮同效；
+    校验码（3）与代理（4）起步 tabs=2/1 不变。
     """
     app.send(*(["tab"] * tabs))
     app.send("enter")
@@ -154,8 +157,8 @@ class ModifyTaskSuite(Suite):
                 assert_in("SHA-256", text, "校验算法预填")
                 assert_in(ck[-10:], text, "校验码预填（尾部显示口径，ui/dialog 行值截断规则）")
                 assert_in("直连", text, "代理预填直连")
-                # 焦点次序（功能口径）：并发起步 → Tab×6 到取消（焦点 6）→ Enter 关闭不生效
-                app.send(*(["tab"] * 6))
+                # 焦点次序（功能口径）：并发起步 → Tab×7 到取消（焦点 7，D111 八站）→ Enter 关闭不生效
+                app.send(*(["tab"] * 7))
                 app.send("enter")
                 app.pump(0.4)
                 assert "修改任务" not in app.text(), "取消 Enter 应关闭对话框"
@@ -670,14 +673,14 @@ class ModifyTaskSuite(Suite):
                 assert_in(expect, app.text(),
                           f"校验码粘贴应仅收 hex ≤128 位（尾部 10 位 {expect}）")
                 assert_not_in("中文", app.text(), "控制字符/非 hex 不应进入字段")
-                # ③ 校验下拉展开时粘贴被忽略：焦点自校验码（2）Tab 环绕回校验（1），
+                # ③ 校验下拉展开时粘贴被忽略：焦点自校验码（3）Tab×7 环绕回校验（2），
                 #    Enter 展开下拉；粘贴后下拉仍开、字段值不变（无副作用）。
                 #    （v1.34 二批修订：文本字段内方向键 = 光标移动（Up 行首），
                 #    不跳字段焦点——旧「up 上移」导航锚点退役，焦点导航只走
-                #    Tab 环绕；v1.38 限速字段插入后七站：校验码3→代理4→确认5
-                #    →取消6→并发0→下载限速1→校验2）
+                #    Tab 环绕；D111 Cookies 盒顺延后八站：校验码3→代理4→Cookies5
+                #    →确定6→取消7→并发0→下载限速1→校验2）
                 #    （画面全屏对比不可用——对话框外列表速度行逐秒刷新，属合法变化）
-                app.send(*(["tab"] * 6))  # 焦点 3 环绕一周到 2（校验，v1.38 七站）
+                app.send(*(["tab"] * 7))  # 焦点 3 环绕一周到 2（校验，D111 八站：3→4→5→6→7→0→1→2）
                 app.pump(0.2)
                 app.send("enter")  # 展开校验下拉
                 assert app.wait_for("SHA-512", 3), "校验下拉应展开"
@@ -693,9 +696,9 @@ class ModifyTaskSuite(Suite):
                 assert_in(expect, after, "粘贴后校验码字段值不应变化（无副作用）")
                 app.send("esc")    # Esc 收起下拉（焦点不变）
                 app.pump(0.3)
-                # ④ 按钮焦点粘贴被忽略且无副作用：Tab×3 至确认钮（焦点 5），
+                # ④ 按钮焦点粘贴被忽略且无副作用：Tab×4 至确定钮（焦点 6，D111 八站），
                 #    粘贴不得触发按钮；随后 Esc 关闭（不生效改动，任务参数不变）
-                app.send(*(["tab"] * 3))  # 校验2 → 校验码3 → 代理4 → 确认5
+                app.send(*(["tab"] * 4))  # 校验2 → 校验码3 → 代理4 → Cookies5 → 确定6
                 app.pump(0.2)
                 os.write(app.fd, b"\x1b[200~")
                 app.pump(0.02)

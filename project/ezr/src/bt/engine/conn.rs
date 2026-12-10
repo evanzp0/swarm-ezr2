@@ -89,7 +89,7 @@ pub(super) struct ConnStat {
     pub(super) cum_up: u64,
     pub(super) down_window: (u64, std::time::Instant),
     pub(super) up_window: (u64, std::time::Instant),
-    pub(super) idle_check: (u64, std::time::Instant),
+    pub(super) idle_check: (u64, u64, std::time::Instant),
     pub(super) pipe_target: usize,
     pub(super) pipe_slow_start: bool,
     pub(super) pipe_ema: u64,
@@ -204,13 +204,14 @@ pub(super) fn progress_emit_due(
 }
 
 pub(super) fn refresh_idle(st: &mut ConnStat, now: std::time::Instant) {
-    if st.cum_down != st.idle_check.0 {
-        st.idle_check = (st.cum_down, now);
+    if st.cum_down != st.idle_check.0 || st.cum_up != st.idle_check.1 {
+        st.idle_check = (st.cum_down, st.cum_up, now);
     }
 }
 
 pub(super) fn idle_evict_due(st: &ConnStat, now: std::time::Instant, idle_secs: u64) -> bool {
-    st.cum_down == st.idle_check.0 && now.duration_since(st.idle_check.1).as_secs() >= idle_secs
+    (st.cum_down, st.cum_up) == (st.idle_check.0, st.idle_check.1)
+        && now.duration_since(st.idle_check.2).as_secs() >= idle_secs
 }
 
 pub(super) fn inbound_admitted(
@@ -268,7 +269,7 @@ pub(super) fn new_conn_stat_with(addr: String, protocol: PeerTransport) -> ConnS
         cum_up: 0,
         down_window: (0, std::time::Instant::now()),
         up_window: (0, std::time::Instant::now()),
-        idle_check: (0, std::time::Instant::now()),
+        idle_check: (0, 0, std::time::Instant::now()),
         pipe_target: 4,
         pipe_slow_start: true,
         pipe_ema: 0,
@@ -451,22 +452,44 @@ mod tests {
     fn idle_conn_without_progress_evicted_after_threshold() {
         let now = std::time::Instant::now();
         let mut st = new_conn_stat("10.0.0.9:1".into());
-        st.idle_check = (0, now - std::time::Duration::from_secs(61));
+        st.idle_check = (0, 0, now - std::time::Duration::from_secs(61));
         assert!(
             idle_evict_due(&st, now, 60),
-            "零进度 60s 的连接到置换点（同 IP 无用 peer 挡住有价值 seeder 的根因）"
+            "零流量 60s 的连接到置换点（同 IP 无用 peer 挡住有价值 seeder 的根因）"
         );
         st.cum_down = 4096;
         refresh_idle(&mut st, now);
         assert!(!idle_evict_due(&st, now, 60), "有字节进账的连接不置换");
         let stale_cum = st.cum_down;
-        st.idle_check = (stale_cum, now - std::time::Duration::from_secs(61));
+        st.idle_check = (stale_cum, 0, now - std::time::Duration::from_secs(61));
         assert!(
             idle_evict_due(&st, now, 60),
             "有历史进账但 60s 无新增的连接到置换点"
         );
         let fresh = new_conn_stat("10.0.0.9:2".into());
         assert!(!idle_evict_due(&fresh, now, 60), "新连接不置换");
+    }
+
+    #[test]
+    fn upload_served_peer_not_idle_evicted() {
+        let now = std::time::Instant::now();
+        let mut st = new_conn_stat("10.0.0.9:3".into());
+        st.cum_down = 0;
+        st.cum_up = 512 * 1024;
+        refresh_idle(&mut st, now);
+        assert!(
+            !idle_evict_due(&st, now, 60),
+            "持续拉取（我方有上传）的连接不置换——leech 封禁窗（D67 alive≥120s）可达"
+        );
+        st.idle_check = (
+            st.cum_down,
+            st.cum_up,
+            now - std::time::Duration::from_secs(61),
+        );
+        assert!(
+            idle_evict_due(&st, now, 60),
+            "双向流量均冻结 60s 的连接到置换点"
+        );
     }
 
     #[test]

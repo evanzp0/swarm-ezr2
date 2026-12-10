@@ -949,3 +949,17 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - 全新沙箱重建清单（本轮实测）：USTC 直链 rustup-init 装机（stable minimal）→ `rustup toolchain install nightly-2026-12-07 --profile minimal --component rustfmt,clippy,llvm-tools-preview`（DIST_SERVER=https://mirrors.ustc.edu.cn/rust-static + UPDATE_ROOT=…/rust-static/rustup；日期钉版清单在 `dist/<date>/channel-rust-nightly.toml`，USTC/TUNA 双可用）→ ~/.cargo/config.toml rsproxy sparse → cargo-mutants 27.1.0/llvm-cov 0.9.1（gh-proxy 预编译）→ PMD 7.29.0 zip（java 21 在位）→ bb 1.13.230 + APS clone + qa/aps-mutator-equivalence-extension.patch。
 - **cargo-mutants 吞吐三杠杆**（单 worker）：①共享 CARGO_TARGET_DIR env 注入（依赖物跨调用复用，免每调用冷构建 ~2.5min）；②滤选面按测试模块前缀组合（`-- f1 f2` 多滤选 OR 转发已实证）；③行域 -E 切窗分片，每片预算内完整收场。产品端 1107 点实测 ~25 调用；每突变体 1.8-19s（面大小与构建粒度决定）。
 - llvm-cov 插桩本轮一次调用完成（插桩构建 + 1525 测 + 报告），cov_target ~2.3G 跑完即删；CRAP ACTIONABLE 精确守恒 103。
+
+## QA 终验轮（20261210）沙箱重建清单
+- rustup 经 rsproxy 前台装齐（stable 1.100.1 + nightly-2026-12-07 minimal + rustfmt +
+  clippy + llvm-tools，rustc 1.102.0-nightly d25cb0721 与交接精确对齐）；rust-lld 桥接 +
+  `linker-features=+lld` 沿 20261209 口径；cargo registry rsproxy sparse。
+- cargo-llvm-cov 0.9.1 用 GitHub release 预编译二进制（tar 内为裸 `cargo-llvm-cov`
+  文件非目录，直接落 ~/.local/bin；`cargo llvm-cov --version` 探针）。PMD 7.29.0 直拉
+  bin.zip 解包 + chmod +x（java 21 沙箱自带）。python 侧 torf/pyte/libtorrent 2.1.3 +
+  bencodepy（阿里云镜像）。
+- GitHub release 大资产先打资产清单页（api.github.com repos … releases/tags/<tag>）确认
+  文件名与格式再下载——本轮 llvm-cov tar 形态与记忆不符即此法排除 404 误判。
+- 磁盘三阶段：全量回归 + clippy + 套件批跑后盘余 1.8-2.4G；CRAP 插桩构建（隔离
+  cov-target ~2.2G）与 release 构建（~0.6G）先后复用同盘——度量完成后即删 cov-target
+  再建 release，避免双巨物并存。

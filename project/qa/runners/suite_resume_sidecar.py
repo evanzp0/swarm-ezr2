@@ -772,6 +772,11 @@ class ResumeSidecarSuite(Suite):
         改道静默性锚定：添加 toast 到达后的观察窗内无「发现有效断点」+ `<名>.1`
         独立 sidecar 生成（.1 慢速 100000 令 2MB ≈10s ≫ sidecar 2s 首刷，
         避开 RS-14 已登记的「快路径首刷前即完成不可观察形态」）。
+        瞬态 toast 锚定纪律（QA 终验轮实测）：添加 toast 与 `.1` 列表行同 tick
+        渲染，但存活旧任务会在改道添加后数十秒内完成并以其完成 toast 覆盖
+        添加 toast（单 toast 槽最新覆盖语义）——旧任务体量 8MB@800000 拉开
+        完成距离（30% 暂停后余 5.6MB ≈7s ≫ 对话框舞步 ~2.5s + toast 窗 2.5s），
+        且 toast 断言紧随 enter 首泵（先于列表行断言），消除覆盖竞速窗。
         CLI 同口径抽测（单实例锁约束下串行会话）：.1 保持未完成存活（慢速）时
         退出首会话，CLI 启动新会话（registry 恢复 .1 未完成 = 占用在列）加第三
         URL 同推导名 → `<名>.2` 全新下载；.1/old 完成内容断言在新会话内收口。
@@ -780,7 +785,7 @@ class ResumeSidecarSuite(Suite):
         @self.case("QA-RS-15")
         def go(env: Env):
             old_rel, new_rel = "files/guard.bin", "other/guard.bin"
-            old_size, new_size = 3_000_000, 2_000_000
+            old_size, new_size = 8_000_000, 2_000_000
             old_p = os.path.join(env.fixture_root, *old_rel.split("/"))
             new_p = os.path.join(env.fixture_root, *new_rel.split("/"))
             os.makedirs(os.path.dirname(old_p), exist_ok=True)
@@ -804,10 +809,12 @@ class ResumeSidecarSuite(Suite):
                 clear_dir_prefill(app)
                 app.type_text(env.save_dir)
                 app.send("enter")
-                app.pump(0.5)
+                # 瞬态 toast 先于长泵锚定（SKILL 纪律：不锚定被后续提示覆盖的瞬时
+                # toast）——添加 toast 与列表行同 tick 出现，先锚 toast 再等行：
+                # 存活旧任务的完成 toast 在数百 ms 后覆盖添加 toast（单 toast 槽）
+                assert app.wait_for("已添加任务", 2.5), "改道添加应照常 toast 已添加"
                 assert app.wait_for(f"{name}.1 [HTTP]", 8), \
                     "守卫触发：新任务应按序号链改道 <名>.1（v1.45/FR-01-26）"
-                assert app.wait_for("已添加任务", 4), "改道添加应照常 toast 已添加"
                 deadline = time.time() + 3.0
                 while time.time() < deadline:
                     app.pump(0.1)

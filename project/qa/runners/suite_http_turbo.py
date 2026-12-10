@@ -617,7 +617,20 @@ class HttpTurboSuite(Suite):
             try:
                 add_task_via_dialog(app, env, env.fixture.url("big-100m.bin"),
                                     ck_value=hexval)
-                assert app.wait_for("下载中", 8)
+                # 回环全速下 100MB 下载亚帧完成（QA-DE-16 瞬态纪律）：下载中为
+                # 亚帧瞬态不可锚定，改锚「任务已推进」三态之一（下载中/校验中/
+                # 已完成页签计数），终态细节由 _wait_done 收口
+                deadline = time.time() + 8
+                advanced = False
+                while time.time() < deadline:
+                    app.pump(0.1)
+                    txt = app.text()
+                    if ("下载中" in txt or "校验中" in txt
+                            or "已完成 (1)" in txt):
+                        advanced = True
+                        break
+                    time.sleep(0.05)
+                assert advanced, "任务应进入 下载中/校验中/已完成 之一（8s 内）"
                 self._wait_done(app, env.save_dir, "big-100m.bin", BIG_100M, 120)
                 app.send("]")
                 app.pump(0.4)

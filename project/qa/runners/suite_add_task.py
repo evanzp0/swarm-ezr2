@@ -713,13 +713,13 @@ class AddTaskSuite(Suite):
 
         ①按钮行 [ 立即下载 ] [ 仅添加 ] [ 取消 ]，对话框无底部操作提示行
         （v1.30/FR-01-107：验无 Enter 立即下载 等提示文字，交互说明收敛帮助窗口），
-        Tab 环绕可达三钮（焦点 6/7/8，Add nfocus=9）；②合法 URL 激活「仅添加」：
+        Tab 环绕可达三钮（焦点 8/9/10，Add nfocus=11，D111 Cookies 盒顺延）；②合法 URL 激活「仅添加」：
         任务创建且状态「已暂停」、不占槽位不下载（下载槽位 0/5、目标文件与
         .downloading 未落盘）、toast 含「已添加任务」与「已暂停，按空格开始下载」
         （D29 钦定）；③空格后转「等待中/下载中」并开始传输；④非法 URL 激活
         「仅添加」：toast 报错 URL 非法、对话框保持、无任务创建。
 
-        焦点序：从保存到字段（焦点 1）Tab×7 至仅添加钮（焦点 8）；落态为确定
+        焦点序：从保存到字段（焦点 1）Tab×8 至仅添加钮（焦点 9，D111）；落态为确定
         性判据（Tab 数错则任务会立即下载，断言必红）。
         """
         @self.case("QA-01-18")
@@ -734,9 +734,9 @@ class AddTaskSuite(Suite):
                 # v1.30/FR-01-107：对话框无底部操作提示行（交互说明收敛帮助窗口）
                 assert_not_in("Enter 立即下载", text, "提示行应已删除（v1.30/P3）")
                 # Tab 环绕：焦点从 URL 起经全部字段与三钮后回到首字段
-                app.send(*(["tab"] * 10))
+                app.send(*(["tab"] * 11))
                 app.pump(0.2)
-                assert_in("添加任务：HTTP(S)", app.text(), "Tab×10 后应环绕回 URL 字段（对话框仍开，nfocus=10）")
+                assert_in("添加任务：HTTP(S)", app.text(), "Tab×11 后应环绕回 URL 字段（对话框仍开，nfocus=11，D111）")
                 app.send("esc")
                 app.pump(0.3)
                 # ② 合法 URL + 仅添加
@@ -745,7 +745,7 @@ class AddTaskSuite(Suite):
                 app.send("tab")
                 clear_dir_prefill(app)
                 app.type_text(env.save_dir)
-                app.send(*(["tab"] * 7))  # 焦点 1（保存到）→ 8（仅添加）（v1.38 限速字段插入）
+                app.send(*(["tab"] * 8))  # 焦点 1（保存到）→ 9（仅添加，D111 八站顺延）
                 app.send("enter")
                 assert app.wait_for("已添加任务", 6), "应 toast 已添加任务（D29）"
                 text = app.text()
@@ -777,7 +777,7 @@ class AddTaskSuite(Suite):
                 open_add_dialog_via_cmd(app, DUMMY_URL)
                 app.send(*(["bs"] * len(DUMMY_URL)))  # 清空预填再注入 ftp URL（对话框级校验）
                 app.type_text("ftp://example.invalid/file.bin")
-                app.send(*(["tab"] * 7))  # URL0 → 立即下载(7)（v1.38 限速字段插入）
+                app.send(*(["tab"] * 8))  # URL0 → 立即下载(8)（D111 顺延）
                 app.send("enter")
                 app.pump(0.5)
                 text = app.text()

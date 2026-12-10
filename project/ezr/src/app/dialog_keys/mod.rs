@@ -243,9 +243,9 @@ impl super::App {
         } else if focus == 6 {
             let d = self.dialog.as_mut().unwrap();
             d.proxy_open = true;
-        } else if focus == 8 {
-            self.dlg_add_only();
         } else if focus == 9 {
+            self.dlg_add_only();
+        } else if focus == 10 {
             self.dialog = None;
         } else {
             self.dlg_confirm_add();
@@ -260,7 +260,7 @@ impl super::App {
         } else if focus == 4 {
             let d = self.dialog.as_mut().unwrap();
             d.proxy_open = true;
-        } else if focus == 6 {
+        } else if focus == 7 {
             self.dialog = None;
         } else {
             self.dlg_confirm_modify();
@@ -802,11 +802,73 @@ mod dialog_key_tests {
 
         app.selected = 0;
         app.on_key(KeyCode::Char('m'), crossterm::event::KeyModifiers::NONE);
+        // 确定 6（D111 顺延锁定）：带值 Enter 应确认生效
+        app.dialog.as_mut().unwrap().conns.set("6");
         for _ in 0..6 {
             app.on_dialog_key(KeyCode::Tab, crossterm::event::KeyModifiers::NONE);
         }
+        assert_eq!(
+            app.dialog.as_ref().unwrap().focus,
+            6,
+            "Tab×6 应落确定钮（D111 八站）"
+        );
+        app.on_dialog_key(KeyCode::Enter, crossterm::event::KeyModifiers::NONE);
+        assert!(app.dialog.is_none(), "确定 Enter 确认后关闭");
+        assert_eq!(app.tasks[0].concurrency, 6, "确定 Enter 应应用并发改动");
+
+        app.selected = 0;
+        app.on_key(KeyCode::Char('m'), crossterm::event::KeyModifiers::NONE);
+        app.dialog.as_mut().unwrap().conns.set("3");
+        for _ in 0..7 {
+            app.on_dialog_key(KeyCode::Tab, crossterm::event::KeyModifiers::NONE);
+        }
+        assert_eq!(
+            app.dialog.as_ref().unwrap().focus,
+            7,
+            "Tab×7 应落取消钮（D111 八站）"
+        );
         app.on_dialog_key(KeyCode::Enter, crossterm::event::KeyModifiers::NONE);
         assert!(app.dialog.is_none(), "取消焦点 Enter 关闭");
+        assert_eq!(app.tasks[0].concurrency, 6, "取消不应应用改动");
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn add_dialog_button_enter_routes() {
+        let mut app = make_app("addbtn");
+        let mods = crossterm::event::KeyModifiers::NONE;
+        // 立即下载 8（D111 顺延锁定）：确认且立即调度（非暂停）
+        let mut d = crate::app::testutil::dialog(DialogKind::Add, 8);
+        d.ck_type = CK_NONE;
+        d.ck_sel = CK_NONE;
+        d.url.set("http://example.com/addbtn8.bin");
+        app.dialog = Some(d);
+        app.on_dialog_key(KeyCode::Enter, mods);
+        assert!(app.dialog.is_none(), "立即下载 Enter 确认后关闭");
+        assert_eq!(app.tasks.len(), 1, "立即下载应创建任务");
+        assert_ne!(
+            app.tasks[0].state,
+            crate::model::TaskState::Paused,
+            "立即下载不应落已暂停"
+        );
+        // 仅添加 9：创建任务且已暂停（D28）
+        let mut d = crate::app::testutil::dialog(DialogKind::Add, 9);
+        d.ck_type = CK_NONE;
+        d.ck_sel = CK_NONE;
+        d.url.set("http://example.com/addbtn9.bin");
+        app.dialog = Some(d);
+        app.on_dialog_key(KeyCode::Enter, mods);
+        assert_eq!(app.tasks.len(), 2, "仅添加应创建任务");
+        assert_eq!(
+            app.tasks[1].state,
+            crate::model::TaskState::Paused,
+            "仅添加应落已暂停（D28）"
+        );
+        // 取消 10：关闭且不创建
+        app.dialog = Some(crate::app::testutil::dialog(DialogKind::Add, 10));
+        app.on_dialog_key(KeyCode::Enter, mods);
+        assert!(app.dialog.is_none(), "取消 Enter 关闭对话框");
+        assert_eq!(app.tasks.len(), 2, "取消不应创建任务");
         app.shutdown().await;
     }
 

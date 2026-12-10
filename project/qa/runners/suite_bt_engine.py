@@ -71,11 +71,11 @@ class LtPeer:
     """libtorrent 控制 peer（suite_modify_bt 同源：+限速/+文件优先级/+手动连 peer）。"""
 
     def __init__(self, name, port, torrent, save_path, upload_limit=None,
-                 download_limit=None, priorities=None):
+                 download_limit=None, priorities=None, host="127.0.0.1"):
         import libtorrent as lt
         self.name, self.lt = name, lt
         settings = {
-            "listen_interfaces": f"127.0.0.1:{port}",
+            "listen_interfaces": f"{host}:{port}",
             "enable_dht": False, "enable_lsd": False,
             "enable_upnp": False, "enable_natpmp": False,
             "announce_to_all_trackers": True, "announce_to_all_tiers": True,

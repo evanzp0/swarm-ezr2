@@ -1557,3 +1557,52 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 - **宽面复验闭环实录**：multiline 窄面 45 假 MISSED 被 `multiline ui::` 组合面全数转杀；mouse 45 假 MISSED 被 `mouse ui:: g_appcore:: v115::` 全数转杀；dialogs 窄面无假 MISSED（`app::dialogs:: dialog` 面一次全杀）——窄面→宽面两段跑的并集为权威账。
 - **demo 侧变异账目口径（首轮全判定）**：ezr-tui-demo 5 文件 1438 点 = 467 杀/unviable + 16 超时杀 + 955 存活（107 测回归套件的杀手力 ~32%）；存活集中在伪数据管线（alloc_task_id/make_chunk_conns/bt_tree_*）与渲染/交互路径（draw_*/mouse 路由/dialog confirm 卫语）——伪数据值域对任意实现自洽（镜像族）+ 几何/交互覆盖深度缺口（诚实登记，不冒充等价）；回补触发 = demo 契约升级为交付物或 QA 几何套件扩面。
 - **unviable 家族扩充**：泛型无界型（rect_hit -> Option<T> with Some(Default)——T 无 Default 界，E0277）；WS 构造器不存在型（WebSocketStream::new/from_iter 全族，E0433/E0599）；rustls 验证类型无 Default（ServerCertVerified/HandshakeSignatureValid/SignatureScheme）。
+
+## D111 按钮顺延双 bug 互消假绿与 enter 路由同步（QA 终验轮 20261210）
+- **现象**：Cookies 加字段轮（D111 按钮顺延：Add 7/8/9→8/9/10、Modify 5/6→6/7）后 QA 套件
+  全绿，但键盘 Enter 在「立即下载」上落暂停任务、「取消」上确认任务（add）、「确定」上静默
+  关闭（modify）——MT-09 的校验下拉展开断言才首次翻红。
+- **根因**：`add_dialog_enter`/`modify_dialog_enter` 的按钮焦点臂漏随 D111 移位（仍指旧索引
+  6/9 等），而鼠标路径 `dlg_activate_*` 已随移——双缺陷互消：套件旧 tab 算术落在新 Cookies/
+  确定位上，经 else 臂或旧臂「碰巧」得到预期结果（如 tabs=5 落 Cookies5→Enter→确认，
+  D113 契约「Cookies 盒 Enter 确认」恰与旧确认钮同效）。enter 路由的单测只锁
+  「focus 0 → 确认」，不锁按钮钮位 → 顺延漏改不可见。
+- **处置**：①路由随 D111 移位（add: 9=仅添加/10=取消、8 落 else 确认；modify: 7=取消、
+  6 落 else 确认）；②契约单测锁死钮位（add_dialog_button_enter_routes 三钮全臂 +
+  modify_dialog_enter_routes 扩展确定/取消双臂带值生效断言）；③套件多 tab 算术与
+  渲染钮位逐位同步（MT-09 tab×7 环绕 / tab×4 确定钮、QA-01-18 tab×8 仅添加 / tab×11
+  环绕、MT-01 取消臂 tab×7）。**加字段轮测试面同步清单再加一条：enter 路由钮位臂 +
+  契约单测锁钮位**（旧清单只有渲染钮位/按钮索引）。
+- **判别手法**：ui 测试锁定的按钮渲染序（btns vec!）与 enter 路由分支索引逐位对读；
+  「套件断言全绿 + 手工键位语义反转」的组合即路由漂移信号。
+
+## RawPeer fixture 帧格式三 bug 与「choke 不获 unchoke」误诊（QA 终验轮 20261210）
+- **现象**：反吸血套件 7/8 例永久 S，登记理由「fixture 无互惠能力不获 unchoke，上传计数
+  恒 0」；实测 RawPeer 任何模式连入即被 ezr 以「协议违规」首封（EOF + blacklist
+  reason=protocol）。
+- **根因**：三处帧格式 bug——①握手 peer_id 21 字节（BEP3 应 20）→ 字节流整体错位；
+  ②bitfield 用 `pack(">B",4)` 单字节伪长度前缀 → ezr 读出超长帧 → 帧长违规；
+  ③坏块应答 `pack(">IBI", …)` 少一参数（应 `">IBII"`）→ 首个 request 即 Python 崩溃。
+  历轮把「连入即断」误诊为 choke 策略行为——判据缺失：**fixture 日志 eof 与
+  blacklist.yaml reason=protocol 互证即帧错位铁证**（choke 不产生封禁）。
+- **处置**：三处帧格式修复 + leech 模式改**合规请求方**（只请求对端 bitfield/have 宣告
+  过的 piece——unchoked 端请求我方未有的 piece 累计 3 会命中 invalid request 封禁，
+  这是 ezr 的既定反探测语义）+ bad_piece 模式补发 UNCHOKE（`issue_requests` 的
+  `!st.peer_choking` 门控要求对端先 unchoke 我方，否则 ezr 永不请求它）。
+- **教训**：S 登记的「不可驱动」结论必须排除 fixture 自身协议缺陷：先做「连入即封 +
+  名单落盘」布尔互证，再谈调度策略限制。
+
+## 黑名单按 IP 去重：manual+auto 共存场景须分 IP（QA 终验轮 20261210）
+- ezr 黑名单按 IP 去重（同 IP 重复 ban 不重复记条目）——manual B 与自动封禁同 IP 时
+  「两条目共存」不可观察（manual 条目被 leech 条目去重吞掉，或反之）。
+- 处置：seeder 经 LtPeer `host=` 参数绑 127.0.0.2（loopback 别名，libtorrent
+  listen_interfaces 参数化已泛化），手动条目落 127.0.0.2、leech 条目落 127.0.0.1。
+- 同族事实：手动 B 与自动封禁的先后顺序无关共存成立（两者命中条件独立）；同 IP 下
+  自动条目也不落盘（去重），**断言黑名单条目数时必须以分 IP 为前提**。
+
+## 瞬态状态锚定的大文件版与做种页签不可见（QA 终验轮 20261210）
+- **回环全速大文件（100MB 无门控）下载亚帧完成**：「下载中」为亚帧瞬态，首轮 0.1s 轮询
+  即已「校验中」——QA-DE-16 瞬态纪律的大文件版。处置：改锚「任务已推进」三态之一
+  （下载中/校验中/已完成页签计数），终态细节由完成落盘探测收口。
+- **做种态任务行不可见**：任务完成后移入已完成页签，当前页签无行——`wait_for("做种中")`
+  必超时。处置：锚页签计数「已完成 (N)」（UI 计数器为跨页签常驻文本）。
