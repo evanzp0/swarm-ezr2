@@ -387,8 +387,6 @@ mod tests {
 
     #[tokio::test]
     async fn describe_http_arms_classify_on_loopback_errors() {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
-
         let client = reqwest::Client::builder()
             .no_proxy()
             .timeout(Duration::from_millis(800))

@@ -1603,4 +1603,246 @@ mod tests {
         let err = res.expect_err("静默 tracker 应在重试耗尽后判失败");
         assert!(err.to_string().contains("无响应"), "应报无响应：{err}");
     }
+
+    /// 本地 ws 夹具：绑定回环端口并独立任务内 accept+upgrade，返回 (ws://url, 升级流句柄)。
+    async fn ws_setup() -> (
+        String,
+        tokio::task::JoinHandle<tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>>,
+    ) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let handle = tokio::spawn(async move {
+            let (sock, _) = listener.accept().await.unwrap();
+            tokio_tungstenite::accept_async(sock).await.unwrap()
+        });
+        (format!("ws://{addr}/announce"), handle)
+    }
+
+    #[test]
+    fn hardening_id20_char_value_boundaries() {
+        let mut s = "abcdefghijklmnopqrs".to_string();
+        s.push('\u{00ff}');
+        let mut expect = [0u8; 20];
+        expect[..19].copy_from_slice(b"abcdefghijklmnopqrs");
+        expect[19] = 0xff;
+        assert_eq!(id20(&s), Some(expect), "latin-1 上界 0xFF 必须接受");
+        let mut s2 = "abcdefghijklmnopqrs".to_string();
+        s2.push('\u{0101}');
+        assert_eq!(id20(&s2), None, "超出 latin-1 的字符必须拒绝");
+    }
+
+    #[test]
+    fn hardening_hex20_high_nibbles() {
+        assert_eq!(hex20(&"ff".repeat(20)), Some([0xffu8; 20]));
+        assert_eq!(hex20(&"ab".repeat(20)), Some([0xabu8; 20]));
+        assert_eq!(hex20("0"), None);
+    }
+
+    #[test]
+    fn hardening_tls_verifier_advertises_schemes() {
+        use rustls::client::danger::ServerCertVerifier;
+        let v = WsAcceptAnyVerifier {
+            provider: Arc::new(rustls::crypto::ring::default_provider()),
+        };
+        let schemes = v.supported_verify_schemes();
+        assert!(
+            !schemes.is_empty(),
+            "verifier 必须通告签名方案，空表使 wss 握手必然失败"
+        );
+    }
+
+    #[test]
+    fn hardening_rand_u32_outputs_vary() {
+        let mut seen = std::collections::HashSet::new();
+        for _ in 0..50 {
+            seen.insert(rand_u32());
+        }
+        assert_eq!(seen.len(), 50, "rand_u32 逐调用必须产生互异输出");
+    }
+
+    #[test]
+    fn hardening_ws_interval_zero_falls_back_to_default() {
+        let v = serde_json::json!({"interval": 0, "complete": 1, "incomplete": 1});
+        let r = parse_ws_announce_value(&v).expect("interval=0 应走缺省回退而非报错");
+        assert_eq!(r.interval, 60, "interval=0 必须回退到缺省 60");
+    }
+
+    #[test]
+    fn hardening_ws_top_level_single_offer_relay() {
+        let v = serde_json::json!({
+            "interval": 30,
+            "complete": 1,
+            "incomplete": 1,
+            "offer_id": "o1",
+            "offer": {"type": "offer", "sdp": "v=0"},
+            "peer_id": bin_string(&[5u8; 20])
+        });
+        let r = parse_ws_announce_value(&v).expect("顶层单条 offer 中继必须可解析");
+        assert_eq!(r.offers_to_answer.len(), 1, "单 offer 必须入待应答队列");
+        assert!(r.answers.is_empty());
+    }
+
+    #[test]
+    fn hardening_classify_announce_with_interval_only() {
+        let v = serde_json::json!({"interval": 30});
+        assert!(
+            matches!(classify_ws_message(&v), WsInbound::Response(_)),
+            "仅带 interval 的消息必须分类为 announce 响应"
+        );
+        let v2 = serde_json::json!({"complete": 2});
+        assert!(
+            matches!(classify_ws_message(&v2), WsInbound::Response(_)),
+            "仅带 complete 的消息必须分类为 announce 响应"
+        );
+        let v3 = serde_json::json!({"incomplete": 1});
+        assert!(
+            matches!(classify_ws_message(&v3), WsInbound::Response(_)),
+            "仅带 incomplete 的消息必须分类为 announce 响应"
+        );
+    }
+
+    #[tokio::test]
+    async fn hardening_ws_session_close_sends_close_frame() {
+        use futures::StreamExt;
+        use tokio_tungstenite::tungstenite::Message;
+
+        let (url, server) = ws_setup().await;
+        let mut sess = WsSession::connect(&url).await.expect("本地 ws 连接");
+        sess.close().await;
+        drop(sess);
+        let mut ws = server.await.expect("服务端升级");
+        let msg = tokio::time::timeout(std::time::Duration::from_secs(5), ws.next())
+            .await
+            .expect("5s 内必须收到客户端帧")
+            .expect("ws 流不应出错")
+            .expect("对端帧必须可读");
+        match msg {
+            Message::Close(_) => {}
+            other => panic!("close() 必须发送 Close 帧，实际：{other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn hardening_announce_ws_surfaces_tracker_failure_reason() {
+        use futures::{SinkExt, StreamExt};
+        use tokio_tungstenite::accept_async;
+        use tokio_tungstenite::tungstenite::Message;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (sock, _) = listener.accept().await.unwrap();
+            let mut ws = accept_async(sock).await.unwrap();
+            let _ = ws.next().await;
+            let resp = serde_json::json!({"failure reason": "限流拒绝"});
+            let _ = ws.send(Message::Text(resp.to_string())).await;
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        });
+        let p = AnnounceParams {
+            infohash: [1u8; 20],
+            peer_id: [2u8; 20],
+            port: 6881,
+            uploaded: 0,
+            downloaded: 0,
+            left: 100,
+            event: None,
+            numwant: 50,
+        };
+        let res = tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            announce_ws(&format!("ws://{addr}/announce"), &p, &[], None),
+        )
+        .await
+        .expect("failure reason 应即时返回而非耗尽 deadline");
+        let err = res.expect_err("failure reason 必须转错误");
+        assert!(
+            err.to_string().contains("tracker 拒绝"),
+            "应保留 tracker 拒绝语义：{err}"
+        );
+    }
+
+    #[test]
+    fn hardening_http_interval_zero_falls_back_to_default() {
+        let mut d = std::collections::BTreeMap::new();
+        d.insert(b"interval".to_vec(), crate::bt::bencode::BValue::Int(0));
+        d.insert(b"min interval".to_vec(), crate::bt::bencode::BValue::Int(0));
+        d.insert(b"complete".to_vec(), crate::bt::bencode::BValue::Int(0));
+        d.insert(b"incomplete".to_vec(), crate::bt::bencode::BValue::Int(0));
+        d.insert(
+            b"peers".to_vec(),
+            crate::bt::bencode::BValue::Bytes(Vec::new()),
+        );
+        let body = crate::bt::bencode::encode(&crate::bt::bencode::BValue::Dict(d));
+        let r = parse_http_response(&body).expect("interval=0 应走缺省回退而非报错");
+        assert_eq!(r.interval, 60, "interval=0 必须回退到缺省 60");
+        assert!(r.min_interval.is_none(), "min interval=0 必须过滤为缺省");
+    }
+
+    #[test]
+    fn hardening_udp_header_length_guard_cleans_short_payload() {
+        let mut hdr = Vec::new();
+        hdr.extend_from_slice(&0u32.to_be_bytes());
+        hdr.extend_from_slice(&7u32.to_be_bytes());
+        assert_eq!(
+            validate_udp_header(&hdr, 0, 7),
+            Ok(()),
+            "8 字节合法头必须通过（len==8 不得被截断守卫误杀）"
+        );
+        let short = vec![0u8; 5];
+        assert!(
+            validate_udp_header(&short, 0, 7).is_err(),
+            "len<8 必须干净报错而非越界 panic"
+        );
+    }
+
+    #[test]
+    fn hardening_udp_connect_response_length_window() {
+        let mut payload = Vec::new();
+        payload.extend_from_slice(&0u32.to_be_bytes());
+        payload.extend_from_slice(&9u32.to_be_bytes());
+        payload.extend_from_slice(&0xDEADBEEFu64.to_be_bytes());
+        payload.push(0u8);
+        let conn = parse_connect_response(&payload, 9).expect("17 字节 connect 响应必须可解析");
+        assert_eq!(conn, 0xDEADBEEF, "连接号取 payload[8..16] 大端");
+    }
+
+    #[test]
+    fn hardening_udp_announce_response_length_window() {
+        let mut payload = Vec::new();
+        payload.extend_from_slice(&1u32.to_be_bytes());
+        payload.extend_from_slice(&11u32.to_be_bytes());
+        payload.extend_from_slice(&1800u32.to_be_bytes());
+        payload.extend_from_slice(&3u32.to_be_bytes());
+        payload.extend_from_slice(&7u32.to_be_bytes());
+        assert_eq!(payload.len(), 20);
+        let r = parse_announce_response(&payload, 11).expect("20 字节 announce 响应必须可解析");
+        assert_eq!(r.interval, 1800);
+        assert_eq!(r.incomplete, 3);
+        assert_eq!(r.complete, 7);
+        assert!(r.peers.is_empty());
+        let short = vec![0u8; 15];
+        assert!(
+            parse_announce_response(&short, 11).is_err(),
+            "len<20 必须干净报错而非越界 panic"
+        );
+    }
+
+    #[tokio::test]
+    async fn hardening_udp_backoff_doubling_schedule() {
+        let silent = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let addr = silent.local_addr().unwrap();
+        let sock = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        fn never(_p: &[u8], _t: u32) -> Result<u64, crate::bt::BtError> {
+            Err(crate::bt::BtError::Tracker("never".into()))
+        }
+        let t0 = std::time::Instant::now();
+        let res = udp_roundtrip::<u64>(&sock, addr, b"probe", 1, never, 2, 1).await;
+        let elapsed = t0.elapsed();
+        assert!(res.is_err(), "静默对端必须以重试耗尽收场");
+        assert!(
+            elapsed >= std::time::Duration::from_millis(5000)
+                && elapsed <= std::time::Duration::from_millis(7000),
+            "退避表必须为 2s+4s=6s（实测 {elapsed:?}）"
+        );
+    }
 }

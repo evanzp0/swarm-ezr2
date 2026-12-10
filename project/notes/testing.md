@@ -1545,3 +1545,15 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
   后复扫 new=0，工作区克隆集与 HEAD 逐位恒等（277/43/234）。
 - **根因**：CPD 报告无克隆 ID，位置即身份；删行必然平移后续行号。判读时
   必须先按形状配对再谈增减，禁止单边计数下结论。
+
+## 变异加固轮 + 软 Gherkin 四件套重建（20261209，six-pack/hardender）追加
+- **⑯ 最小重建口径全落地**：四件套（runtime/generator/adapter/drive）+ 12 探针全绿后批量 verdict。closed-singleton 域表 = generator 从 base IR 机械物化（键 `<stem>|sidx|rowidx|col`），runtime 判变异只需 schema + 变异 IR；守恒式 1185 = 1168 执行全杀 + 17 FILTERED，Survived=0/Errors=0。
+- **APS_FEATURE_PATH 注入机制定位**：bb mutator 不自设任何 env——stem 必须由 drive 在**逐 feature 调用 mutator 时**注入 APS_FEATURE_PATH，经 ProcessBuilder 继承传至 adapter→runtime（mutator 把突变 IR 恒写为 feature.json，stem 不可从 job 推导）。手动探跑忘设该 env = 全部 infra（fail-loud 正确行为）。
+- **mutator JSON 报告嵌套**：--json 的 summary 键在 `summary` 对象下（Total/Killed/Survived/Errors），FilterEquivalents/Skipped* 同层；直接按顶层键解析得全 null。
+- **bb -e 子进程必须 stdin=DEVNULL**：探针经 subprocess.run 不喂 stdin 时 bb 挂死（等输入）；加 stdin=DEVNULL 秒回。
+- **探针教训：rows_of 类展开助手返回脱离容器的新字典**——在副本上「改格子」必须容器内定位（block 形态改 rows[1+i]、flat 形态改 ex[rowidx]），否则变异不落盘 → 阳性探针假存活（P3 首跑实录）；IR examples 双形态 rows-form 判据（isinstance(ex[0].get('rows'), list)）在本轮 IR 上复证有效。
+- **cargo-mutants 滚动 -E 的行级陷阱**：-E 按 `file:行号:` 排除时，**同行未判位点一并被跳过**（行粒度无法分选同行多突变体）——滚动 -E 磨完后必须跑无 -E 收敛轮全量重列幸存者；另外 missed/timeout 每轮全量重跑，missed 集超过单调用处理量时轮询续跑整窗空转（§8 条款再次应验），处置 = 分文件/分片跑 + 行域 -E 切窗（每片预算内**完整收场**，中断轮的 caught 不落盘、excludes 计数不增长）。
+- **cargo-mutants 共享 CARGO_TARGET_DIR 注入**：mutants 的 temp 构建目录每调用重建（无复用），但 env 注入 `CARGO_TARGET_DIR=<持久目录>` 后依赖物跨调用复用（冷构建 ~2.5min 一次 + 每调用仅重建被测 crate），吞吐 ~2×；代价 = bash timeout SIGTERM 杀 Build/Test 阶段会污染共享 target 指纹（表象：下次调用构建 33s→更长），中断恢复必须 rm -rf 共享 target 冷重建。
+- **宽面复验闭环实录**：multiline 窄面 45 假 MISSED 被 `multiline ui::` 组合面全数转杀；mouse 45 假 MISSED 被 `mouse ui:: g_appcore:: v115::` 全数转杀；dialogs 窄面无假 MISSED（`app::dialogs:: dialog` 面一次全杀）——窄面→宽面两段跑的并集为权威账。
+- **demo 侧变异账目口径（首轮全判定）**：ezr-tui-demo 5 文件 1438 点 = 467 杀/unviable + 16 超时杀 + 955 存活（107 测回归套件的杀手力 ~32%）；存活集中在伪数据管线（alloc_task_id/make_chunk_conns/bt_tree_*）与渲染/交互路径（draw_*/mouse 路由/dialog confirm 卫语）——伪数据值域对任意实现自洽（镜像族）+ 几何/交互覆盖深度缺口（诚实登记，不冒充等价）；回补触发 = demo 契约升级为交付物或 QA 几何套件扩面。
+- **unviable 家族扩充**：泛型无界型（rect_hit -> Option<T> with Some(Default)——T 无 Default 界，E0277）；WS 构造器不存在型（WebSocketStream::new/from_iter 全族，E0433/E0599）；rustls 验证类型无 Default（ServerCertVerified/HandshakeSignatureValid/SignatureScheme）。

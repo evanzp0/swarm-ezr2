@@ -111,6 +111,29 @@ mod tests {
     }
 
     #[test]
+    fn hardening_decay_window_spans_at_least_two_minutes() {
+        let h = HostLimits::default();
+        assert_eq!(h.refused("w.org", 2), None, "one refusal can be a hiccup");
+        assert_eq!(h.refused("w.org", 2), Some(2));
+        assert_eq!(h.cap("w.org"), Some(2));
+        {
+            let mut hosts = h.hosts.lock().expect("hosts 锁");
+            let l = hosts.get_mut("w.org").expect("learned entry");
+            l.at -= Duration::from_secs(100);
+        }
+        assert_eq!(
+            h.cap("w.org"),
+            Some(2),
+            "100s 后仍在衰减窗内（钉住 10 分钟窗，防 70s 短窗回归）"
+        );
+        assert_eq!(
+            h.learned(),
+            vec![("w.org".to_owned(), 2)],
+            "learned 视图同窗约束"
+        );
+    }
+
+    #[test]
     fn stale_observation_resets_the_learning() {
         let h = HostLimits::default();
         assert_eq!(h.refused("s.org", 3), None);

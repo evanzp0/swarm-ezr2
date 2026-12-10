@@ -217,6 +217,22 @@ mod tests {
     }
 
     #[test]
+    fn hardening_zero_length_single_file_accepted() {
+        let pieces = [0u8; 20];
+        let mut buf = Vec::new();
+        buf.extend_from_slice(b"d4:infod6:lengthi0e4:name1:a12:piece lengthi16384e6:pieces20:");
+        buf.extend_from_slice(&pieces);
+        buf.push(b'e');
+        buf.push(b'e');
+        let m = TorrentMeta::parse(&buf).expect("单文件 length=0 是合法种子，必须解析成功");
+        assert_eq!(m.files.len(), 1);
+        assert_eq!(m.files[0].path, "a");
+        assert_eq!(m.files[0].length, 0);
+        assert_eq!(m.total_len(), 0);
+        assert_eq!(m.num_pieces(), 1);
+    }
+
+    #[test]
     fn announce_list_flattened() {
         let mut buf = mini_single_torrent();
         buf.splice(17..17, b"13:announce-listll3:tr1el3:tr2ee".iter().copied());

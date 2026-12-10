@@ -944,3 +944,8 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - cargo-llvm-cov bin ezr 单目标口径本轮一次调用内完成（插桩构建 + 1509 测 +
   报告 <10min），未触发逐目标分块；CARGO_TARGET_DIR 隔离落 .work/tmp/cov-target
   约 2G，跑完即删。
+
+## 变异加固 + 软 Gherkin 轮（20261209，six-pack/hardender）追加
+- 全新沙箱重建清单（本轮实测）：USTC 直链 rustup-init 装机（stable minimal）→ `rustup toolchain install nightly-2026-12-07 --profile minimal --component rustfmt,clippy,llvm-tools-preview`（DIST_SERVER=https://mirrors.ustc.edu.cn/rust-static + UPDATE_ROOT=…/rust-static/rustup；日期钉版清单在 `dist/<date>/channel-rust-nightly.toml`，USTC/TUNA 双可用）→ ~/.cargo/config.toml rsproxy sparse → cargo-mutants 27.1.0/llvm-cov 0.9.1（gh-proxy 预编译）→ PMD 7.29.0 zip（java 21 在位）→ bb 1.13.230 + APS clone + qa/aps-mutator-equivalence-extension.patch。
+- **cargo-mutants 吞吐三杠杆**（单 worker）：①共享 CARGO_TARGET_DIR env 注入（依赖物跨调用复用，免每调用冷构建 ~2.5min）；②滤选面按测试模块前缀组合（`-- f1 f2` 多滤选 OR 转发已实证）；③行域 -E 切窗分片，每片预算内完整收场。产品端 1107 点实测 ~25 调用；每突变体 1.8-19s（面大小与构建粒度决定）。
+- llvm-cov 插桩本轮一次调用完成（插桩构建 + 1525 测 + 报告），cov_target ~2.3G 跑完即删；CRAP ACTIONABLE 精确守恒 103。

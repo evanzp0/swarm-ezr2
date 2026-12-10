@@ -1311,3 +1311,10 @@ B 类快照（任务启动烘焙、sidecar 格式即引擎 D89）使 mode 断言
   （连 match 臂都是不可达形态），删除变体即恢复镜像一致；反向（产品有而 demo 无）
   不在本轮范围。supports_pieces 的 `!matches!(Ftp) && resumable` 恒等 resumable、
   has_horizontal 的 Horizontal 臂恒空——不可达形态清理与产品逐字对齐。
+
+## 变异加固轮（20261209，six-pack/hardender）追加
+- **绝对窗回拨杀常量突变**：既有 decay 测试用 `l.at -= DECAY` 相对回拨，对 DECAY 常量值不敏感（`*`→`+`/`/` 突变恒等存活）——杀灭用例必须**绝对窗回拨**（`at -= Duration::from_secs(100)`，落在突变窗 70s 与原窗 600s 之间的判别带）+ 断言仍存活；相对回拨的既有测试是常量钉扎盲区的高发形态。
+- **等价论证新增三类（附失效条件）**：①等值赋值恒等（`>`→`>=`：working==cap 时赋值写入同值，状态恒等；失效条件 = cap 赋值获得可观察副作用）；②位域不相交恒等（hex20 `|`↔`^`：hi<<4 占 bits4-7 与 lo 占 bits0-3 恒不相交；rand_u32 `^`↔`|`：nanos<2^30 与 n<<32≥2^32 恒不相交——数学恒等，失效条件 = 位域布局改变）；③PRNG 混入无观察面（rand_u32 的 `>>`/`^=` 混入改形：消费方（txid/conn_id）仅经 tracker 回显镜像比对，输出值域与逐调用变异性质不变；失效条件 = 统计性质断言或 txid 唯一性契约进入规格）。
+- **UDP 长度守卫的 panic-差分杀灭法**：`len < N` 守卫的 `==`/`<=` 突变以 panic 差异观察——`==` 突变放走 len<N-1 载荷致后续切片越界 panic、`<=` 突变误杀 len==N 合法载荷；一测双断言（合法 N 字节 → Ok + len<N 载荷 → Err 非 panic）双杀。
+- **真实时钟退避表测试**：tokio 假时钟（start_paused）下重试梯不可观察——退避倍增 schedule 用真实时钟 + 静默对端 + 时窗断言（base=2s retries=1 → 原始 6s，窗 [5,7]s：`==` 突变 8s/`<` 4s/`>=` 12s 全窗外出局）；窗宽以 ±1s 余量钉住。
+- **加固测试 helper 单源化**：ws 本地夹具脚手架（bind→accept→accept_async）在既有 round-trip 测试与新 close-frame 测试间构成 8 行/81 token 克隆——提取 `ws_setup()`（返回 url + 升级流 JoinHandle，accept 独立任务内完成）后克隆归零，CPD 277→276 回登记基线；既有测试零触碰。
