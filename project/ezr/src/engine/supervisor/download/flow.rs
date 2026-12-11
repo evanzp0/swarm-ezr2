@@ -189,6 +189,15 @@ pub(super) async fn finalize(hub: &Hub, total: u64) -> Flow {
     Flow::Completed
 }
 
+fn single_progress_evt(hub: &Hub) -> Evt {
+    Evt::Progress {
+        id: hub.id,
+        downloaded: hub.single_pos.load(Ordering::Relaxed),
+        conns: hub.conns.lock().expect("conns 锁").clone(),
+        segments: Vec::new(),
+    }
+}
+
 pub(super) async fn seg_to_flow(
     launch: &mut Launch,
     hub: Arc<Hub>,
@@ -214,17 +223,7 @@ pub(super) async fn seg_to_flow(
                     c.done = downloaded;
                     c.activity = ConnActivity::Connecting;
                 });
-                let conns = hub.conns.lock().expect("conns 锁").clone();
-                let _ = emit(
-                    &hub.evt,
-                    Evt::Progress {
-                        id: hub.id,
-                        downloaded,
-                        conns,
-                        segments: Vec::new(),
-                    },
-                )
-                .await;
+                let _ = emit(&hub.evt, single_progress_evt(&hub)).await;
             }
             *hub.planner.lock().expect("planner 锁") = None;
             hub.conns.lock().expect("conns 锁").clear();
@@ -247,7 +246,7 @@ pub(super) async fn seg_to_flow(
                             return Flow::Failed(to_failure(&Fault::FileChanged), true, None);
                         }
                     }
-                    run_single(launch, hub, resp, Some(total)).await
+                    run_single(launch, hub, resp).await
                 }
                 Err(e) => {
                     let snapshot = hub.sidecar_snapshot();
@@ -412,7 +411,7 @@ pub(super) async fn fresh(launch: &mut Launch) -> Flow {
         head.content_type.clone(),
     );
     let Some(size) = size else {
-        return run_single(launch, hub, resp, None).await;
+        return run_single(launch, hub, resp).await;
     };
     {
         let mut p = Planner::new(size, launch.spec.min_split.max(1));
@@ -423,12 +422,7 @@ pub(super) async fn fresh(launch: &mut Launch) -> Flow {
     seg_to_flow(launch, hub, seg, size, true).await
 }
 
-pub(super) async fn run_single(
-    launch: &mut Launch,
-    hub: Arc<Hub>,
-    body: Response,
-    _total: Option<u64>,
-) -> Flow {
+pub(super) async fn run_single(launch: &mut Launch, hub: Arc<Hub>, body: Response) -> Flow {
     let mut body_ep = hub.ep_snapshot();
     let skip0 = hub.single_pos.load(Ordering::Relaxed);
     let mut fut = pin!(single_stream(&hub, body, &launch.task_stop, skip0));
@@ -446,14 +440,7 @@ pub(super) async fn run_single(
                                 let skip = hub.single_pos.load(Ordering::Relaxed);
                                 fut.set(single_stream(&hub, resp, &launch.task_stop, skip));
                             }
-                            Err(e) => {
-                                let pos = hub.single_pos.load(Ordering::Relaxed);
-                                break if launch.task_stop.stopped() {
-                                    SingleEnd::Stopped(pos)
-                                } else {
-                                    SingleEnd::Failed(e)
-                                };
-                            }
+                            Err(e) => break reissue_end(&hub, &launch.task_stop, e),
                         }
                     }
                 }
@@ -468,8 +455,12 @@ pub(super) async fn run_single(
             },
         }
     };
+    single_flow(&hub, end, stop_cancel).await
+}
+
+async fn single_flow(hub: &Hub, end: SingleEnd, stop_cancel: Option<bool>) -> Flow {
     match end {
-        SingleEnd::Done(pos) => finalize(&hub, pos).await,
+        SingleEnd::Done(pos) => finalize(hub, pos).await,
         SingleEnd::Stopped(pos) => match stop_cancel {
             Some(true) | None => Flow::Cancelled,
             Some(false) => Flow::Paused(PausedState {
@@ -486,37 +477,49 @@ pub(super) async fn run_single(
     }
 }
 
+fn reissue_end(hub: &Hub, task_stop: &StopTok, e: Fault) -> SingleEnd {
+    if task_stop.stopped() {
+        SingleEnd::Stopped(hub.single_pos.load(Ordering::Relaxed))
+    } else {
+        SingleEnd::Failed(e)
+    }
+}
+
 async fn single_reissue(hub: &Hub, task_stop: &StopTok) -> Result<Response, Fault> {
     hub.conn(1, |c| c.activity = ConnActivity::Connecting);
-    let conns = hub.conns.lock().expect("conns 锁").clone();
-    let _ = emit(
-        &hub.evt,
-        Evt::Progress {
-            id: hub.id,
-            downloaded: hub.single_pos.load(Ordering::Relaxed),
-            conns,
-            segments: Vec::new(),
-        },
-    )
-    .await;
+    let _ = emit(&hub.evt, single_progress_evt(hub)).await;
     let client = hub.client();
     let req = identity_get(&client, &hub.url, &hub.cookies);
     let resp = cancellable(task_stop, req.send()).await??;
-    let head = resp.headers().clone();
+    match reissue_rejection(hub, &resp) {
+        Some(fault) => Err(fault),
+        None => Ok(resp),
+    }
+}
+
+fn reissue_rejection(hub: &Hub, resp: &Response) -> Option<Fault> {
+    let head = resp.headers();
     let status = resp.status();
-    if status.is_success() && !hub.web_page_ok && is_web_page(&head) {
-        return Err(Fault::GotWebPage);
+    if status.is_success() && !hub.web_page_ok && is_web_page(head) {
+        return Some(Fault::GotWebPage);
     }
-    if !status.is_success() {
-        return match status.as_u16() {
-            429 | 503 => Err(Fault::Throttled(status, retry_after_of(&head))),
-            _ => Err(Fault::Status(status)),
-        };
+    if let Some(fault) = status_fault(status, head) {
+        return Some(fault);
     }
-    if single_reissue_changed(hub, &head, resp.content_length()) {
-        return Err(Fault::FileChanged);
+    if single_reissue_changed(hub, head, resp.content_length()) {
+        return Some(Fault::FileChanged);
     }
-    Ok(resp)
+    None
+}
+
+fn status_fault(status: reqwest::StatusCode, head: &HeaderMap) -> Option<Fault> {
+    if status.is_success() {
+        return None;
+    }
+    Some(match status.as_u16() {
+        429 | 503 => Fault::Throttled(status, retry_after_of(head)),
+        _ => Fault::Status(status),
+    })
 }
 
 fn single_reissue_changed(hub: &Hub, h: &HeaderMap, len: Option<u64>) -> bool {

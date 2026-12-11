@@ -248,7 +248,7 @@ pub(super) mod tests {
     use crate::engine::ConnActivity;
     use crate::model::sidecar::SidecarTask;
     use crate::model::FailKind;
-    use crate::tests::support::{read_mock_request, serve_mock_body};
+    use crate::tests::support::{read_mock_request, serve_mock_body, stub_serve};
 
     pub(super) fn fill(buf: &mut [u8], start: u64) {
         for (i, b) in buf.iter_mut().enumerate() {
@@ -1613,6 +1613,15 @@ pub(super) mod tests {
         format!("http://{addr}/f.bin")
     }
 
+    type HitLog = Arc<std::sync::Mutex<Vec<Option<String>>>>;
+
+    fn single_source(tag: &str, total: u64) -> (std::path::PathBuf, String, HitLog) {
+        let dir = crate::model::testenv::uniq_tmp_dir(tag);
+        let hits = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let url = logging_mock_server(total, false, true, Some(15), Arc::clone(&hits));
+        (dir, url, hits)
+    }
+
     fn switch_endpoint_cmd(proxy_url: &str) -> TaskCmd {
         TaskCmd::Reconfigure {
             concurrency: 4,
@@ -1705,10 +1714,8 @@ pub(super) mod tests {
     #[tokio::test]
     async fn single_stream_reconfigure_same_endpoint_keeps_stream() {
         // 端点值比较门：同值 Reconfigure 不重发（连接数守恒）
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-d108-same-ep");
         let total: u64 = 1024 * 1024;
-        let hits_a = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let url = logging_mock_server(total, false, true, Some(15), Arc::clone(&hits_a));
+        let (dir, url, hits_a) = single_source("ezr-d108-same-ep", total);
         let spec = spec_for(1, &url, dir.to_str().unwrap(), 4, None);
         let (cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 60);
         let mut last = 0u64;
@@ -2957,5 +2964,86 @@ pub(super) mod tests {
         assert!(done, "带 Cookie 头下载应完成");
         assert_file_filled(&dir, total, "带 Cookie 头字节完整");
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn single_stream_cancel_command_is_cancelled() {
+        let total: u64 = 2 * 1024 * 1024;
+        let (dir, url, _hits_a) = single_source("ezr-d108-cancel", total);
+        let spec = spec_for(1, &url, dir.to_str().unwrap(), 4, None);
+        let (cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 60);
+        let mut cancelled = false;
+        let mut sent = false;
+        while std::time::Instant::now() < deadline {
+            match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
+                Ok(Some(Evt::Progress { downloaded, .. })) if !sent && downloaded > 0 => {
+                    let _ = cmd_tx.send(TaskCmd::Cancel).await;
+                    sent = true;
+                }
+                Ok(Some(Evt::Cancelled { id: 1 })) => {
+                    cancelled = true;
+                    break;
+                }
+                Ok(Some(Evt::Failed { reason, .. })) => panic!("Cancel 不应失败: {reason}"),
+                Ok(Some(_)) => {}
+                _ => {}
+            }
+        }
+        assert!(cancelled, "Cancel 应以 Cancelled 收口");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn single_stream_reissue_rejections_fail_task() {
+        let total: u64 = 2 * 1024 * 1024;
+        let rejections: [(&str, &str); 4] = [
+            (
+                "web-page",
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 5\r\nConnection: close\r\n\r\n<html>",
+            ),
+            (
+                "throttled",
+                "HTTP/1.1 503 Service Unavailable\r\nRetry-After: 3\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            ),
+            (
+                "status",
+                "HTTP/1.1 418 I'm a teapot\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            ),
+            (
+                "file-changed",
+                "HTTP/1.1 200 OK\r\nETag: \"changed\"\r\nContent-Length: 2097152\r\nConnection: close\r\n\r\n",
+            ),
+        ];
+        for (name, canned) in rejections {
+            let (dir, url, _hits_a) = single_source(&format!("ezr-d108-reject-{name}"), total);
+            let proxy_addr = stub_serve(|c, _head| {
+                use std::io::Write;
+                let _ = c.write_all(canned.as_bytes());
+            });
+            let proxy_url = format!("http://{proxy_addr}");
+            let spec = spec_for(1, &url, dir.to_str().unwrap(), 4, None);
+            let (cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 60);
+            let mut switched = false;
+            let mut failed = false;
+            while std::time::Instant::now() < deadline {
+                match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
+                    Ok(Some(Evt::Progress { downloaded, .. })) if !switched && downloaded > 0 => {
+                        let _ = cmd_tx.send(switch_endpoint_cmd(&proxy_url)).await;
+                        switched = true;
+                    }
+                    Ok(Some(Evt::Failed { .. })) => {
+                        failed = true;
+                        break;
+                    }
+                    Ok(Some(Evt::DownloadDone { .. })) => {
+                        panic!("{name}: 拒绝应答不应完成下载")
+                    }
+                    Ok(Some(_)) => {}
+                    _ => {}
+                }
+            }
+            assert!(failed, "{name}: 重发拒绝应升级任务级失败");
+            std::fs::remove_dir_all(&dir).ok();
+        }
     }
 }

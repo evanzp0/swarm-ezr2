@@ -1244,4 +1244,13 @@ mod tests {
             "弱 etag → if_range 落 LM，LM 匹配即同文件"
         );
     }
+
+    #[test]
+    fn retry_after_of_parses_http_date() {
+        let mut h = HeaderMap::new();
+        let when = std::time::SystemTime::now() + Duration::from_secs(3600);
+        h.insert(RETRY_AFTER, httpdate::fmt_http_date(when).parse().unwrap());
+        let got = retry_after_of(&h).expect("HTTP-date 应解析为时长");
+        assert!(got.as_secs() > 0, "未来时刻应为正时长");
+    }
 }

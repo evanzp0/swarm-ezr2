@@ -970,3 +970,9 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - **APS 仓**：clone 到 .tools/Acceptance-Pipeline-Specification（bb 任务须入仓目录调用）。
 - **QA 依赖四件**：pyte、wcwidth、torf、libtorrent（2.1.3 wheel 直装）、bencodepy（anti_leech 套件依赖，缺则全家 EXC ModuleNotFoundError）——aliyun PyPI 镜像。
 - **磁盘**：多轮构建+全电池后 target 膨胀至 8.3G（余 1.1G 触 1.5G 门槛）——`rm -rf target/debug/incremental` 单项回收 ~1G；BT/长套件与全量单测分调用跑（600s 工具窗上限，双套件串联必被杀）。
+
+## 20261211 cleaner 轮环境重建（新沙箱）
+- **工具链钉版**：rsproxy 最快（rustup-init 实测 25MB/s vs USTC 12MB/s vs 官方 5MB/s）；`rustup toolchain install nightly-2026-12-07 --profile minimal --component rustfmt,clippy,llvm-tools-preview` 逗号合并组件实测有效（rustup 1.29.3 下载 6 组件）；组件落 `~/.rustup/toolchains/nightly-2026-12-07-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/bin/`（目录带完整三元组，短名路径查不到）。
+- **度量工具**：cargo-llvm-cov 0.9.4、cargo-mutants 27.1.0 经 rsproxy sparse 源 cargo install（各约 1-2min）；PMD 7.30.0 经 ghfast.top 镜像下载 pmd-dist zip（135MB），解压后 chmod +x bin/pmd。
+- **CRAP 过滤口径**：cargo-llvm-cov 默认 ignore 正则排除 `tests|examples|benches` 目录与 `tests.rs`/`*_tests.rs` 文件（property_tests.rs 亦被排除）；复算须按该口径过滤 lcov，否则 ACTIONABLE 虚高（未过滤 112 vs 过滤 106/104）。
+- **插桩全量单测窗口**：直采管线（RUSTFLAGS=-C instrument-coverage + 直跑测试二进制 + llvm-profdata/llvm-cov export）全量 1535 单测约 449s，在 600s 调用窗内；一次 UI tick 测试（resume_download_shows_active_blocks_and_four_states）在插桩负载下偶发 FAIL，单跑 P + 全量复跑 P，属 flake 非回归。

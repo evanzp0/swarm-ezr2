@@ -1348,3 +1348,9 @@ B 类快照（任务启动烘焙、sidecar 格式即引擎 D89）使 mode 断言
 ## fixture 注入层三源归一与 closed 事件独立文件（20261210 coder 轮）
 - **FileMode 三源**：no_length = streamy 前缀 ∪ chunked- 前缀；ignore_range = ?norange 参数 ∪ norange- 文件名前缀 ∪ `<root>/<name>.norange` marker（每请求 stat）——同 URL 运行期模式切换零服务端状态，QA-HT-13b 的模式切换由套件写/删 marker 驱动。
 - **closed 事件独立文件**：emit 返回 EmitEnd（PeerClosed = 对客户端写失败，含断传 shutdown 正常完成不计）→ handle 落 `<log>.closed.jsonl`（method=CLOSE + event=closed）——在传体弃置的可观察证据链：ezr 弃 body → reqwest FIN → ezr-proxy copy_bidirectional 退出 → fixture 写失败落行。**绝不可混入主请求日志**：既有套件以 range=None 行计数作判据（QA-HT-15 probes==2 族），CLOSE 行的 range=null/status=0 会污染全部行计数断言——「请求形态日志唯一事实来源」契约靠分文件保持字节不变。
+
+## D108 单流热切清理（20261211 cleaner 轮）
+- **死参数删除**：`run_single` 的 `_total: Option<u64>` 全仓零读取（下划线命名即未用证据），三调用点同步移除；行为零变化由 bin 1535P/0F + g_live 1101P/0F 背书。
+- **run_single 收口拆分**：尾部 `match end` 抽 `single_flow(&Hub, SingleEnd, Option<bool>) -> Flow`（Done/Stopped/Cancelled/Paused/Failed 四臂）；重发 Err 的 stopped/failed 判定抽 `reissue_end`——`break if` 内联形态改为函数返回，comp 8→5。
+- **重发应答分类抽 `reissue_rejection` + `status_fault`**：`reissue_rejection` 保网页/状态/文件变更三检查（comp 6），`status_fault` 保 429|503 Throttled 与其余 Status 两臂（comp 3）；`single_reissue` 主体只剩发请求与分类转译（comp 4）。新代码全部 CRAP ≤6（status_fault/reissue_rejection/reissue_end/single_flow 均 cov=1 → REG）。
+- **进度事件单源**：`single_progress_evt(hub)` 供 seg_to_flow 热回退与 single_reissue 共用（原两处手写 Evt::Progress，conns 锁 + single_pos 读重复）；两处均先 store single_pos 再 emit，语义等价。

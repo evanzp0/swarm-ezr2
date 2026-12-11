@@ -1616,3 +1616,10 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 - **自写 add 流程用例必须填保存目录**：open_add_dialog_via_cmd 后 tab×7 直奔 Cookies 会把保存到留在预填（任务落 <home>/Downloads）——「60s 文件未达」假失败实为目录错位；先 tab→clear_dir_prefill→type_text(save)→tab×6 再到 Cookies7。
 - **cookies+节流单流「假停滞」甄别**：detail_bytes 冻结 + fixture 恰 1 行请求 + 注册表 state=Completed/downloaded=total = 目录错位非引擎停滞——先核落盘路径与注册表终态再疑引擎。不可续传任务行百分比恒 ?%（size_known 判定），进度门控用 detail_bytes。
 - **AL 套件环境归因三连**：AL-01/02（BT 恶意 peer 观察窗）本环境复现 F → `git worktree add .work/tmp/ab-head HEAD` + 独立 target 构建（~2min）→ HEAD 同形 F = 环境受限非回归（libtorrent 2.1.3 同版；BT swarm 时序在本沙箱不可达判据窗），不放宽断言只登记。
+
+## D108 重发拒绝面与纯函数补测（20261211 cleaner 轮）
+- **重发拒绝面四臂单测**：`single_stream_reissue_rejections_fail_task` 以 `tests::support::stub_serve` 起罐头代理（canned 响应），四 case 循环各建独立源站与下载目录——web page（Content-Type: text/html）/ 429|503（Retry-After）/ 其余状态（418）/ 文件变更（ETag 变更）均断言 Evt::Failed 升级任务级失败；复用 `switch_endpoint_cmd` 触发 D108 热切。
+- **Cancel 命令臂单测**：`single_stream_cancel_command_is_cancelled` 在单流下载进度 >0 后发 TaskCmd::Cancel，断言 Evt::Cancelled；覆盖 run_single 的 Cancel 臂与 single_flow 的 Cancelled 臂（stop_cancel=Some(true)）。
+- **纯函数补测**：`retry_after_of_parses_http_date` 用 `httpdate::fmt_http_date` 构造未来时刻（手写 "Mon, 09 Feb 2098..." 会因星期失配 parse 失败），补 HTTP-date 解析臂；CRAP 7.35→5.00（comp 5，cov 1）。
+- **测试夹具单源**：`single_source(tag, total)` 返回 (dir, url, HitLog) 供同值热调/Cancel/拒绝面测试共用；`HitLog` 类型别名消 clippy type_complexity；`stub_serve` 复用替代自写 canned 服务器——CPD 261=261 与 HEAD 基线恒等（零新增克隆）。
+- **度量终态**：CRAP ACTIONABLE 104（本轮重测基线 106；-2 = run_single 8.07 + single_reissue 9.38 收敛；登记 103 的差 +1 属沙箱测量熵 ±1 注记，非新增可修点）；行覆盖 47411/49513=95.8%；变异点 flow.rs 82 / download.rs 152 / dialogs.rs 111（>100 两文件按沿袭判例登记，cleaner 不强拆）。
