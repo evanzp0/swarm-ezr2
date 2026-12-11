@@ -9,7 +9,7 @@ use reqwest::Response;
 use super::*;
 use crate::engine::fault::Error as Fault;
 
-pub(super) fn cookie_header_value(raw: &str) -> Option<String> {
+pub(crate) fn cookie_header_value(raw: &str) -> Option<String> {
     let joined = raw
         .split('\n')
         .map(str::trim)
@@ -47,7 +47,7 @@ pub(super) fn header_str(h: &HeaderMap, name: reqwest::header::HeaderName) -> Op
     h.get(name).and_then(|v| v.to_str().ok()).map(str::to_owned)
 }
 
-pub(super) fn parse_content_range(h: &HeaderMap) -> Result<(u64, u64, Option<u64>), Fault> {
+pub(crate) fn parse_content_range(h: &HeaderMap) -> Result<(u64, u64, Option<u64>), Fault> {
     let raw = h
         .get(CONTENT_RANGE)
         .and_then(|v| v.to_str().ok())

@@ -280,6 +280,10 @@ group_imports = "StdExternalCrate"
   永报未覆盖。行覆盖率与 CRAP 受限近似里这类行不可归零：判据为「`}` 行 + 所在 if-let 臂体行
   已覆盖」即幻影，不计入真实缺口，不为凑 cov=1.0 硬造测试（rust.md「受限近似」条款的
   llvm-cov 维度延伸）。
+- **钉版 nightly 的历史清单并非所有 dist 镜像都在架**：Aliyun rustup-dist 只有最新
+  channel 清单（stable 最快也不能装钉版 nightly，`toolchain install nightly-<日期>`
+  报 no release found）；USTC/TUNA 的 `dist/<日期>/channel-rust-nightly.toml` 在位。
+  镜像测速结论先按「当期目标资产是否在架」复核再选型——快 ≠ 可用。
 - **rustup-init 二进制落盘名必须恰为 `rustup-init`**：rustup-init 按自身程序名推断要创建的
   proxy 名（cargo/rustc/rustfmt…），文件名带前缀/点号（如 `.work-rustup-init`）会报
   `unknown proxy name: '…'` 直接拒绝运行——直链下载后重命名为标准名再执行。

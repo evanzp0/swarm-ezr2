@@ -13,6 +13,8 @@ mod download;
 mod sparse;
 
 use download::download;
+#[cfg(test)]
+pub(crate) use download::{cookie_header_value, parse_content_range};
 
 pub(crate) fn supervisor_max_redirects() -> usize {
     super::fault::MAX_REDIRECTS

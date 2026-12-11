@@ -30,6 +30,8 @@ mod writer;
 
 use flow::*;
 use headers::*;
+#[cfg(test)]
+pub(crate) use headers::{cookie_header_value, parse_content_range};
 use pace::*;
 use stop::*;
 use validate::*;

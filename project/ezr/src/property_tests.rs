@@ -3,13 +3,16 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use crossterm::event::KeyCode;
 use proptest::prelude::*;
 use ratatui::prelude::Rect;
+use reqwest::header::{HeaderMap, HeaderValue, CONTENT_RANGE};
 
 use crate::app::DialogKind;
 use crate::bt::bencode::{decode, decode_all, encode, BValue};
 use crate::bt::peer_id::session_peer_id;
 use crate::bt::pieces::PieceMap;
 use crate::bt::tracker::{bin_string, hex_lower, id20};
-use crate::engine::{parse_retry_after_header, HostsFile};
+use crate::engine::{
+    cookie_header_value, parse_content_range, parse_retry_after_header, HostsFile,
+};
 use crate::model::bt::{BtFile, PeerTransport, PeerTransports, TrackerUrl};
 use crate::model::checksum::{
     algo_index_exact_or_default, parse_companion_content, CHECKSUM_ALGOS,
@@ -2946,5 +2949,44 @@ proptest! {
             "空子树分母 0（渲染层空分母臂）"
         );
         prop_assert_eq!(dlg.bt_dir_selected_size("f0"), 0, "文件路径非目录前缀 → 0");
+    }
+}
+
+proptest! {
+    #[test]
+    fn prop_cookie_header_normalization_idempotent(
+        lines in prop::collection::vec("[^\r\n]{0,20}", 0..8),
+    ) {
+        let raw = lines.join("\n");
+        let once = cookie_header_value(&raw);
+        let twice = cookie_header_value(once.as_deref().unwrap_or(""));
+        prop_assert_eq!(&twice, &once, "Cookies 装配归一幂等（装配点单源，FR-05 请求级头）");
+        if let Some(v) = &once {
+            prop_assert!(!v.is_empty(), "Some 臂非空");
+            prop_assert!(
+                v.split("; ").all(|seg| !seg.trim().is_empty()),
+                "分段全非空（空行/空白行已被剔除）"
+            );
+        }
+    }
+
+    #[test]
+    fn prop_content_range_round_trip(
+        a in 0u64..(1u64 << 40),
+        span in 0u64..(1u64 << 40),
+        total in prop::option::of(0u64..(1u64 << 40)),
+    ) {
+        let b = a.saturating_add(span);
+        let raw = match total {
+            Some(t) => format!("bytes {a}-{b}/{t}"),
+            None => format!("bytes {a}-{b}/*"),
+        };
+        let mut h = HeaderMap::new();
+        h.insert(CONTENT_RANGE, HeaderValue::from_str(&raw).expect("合法头值"));
+        prop_assert_eq!(
+            parse_content_range(&h).expect("规范 Content-Range 必解析成功"),
+            (a, b, total),
+            "Content-Range 往返（分段恢复探测的解析契约）"
+        );
     }
 }

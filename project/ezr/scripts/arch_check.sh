@@ -2,7 +2,7 @@
 # arch_check.sh — EZR 自动化架构边界检查（six-pack/architect 交付）
 #
 # 依据 packs/_common/notes/rust.md「架构边界与适配器方向」条款的 grep 级方案：
-# 零依赖、可读、易维护，覆盖本项目十四条分层规则；CI 可作为 && 链一环集成。
+# 零依赖、可读、易维护，覆盖本项目二十条分层规则；CI 可作为 && 链一环集成。
 # （v1.3 后复核批次，architect 第二轮：新增规则 7/8，见 POSITIVE-CONTROL 尾注；
 # architect 第四轮：新增规则 11——model 纯同步逻辑护栏，阳性对照实测本轮会话；
 # architect v116：新增规则 12——ui 层 IO 框架导入禁令，阳性对照实测本轮会话；

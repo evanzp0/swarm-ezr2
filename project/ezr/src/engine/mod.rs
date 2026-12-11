@@ -17,6 +17,8 @@ use std::sync::Arc;
 pub(crate) use dns::HostsFile;
 #[cfg(test)]
 pub use error::parse_retry_after_header;
+#[cfg(test)]
+pub(crate) use supervisor::{cookie_header_value, parse_content_range};
 pub use supervisor::{BtSpec, BtTunables, TaskSpec, VerifySpec};
 pub(crate) use throttle::Throttle;
 #[cfg(test)]

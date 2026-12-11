@@ -976,3 +976,9 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - **度量工具**：cargo-llvm-cov 0.9.4、cargo-mutants 27.1.0 经 rsproxy sparse 源 cargo install（各约 1-2min）；PMD 7.30.0 经 ghfast.top 镜像下载 pmd-dist zip（135MB），解压后 chmod +x bin/pmd。
 - **CRAP 过滤口径**：cargo-llvm-cov 默认 ignore 正则排除 `tests|examples|benches` 目录与 `tests.rs`/`*_tests.rs` 文件（property_tests.rs 亦被排除）；复算须按该口径过滤 lcov，否则 ACTIONABLE 虚高（未过滤 112 vs 过滤 106/104）。
 - **插桩全量单测窗口**：直采管线（RUSTFLAGS=-C instrument-coverage + 直跑测试二进制 + llvm-profdata/llvm-cov export）全量 1535 单测约 449s，在 600s 调用窗内；一次 UI tick 测试（resume_download_shows_active_blocks_and_four_states）在插桩负载下偶发 FAIL，单跑 P + 全量复跑 P，属 flake 非回归。
+
+## 20261211 architect 轮环境追加
+- **镜像测速结论按"当期资产在架"复核**：Aliyun rustup-dist 镜像 stable 清单最快（9.4MB/s）但**无 dist/<date>/ 历史 nightly 清单**（钉版 nightly-2026-12-07 报 no release found）——钉版工具链换 USTC（dist/<date>/channel-rust-nightly.toml 在位）；快 ≠ 可用，安装前先探 `dist/<日期>/channel-rust-nightly.toml`。
+- **PMD 解包布局**：pmd-dist zip 解压得 `.tools/pmd-bin-7.30.0/`（顶层单目录，非 `.tools/pmd/` 二级）；`bin/pmd` 需 chmod +x（zip 不带执行位）。
+- **llvm-cov export 直采形态**：测试二进制落 `<cov-target>/debug/build/ezr/<hash>/out/ezr-<hash>`（build/ 三元组目录，不在 deps/）；`llvm-cov export <该二进制> --instr-profile=<profdata> --format=lcov` 单二进制直出全量 lcov（无需 --object，带 --object 指向不存在路径会 exit 1 零输出）；merge/export 用工具链 `lib/rustlib/x86_64-unknown-linux-gnu/bin/` 下的 llvm-profdata/llvm-cov（llvm-tools-preview 组件）。
+- **插桩窗口实测**：1537 单测插桩直跑 450s（600s 窗内，本轮无 flake——插桩 flake 是概率性非必然）。
