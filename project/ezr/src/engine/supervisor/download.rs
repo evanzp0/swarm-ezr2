@@ -746,26 +746,35 @@ enum SingleEnd {
     Failed(Fault),
 }
 
-async fn single_stream(hub: &Hub, mut body: Response, task_stop: &StopTok) -> SingleEnd {
+async fn single_stream(hub: &Hub, mut body: Response, task_stop: &StopTok, skip: u64) -> SingleEnd {
     hub.conn(1, |c| {
         c.start = 0;
         c.end = hub.size;
-        c.done = 0;
+        c.done = skip;
         c.activity = ConnActivity::Receiving;
     });
     let expected = body.content_length();
-    let mut pos = 0u64;
+    let mut pos = skip;
+    let mut to_skip = skip;
     let mut last_emit = Instant::now();
     loop {
         let next = tokio::select! {
             _ = stopped(task_stop) => return SingleEnd::Stopped(pos),
             n = body.chunk() => n,
         };
-        let chunk = match next {
+        let mut chunk = match next {
             Ok(Some(c)) => c,
             Ok(None) => break,
             Err(e) => return SingleEnd::Failed(Fault::from(e)),
         };
+        if to_skip > 0 {
+            let k = to_skip.min(chunk.len() as u64) as usize;
+            chunk = chunk.slice(k..);
+            to_skip -= k as u64;
+            if chunk.is_empty() {
+                continue;
+            }
+        }
         let paid = async {
             hub.task_dl.acquire(chunk.len() as u64).await;
             hub.global_dl.acquire(chunk.len() as u64).await;

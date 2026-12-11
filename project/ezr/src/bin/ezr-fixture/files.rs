@@ -40,6 +40,8 @@ pub fn gen_files(root: &Path) -> std::io::Result<()> {
     put("one-m.bin", 1024 * 1024, false)?;
     put("half-m.bin", 512 * 1024, false)?;
     put("ten-m.bin", 10 * 1024 * 1024, false)?;
+    put("chunked-8m.bin", 8 * 1024 * 1024, false)?;
+    put("norange-8m.bin", 8 * 1024 * 1024, false)?;
     put("small.bin", 1024, false)?;
     put("big-100m.bin", 100 * 1024 * 1024, true)?;
     put("streamy.bin", 4 * 1024 * 1024, false)?;

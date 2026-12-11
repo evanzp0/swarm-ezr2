@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
 """suite_http_turbo.py — QA 套件 · 13-http-turbo HTTP 引擎 MDM 完全移植（期号 05）。
 
-对应规程：project/qa/13-http-turbo-qa.md（v1.3 重写 + v1.66/v1.67 同步）+
-project/features/13-http-turbo.feature v1.67。20 个可执行场景；12/13b 退役留空记 S
-（D91/D95）。端到端 UI 层验证：TUI 可观察状态 + fixture 请求日志（请求形态断言的
+对应规程：project/qa/13-http-turbo-qa.md（v1.3 重写 + v1.66/v1.67/v1.7 同步）+
+project/features/13-http-turbo.feature v1.7。23 场景全可执行（v1.7 同步轮 QA-HT-12/13b
+恢复重填 + QA-HT-21 新增，D108/D109——原 D91/D95 退役裁决不变，退役留空 slot 按现行
+引擎语义承载）。端到端 UI 层验证：TUI 可观察状态 + fixture 请求日志（请求形态断言的
 唯一事实来源）+ 磁盘产物（part 名义/du/字节完整性）+ kill -9 驱动；不使用项目内部 API。
+
+v1.7 本套件驱动的 fixture 能力扩展（qa/13 环境前置授权，落 ezr-fixture）：文件名前缀
+模式（chunked- → 无 Content-Length chunked、norange- → 一律 200 全量忽略 Range）、
+同 URL 运行期模式切换（<root>/<name>.norange marker 文件按请求即时生效）、连接关闭
+事件行（method=CLOSE + event=closed——客户端在传体弃置的可观察证据，QA-HT-21 判据）、
+双 HTTP 代理（ezr-proxy pa/pb 独立启停与 JSONL 请求日志，01-throttle-proxy 能力族复用）。
 
 本套件驱动的 fixture 能力扩展（qa/13 环境前置「在 01-download-engine-qa 既有能力上
 新增/修订」授权，落 ezr-fixture）：?stall_ms= 体延迟应答（headers 即发、body 延后）、
@@ -28,7 +35,9 @@ import time
 from harness import (
     Env, EzrApp, SkipCase, Suite, add_task_via_dialog, assert_file_content,
     assert_in, assert_not_in, clear_dir_prefill, conns_badge, detail_bytes,
-    detail_text, expected_content, select_completed, task_pct, wait_file_size,
+    detail_text, expected_content, file_bytes, open_add_dialog_via_cmd,
+    proxy_reqs, select_completed, start_proxy, stop_proxy, task_pct,
+    wait_file_size,
 )
 
 TEN_M = 10_000_000
@@ -55,6 +64,7 @@ def ht_gen(root: str) -> None:
         "retry-429.bin": 4_000_000,
         "shed-20m.bin": 20_000_000,
         "hostcap-8m.bin": EIGHT_M,
+        "chunked-8m.bin": EIGHT_M,
     }
     for name, size in family.items():
         p = os.path.join(root, name)
@@ -79,6 +89,17 @@ def ht_gen(root: str) -> None:
 
 def rows_for(fixture, sub: str) -> list[dict]:
     return [r for r in fixture.requests() if sub in r["path"]]
+
+
+def pa_http_rows(handle: dict) -> list[dict]:
+    """代理 JSONL 日志中的 http 转发行（kind=http；qa/13 QA-HT-21 判据）。"""
+    return [r for r in proxy_reqs(handle)
+            if r.get("kind") == "http" and "norange-8m.bin" in r.get("target", "")]
+
+
+def closed_rows(env: Env) -> list[dict]:
+    """fixture 关闭事件日志行（独立文件，v1.7 新能力：在传体弃置可观察证据）。"""
+    return [r for r in env.fixture.closed_requests() if r.get("event") == "closed"]
 
 
 def closed_ranges(rows: list[dict]) -> list[tuple[int, int, int]]:
@@ -197,7 +218,8 @@ class HttpTurboSuite(Suite):
 
     def run(self) -> list:
         seq = ["01", "02", "03", "04", "05", "06", "07", "08", "08b", "09", "10",
-               "11", "12", "13", "13b", "14", "15", "16", "17", "18", "19", "20"]
+               "11", "12", "13", "13b", "14", "15", "16", "17", "18", "19", "20",
+               "21"]
         for s in seq:
             getattr(self, f"_case_{s.replace('-', '_')}")()
         return self.results
@@ -224,6 +246,28 @@ class HttpTurboSuite(Suite):
     def _completed_count(app: EzrApp) -> int:
         m = re.search(r"已完成 \((\d+)\)", app.text())
         return int(m.group(1)) if m else 0
+
+    def _wait_bytes_at_least(self, app: EzrApp, floor: int, timeout: float) -> None:
+        """轮询泵 + 详情已收字节门控（≥ floor 即返回，超时断言）。"""
+        deadline = time.time() + timeout
+        got = 0.0
+        while time.time() < deadline:
+            app.pump(0.2)
+            got = detail_bytes(app)
+            if got >= floor:
+                return
+        raise AssertionError(f"{timeout}s 内已收字节未达 {floor}（实测 {got}）")
+
+    def _wait_pct_at_least(self, app: EzrApp, floor: float, timeout: float) -> float:
+        """轮询泵 + 任务行百分比门控（≥ floor 即返回实测值，超时断言）。"""
+        deadline = time.time() + timeout
+        pct = None
+        while time.time() < deadline:
+            app.pump(0.2)
+            pct = task_pct(app)
+            if pct is not None and pct >= floor:
+                return pct
+        raise AssertionError(f"{timeout}s 内任务进度未达 {floor}%（实测 {pct}）")
 
     def _assert_final_ranges(self, env: Env, sub: str) -> list[tuple[int, int, int]]:
         rows = rows_for(env.fixture, sub)
@@ -772,10 +816,44 @@ class HttpTurboSuite(Suite):
         return int(v) if isinstance(v, (int, float)) else 0
 
     def _case_12(self):
-        """QA-HT-12【退役，留空不重排】blocks 回退开关旧行为（v1.63/族A，D91）。"""
-        self.skip("QA-HT-12",
-                  "D91/D95 退役：blocks 引擎退役、v1.3 MDM 移植后引擎单形态；"
-                  "场景 12 留空不重排，无可执行步骤（qa/13 注记口径）")
+        """QA-HT-12 无长度单流下载与暂停重启（无 Content-Length 臂，FR-05-12/D109①）。
+
+        chunked-8m.bin（chunked 编码、无 Content-Length）→ 引擎单流顺序下载：
+        全程恰 1 条连接、无 Range 头、无分段请求、无台账；≥2 MB 暂停（part 保留）；
+        继续后从头重新下载（新完整 GET、无 Range 头）——无台账不续传（D96⑤）。
+        """
+        @self.case("QA-HT-12")
+        def go(env: Env):
+            app = EzrApp(env.home, save_dir=env.save_dir)
+            self._cur_app = app
+            try:
+                add_task_via_dialog(
+                    app, env, env.fixture.url("chunked-8m.bin?speed=1500000"))
+                assert app.wait_for("下载中", 10)
+                self._wait_bytes_at_least(app, 2_000_000, 30)
+                app.send("space")
+                assert app.wait_for("已暂停", 8), "Space 应暂停（≥2 MB）"
+                part = part_path(env, "chunked-8m.bin")
+                got = file_bytes(part)
+                assert got is not None and got >= 2_000_000, \
+                    f"暂停后 part 保留已收字节: {got}"
+                assert not os.path.exists(
+                    os.path.join(env.save_dir, "chunked-8m.bin.ezr")), \
+                    "无长度任务不应有 sidecar 台账"
+                pre = len(rows_for(env.fixture, "chunked-8m.bin"))
+                assert pre == 1, f"无长度臂首连应恰 1 条完整 GET: {pre}"
+                app.send("space")
+                assert app.wait_for("下载中", 10), "Space 应继续（从头重新下载）"
+                self._wait_done(app, env.save_dir, "chunked-8m.bin", EIGHT_M, 90)
+                rows = rows_for(env.fixture, "chunked-8m.bin")
+                probes = [r for r in rows if r["range"] is None]
+                assert len(probes) == 2, \
+                    f"暂停重启后应恰 2 条完整 GET（首连 + 从头）: {len(probes)}"
+                assert all(r["range"] is None for r in rows), \
+                    "无长度臂不应出现分段请求"
+            finally:
+                app.graceful_quit()
+            assert_file_content(os.path.join(env.save_dir, "chunked-8m.bin"), EIGHT_M)
 
     def _case_13(self):
         """QA-HT-13 config 键面严格校验（min_split_kib 域 + 五退役键拒绝，D97①/D91）。"""
@@ -816,10 +894,53 @@ class HttpTurboSuite(Suite):
                     app.close()
 
     def _case_13b(self):
-        """QA-HT-13b【退役，留空不重排】调度模式烘焙（D91；语义归 QA-RC-07）。"""
-        self.skip("QA-HT-13b",
-                  "D91 退役：scheduler 键退役失去 premise，场景 13b 留空不重排；"
-                  "B 类快照键语义由 QA-RC-07（http_concurrency/min_split_kib/max_retries）承载")
+        """QA-HT-13b 恢复遇服务器不再支持 Range（不可保收口 → 删台账单流重启，D109②）。
+
+        eight-m.bin 支持 Range 下载至 ≥30% 暂停（台账存在）→ fixture 同 URL 运行期
+        切换忽略 Range 模式（<name>.norange marker，v1.7 新能力）→ 继续：恢复段
+        请求 200（Range 证据失效）→ NO 学习 toast → 台账删除 + 新完整 GET 从头
+        下载（FR-05-12 收口第二分支对恢复路径适用，v1.66 单测追认）。
+        """
+        @self.case("QA-HT-13b")
+        def go(env: Env):
+            app = EzrApp(env.home, save_dir=env.save_dir)
+            self._cur_app = app
+            try:
+                add_task_via_dialog(
+                    app, env, env.fixture.url("eight-m.bin?speed=1000000"))
+                assert app.wait_for("下载中", 10)
+                self._wait_pct_at_least(app, 30.0, 30)
+                app.send("space")
+                assert app.wait_for("已暂停", 8), "Space 应暂停（≥30%）"
+                sidecar = os.path.join(env.save_dir, "eight-m.bin.ezr")
+                assert os.path.exists(sidecar), "暂停后台账存在（台账承载续传）"
+                with open(os.path.join(env.fixture_root, "eight-m.bin.norange"), "wb"):
+                    pass
+                n_pre = len(rows_for(env.fixture, "eight-m.bin"))
+                app.send("space")
+                assert app.wait_for("服务器不支持断点续传", 15), \
+                    "恢复段 200 → Range 学习态转 NO（NO 首学触发点 toast）"
+                deadline = time.time() + 12
+                while time.time() < deadline and os.path.exists(sidecar):
+                    app.pump(0.2)
+                assert not os.path.exists(sidecar), \
+                    "探测流不可保收口后台账删除（单流重启）"
+                self._wait_done(app, env.save_dir, "eight-m.bin", EIGHT_M, 90)
+                rows = sorted(rows_for(env.fixture, "eight-m.bin"),
+                              key=lambda r: int(r["ts"]))
+                post = rows[n_pre:]
+                range_200 = [r for r in post if r["range"] is not None
+                             and r.get("status") == 200]
+                assert range_200, \
+                    f"恢复段请求应收到 200（Range 证据失效）: {[(r['range'], r.get('status')) for r in post]}"
+                fresh_gets = [r for r in post if r["range"] is None]
+                assert len(fresh_gets) >= 1, \
+                    "台账删除后应有新的完整 GET（单流重启，无 Range 头）"
+                assert all(r["range"] is None or r.get("status") == 200
+                           for r in post), "恢复相位不应出现 206（同 URL 已切忽略 Range）"
+            finally:
+                app.graceful_quit()
+            assert_file_content(os.path.join(env.save_dir, "eight-m.bin"), EIGHT_M)
 
     def _case_14(self):
         """QA-HT-14 断点续传（封闭区间 + 覆叠重取 + 平铺台账继续）。"""
@@ -1105,6 +1226,134 @@ class HttpTurboSuite(Suite):
             leftovers = [n for n in os.listdir(env.save_dir)
                          if n.endswith((".downloading", ".ezr"))]
             assert not leftovers, f"目标位置不应产生 part/台账文件: {leftovers}"
+
+    def _case_21(self):
+        """QA-HT-21 单流降级端点热切感知（在传流弃旧换新 + 跳过已落盘前缀，D108）。
+
+        双 HTTP 代理 fixture（pa/pb 独立启停与请求日志）：norange-8m.bin 经 pa
+        降级单流（探测流吸收收口）且进度 ≥30% → m 改代理 pb 确定 → 在传响应体
+        弃置（fixture closed 事件行 + pa 请求止增）、pb 收到无 Range 头的完整 GET
+        （D108 重发形态）、跳过已落盘前缀续写（进度单调不减、全程下载中、连接行 1
+        经「正在连接...」回「正在接收数据...」）、最终完成字节完整。
+        """
+        @self.case("QA-HT-21")
+        def go(env: Env):
+            pa = start_proxy(env, "pa", self._next_port())
+            pb = start_proxy(env, "pb", self._next_port())
+            try:
+                env.write_config(
+                    '[common]\n\n[[common.proxy]]\nname = "pa"\ntype = "http"\n'
+                    f'ip = "127.0.0.1"\nport = {pa["port"]}\n'
+                    '[[common.proxy]]\nname = "pb"\ntype = "http"\n'
+                    f'ip = "127.0.0.1"\nport = {pb["port"]}\n')
+                app = EzrApp(env.home, save_dir=env.save_dir)
+                self._cur_app = app
+                try:
+                    url = env.fixture.url("norange-8m.bin?speed=400000")
+                    open_add_dialog_via_cmd(app, url)
+                    app.send("tab")
+                    clear_dir_prefill(app)
+                    app.type_text(env.save_dir)
+                    app.send(*(["tab"] * 5))  # 保存到1→并发2→限速3→校验4→校验码5→代理6
+                    app.send("enter")
+                    assert app.wait_for("选择代理", 3), "代理下拉未展开"
+                    app.send("home")
+                    app.send("down")          # 直连 → pa（配置序第 1）
+                    app.send("enter")
+                    app.pump(0.2)
+                    app.send(*(["tab"] * 2))  # 代理6 → Cookies7 → 立即下载8（D111）
+                    app.send("enter")
+                    assert app.wait_for("下载中", 10), "任务应开始下载（经 pa）"
+                    assert app.wait_for("服务器不支持断点续传", 12), \
+                        "norange 服务器应触发单流降级 toast（NO 首学）"
+                    # 不可续传任务行百分比恒 ?%（size_known 判定）——进度门控
+                    # 与单调不减判据均以任务详情已收字节承载（qa/13 QA-HT-21）
+                    self._wait_bytes_at_least(app, 2_400_000, 45)
+                    pa_pre = pa_http_rows(pa)
+                    closed_pre = closed_rows(env)
+                    # 修改任务代理 pa → pb（热切确定）
+                    app.send("m")
+                    assert app.wait_for("修改任务", 3), "修改对话框未打开"
+                    app.send(*(["tab"] * 4))  # 并发0→限速1→校验2→校验码3→代理4
+                    app.send("enter")
+                    assert app.wait_for("选择代理", 3), "修改框代理下拉未展开"
+                    app.send("home")
+                    app.send(*(["down"] * 2))  # 直连 → pa → pb
+                    app.send("enter")
+                    app.pump(0.2)
+                    app.send(*(["tab"] * 2))  # 代理4 → Cookies5 → 确定6（D111 八站）
+                    app.send("enter")
+                    assert app.wait_for("任务参数已更新", 6), "代理热切应立即生效"
+                    # 观测窗：pb 收到重发完整 GET；pa 请求止增；详情进度单调；不暂停
+                    final = os.path.join(env.save_dir, "norange-8m.bin")
+                    deadline = time.time() + 180
+                    samples: list[float] = []
+                    completed = False
+                    seen_connecting = False
+                    seen_receiving_after = False
+                    conn_rows: set[int] = set()
+                    while time.time() < deadline:
+                        app.pump(0.2)
+                        if os.path.exists(final) \
+                                and os.path.getsize(final) == EIGHT_M:
+                            completed = True
+                            break
+                        b = detail_bytes(app)
+                        if b <= 0 and samples and samples[-1] > 0:
+                            completed = True
+                            break
+                        samples.append(b)
+                        text = app.text()
+                        assert "已失败" not in text, "热切全程不应失败"
+                        assert "已暂停" not in text, "热切全程不应暂停"
+                        if "正在连接..." in text:
+                            seen_connecting = True
+                        if seen_connecting and "正在接收数据..." in text:
+                            seen_receiving_after = True
+                        badge = conns_badge(app)
+                        if badge is not None:
+                            conn_rows.add(badge[0])
+                    assert completed, "热切后任务应完成（180s 窗）"
+                    assert seen_connecting, \
+                        "热切重发期信息列应经「正在连接...」（D108/D99②）"
+                    assert seen_receiving_after, \
+                        "重发应答回到「正在接收数据...」（D108/D99②）"
+                    assert conn_rows <= {1}, \
+                        f"连接行 1 应保持（不应收缩回补）: {sorted(conn_rows)}"
+                    drops = [(a, b) for a, b in zip(samples, samples[1:]) if b < a - 1e-9]
+                    assert not drops, f"热切期任务详情进度应单调不减（D108）: {drops[:4]}"
+                    self._wait_done(app, env.save_dir, "norange-8m.bin", EIGHT_M, 30)
+                    pb_rows = pa_http_rows(pb)
+                    assert len(pb_rows) == 1, \
+                        f"pb 应恰收 1 条重发完整 GET: {[(r['kind'], r['target']) for r in proxy_reqs(pb)]}"
+                    pa_post = pa_http_rows(pa)
+                    assert len(pa_post) == len(pa_pre), \
+                        f"热切后 pa 请求应止增（{len(pa_pre)} → {len(pa_post)}）"
+                    closed_all = closed_rows(env)
+                    fresh = [r for r in closed_all if r not in closed_pre]
+                    assert fresh, \
+                        "热切弃置在传体应产生新的 fixture closed 事件行"
+                finally:
+                    app.graceful_quit()
+                assert_file_content(os.path.join(env.save_dir, "norange-8m.bin"), EIGHT_M)
+            finally:
+                stop_proxy(pa)
+                stop_proxy(pb)
+            # 重发形态证据（fixture 日志唯一事实来源）：pb 段完整 GET 无 Range 头；
+            # closed 事件行时序落在热切后（≥ 最后一条 pa 相位请求行）。
+            fixture_rows = sorted(rows_for(env.fixture, "norange-8m.bin"),
+                                  key=lambda r: int(r["ts"]))
+            pb_ts = int(pa_http_rows(pb)[0]["ts"])
+            gets = [r for r in fixture_rows if r["range"] is None
+                    and int(r["ts"]) >= pb_ts - 1000]
+            assert gets, "fixture 日志应有热切后的完整 GET 行（经 pb）"
+            assert all(r["range"] is None for r in gets), \
+                f"重发形态 = 完整 GET（无 Range 头）: {[(r['range']) for r in gets]}"
+            pa_ts_last = max(int(r["ts"]) for r in pa_http_rows(pa))
+            hot_closed = [r for r in closed_all
+                          if int(r["ts"]) >= pa_ts_last]
+            assert hot_closed, \
+                "closed 事件行应落在热切时点（≥ 最后一条 pa 相位请求）"
 
 
 if __name__ == "__main__":

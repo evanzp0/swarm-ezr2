@@ -963,3 +963,10 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - 磁盘三阶段：全量回归 + clippy + 套件批跑后盘余 1.8-2.4G；CRAP 插桩构建（隔离
   cov-target ~2.2G）与 release 构建（~0.6G）先后复用同盘——度量完成后即删 cov-target
   再建 release，避免双巨物并存。
+
+## 20261210 coder 轮环境重建（新沙箱）
+- **rustup 镜像测速与钉版**：rsproxy 全链路最快（14.7MB/s vs 官方 133KB/s，USTC/TUNA/SJTU 404）；钉版安装 `rustup toolchain install nightly-2026-12-07 --profile minimal -c rustfmt -c clippy -c llvm-tools-preview`（组件必须逐个 -c 传参，逗号合并被拒）；RUSTUP_DIST_SERVER=顶层域 https://rsproxy.cn、UPDATE_ROOT=https://rsproxy.cn/rustup。PATH 注入不跨调用持久：每个调用先 `export PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH"`。
+- **babashka 资产形态漂移**：v1.12.196 资产 = babashka-1.12.196-linux-amd64-static.tar.gz（.tar.xz 形态 404）——发行资产名先取 tag 资产清单页确认再下载；ghfast.top 镜像可用。
+- **APS 仓**：clone 到 .tools/Acceptance-Pipeline-Specification（bb 任务须入仓目录调用）。
+- **QA 依赖四件**：pyte、wcwidth、torf、libtorrent（2.1.3 wheel 直装）、bencodepy（anti_leech 套件依赖，缺则全家 EXC ModuleNotFoundError）——aliyun PyPI 镜像。
+- **磁盘**：多轮构建+全电池后 target 膨胀至 8.3G（余 1.1G 触 1.5G 门槛）——`rm -rf target/debug/incremental` 单项回收 ~1G；BT/长套件与全量单测分调用跑（600s 工具窗上限，双套件串联必被杀）。

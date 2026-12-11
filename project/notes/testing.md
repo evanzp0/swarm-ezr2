@@ -1606,3 +1606,13 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
   （下载中/校验中/已完成页签计数），终态细节由完成落盘探测收口。
 - **做种态任务行不可见**：任务完成后移入已完成页签，当前页签无行——`wait_for("做种中")`
   必超时。处置：锚页签计数「已完成 (N)」（UI 计数器为跨页签常驻文本）。
+
+## Cookies/D118/热切 runner 面（20261210 coder 遗留清理轮）
+- **几何读数必须走 buffer 单元格**：pyte display 串对 CJK 宽字符串列位漂移（添加框标题行 display 宽 69 vs buffer 74 实录——5 个全角字符各吞 1 列）；`_cells(app, y) = buffer[y][x].data` 逐格读，╭/╮/╯ 角标与盒内内容全部按 buffer 列空间断言（notes 既定「右栏 buffer 列空间读取」纪律的全屏推广）。
+- **D118 小盒滚动条 E2E 几何**：垂直滚动条画在盒右框列（Bar::paint fixed = panel.x+width−1 = ╮ 列，非 ╮−1——↑/│/║/↓ 直接覆绘边框列）；键入第 5 行后 follow 使视口=view 1（首行 l2，断言前先读实际视口）；track_len=2 时 thumb 在 view=0 居轨道首行（track_origin=head+1），可观察交互三态 = 箭头点击 / thumb 下方轨行点击（上方行点击=view 0 无变化不可断言）/ thumb 按住下移 1 行拖拽。
+- **ALT+ENTER 注入**：单次写入 `b"\x1b\r"`（同帧到达示 Alt 修饰）；拆两次写会被 crossterm 解析为 Esc+Enter（Esc 关框）。64 行上限断言 = 一次 bracketed paste 64 行 + ALT+ENTER 一次（逐行键入 63 次换行不可取）。
+- **D114 落库归一是钦定规格**：注册表 cookies = 各行 trim、去空行、"; " 连接单串（features/01 场景 23 Gherkin 钦定）——产品存原文属偏离（旧单测 add_confirm_stores_raw_cookies 锁的是错语义），修复面 = 确认点 normalize_cookies（add/modify 两路 + ezr-demo 同构镜像）+ 旧测试翻转 + 引擎 identity_get 归一保持（幂等）。多行输入框 text() 原文往返是输入层语义，与落库归一分层不冲突。
+- **已完成任务 m 禁入**（toast「已完成任务不可修改」，既有裁决）→ D115 重启回读面用暂停任务承载：同任务 Space 暂停 → Q 重启 → m 回显（规格意图=任务保持可修改态；Gherkin 占位 URL fixture.local 不可解析即此意图）。
+- **自写 add 流程用例必须填保存目录**：open_add_dialog_via_cmd 后 tab×7 直奔 Cookies 会把保存到留在预填（任务落 <home>/Downloads）——「60s 文件未达」假失败实为目录错位；先 tab→clear_dir_prefill→type_text(save)→tab×6 再到 Cookies7。
+- **cookies+节流单流「假停滞」甄别**：detail_bytes 冻结 + fixture 恰 1 行请求 + 注册表 state=Completed/downloaded=total = 目录错位非引擎停滞——先核落盘路径与注册表终态再疑引擎。不可续传任务行百分比恒 ?%（size_known 判定），进度门控用 detail_bytes。
+- **AL 套件环境归因三连**：AL-01/02（BT 恶意 peer 观察窗）本环境复现 F → `git worktree add .work/tmp/ab-head HEAD` + 独立 target 构建（~2min）→ HEAD 同形 F = 环境受限非回归（libtorrent 2.1.3 同版；BT swarm 时序在本沙箱不可达判据窗），不放宽断言只登记。

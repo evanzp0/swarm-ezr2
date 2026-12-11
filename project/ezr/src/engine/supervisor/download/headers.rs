@@ -32,12 +32,10 @@ pub(super) fn identity_get(
         .get(url)
         .header(ACCEPT_ENCODING, "identity")
         .header("User-Agent", USER_AGENT);
-    if let Some(v) =
-        cookie_header_value(cookies).and_then(|s| reqwest::header::HeaderValue::from_str(&s).ok())
+    match cookie_header_value(cookies).and_then(|s| reqwest::header::HeaderValue::from_str(&s).ok())
     {
-        req.header(COOKIE, v)
-    } else {
-        req
+        Some(v) => req.header(COOKIE, v),
+        None => req,
     }
 }
 

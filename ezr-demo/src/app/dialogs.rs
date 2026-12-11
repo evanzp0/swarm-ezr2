@@ -24,6 +24,14 @@ fn demo_bt_trackers() -> Vec<String> {
 /// 线上 Cookie 头归一在引擎装配点完成（产品端 identity_get 同口径）。
 /// 存储值 → 多行缓冲预填（FR-01-120/D115 修订：存储值为原文，按 \n 分行回显；
 /// 空串 = 空缓冲）
+pub(crate) fn normalize_cookies(text: &str) -> String {
+    text.split('\n')
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
 pub(crate) fn cookies_buf(text: &str) -> MultiLineBuf {
     let mut b = MultiLineBuf::new();
     if !text.is_empty() {
@@ -274,7 +282,7 @@ impl App {
         let down_raw = d.down_limit.value.trim().to_string();
         let ck_raw = d.ck_value.value.trim().to_string();
         let ck_type = d.ck_type;
-        let cookies_val = d.cookies.text();
+        let cookies_val = normalize_cookies(&d.cookies.text());
         let proxy_sel = d.proxy_sel.min(self.proxy_options.len().saturating_sub(1));
         let proxy = self.proxy_options[proxy_sel].clone();
 
@@ -363,7 +371,7 @@ impl App {
         let down_raw = d.down_limit.value.trim().to_string();
         let ck_raw = d.ck_value.value.trim().to_string();
         let ck_type = d.ck_type;
-        let cookies_val = d.cookies.text();
+        let cookies_val = normalize_cookies(&d.cookies.text());
 
         let proxy_sel = d.proxy_sel.min(self.proxy_options.len() - 1);
 

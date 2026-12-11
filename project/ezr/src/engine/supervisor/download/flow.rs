@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use reqwest::header::RANGE;
+use reqwest::header::{HeaderMap, ETAG, LAST_MODIFIED, RANGE};
 use reqwest::Response;
 use tokio::sync::{mpsc, watch, Notify};
 
@@ -205,6 +205,27 @@ pub(super) async fn seg_to_flow(
             stop_flow(Some(stop), downloaded, snapshot, &hub.sc_path)
         }
         (Err(Fault::NoRanges), None) if allow_fallback => {
+            let reroute_hot = hub.reroute_guard_hot();
+            if reroute_hot {
+                hub.single_pos.store(downloaded, Ordering::Relaxed);
+                hub.conn(1, |c| {
+                    c.start = 0;
+                    c.end = hub.size;
+                    c.done = downloaded;
+                    c.activity = ConnActivity::Connecting;
+                });
+                let conns = hub.conns.lock().expect("conns 锁").clone();
+                let _ = emit(
+                    &hub.evt,
+                    Evt::Progress {
+                        id: hub.id,
+                        downloaded,
+                        conns,
+                        segments: Vec::new(),
+                    },
+                )
+                .await;
+            }
             *hub.planner.lock().expect("planner 锁") = None;
             hub.conns.lock().expect("conns 锁").clear();
             let _ = Sidecar::remove(&hub.sc_path);
@@ -218,7 +239,16 @@ pub(super) async fn seg_to_flow(
             )
             .await
             {
-                Ok(((resp, _probe_ep), _)) => run_single(launch, hub, resp, Some(total)).await,
+                Ok(((resp, _probe_ep), _)) => {
+                    if reroute_hot && downloaded > 0 {
+                        let head = resp.headers().clone();
+                        let len = resp.content_length();
+                        if single_reissue_changed(&hub, &head, len) {
+                            return Flow::Failed(to_failure(&Fault::FileChanged), true, None);
+                        }
+                    }
+                    run_single(launch, hub, resp, Some(total)).await
+                }
                 Err(e) => {
                     let snapshot = hub.sidecar_snapshot();
                     let _ = save_sidecar(&hub, &snapshot).await;
@@ -399,7 +429,9 @@ pub(super) async fn run_single(
     body: Response,
     _total: Option<u64>,
 ) -> Flow {
-    let mut fut = pin!(single_stream(&hub, body, &launch.task_stop));
+    let mut body_ep = hub.ep_snapshot();
+    let skip0 = hub.single_pos.load(Ordering::Relaxed);
+    let mut fut = pin!(single_stream(&hub, body, &launch.task_stop, skip0));
     let mut stop_cancel: Option<bool> = None;
     let end = loop {
         tokio::select! {
@@ -407,6 +439,23 @@ pub(super) async fn run_single(
             cmd = launch.cmd_rx.recv() => match cmd {
                 Some(TaskCmd::Reconfigure { concurrency, endpoint, max_download_speed }) => {
                     launch.tuners.apply(concurrency, endpoint, max_download_speed);
+                    if hub.ep_snapshot() != body_ep {
+                        body_ep = hub.ep_snapshot();
+                        match single_reissue(&hub, &launch.task_stop).await {
+                            Ok(resp) => {
+                                let skip = hub.single_pos.load(Ordering::Relaxed);
+                                fut.set(single_stream(&hub, resp, &launch.task_stop, skip));
+                            }
+                            Err(e) => {
+                                let pos = hub.single_pos.load(Ordering::Relaxed);
+                                break if launch.task_stop.stopped() {
+                                    SingleEnd::Stopped(pos)
+                                } else {
+                                    SingleEnd::Failed(e)
+                                };
+                            }
+                        }
+                    }
                 }
                 Some(TaskCmd::Pause) => {
                     stop_cancel = Some(false);
@@ -435,6 +484,53 @@ pub(super) async fn run_single(
             None,
         ),
     }
+}
+
+async fn single_reissue(hub: &Hub, task_stop: &StopTok) -> Result<Response, Fault> {
+    hub.conn(1, |c| c.activity = ConnActivity::Connecting);
+    let conns = hub.conns.lock().expect("conns 锁").clone();
+    let _ = emit(
+        &hub.evt,
+        Evt::Progress {
+            id: hub.id,
+            downloaded: hub.single_pos.load(Ordering::Relaxed),
+            conns,
+            segments: Vec::new(),
+        },
+    )
+    .await;
+    let client = hub.client();
+    let req = identity_get(&client, &hub.url, &hub.cookies);
+    let resp = cancellable(task_stop, req.send()).await??;
+    let head = resp.headers().clone();
+    let status = resp.status();
+    if status.is_success() && !hub.web_page_ok && is_web_page(&head) {
+        return Err(Fault::GotWebPage);
+    }
+    if !status.is_success() {
+        return match status.as_u16() {
+            429 | 503 => Err(Fault::Throttled(status, retry_after_of(&head))),
+            _ => Err(Fault::Status(status)),
+        };
+    }
+    if single_reissue_changed(hub, &head, resp.content_length()) {
+        return Err(Fault::FileChanged);
+    }
+    Ok(resp)
+}
+
+fn single_reissue_changed(hub: &Hub, h: &HeaderMap, len: Option<u64>) -> bool {
+    if hub.size > 0 && len.is_some_and(|l| l != hub.size) {
+        return true;
+    }
+    let v = hub.validators.lock().expect("validators 锁");
+    let theirs = [
+        header_str(h, ETAG).zip(v.etag.clone()),
+        header_str(h, LAST_MODIFIED).zip(v.last_modified.clone()),
+    ];
+    theirs
+        .into_iter()
+        .any(|pair| pair.is_some_and(|(t, ours)| t != ours))
 }
 
 pub(super) async fn resume(launch: &mut Launch) -> Option<Flow> {

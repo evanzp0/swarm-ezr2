@@ -64,21 +64,30 @@ pub fn read_request<R: Read>(stream: &mut BufReader<R>) -> std::io::Result<Optio
 
 pub struct AccessLog {
     pub(crate) file: Option<std::sync::Mutex<std::fs::File>>,
+    pub(crate) closed_file: Option<std::sync::Mutex<std::fs::File>>,
 }
 
 impl AccessLog {
     pub fn open(path: Option<&str>) -> AccessLog {
-        AccessLog {
-            file: path.map(|p| {
-                std::sync::Mutex::new(
-                    std::fs::OpenOptions::new()
-                        .create(true)
-                        .append(true)
-                        .open(p)
-                        .expect("打开日志失败"),
-                )
-            }),
-        }
+        let file = path.map(|p| {
+            std::sync::Mutex::new(
+                std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(p)
+                    .expect("打开日志失败"),
+            )
+        });
+        let closed_file = path.map(|p| {
+            std::sync::Mutex::new(
+                std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(format!("{p}.closed.jsonl"))
+                    .expect("打开关闭事件日志失败"),
+            )
+        });
+        AccessLog { file, closed_file }
     }
 
     pub fn log(
@@ -89,18 +98,38 @@ impl AccessLog {
         ae: Option<&str>,
         status: u16,
     ) {
+        self.write(&format!(
+            "{{\"ts\":{},\"method\":\"{method}\",\"path\":\"{path}\",\"range\":{},\"accept_encoding\":{},\"status\":{status}}}\n",
+            Self::ts(),
+            range.map_or("null".to_string(), |r| format!("\"{r}\"")),
+            ae.map_or("null".to_string(), |r| format!("\"{r}\"")),
+        ));
+    }
+
+    pub fn log_closed(&self, path: &str) {
+        self.write_closed(&format!(
+            "{{\"ts\":{},\"method\":\"CLOSE\",\"path\":\"{path}\",\"range\":null,\"accept_encoding\":null,\"status\":0,\"event\":\"closed\"}}\n",
+            Self::ts(),
+        ));
+    }
+
+    fn write(&self, line: &str) {
         if let Some(f) = &self.file {
-            let ts = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_millis())
-                .unwrap_or(0);
-            let line = format!(
-                "{{\"ts\":{ts},\"method\":\"{method}\",\"path\":\"{path}\",\"range\":{},\"accept_encoding\":{},\"status\":{status}}}\n",
-                range.map_or("null".to_string(), |r| format!("\"{r}\"")),
-                ae.map_or("null".to_string(), |r| format!("\"{r}\"")),
-            );
             let _ = f.lock().unwrap().write_all(line.as_bytes());
         }
+    }
+
+    fn write_closed(&self, line: &str) {
+        if let Some(f) = &self.closed_file {
+            let _ = f.lock().unwrap().write_all(line.as_bytes());
+        }
+    }
+
+    fn ts() -> u128 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0)
     }
 }
 

@@ -17,6 +17,14 @@ pub(crate) fn cookies_buf(text: &str) -> MultiLineBuf {
     b
 }
 
+pub(crate) fn normalize_cookies(text: &str) -> String {
+    text.split('\n')
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
 fn validate_add_url(url: &str) -> Result<(), String> {
     if url.is_empty() {
         return Err("⚠ 请输入下载 URL".to_string());
@@ -220,7 +228,7 @@ impl App {
         let down_raw = d.down_limit.value.trim().to_string();
         let ck_raw = d.ck_value.value.trim().to_string();
         let ck_type = d.ck_type;
-        let cookies_val = d.cookies.text();
+        let cookies_val = normalize_cookies(&d.cookies.text());
         let proxy_sel = d.proxy_sel.min(self.proxy_options.len().saturating_sub(1));
         let proxy = self.proxy_options[proxy_sel].clone();
 
@@ -304,7 +312,7 @@ impl App {
         let down_prefill = d.down_prefill;
         let ck_raw = d.ck_value.value.trim().to_string();
         let ck_type = d.ck_type;
-        let cookies_val = d.cookies.text();
+        let cookies_val = normalize_cookies(&d.cookies.text());
         let proxy = self.proxy_options[d.proxy_sel.min(self.proxy_options.len() - 1)].clone();
 
         let Some(checksum) = self.checksum_from_input(ck_type, &ck_raw, 5) else {
@@ -1145,7 +1153,7 @@ mod cookies_flow_tests {
         assert_eq!(
             b.text(),
             "  k1=v1  \n\nk2=v2\n",
-            "落库 = 盒内原文逐字保留（不去 \\n、不加分号）"
+            "输入层原文往返保留（归一在确认落库点做，D114 分层）"
         );
         assert!(
             MultiLineBuf::new().text().is_empty(),
@@ -1172,13 +1180,13 @@ mod cookies_flow_tests {
     }
 
     #[tokio::test]
-    async fn add_confirm_stores_raw_cookies() {
+    async fn add_confirm_stores_normalized_cookies() {
         let mut app = mkapp("addck");
         app.open_add_dialog();
         {
             let d = app.dialog.as_mut().unwrap();
             d.url.set("http://example.com/ck.bin");
-            d.cookies.set_text("a=1\nb=2");
+            d.cookies.set_text("  a=1  \n\n b=2 ");
         }
         app.dlg_confirm_add();
         assert!(app.dialog.is_none());
@@ -1188,8 +1196,8 @@ mod cookies_flow_tests {
             .position(|t| t.url == "http://example.com/ck.bin")
             .expect("任务已创建");
         assert_eq!(
-            app.tasks[idx].cookies, "a=1\nb=2",
-            "添加确认 = 盒内原文落库（不去 \\n 不加分号）"
+            app.tasks[idx].cookies, "a=1; b=2",
+            "添加确认落库 = 各行 trim 去空行以 ; 连接单串（D114）"
         );
         app.shutdown().await;
     }

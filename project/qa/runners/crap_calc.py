@@ -10,12 +10,16 @@
 - 函数行区间归属: FN 起始行排序, 后一 FN 起始行 −1 为前 FN 终行
 """
 
+import os
 import re
 import sys
 from collections import defaultdict
 
 LCOVS = sys.argv[1:-1]
-SRC_ROOT = sys.argv[-1] if len(sys.argv) > 2 else "/home/z/swarm-ezr2/project/ezr"
+_SRC_DEFAULT = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "..", "ezr"
+)
+SRC_ROOT = sys.argv[-1] if len(sys.argv) > 2 else os.path.normpath(_SRC_DEFAULT)
 
 # 多份 lcov 合并: 同 SF 的 DA 行取 max hits（覆盖并集），FN/FNDA 去重取极值
 raw = {}

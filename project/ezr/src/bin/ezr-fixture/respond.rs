@@ -108,6 +108,7 @@ fn common_headers(
     kv: &[(String, String)],
     file_name: &str,
     total: u64,
+    ignore_range: bool,
 ) -> Vec<(&'static str, String)> {
     let mut common: Vec<(&'static str, String)> = Vec::new();
     if let Some(e) = etag_of(kv, file_name, total) {
@@ -119,7 +120,7 @@ fn common_headers(
     if let Some(cd) = qget(kv, "cd") {
         common.push(("Content-Disposition", format!("attachment; filename={cd}")));
     }
-    if qget(kv, "norange").is_none() {
+    if !ignore_range {
         common.push(("Accept-Ranges", "bytes".to_string()));
     }
     if file_name.ends_with(".html") {
@@ -177,7 +178,28 @@ pub fn plan_response(
         ordinal,
         meta.len(),
         base.to_owned(),
+        file_mode(kv, file_name, base),
     )
+}
+
+pub struct FileMode {
+    pub no_length: bool,
+    pub ignore_range: bool,
+}
+
+fn marker_present(disk_path: &Path) -> bool {
+    let mut m = disk_path.as_os_str().to_os_string();
+    m.push(".norange");
+    std::fs::metadata(Path::new(&m)).is_ok()
+}
+
+fn file_mode(kv: &[(String, String)], file_name: &str, disk_path: &Path) -> FileMode {
+    FileMode {
+        no_length: file_name.starts_with("streamy") || file_name.starts_with("chunked"),
+        ignore_range: qget(kv, "norange").is_some()
+            || file_name.starts_with("norange")
+            || marker_present(disk_path),
+    }
 }
 
 #[allow(clippy::too_many_lines)]
@@ -188,6 +210,7 @@ fn plan_file(
     ordinal: u32,
     disk_len: u64,
     disk_path: PathBuf,
+    mode: FileMode,
 ) -> Plan {
     let swap_n = qget(kv, "swapsize").and_then(|s| s.parse::<u64>().ok());
     let body = match swap_n {
@@ -204,12 +227,11 @@ fn plan_file(
     };
     let total = swap_n.unwrap_or(disk_len);
 
-    let mut common = common_headers(kv, file_name, total);
-    let no_length = file_name.starts_with("streamy");
+    let mut common = common_headers(kv, file_name, total, mode.ignore_range);
     let range = range_header
         .and_then(parse_range)
-        .filter(|_| qget(kv, "norange").is_none())
-        .filter(|_| !no_length);
+        .filter(|_| !mode.ignore_range)
+        .filter(|_| !mode.no_length);
 
     let (status, reason, headers, start, length, chunked) = match range {
         Some((start, end)) if start < total => {
@@ -226,7 +248,7 @@ fn plan_file(
         Some(_) => return range_not_satisfiable(),
         None => {
             let mut hs = common;
-            if no_length {
+            if mode.no_length {
                 hs.push(("Transfer-Encoding", "chunked".to_string()));
                 (200, "OK", hs, 0, total, true)
             } else {
@@ -286,28 +308,36 @@ fn body_reader(plan: &FilePlan) -> Box<dyn Read + '_> {
     }
 }
 
-pub fn emit_simple(w: &mut TcpStream, plan: &SimplePlan) {
-    let refs: Vec<(&str, String)> = plan.headers.iter().map(|(k, v)| (*k, v.clone())).collect();
-    let _ = write_head(w, plan.status, plan.reason, &refs);
+pub enum EmitEnd {
+    Completed,
+    PeerClosed,
 }
 
-pub fn emit_file(w: &mut TcpStream, plan: &FilePlan) {
+fn emit_simple(w: &mut TcpStream, plan: &SimplePlan) -> EmitEnd {
+    let refs: Vec<(&str, String)> = plan.headers.iter().map(|(k, v)| (*k, v.clone())).collect();
+    match write_head(w, plan.status, plan.reason, &refs) {
+        Ok(()) => EmitEnd::Completed,
+        Err(_) => EmitEnd::PeerClosed,
+    }
+}
+
+fn emit_file(w: &mut TcpStream, plan: &FilePlan) -> EmitEnd {
     let refs: Vec<(&str, String)> = plan.headers.iter().map(|(k, v)| (*k, v.clone())).collect();
     if write_head(w, plan.status, plan.reason, &refs).is_err() {
-        return;
+        return EmitEnd::PeerClosed;
     }
     if plan.stall_ms > 0 {
         std::thread::sleep(std::time::Duration::from_millis(plan.stall_ms));
     }
     let mut src = body_reader(plan);
     if plan.chunked {
-        emit_chunked(w, &mut src, plan.speed);
+        emit_chunked(w, &mut src, plan.speed)
     } else {
-        emit_stream(w, &mut src, plan.length, plan.speed, plan.disconnect_at);
+        emit_stream(w, &mut src, plan.length, plan.speed, plan.disconnect_at)
     }
 }
 
-pub fn emit(w: &mut TcpStream, plan: Plan) {
+pub fn emit(w: &mut TcpStream, plan: Plan) -> EmitEnd {
     match plan {
         Plan::Simple(p) => emit_simple(w, &p),
         Plan::File(p) => emit_file(w, &p),
@@ -320,19 +350,24 @@ pub fn emit_stream(
     remaining: u64,
     speed: u64,
     disconnect_at: Option<u64>,
-) {
+) -> EmitEnd {
     let limit = disconnect_at.map_or(remaining, |n| n.min(remaining));
-    if speed == 0 {
-        copy_n_quiet(w, src, limit);
+    let sent_all = if speed == 0 {
+        copy_n_quiet(w, src, limit)
     } else {
-        emit_throttled(w, src, limit, speed);
-    }
+        emit_throttled(w, src, limit, speed)
+    };
     if disconnect_at.is_some() {
         let _ = w.shutdown(std::net::Shutdown::Both);
     }
+    if sent_all {
+        EmitEnd::Completed
+    } else {
+        EmitEnd::PeerClosed
+    }
 }
 
-fn copy_n_quiet(w: &mut TcpStream, src: &mut impl Read, mut remaining: u64) {
+fn copy_n_quiet(w: &mut TcpStream, src: &mut impl Read, mut remaining: u64) -> bool {
     let mut buf = vec![0u8; 64 * 1024];
     while remaining > 0 {
         let want = buf.len().min(remaining as usize);
@@ -340,16 +375,17 @@ fn copy_n_quiet(w: &mut TcpStream, src: &mut impl Read, mut remaining: u64) {
             Ok(0) | Err(_) => break,
             Ok(n) => {
                 if w.write_all(&buf[..n]).is_err() {
-                    return;
+                    return false;
                 }
                 remaining -= n as u64;
             }
         }
     }
     let _ = w.flush();
+    true
 }
 
-fn emit_throttled(w: &mut TcpStream, src: &mut impl Read, limit: u64, speed: u64) {
+fn emit_throttled(w: &mut TcpStream, src: &mut impl Read, limit: u64, speed: u64) -> bool {
     let chunk_ms = 100u64;
     let per_tick = ((speed as u128 * chunk_ms as u128) / 1000).max(1) as usize;
     let mut buf = vec![0u8; per_tick.max(1)];
@@ -360,7 +396,7 @@ fn emit_throttled(w: &mut TcpStream, src: &mut impl Read, limit: u64, speed: u64
             Ok(0) | Err(_) => break,
             Ok(n) => {
                 if w.write_all(&buf[..n]).is_err() || w.flush().is_err() {
-                    return;
+                    return false;
                 }
                 sent += n as u64;
                 if sent >= limit {
@@ -370,6 +406,7 @@ fn emit_throttled(w: &mut TcpStream, src: &mut impl Read, limit: u64, speed: u64
         }
         std::thread::sleep(std::time::Duration::from_millis(chunk_ms));
     }
+    true
 }
 
 fn write_chunk(w: &mut TcpStream, chunk: &[u8]) -> std::io::Result<()> {
@@ -379,7 +416,7 @@ fn write_chunk(w: &mut TcpStream, chunk: &[u8]) -> std::io::Result<()> {
     Ok(())
 }
 
-pub fn emit_chunked(w: &mut TcpStream, src: &mut impl Read, speed: u64) {
+pub fn emit_chunked(w: &mut TcpStream, src: &mut impl Read, speed: u64) -> EmitEnd {
     let per = if speed == 0 {
         64 * 1024
     } else {
@@ -391,7 +428,7 @@ pub fn emit_chunked(w: &mut TcpStream, src: &mut impl Read, speed: u64) {
             Ok(0) | Err(_) => break,
             Ok(n) => {
                 if write_chunk(w, &buf[..n]).is_err() {
-                    return;
+                    return EmitEnd::PeerClosed;
                 }
                 let _ = w.flush();
                 if speed > 0 {
@@ -402,6 +439,7 @@ pub fn emit_chunked(w: &mut TcpStream, src: &mut impl Read, speed: u64) {
     }
     let _ = w.write_all(b"0\r\n\r\n");
     let _ = w.flush();
+    EmitEnd::Completed
 }
 
 #[cfg(test)]
@@ -427,7 +465,7 @@ mod tests {
     #[test]
     fn common_headers_respects_cd_and_norange() {
         let none = kv(&[]);
-        let h = common_headers(&none, "f.bin", 10);
+        let h = common_headers(&none, "f.bin", 10, false);
         assert!(h.contains(&("ETag", "\"f.bin-10\"".to_string())));
         assert!(h.contains(&("Last-Modified", "Mon, 09 Feb 2026 08:00:00 GMT".to_string())));
         assert!(h.contains(&("Accept-Ranges", "bytes".to_string())));
@@ -435,7 +473,7 @@ mod tests {
         assert!(!h.iter().any(|(k, _)| *k == "Content-Type"));
 
         let with = kv(&[("cd", "name.bin"), ("norange", "1"), ("noheaders", "1")]);
-        let h = common_headers(&with, "f.bin", 10);
+        let h = common_headers(&with, "f.bin", 10, true);
         assert!(!h.iter().any(|(k, _)| *k == "ETag"));
         assert!(!h.iter().any(|(k, _)| *k == "Last-Modified"));
         assert!(!h.iter().any(|(k, _)| *k == "Accept-Ranges"));
@@ -447,9 +485,9 @@ mod tests {
 
     #[test]
     fn html_files_get_text_html_content_type() {
-        let h = common_headers(&kv(&[]), "page/app.html", 10);
+        let h = common_headers(&kv(&[]), "page/app.html", 10, false);
         assert!(h.contains(&("Content-Type", "text/html".to_string())));
-        let h = common_headers(&kv(&[]), "f.bin", 10);
+        let h = common_headers(&kv(&[]), "f.bin", 10, false);
         assert!(!h.iter().any(|(k, _)| *k == "Content-Type"));
     }
 
@@ -510,6 +548,7 @@ mod tests {
             1,
             3000,
             path.clone(),
+            file_mode(&kv(&[]), "f.bin", &path),
         );
         let Plan::File(ref f) = p else {
             panic!("应为文件计划")
@@ -530,7 +569,15 @@ mod tests {
             ("stall_ms", "500"),
             ("stall_until", "1"),
         ]);
-        let p = plan_file(&gated, "f.bin", Some("bytes=0-"), 1, 3000, path.clone());
+        let p = plan_file(
+            &gated,
+            "f.bin",
+            Some("bytes=0-"),
+            1,
+            3000,
+            path.clone(),
+            file_mode(&gated, "f.bin", &path),
+        );
         let Plan::File(ref f) = p else {
             panic!("应为文件计划")
         };
@@ -539,7 +586,15 @@ mod tests {
         assert_eq!(f.disconnect_at, None, "序号 1 ∉ fail 窗口");
         assert_eq!(f.stall_ms, 500, "序号 1 ∈ stall 窗口");
 
-        let p = plan_file(&gated, "f.bin", Some("bytes=0-"), 3, 3000, path.clone());
+        let p = plan_file(
+            &gated,
+            "f.bin",
+            Some("bytes=0-"),
+            3,
+            3000,
+            path.clone(),
+            file_mode(&gated, "f.bin", &path),
+        );
         let Plan::File(ref f) = p else {
             panic!("应为文件计划")
         };
@@ -547,7 +602,15 @@ mod tests {
         assert_eq!(f.disconnect_at, Some(10), "序号 3 ∈ fail 窗口");
         assert_eq!(f.stall_ms, 0, "序号 3 ∉ stall 窗口");
 
-        let p = plan_file(&gated, "f.bin", Some("bytes=0-"), 5, 3000, path.clone());
+        let p = plan_file(
+            &gated,
+            "f.bin",
+            Some("bytes=0-"),
+            5,
+            3000,
+            path.clone(),
+            file_mode(&gated, "f.bin", &path),
+        );
         let Plan::File(ref f) = p else {
             panic!("应为文件计划")
         };
@@ -562,6 +625,7 @@ mod tests {
             9,
             3000,
             path.clone(),
+            file_mode(&kv(&[]), "f.bin", &path),
         );
         let Plan::File(ref f) = p else {
             panic!("应为文件计划")
@@ -579,6 +643,7 @@ mod tests {
             1,
             3000,
             path.clone(),
+            file_mode(&kv(&[]), "f.bin", &path),
         );
         let Plan::File(ref f) = p else {
             panic!("应为文件计划")
@@ -594,10 +659,19 @@ mod tests {
             1,
             3000,
             path.clone(),
+            file_mode(&kv(&[]), "f.bin", &path),
         );
         assert_eq!(p.status(), 416);
 
-        let p = plan_file(&kv(&[]), "streamy.bin", Some("bytes=0-9"), 1, 3000, path);
+        let p = plan_file(
+            &kv(&[]),
+            "streamy.bin",
+            Some("bytes=0-9"),
+            1,
+            3000,
+            path.clone(),
+            file_mode(&kv(&[]), "streamy.bin", &path),
+        );
         let Plan::File(ref f) = p else {
             panic!("应为文件计划")
         };
@@ -611,17 +685,41 @@ mod tests {
         let dir = crate::testenv::uniq_tmp_dir("ezr-fx-plan2");
         std::fs::write(dir.join("f.bin"), vec![0u8; 3000]).unwrap();
         let kv = kv(&[("speed", "1024"), ("slow_until", "1"), ("speed2", "65536")]);
-        let p = plan_file(&kv, "f.bin", None, 1, 3000, dir.join("f.bin"));
+        let p = plan_file(
+            &kv,
+            "f.bin",
+            None,
+            1,
+            3000,
+            dir.join("f.bin"),
+            file_mode(&kv, "f.bin", &dir.join("f.bin")),
+        );
         let Plan::File(ref f) = p else {
             panic!("应为文件计划")
         };
         assert_eq!(f.speed, 1024, "慢窗内用 speed");
-        let p = plan_file(&kv, "f.bin", None, 2, 3000, dir.join("f.bin"));
+        let p = plan_file(
+            &kv,
+            "f.bin",
+            None,
+            2,
+            3000,
+            dir.join("f.bin"),
+            file_mode(&kv, "f.bin", &dir.join("f.bin")),
+        );
         let Plan::File(ref f) = p else {
             panic!("应为文件计划")
         };
         assert_eq!(f.speed, 65536, "窗外用 speed2");
-        let p = plan_file(&kv, "f.bin", None, 9, 3000, dir.join("f.bin"));
+        let p = plan_file(
+            &kv,
+            "f.bin",
+            None,
+            9,
+            3000,
+            dir.join("f.bin"),
+            file_mode(&kv, "f.bin", &dir.join("f.bin")),
+        );
         let Plan::File(ref f) = p else {
             panic!("应为文件计划")
         };

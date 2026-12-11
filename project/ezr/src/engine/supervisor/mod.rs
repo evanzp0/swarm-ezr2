@@ -1551,6 +1551,267 @@ pub(super) mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    fn logging_mock_server(
+        total: u64,
+        norange: bool,
+        noclen: bool,
+        slow_ms: Option<u64>,
+        log: Arc<std::sync::Mutex<Vec<Option<String>>>>,
+    ) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        std::thread::spawn(move || {
+            for conn in listener.incoming().flatten() {
+                let log = Arc::clone(&log);
+                std::thread::spawn(move || {
+                    let mut w = conn.try_clone().unwrap();
+                    let mut r = BufReader::new(conn);
+                    let Some(range_header) = read_mock_request(&mut r) else {
+                        return;
+                    };
+                    log.lock().unwrap().push(range_header.clone());
+                    let (start, end, status) = match range_header
+                        .as_deref()
+                        .and_then(|v| v.strip_prefix("bytes="))
+                    {
+                        Some(rv) if !norange => {
+                            let (a, b) = rv.split_once('-').unwrap();
+                            let s = a.parse::<u64>().unwrap_or(0);
+                            let e = if b.is_empty() {
+                                total - 1
+                            } else {
+                                b.parse::<u64>().unwrap_or(total - 1).min(total - 1)
+                            };
+                            (s, e, 206)
+                        }
+                        _ => (0, total - 1, 200),
+                    };
+                    let len = end - start + 1;
+                    let cl = if noclen {
+                        String::new()
+                    } else {
+                        format!("Content-Length: {len}\r\n")
+                    };
+                    let cr = if status == 206 && !noclen {
+                        format!("Content-Range: bytes {start}-{end}/{total}\r\n")
+                    } else {
+                        String::new()
+                    };
+                    let accept = if norange {
+                        ""
+                    } else {
+                        "Accept-Ranges: bytes\r\n"
+                    };
+                    let _ = write!(
+                        w,
+                        "HTTP/1.1 {status} OK\r\n{accept}ETag: \"mock-{total}\"\r\nLast-Modified: Mon, 09 Feb 2026 08:00:00 GMT\r\n{cl}{cr}Connection: close\r\n\r\n"
+                    );
+                    serve_mock_body(&mut w, start, end + 1, slow_ms, fill);
+                });
+            }
+        });
+        format!("http://{addr}/f.bin")
+    }
+
+    fn switch_endpoint_cmd(proxy_url: &str) -> TaskCmd {
+        TaskCmd::Reconfigure {
+            concurrency: 4,
+            endpoint: Some(ProxyEndpoint {
+                url: proxy_url.to_string(),
+                kind: crate::model::config::ProxyKind::Http,
+                username: None,
+                password: None,
+            }),
+            max_download_speed: 0,
+        }
+    }
+
+    async fn pump_hot_switch(
+        rx: &mut mpsc::Receiver<Evt>,
+        cmd_tx: &mpsc::Sender<TaskCmd>,
+        deadline: std::time::Instant,
+        proxy_url: &str,
+        switch_at: u64,
+    ) -> bool {
+        let mut last = 0u64;
+        let mut switched = false;
+        while std::time::Instant::now() < deadline {
+            match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
+                Ok(Some(Evt::Progress { downloaded, .. })) => {
+                    assert!(
+                        downloaded >= last,
+                        "进度单调不减（D108）: {last} → {downloaded}"
+                    );
+                    last = downloaded;
+                    if !switched && downloaded >= switch_at {
+                        let _ = cmd_tx.send(switch_endpoint_cmd(proxy_url)).await;
+                        switched = true;
+                    }
+                }
+                Ok(Some(Evt::DownloadDone { .. })) => return switched,
+                Ok(Some(Evt::Failed { reason, .. })) => panic!("端点热切不应失败: {reason}"),
+                _ => {}
+            }
+        }
+        panic!("deadline 内未完成（switched={switched}, last={last}）");
+    }
+
+    #[tokio::test]
+    async fn noclen_hot_switch_reissues_full_get_via_new_endpoint() {
+        // D108 无长度臂：单流运行中端点热切确定 → 在传体弃置 + 新端点完整 GET
+        // + 跳过已落盘前缀续写（进度单调不减、字节完整）
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-d108-noclen");
+        let total: u64 = 2 * 1024 * 1024;
+        let hits_a = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let url = logging_mock_server(total, false, true, Some(15), Arc::clone(&hits_a));
+        let hits_b = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let proxy_url = proxy_mock_server(total, Arc::clone(&hits_b));
+        let spec = spec_for(1, &url, dir.to_str().unwrap(), 4, None);
+        let (cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 60);
+        let switched = pump_hot_switch(&mut rx, &cmd_tx, deadline, &proxy_url, 384 * 1024).await;
+        assert!(switched, "应已触发端点热切");
+        assert_file_filled(&dir, total, "热切后文件字节完整");
+        let b = hits_b.lock().unwrap().clone();
+        assert_eq!(b.len(), 1, "新端点恰收 1 条完整 GET: {b:?}");
+        assert!(b[0].is_none(), "重发形态 = 无 Range 完整 GET: {:?}", b[0]);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn norange_hot_switch_fallback_preserves_progress() {
+        // D108 NoRanges 收口臂：norange 探测流吸收运行中端点热切 → ep 弃置级联
+        // NoRanges 回退 → 回退探测以新端点完整 GET + 跳过已落盘前缀（进度单调不减）
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-d108-norange");
+        let total: u64 = 2 * 1024 * 1024;
+        let hits_a = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let url = logging_mock_server(total, true, false, Some(15), Arc::clone(&hits_a));
+        let hits_b = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let proxy_url = proxy_mock_server_slow(total, Arc::clone(&hits_b), Some(15));
+        let spec = spec_for(1, &url, dir.to_str().unwrap(), 4, None);
+        let (cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 60);
+        let switched = pump_hot_switch(&mut rx, &cmd_tx, deadline, &proxy_url, 256 * 1024).await;
+        assert!(switched, "应已触发端点热切");
+        assert_file_filled(&dir, total, "热切回退后文件字节完整");
+        let b = hits_b.lock().unwrap().clone();
+        assert_eq!(
+            b.len(),
+            1,
+            "新端点恰收 1 条完整 GET（无 Range 重发）: {b:?}"
+        );
+        assert!(b[0].is_none(), "重发形态 = 无 Range 完整 GET: {:?}", b[0]);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn single_stream_reconfigure_same_endpoint_keeps_stream() {
+        // 端点值比较门：同值 Reconfigure 不重发（连接数守恒）
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-d108-same-ep");
+        let total: u64 = 1024 * 1024;
+        let hits_a = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let url = logging_mock_server(total, false, true, Some(15), Arc::clone(&hits_a));
+        let spec = spec_for(1, &url, dir.to_str().unwrap(), 4, None);
+        let (cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 60);
+        let mut last = 0u64;
+        let mut switched = false;
+        let mut done = false;
+        while std::time::Instant::now() < deadline {
+            match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
+                Ok(Some(Evt::Progress { downloaded, .. })) => {
+                    assert!(downloaded >= last, "进度单调不减: {last} → {downloaded}");
+                    last = downloaded;
+                    if last > 0 && !switched {
+                        let _ = cmd_tx
+                            .send(TaskCmd::Reconfigure {
+                                concurrency: 2,
+                                endpoint: None,
+                                max_download_speed: 0,
+                            })
+                            .await;
+                        switched = true;
+                    }
+                }
+                Ok(Some(Evt::DownloadDone { .. })) => {
+                    done = true;
+                    break;
+                }
+                Ok(Some(Evt::Failed { reason, .. })) => panic!("同值热调不应失败: {reason}"),
+                _ => {}
+            }
+        }
+        assert!(done, "deadline 内未完成");
+        let a = hits_a.lock().unwrap().clone();
+        assert_eq!(a.len(), 1, "同值 Reconfigure 不应重发连接: {a:?}");
+        assert_file_filled(&dir, total, "同值热调后文件字节完整");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn single_stream_reissue_failure_fails_task() {
+        // D108 重发失败 = 任务级失败（auto_retry 应用层接管）
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-d108-dead-ep");
+        let total: u64 = 1024 * 1024;
+        let hits_a = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let url = logging_mock_server(total, false, true, Some(15), Arc::clone(&hits_a));
+        let dead = TcpListener::bind("127.0.0.1:0").unwrap();
+        let dead_addr = dead.local_addr().unwrap().to_string();
+        drop(dead);
+        let spec = spec_for(1, &url, dir.to_str().unwrap(), 4, None);
+        let (cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 60);
+        let mut failed = false;
+        while std::time::Instant::now() < deadline {
+            match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
+                Ok(Some(Evt::Progress { downloaded, .. })) if downloaded > 0 => {
+                    let _ = cmd_tx
+                        .send(switch_endpoint_cmd(&format!("http://{dead_addr}")))
+                        .await;
+                }
+                Ok(Some(Evt::Failed { .. })) => {
+                    failed = true;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        assert!(failed, "重发失败应升级任务级失败");
+        assert!(
+            dir.join("f.bin.downloading").exists() || dir.join("f.bin").exists(),
+            "失败后已写字节保留"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    fn proxy_mock_server(total: u64, log: Arc<std::sync::Mutex<Vec<Option<String>>>>) -> String {
+        proxy_mock_server_slow(total, log, None)
+    }
+
+    fn proxy_mock_server_slow(
+        total: u64,
+        log: Arc<std::sync::Mutex<Vec<Option<String>>>>,
+        slow_ms: Option<u64>,
+    ) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        std::thread::spawn(move || {
+            for conn in listener.incoming().flatten() {
+                let log = Arc::clone(&log);
+                std::thread::spawn(move || {
+                    let mut w = conn.try_clone().unwrap();
+                    let mut r = BufReader::new(conn);
+                    let Some(range_header) = read_mock_request(&mut r) else {
+                        return;
+                    };
+                    log.lock().unwrap().push(range_header);
+                    let _ = write!(
+                        w,
+                        "HTTP/1.1 200 OK\r\nETag: \"mock-{total}\"\r\nLast-Modified: Mon, 09 Feb 2026 08:00:00 GMT\r\nContent-Length: {total}\r\nConnection: close\r\n\r\n"
+                    );
+                    serve_mock_body(&mut w, 0, total, slow_ms, fill);
+                });
+            }
+        });
+        format!("http://{addr}")
+    }
+
     #[tokio::test]
     async fn norange_resume_takes_fresh_path_and_completes() {
         // norange 服务器上的台账恢复：resume 探测（bytes=0-0）回 200 = 无 Range
@@ -2680,6 +2941,21 @@ pub(super) mod tests {
         );
         assert_file_filled(&dir, total, "经代理内容守恒");
         px.abort();
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn probe_cookies_header_download_completes() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-cookie-probe");
+        let total: u64 = 1_000_000;
+        let url = mock_server(total, vec![("slow".into(), String::new())]);
+        let mut spec = spec_for(1, &url, dir.to_str().unwrap(), 4, None);
+        spec.cookies = "k1=v1; k2=v2".to_string();
+        spec.min_split = 1024 * 1024;
+        let (_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 30);
+        let done = wait_download_done(&mut rx, deadline).await;
+        assert!(done, "带 Cookie 头下载应完成");
+        assert_file_filled(&dir, total, "带 Cookie 头字节完整");
         std::fs::remove_dir_all(&dir).ok();
     }
 }

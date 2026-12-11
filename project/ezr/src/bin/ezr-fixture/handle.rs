@@ -6,7 +6,7 @@ use std::sync::Arc;
 use crate::gate::{next_ordinal, ordinal_scope};
 use crate::query::parse_query;
 use crate::request::{read_request, AccessLog};
-use crate::respond::{emit, plan_response};
+use crate::respond::{emit, plan_response, EmitEnd};
 
 pub fn handle(mut stream: TcpStream, root: Arc<PathBuf>, log: Arc<AccessLog>) {
     let mut reader = BufReader::new(stream.try_clone().expect("clone 失败"));
@@ -31,7 +31,9 @@ pub fn handle(mut stream: TcpStream, root: Arc<PathBuf>, log: Arc<AccessLog>) {
         req.accept_encoding.as_deref(),
         plan.status(),
     );
-    emit(&mut stream, plan);
+    if matches!(emit(&mut stream, plan), EmitEnd::PeerClosed) {
+        log.log_closed(&req.target);
+    }
 }
 
 #[cfg(test)]
@@ -48,6 +50,9 @@ mod handle_tests {
         let data: Vec<u8> = (0..3000u32).map(|i| (i % 251) as u8).collect();
         std::fs::write(dir.join("f.bin"), &data).unwrap();
         std::fs::write(dir.join("streamy.bin"), &data).unwrap();
+        std::fs::write(dir.join("chunked-x.bin"), &data).unwrap();
+        std::fs::write(dir.join("norange-8m.bin"), &data).unwrap();
+        std::fs::write(dir.join("eight-m.bin"), &data).unwrap();
         let big = std::fs::File::create(dir.join("big-100m.bin")).unwrap();
         big.set_len(100 * 1024 * 1024).unwrap();
         std::fs::create_dir_all(dir.join("page")).unwrap();
@@ -107,6 +112,84 @@ mod handle_tests {
                 .find(|&i| &self[i..i + sep.len()] == sep)
                 .map(|i| (&self[..i], &self[i + sep.len()..]))
         }
+    }
+
+    #[test]
+    fn norange_filename_prefix_ignores_range_header() {
+        let (port, dir) = spawn_fixture();
+        let resp = get(port, "/norange-8m.bin", &["Range: bytes=0-9"]);
+        let head = head_of(&resp);
+        assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{head}");
+        assert!(!head.contains("Accept-Ranges"));
+        assert_eq!(body_of(&resp).len(), 3000);
+        drop(dir);
+    }
+
+    #[test]
+    fn chunked_filename_prefix_serves_without_content_length() {
+        let (port, dir) = spawn_fixture();
+        let resp = get(port, "/chunked-x.bin", &[]);
+        let head = head_of(&resp);
+        assert!(head.starts_with("HTTP/1.1 200 OK\r\n"));
+        assert!(!head.contains("Content-Length:"), "{head}");
+        assert!(head.contains("Transfer-Encoding: chunked"));
+        drop(dir);
+    }
+
+    #[test]
+    fn marker_file_switches_same_url_mode_at_runtime() {
+        let (port, dir) = spawn_fixture();
+        let resp = get(port, "/eight-m.bin", &["Range: bytes=0-9"]);
+        assert!(head_of(&resp).starts_with("HTTP/1.1 206 Partial Content\r\n"));
+        std::fs::write(dir.join("eight-m.bin.norange"), b"").unwrap();
+        let resp = get(port, "/eight-m.bin", &["Range: bytes=0-9"]);
+        let head = head_of(&resp);
+        assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{head}");
+        assert!(!head.contains("Accept-Ranges"));
+        assert_eq!(body_of(&resp).len(), 3000);
+        std::fs::remove_file(dir.join("eight-m.bin.norange")).unwrap();
+        let resp = get(port, "/eight-m.bin", &["Range: bytes=0-9"]);
+        assert!(head_of(&resp).starts_with("HTTP/1.1 206 Partial Content\r\n"));
+        drop(dir);
+    }
+
+    #[test]
+    fn peer_close_writes_closed_event_row() {
+        let dir = crate::testenv::uniq_tmp_dir("ezr-fx-close");
+        std::fs::write(dir.join("f.bin"), vec![0u8; 4 * 1024 * 1024]).unwrap();
+        let log_path = dir.join("access.jsonl");
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let log = Arc::new(AccessLog::open(log_path.to_str()));
+        let root = Arc::new(dir.clone());
+        std::thread::spawn(move || {
+            for conn in listener.incoming().flatten() {
+                let root = Arc::clone(&root);
+                let log = Arc::clone(&log);
+                std::thread::spawn(move || handle(conn, root, log));
+            }
+        });
+        let mut c = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        c.write_all(b"GET /f.bin HTTP/1.1\r\nHost: t\r\n\r\n")
+            .unwrap();
+        c.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
+        let mut head = vec![0u8; 1];
+        let _ = c.read_exact(&mut head);
+        drop(c);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let mut closed = false;
+        while std::time::Instant::now() < deadline {
+            let rows = std::fs::read_to_string(format!("{}.closed.jsonl", log_path.display()))
+                .unwrap_or_default();
+            if rows.contains("\"event\":\"closed\"") && rows.contains("/f.bin") {
+                closed = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(closed, "客户端中途断开应落 closed 事件行");
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

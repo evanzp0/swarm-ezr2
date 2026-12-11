@@ -206,10 +206,27 @@ class Fixture:
         raise RuntimeError(f"fixture 端口 {self.port} 5s 未就绪")
 
     def requests(self) -> list[dict]:
-        """读 JSONL 访问日志（全量行；日志为 append-only）。"""
+        """读 JSONL 访问日志（全量行；日志为 append-only；仅请求行）。"""
         out = []
         try:
             with open(self.log, "r", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if line:
+                        out.append(json.loads(line))
+        except FileNotFoundError:
+            pass
+        return out
+
+    def closed_requests(self) -> list[dict]:
+        """读连接关闭事件日志（<log>.closed.jsonl，v1.7 新能力独立文件）。
+
+        关闭事件与请求形态分文件承载：主日志保持「请求形态断言唯一事实来源」
+        既有契约字节不变（qa/13 环境前置），在传体弃置证据由 closed 文件承载。
+        """
+        out = []
+        try:
+            with open(f"{self.log}.closed.jsonl", "r", encoding="utf-8") as f:
                 for line in f:
                     line = line.strip()
                     if line:
@@ -259,6 +276,8 @@ QA_FILE_SIZES: dict[str, int] = {
     "small.bin": 1_024,
     "streamy.bin": 4_000_000,
     "two-half-m.bin": 2_500_000,
+    "chunked-8m.bin": 8_000_000,
+    "norange-8m.bin": 8_000_000,
 }
 
 

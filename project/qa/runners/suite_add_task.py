@@ -28,7 +28,7 @@ from harness import (
     DUMMY_URL, EZR_BIN, Env, EzrApp, Suite, add_task_via_dialog,
     assert_file_content, open_add_dialog_via_cmd,
     assert_in, assert_not_in, detail_text, expected_content, file_bytes,
-    wait_file_size, QA_FILE_SIZES,
+    registry_tasks, wait_file_size, QA_FILE_SIZES,
 )
 
 MD5_UPPER = "D869DB7FE62DE01E7F7E48A90C9E9D2E"  # 规程指定前缀 d869db7f
@@ -67,7 +67,7 @@ class AddTaskSuite(Suite):
             self._case_16a()
             return self.results
         idxs = ([int(x) for x in only.split(",") if x.strip().isdigit()]
-                if only else range(1, 22))
+                if only else range(1, 24))
         for i in idxs:
             getattr(self, f"_case_{i:02d}")()
         if not only:
@@ -938,6 +938,257 @@ class AddTaskSuite(Suite):
                 assert_in("正在下载 (0) │ 已完成 (0)", app.text(), "Esc 后无任务创建")
             finally:
                 app.graceful_quit()
+
+    # -- Cookies 盒与 D118 滚动条量化（QA-01-22/23，v1.52/v1.53 runner 可执行化）--
+
+    @staticmethod
+    def _cells(app: EzrApp, y: int) -> list[str]:
+        """整行 buffer 单元格序列（CJK 宽字符使 display 串列位漂移——
+        几何读数一律走 buffer 列空间，notes/testing.md 既定纪律）。"""
+        return [app.screen.buffer[y][x].data or "" for x in range(app.screen.columns)]
+
+    @classmethod
+    def _cookies_box(cls, app: EzrApp) -> "tuple[int, int] | None":
+        """定位 Cookies 盒：返回（标题行行号，右边框 ╮ 列号）0 基（buffer 列空间）。
+
+        标题行 = 盒顶边框行（含 ` Cookies `）；盒高 6 行（v1.61/D118：外框
+        6 行可视 4 行，track_len=2 全交互面）。未打开对话框返回 None。
+        """
+        for i in range(app.screen.lines):
+            if " Cookies " in "".join(cls._cells(app, i)):
+                cells = cls._cells(app, i)
+                if "╮" in cells:
+                    return i, len(cells) - 1 - cells[::-1].index("╮")
+        return None
+
+    @staticmethod
+    def _paste(app: EzrApp, text: str) -> None:
+        """bracketed paste 注入（对焦点字段；QA-01-17 同款三段式）。"""
+        os.write(app.fd, b"\x1b[200~")
+        app.pump(0.02)
+        os.write(app.fd, text.encode())
+        app.pump(0.02)
+        os.write(app.fd, b"\x1b[201~")
+        app.pump(0.3)
+
+    @staticmethod
+    def _alt_enter(app: EzrApp) -> None:
+        """ALT+ENTER 单次写入（ESC+\\r 同帧到达示 Alt 修饰；拆写会被解析为 Esc+Enter）。"""
+        os.write(app.fd, b"\x1b\r")
+        app.pump(0.15)
+
+    def _case_22(self):
+        """QA-01-22 Cookies 盒形态与编辑 + D118 小盒滚动条量化口径。
+
+        74×19 居中 + Cookies 盒外框 6 行（可视 4 行）+ 按钮序 8/9/10；
+        ALT+ENTER 换行、↑↓/Home/End、Tab/BackTab 环绕；粘贴 4 行无滚动条、
+        第 5 行起垂直滚动条出现且可交互（track_len=2：箭头/轨道/拖拽全命中；
+        thumb 钳 1 行 = 小盒固有量化非缺陷）；wrap 自动换行、无水平滚动条；
+        第 65 行换行被拒 toast。
+        """
+        @self.case("QA-01-22")
+        def go(env: Env):
+            # ① 盒形态与初始空态
+            app = EzrApp(env.home, save_dir=env.save_dir)
+            try:
+                open_add_dialog_via_cmd(app, DUMMY_URL)
+                title_i = next(i for i in range(app.screen.lines)
+                               if "添加任务：HTTP(S)"
+                               in "".join(self._cells(app, i)))
+                cells = self._cells(app, title_i)
+                lo = cells.index("╭")
+                ro = len(cells) - 1 - cells[::-1].index("╮")
+                assert ro - lo + 1 == 74, f"对话框应 74 宽（实测 {ro - lo + 1}）"
+                assert title_i == 7, \
+                    f"74×19 于 120×34 应垂直居中 y=7（实测 {title_i}）"
+                box = self._cookies_box(app)
+                assert box is not None, "Cookies 盒应渲染（代理之后末位）"
+                r0, c0 = box
+                box_lo = self._cells(app, r0).index("╭")
+                assert self._cells(app, r0 + 5)[box_lo] == "╰" \
+                    and self._cells(app, r0 + 5)[c0] == "╯", \
+                    f"Cookies 盒外框应 6 行（顶 {r0}，底 {r0 + 5}，D118）"
+                assert c0 - box_lo + 1 == 68, \
+                    f"Cookies 盒外框应 68 宽（实测 {c0 - box_lo + 1}）"
+                inner = ["".join(self._cells(app, r0 + k)[box_lo + 1:c0]).rstrip()
+                         for k in range(1, 5)]
+                assert all(seg == "" for seg in inner), \
+                    f"初始 Cookies 盒应空且无占位: {inner}"
+                text = app.text()
+                for btn in ("[ 立即下载 ]", "[ 仅添加 ]", "[ 取消 ]"):
+                    assert_in(btn, text, f"按钮行应含 {btn}（序 8/9/10，D111）")
+                # ② Tab 环绕：校验码5 → 代理6 → Cookies7（D111 顺延），键入落盒
+                app.send(*(["tab"] * 5))
+                app.send("tab")
+                app.send("tab")
+                app.pump(0.2)
+                self._paste(app, "l1")
+                app.pump(0.3)
+                assert_in("l1", app.text(), "焦点 Cookies7 时键入应落入 Cookies 盒")
+                # ③ 粘贴 4 行 = 可视容量，无滚动条
+                app.send("esc")
+                app.pump(0.3)
+                open_add_dialog_via_cmd(app, DUMMY_URL)
+                app.send(*(["tab"] * 7))
+                self._paste(app, "l1\nl2\nl3\nl4")
+                app.pump(0.5)
+                box = self._cookies_box(app)
+                assert box is not None
+                r0, c0 = box
+                seg_col = c0
+                glyphs = {self._cells(app, r)[seg_col] for r in range(r0 + 1, r0 + 5)}
+                assert "↑" not in glyphs and "↓" not in glyphs, \
+                    f"4 行 = 可视容量无滚动条: {glyphs}"
+                # ④ 第 5 行起垂直滚动条出现且可交互（track_len=2）
+                # 滚动条画在盒右框列（Bar::paint fixed = 盒 x+宽−1 = ╮ 列）；
+                # 键入第 5 行后 follow 使视口=view 1（首行 l2）。
+                self._alt_enter(app)
+                app.type_text("l5")
+                app.pump(0.5)
+                head_r = next((r for r in range(r0 + 1, r0 + 5)
+                               if self._cells(app, r)[seg_col] == "↑"), None)
+                tail_r = next((r for r in range(r0 + 1, r0 + 5)
+                               if self._cells(app, r)[seg_col] == "↓"), None)
+                assert head_r is not None and tail_r is not None, \
+                    "第 5 行起垂直滚动条应出现（↑/↓ 箭头）"
+                assert tail_r - head_r == 3, \
+                    f"track_len=2 全交互面（head {head_r} / tail {tail_r}，D118）"
+                # 上箭头点击 → view=0（hit() 不再静默，D118）
+                app.send(f"mclick:{seg_col + 1}:{head_r + 1}")
+                app.pump(0.3)
+                app.send(f"mup:{seg_col + 1}:{head_r + 1}")
+                app.pump(0.3)
+                assert_in("l1", "".join(self._cells(app, r0 + 1)),
+                          "上箭头点击应回视口顶（view=0）")
+                # 下箭头点击 → view=1
+                app.send(f"mclick:{seg_col + 1}:{tail_r + 1}")
+                app.pump(0.3)
+                app.send(f"mup:{seg_col + 1}:{tail_r + 1}")
+                app.pump(0.3)
+                assert_in("l2", "".join(self._cells(app, r0 + 1)),
+                          "下箭头点击应滚动 1 行（view=1）")
+                # 轨道点击：view=0 时 thumb 在轨道首行（head+1），点其下方轨行 → view=1
+                app.send(f"mclick:{seg_col + 1}:{head_r + 1}")
+                app.pump(0.3)
+                app.send(f"mup:{seg_col + 1}:{head_r + 1}")
+                app.pump(0.3)
+                assert_in("l1", "".join(self._cells(app, r0 + 1)),
+                          "复位 view=0（轨道点击前置）")
+                app.send(f"mclick:{seg_col + 1}:{head_r + 3}")
+                app.pump(0.3)
+                app.send(f"mup:{seg_col + 1}:{head_r + 3}")
+                app.pump(0.3)
+                assert_in("l2", "".join(self._cells(app, r0 + 1)),
+                          "thumb 下方轨行点击应滚动（view=1）")
+                # 拖拽：thumb 行（view=0 = head+1）按住下移 1 行释放 → view=1
+                app.send(f"mclick:{seg_col + 1}:{head_r + 1}")
+                app.pump(0.3)
+                app.send(f"mup:{seg_col + 1}:{head_r + 1}")
+                app.pump(0.3)
+                assert_in("l1", "".join(self._cells(app, r0 + 1)),
+                          "复位 view=0（拖拽前置）")
+                app.send(f"mclick:{seg_col + 1}:{head_r + 2}")
+                app.pump(0.2)
+                app.send(f"mdrag:{seg_col + 1}:{head_r + 3}")
+                app.pump(0.2)
+                app.send(f"mup:{seg_col + 1}:{head_r + 3}")
+                app.pump(0.3)
+                assert_in("l2", "".join(self._cells(app, r0 + 1)),
+                          "thumb 拖拽 1 行应滚动（view=1，D118 全交互面）")
+                app.send("esc")
+                app.pump(0.3)
+                # ⑤ wrap 自动换行、无水平滚动条
+                open_add_dialog_via_cmd(app, DUMMY_URL)
+                app.send(*(["tab"] * 7))
+                self._paste(app, "w" * 90)
+                app.pump(0.5)
+                box = self._cookies_box(app)
+                assert box is not None
+                r0, c0 = box
+                seg1 = "".join(self._cells(app, r0 + 1)[c0 - 66:c0]).rstrip()
+                seg2 = "".join(self._cells(app, r0 + 2)[c0 - 66:c0]).rstrip()
+                assert seg1.startswith("w") and seg2.startswith("w"), \
+                    f"90 字符行应自动换行到第二可视行: {seg1[:12]!r}/{seg2[:12]!r}"
+                hglyphs = [self._cells(app, r)[c]
+                           for r in range(r0 + 1, r0 + 5)
+                           for c in range(c0 - 66, c0)
+                           if self._cells(app, r)[c] in "←→"]
+                assert not hglyphs, "wrap 模式不应出现水平滚动条"
+                app.send("esc")
+                app.pump(0.3)
+                # ⑥ 第 65 行换行被拒（D113 64 行上限）
+                open_add_dialog_via_cmd(app, DUMMY_URL)
+                app.send(*(["tab"] * 7))
+                lines64 = "\n".join(f"r{i}" for i in range(1, 65))
+                self._paste(app, lines64)
+                app.pump(0.5)
+                self._alt_enter(app)
+                app.pump(0.5)
+                assert_in("⚠ Cookies 最多 64 行", app.text(),
+                          "第 65 行换行应被拒（D113）")
+                app.send("esc")
+                app.pump(0.3)
+            finally:
+                app.graceful_quit()
+
+    def _case_23(self):
+        """QA-01-23 Cookies 有值落库与留空臂（D114 归一 / D115 持久化）。"""
+        @self.case("QA-01-23")
+        def go(env: Env):
+            app = EzrApp(env.home, save_dir=env.save_dir)
+            self._cur_app = app
+            try:
+                open_add_dialog_via_cmd(app, env.fixture.url("one-m.bin?speed=400000"))
+                app.send("tab")  # URL0 → 保存到1
+                clear_dir_prefill(app)
+                app.type_text(env.save_dir)
+                app.send(*(["tab"] * 6))  # 保存到1 → 并发2→限速3→校验4→校验码5→代理6→Cookies7
+                self._paste(app, "  k1=v1  ")
+                self._alt_enter(app)
+                self._paste(app, " k2=v2 ")
+                app.pump(0.3)
+                app.send("tab")  # Cookies7 → 立即下载8（D111）
+                app.send("enter")
+                assert app.wait_for("下载中", 12), "任务应创建并开始下载"
+                hit = [t for t in registry_tasks(env.home)
+                       if "one-m.bin" in str(t.get("url", ""))]
+                assert hit, "注册表应含新任务"
+                assert hit[0].get("cookies") == "k1=v1; k2=v2", \
+                    f"cookies 应逐行 trim 去空行以 ; 连接（D114）: {hit[0].get('cookies')!r}"
+                # 保持任务可修改态（Space 暂停；已完成任务 m 受既定裁决禁入，
+                # D115 回读面须在非终态任务上核验）
+                app.send("space")
+                assert app.wait_for("已暂停", 8), "Space 应暂停（保留 D115 回读载体）"
+                # 重启回读：修改框 Cookies 盒回显同值（D115 持久化）
+                app.graceful_quit()
+                app2 = EzrApp(env.home, save_dir=env.save_dir)
+                self._cur_app = app2
+                try:
+                    assert app2.wait_for("已暂停", 6), "重启后暂停任务应在列表"
+                    app2.send("m")
+                    assert app2.wait_for("修改任务", 3), "修改对话框未打开"
+                    assert_in("k1=v1; k2=v2", app2.text(),
+                              "修改框 Cookies 盒应回显落库值（D115）")
+                    app2.send("esc")
+                    app2.pump(0.3)
+                finally:
+                    app2.graceful_quit()
+                # 空 Cookies 任务：cookies 为空串
+                app3 = EzrApp(env.home, save_dir=env.save_dir)
+                try:
+                    add_task_via_dialog(app3, env,
+                                        env.fixture.url("small.bin?speed=200000"))
+                    assert app3.wait_for("下载中", 10) \
+                        or app3.wait_for("已完成 (1)", 15)
+                    empty = [t for t in registry_tasks(env.home)
+                             if "small.bin" in str(t.get("url", ""))]
+                    assert empty, "空 Cookies 任务应落库"
+                    assert empty[0].get("cookies") == "", \
+                        f"留空臂 cookies 应为空串: {empty[0].get('cookies')!r}"
+                finally:
+                    app3.graceful_quit()
+            finally:
+                self._cur_app = None
 
 if __name__ == "__main__":
     suite = AddTaskSuite()

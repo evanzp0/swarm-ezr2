@@ -1337,3 +1337,14 @@ B 类快照（任务启动烘焙、sidecar 格式即引擎 D89）使 mode 断言
 - **单流降级端点热切 = 弃旧换新 + 跳过已落盘前缀（D108）的设计依据**：分段路径端点改道（ep_reroute）能保进度是因为 Range 可从 cursor 续传；单流降级（无长度/NoRanges 收口）没有 Range 面，重请求只能是完整 GET——保进度换端点的唯一形态 = 新响应体自字节 0 起「读而不写」跳过已落盘前缀再续写。**跳过字节必须不付限速、不计速度**（限速仅按新落盘字节计费）：否则限速开启时跳过 pos 字节要按 pos/limit 卡秒级到分钟级，热切反而变成停顿。跳过量以「当时已落盘字节数」为准，跳过/收流期再次热切以最新端点重发——不引入引擎内重试梯（单流连接数恒 1，无 others-working 分支，重发失败走任务级失败 + auto_retry 应用层接管）。
 - **规格文档「头部注记已同步」≠「正文行已改」——同步修订必须逐行 rg 旧口径词**：v1.52/v1.40 两轮 Cookies 同步只改了新增行（QA-01-22/QA-MT-11），QA-01-01/18/QA-MT-01 的正文几何行停在 74×13/74×11 两代以前；v1.65/D97① 退役键同步只改了 runner 与 feature，qa/12 QA-RC-07/08 正文行仍写 block_size_http/throttle_burst_secs、qa/01-persistence QA-PC-05 正文行仍写「退役，不执行」（runner v1.66 已恢复实跑）。收口动作：每轮同步修订后对旧口径词做全文 rg（旧几何值如 74×13、退役键名、旧 toast 文案），命中正文行即同步——头部注记只是声明，正文行才是下游读到的口径。
 - **退役留空场景的恢复选内容判别法（D109）**：恢复 ≠ 复活旧内容——slot 新内容取「现行规格有行为、QA 零覆盖」的缺口面（qa/13 无长度臂、恢复遇 norange 不可保臂），且与原 slot 主题同族（HT-12 原引擎形态面 → 单流形态面；HT-13b 原调度模式面 → 恢复路径键语义已由 QA-RC-07 承载故不重复承载）；已由其他用例承载的语义（B 类快照）不得在新 slot 重复——恢复是覆盖缺口收口，不是用例数填充。runner 侧先行恢复而 feature/qa 文档行滞后的（PC-05），追认同步也属本判别法的适用面。
+
+## D108 单流降级端点热切实现要点（20261210 coder 遗留清理轮）
+- **端点值比较门**：run_single 的 Reconfigure 臂在 tuners.apply 前后各取 ep 快照比较，值不变不重发（同 QA-MT-03 语义；watch::send 不去重，值比较门必须自建）。换装 = `Pin::set(single_stream(&hub, resp, stop, skip))`，skip = hub.single_pos（单流已落盘字节数）。
+- **回退臂分频器**：seg_to_flow 的 NoRanges 回退以 `hub.reroute_guard_hot()` 分频——热（端点热切级联，Gate::Ep 已 mark_reroute）= 以 planner.downloaded() 为 skip 续写（进度保留，QA-HT-21 单调不减判据）；冷（resume 入口回退，HT-13b）= skip=0 从头下载（既有 v1.66 语义不变）。热回退的校验面：probe 应答过 single_reissue_changed（ETag/LM/长度不符 → FileChanged，跳过前缀前必须验身份）。
+- **跳过段实现形态**：single_stream 单读循环内以 to_skip 计数吸收（chunk 跨越 skip 边界的尾段切片续写），跳过字节不付限速、不写盘、不动 conn done 与 hub.received——单流速度=conn done 增量派生，故「不计速度」由不触碰计数面自然成立。
+- **回退/重建连接行必须带几何**：应用侧 conn_phase 由 cap(end−start) 与 cum 派生（cap=0∧done=0 → Closed → 并发面板隐藏该行）——回退臂重置连接行必须写 start=0/end=hub.size/done=已落盘字节数，零几何 Connecting 行 UI 不可见（QA-HT-21「连接行 1 保持」判据的隐形坑：引擎事件序列正确而面板恒空）。
+- **重发请求面**：single_reissue = identity_get + hub.client()（ep watch 最新端点）+ cancellable，无 Range 头；应答分类同 §3（web page / 429|503 Throttled / Status / 校验器或长度不符 FileChanged）；重发失败且任务未停 = SingleEnd::Failed（auto_retry 应用层接管），停止中 = Stopped（暂停臂语义保持）。
+
+## fixture 注入层三源归一与 closed 事件独立文件（20261210 coder 轮）
+- **FileMode 三源**：no_length = streamy 前缀 ∪ chunked- 前缀；ignore_range = ?norange 参数 ∪ norange- 文件名前缀 ∪ `<root>/<name>.norange` marker（每请求 stat）——同 URL 运行期模式切换零服务端状态，QA-HT-13b 的模式切换由套件写/删 marker 驱动。
+- **closed 事件独立文件**：emit 返回 EmitEnd（PeerClosed = 对客户端写失败，含断传 shutdown 正常完成不计）→ handle 落 `<log>.closed.jsonl`（method=CLOSE + event=closed）——在传体弃置的可观察证据链：ezr 弃 body → reqwest FIN → ezr-proxy copy_bidirectional 退出 → fixture 写失败落行。**绝不可混入主请求日志**：既有套件以 range=None 行计数作判据（QA-HT-15 probes==2 族），CLOSE 行的 range=null/status=0 会污染全部行计数断言——「请求形态日志唯一事实来源」契约靠分文件保持字节不变。
