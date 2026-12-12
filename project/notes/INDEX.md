@@ -263,3 +263,7 @@
 - testing.md — 属性守恒 oracle 与被测函数预处理同口径（dedup 假红最小反例）/loopback 读臂收敛的分段截断设计（全序截断只盖认证前）/写误臂 loopback 不可强制（tcp_linger unstable）按误差臂登记/弹窗滚动条先探针后断言 + max_scroll 夹具缺字段假失败/通配臂是真缺口（mouse.rs:178 cov 1.000 收敛示范）
 - architecture.md — 测试夹具跨层单源化三步法（torrent 夹具判例：字节单源 support 双形态参数 + 薄委托保 44 调用点 + 低阈值孪生一并收编，CPD 244→239）/bt_dialog 175/182 变异点维持不拆裁决（hardender 消费面就绪口径）/CRAP 收敛四分法（交互层收敛至 REG、线协议收敛至写误臂地板、IO 编排与引擎臂维持登记）/Dialog 测试构造 blank() 基单点化 + 五件成组夹具判据
 - environment.md — 度量轮磁盘账（llvm-cov ×3 轮 target 5.6G 顶满 9.9G 盘实录，每两轮一清）/fresh 沙箱度量四件套重建口径（USTC rustup 11MB/s 实测选型 + rsproxy cargo install + PMD 直连 1.25MB/s 当期最快）
+## hardender 遗留清理轮（20261212）追加
+- environment.md — rustup 脚本/二进制路径差与 TUNA 测速/cargo-mutants 共享 target 跨路径指纹混淆（陈旧二进制）/磁盘水位构建劣化/PMD 7.30 参数回摆/llvm-tools-preview 显式装（新增）
+- testing.md — mouse_hard 38 测形态（手工热区直驱 on_mouse）/BtTrackersH 双臂同向产品缺陷修复（delete- 等价幸存根因）/-F=--re 同旗标/--baseline skip 自动超时陷阱与 -t 封顶/分块账目每轮重写口径/CRAP 直采管线七步与 SF 域三段过滤（103 恒等）（新增）
+- testing.md — 软 Gherkin 四件套最小重建五文件契约与 22 feature 收口账（1170+17/0/0）（新增）

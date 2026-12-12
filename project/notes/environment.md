@@ -988,3 +988,10 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - **多滤选串经 nextest 桥接（--test-tool nextest + --cargo-arg=--bin/--cargo-arg=ezr）**：cargo test 工具下多滤选必炸（unexpected argument），nextest 原生多位置滤选全绿——校准探针 2/2 caught 后方可采信批量判定。
 - nextest 并行面执行 ≈ libtest 5×（374 测 9s vs 单线程 50s+）——宽面/大面一律 nextest。
 - 磁盘三阶段实测：baseline target 2.5G + mtarget 1.2G + cov-target 2G 不同时并存——cov 前删 mtarget，CRAP 后删 cov-target 再重建 baseline target 跑 g_live 对账；LLVM_PROFILE_FILE 落 /tmp cwd，树内无 profraw。
+
+## hardender 遗留清理轮（20261212）沙箱重建与陷阱追加
+- **rustup 装机二选一的脚本/二进制路径差**：TUNA `rustup/rustup-init.sh` 404 而 `rustup/dist/x86_64-unknown-linux-gnu/rustup-init` 二进制在架（同轮测速 47.8MB/s 断层第一、USTC 12.8MB/s、官方 3.1MB/s）——脚本 404 不代表镜像不可用，直链二进制 + 标准名落盘（rustup-init 自身名推断 proxy 名，rust.md 条款）前台装齐。
+- **cargo-mutants 与真实树共享 CARGO_TARGET_DIR 的跨路径指纹混淆**：mutants 每调用在 /tmp 新路径建树构建、产物写进共享 target——与真实树构建交替时，真实树增量构建可能复用 tmp 路径上下文的指纹产出**陈旧二进制**（表象：过滤面跑绿、全量跑红、修后行为未生效）。修产品码后先 `touch` 改动文件再全量回归；预算允许时分离 target（真实树/插桩/变异三目录）。
+- **磁盘水位直接决定构建速度**：9.9G 盘 83% 满时单构建实测劣化到 393s（常态 114-146s），清出真实树 target（2.4G 可随时重建）到 58% 后恢复。构建异常变慢先查 `df -h /`，再查指纹。
+- PMD 7.30 cpd 目录参数恢复 `--dir`（7.29 漂移为 `-d`，版本间参数名不稳定，先 `--help` 再用）。
+- llvm-tools-preview 不随 minimal profile 安装：CRAP 直采管线前显式 `rustup component add llvm-tools-preview`（TUNA dist 在架），profdata/llvm-cov 从 `<tc>/lib/rustlib/x86_64-unknown-linux-gnu/bin/` 直取。

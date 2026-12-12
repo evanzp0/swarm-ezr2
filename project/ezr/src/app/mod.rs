@@ -37,6 +37,9 @@ use crate::scrollbar::{Arrow as SbArrow, Bar as SbBar};
 pub(crate) mod testutil;
 
 #[cfg(test)]
+mod mouse_hard;
+
+#[cfg(test)]
 pub(crate) use clipboard::osc52_sequence;
 #[cfg(test)]
 pub(crate) use dialog_keys::{

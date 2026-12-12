@@ -127,11 +127,7 @@ impl App {
             }
             SbKey::BtTrackersH => {
                 if let Some(d) = self.dialog.as_mut() {
-                    if delta < 0 {
-                        d.trackers.scroll_x_by(delta.unsigned_abs() as usize);
-                    } else {
-                        d.trackers.scroll_x_by(delta as usize);
-                    }
+                    d.trackers.scroll_by_x(delta);
                 }
             }
             SbKey::DlgCookies => {
