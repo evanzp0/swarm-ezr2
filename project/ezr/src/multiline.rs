@@ -840,3 +840,63 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod ml_hard {
+    use super::*;
+
+    #[test]
+    fn ml_hard_row_clamped_to_last_line_when_out_of_range() {
+        let mut buf = MultiLineBuf::new();
+        buf.set_text("ab\ncd");
+        assert_eq!(buf.lines.len(), 2);
+        buf.row = 5;
+        assert_eq!(buf.line().value, "cd", "越界 row 经 line() 钳到末行");
+        buf.row = 7;
+        assert_eq!(
+            buf.line_mut().value,
+            "cd",
+            "越界 row 经 line_mut() 钳到末行"
+        );
+        buf.row = 5;
+        assert_eq!(buf.cursor_visual(10).0, 1, "视觉行锚定钳制后的行");
+    }
+
+    #[test]
+    fn ml_hard_is_buffer_empty_reflects_content() {
+        assert!(MultiLineBuf::new().is_buffer_empty(), "新缓冲为空");
+        let mut buf = MultiLineBuf::new();
+        buf.set_text("ab");
+        assert!(!buf.is_buffer_empty(), "单行有值非空");
+        buf.set_text("a\nb");
+        assert!(!buf.is_buffer_empty(), "多行非空");
+    }
+
+    #[test]
+    fn ml_hard_to_first_sets_follow_when_moving() {
+        let mut buf = MultiLineBuf::new();
+        buf.set_text("ab\ncd");
+        buf.row = 1;
+        buf.line_mut().cursor_home();
+        buf.follow = false;
+        buf.to_first();
+        assert!(buf.follow, "从非首行回首行 → follow 置位");
+        buf.follow = false;
+        buf.to_first();
+        assert!(!buf.follow, "已在首行首列 → follow 不置位");
+    }
+
+    #[test]
+    fn ml_hard_to_last_sets_follow_when_moving() {
+        let mut buf = MultiLineBuf::new();
+        buf.set_text("ab\ncdef");
+        buf.row = 1;
+        buf.line_mut().set_cursor(2);
+        buf.follow = false;
+        buf.to_last();
+        assert!(buf.follow, "末行未到行尾 → follow 置位");
+        buf.follow = false;
+        buf.to_last();
+        assert!(!buf.follow, "已在末行行尾 → follow 不置位");
+    }
+}

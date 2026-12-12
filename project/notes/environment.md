@@ -982,3 +982,9 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - **PMD 解包布局**：pmd-dist zip 解压得 `.tools/pmd-bin-7.30.0/`（顶层单目录，非 `.tools/pmd/` 二级）；`bin/pmd` 需 chmod +x（zip 不带执行位）。
 - **llvm-cov export 直采形态**：测试二进制落 `<cov-target>/debug/build/ezr/<hash>/out/ezr-<hash>`（build/ 三元组目录，不在 deps/）；`llvm-cov export <该二进制> --instr-profile=<profdata> --format=lcov` 单二进制直出全量 lcov（无需 --object，带 --object 指向不存在路径会 exit 1 零输出）；merge/export 用工具链 `lib/rustlib/x86_64-unknown-linux-gnu/bin/` 下的 llvm-profdata/llvm-cov（llvm-tools-preview 组件）。
 - **插桩窗口实测**：1537 单测插桩直跑 450s（600s 窗内，本轮无 flake——插桩 flake 是概率性非必然）。
+
+## hardender 加固轮（20261211）装机复测
+- 钉版 nightly-2026-12-07 经 TUNA（dist/2026-12-07 清单在架 0.09s，rsproxy 该路径 404——快≠可用再证）；rust-lld 桥接 + ~/.cargo/config.toml rustflags linker-features=+lld 探针过；cargo-mutants 27.1.0/llvm-cov 0.9.4/nextest 0.9.152 经 rsproxy sparse（install 需 RUSTUP_TOOLCHAIN=钉版，stable 撞 -Z rustflags）。
+- **多滤选串经 nextest 桥接（--test-tool nextest + --cargo-arg=--bin/--cargo-arg=ezr）**：cargo test 工具下多滤选必炸（unexpected argument），nextest 原生多位置滤选全绿——校准探针 2/2 caught 后方可采信批量判定。
+- nextest 并行面执行 ≈ libtest 5×（374 测 9s vs 单线程 50s+）——宽面/大面一律 nextest。
+- 磁盘三阶段实测：baseline target 2.5G + mtarget 1.2G + cov-target 2G 不同时并存——cov 前删 mtarget，CRAP 后删 cov-target 再重建 baseline target 跑 g_live 对账；LLVM_PROFILE_FILE 落 /tmp cwd，树内无 profraw。

@@ -544,3 +544,124 @@ mod min_len_tests {
         assert!(s2.contains('←') && s2.contains('→'), "水平条渲染不变: {s2}");
     }
 }
+
+#[cfg(test)]
+mod mutation_hard {
+    use ratatui::backend::TestBackend;
+    use ratatui::Terminal;
+
+    use super::*;
+
+    fn vbar_hard(h: u16, total: usize, page: usize, pos: usize) -> Bar {
+        Bar::vertical(Rect::new(0, 0, 40, h), total, page, pos)
+    }
+
+    fn hbar_hard(w: u16, h: u16) -> Bar {
+        Bar::horizontal(Rect::new(0, 0, w, h), 200, 20, 0)
+    }
+
+    fn draw_buf(bar: &Bar) -> ratatui::buffer::Buffer {
+        let (w, h) = (bar.panel.width.max(1), bar.panel.height.max(1));
+        let mut term = Terminal::new(TestBackend::new(w, h)).unwrap();
+        term.draw(|f| render(f, bar, Color::Blue, None)).unwrap();
+        term.backend().buffer().clone()
+    }
+
+    #[test]
+    fn sb_hard_thumb_len_fills_track_when_max_pos_zero() {
+        let bar = vbar_hard(8, 10, 10, 0);
+        assert_eq!(bar.track_len(), 4);
+        assert_eq!(
+            bar.thumb_len(),
+            4,
+            "max_pos=0（全可见）时滑块占满轨道，不被行程保证钳制"
+        );
+        assert_eq!(bar.travel(), 0, "滑块占满 → 行程 0");
+    }
+
+    #[test]
+    fn sb_hard_along_vertical_rejects_rows_outside_arrow_span() {
+        let bar = vbar_hard(8, 100, 10, 0);
+        assert_eq!(bar.along_vertical(39, 3, 1, 6), Some(3), "带内正控");
+        assert_eq!(bar.along_vertical(39, 0, 1, 6), None, "row<a 拒绝");
+        assert_eq!(bar.along_vertical(39, 7, 1, 6), None, "row>b 拒绝");
+        assert_eq!(bar.along_vertical(38, 3, 1, 6), None, "列不匹配拒绝");
+    }
+
+    #[test]
+    fn sb_hard_along_horizontal_rejects_cols_outside_arrow_span() {
+        let bar = hbar_hard(20, 10);
+        assert_eq!(bar.along_horizontal(5, 9, 2, 17), Some(5), "带内正控");
+        assert_eq!(bar.along_horizontal(1, 9, 2, 17), None, "col<a 拒绝");
+        assert_eq!(bar.along_horizontal(18, 9, 2, 17), None, "col>b 拒绝");
+        assert_eq!(bar.along_horizontal(5, 8, 2, 17), None, "行不匹配拒绝");
+    }
+
+    #[test]
+    fn sb_hard_min_span_vertical_requires_positive_width() {
+        assert!(
+            !min_span_ok(&Bar::vertical(Rect::new(0, 0, 0, 8), 100, 10, 0)),
+            "垂直宽 0 不可渲染"
+        );
+        assert!(min_span_ok(&Bar::vertical(
+            Rect::new(0, 0, 1, 8),
+            100,
+            10,
+            0
+        )));
+    }
+
+    #[test]
+    fn sb_hard_min_span_horizontal_width_threshold_is_padded_span() {
+        assert!(!min_span_ok(&hbar_hard(8, 10)), "w=8 低于留白箭头阈值");
+        assert!(!min_span_ok(&hbar_hard(9, 10)), "w=9 低于阈值 10");
+        assert!(min_span_ok(&hbar_hard(10, 10)), "w=10 恰达阈值");
+        assert!(min_span_ok(&hbar_hard(11, 10)), "w=11 超阈值");
+    }
+
+    #[test]
+    fn sb_hard_min_span_horizontal_requires_positive_height() {
+        assert!(!min_span_ok(&hbar_hard(20, 0)), "水平高 0 不可渲染");
+        assert!(min_span_ok(&hbar_hard(20, 1)));
+    }
+
+    #[test]
+    fn sb_hard_edge_glyph_blank_outside_span() {
+        let (head, tail, _track, _thumb) = glyph_set(true);
+        let arrow = Style::default().fg(DIM);
+        let blank = Style::default();
+        let outside_low = edge_glyph(0, 1, 6, None, head, tail, arrow, arrow, blank);
+        assert!(
+            matches!(outside_low, Some((" ", _))),
+            "span 前空格由 edge_glyph 给出"
+        );
+        let outside_high = edge_glyph(7, 1, 6, None, head, tail, arrow, arrow, blank);
+        assert!(matches!(outside_high, Some((" ", _))), "span 后同样");
+        let at_head = edge_glyph(1, 1, 6, None, head, tail, arrow, arrow, blank);
+        assert_eq!(at_head, Some((head, arrow)), "a 位给头箭头");
+    }
+
+    #[test]
+    fn sb_hard_track_glyph_region_exact_rows() {
+        let bar = vbar_hard(8, 100, 10, 0);
+        let buf = draw_buf(&bar);
+        assert_eq!(buf[(39, 1)].symbol(), "↑", "头箭头行");
+        assert_eq!(buf[(39, 2)].symbol(), "║", "t=0 滑块行");
+        assert_eq!(buf[(39, 3)].symbol(), "│", "t=1 轨道行");
+        assert_eq!(buf[(39, 4)].symbol(), "│", "t=2 轨道行");
+        assert_eq!(buf[(39, 5)].symbol(), "│", "t=3 轨道行");
+        assert_eq!(buf[(39, 6)].symbol(), "↓", "尾箭头行");
+    }
+
+    #[test]
+    fn sb_hard_horizontal_render_glyphs_on_bottom_row() {
+        let bar = hbar_hard(20, 10);
+        let buf = draw_buf(&bar);
+        assert_eq!(buf[(2, 9)].symbol(), "←", "底行左箭头");
+        assert_eq!(buf[(4, 9)].symbol(), "═", "底行 t=0 滑块");
+        assert_eq!(buf[(5, 9)].symbol(), "─", "底行轨道");
+        assert_eq!(buf[(17, 9)].symbol(), "→", "底行右箭头");
+        assert_eq!(buf[(3, 9)].symbol(), " ", "内侧留白格");
+        assert_eq!(buf[(2, 8)].symbol(), " ", "非底行零改动");
+    }
+}

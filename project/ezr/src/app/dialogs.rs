@@ -1435,3 +1435,128 @@ mod cookies_flow_tests {
         app.shutdown().await;
     }
 }
+
+#[cfg(test)]
+mod dlg_hard {
+    use super::*;
+    use crate::model::config::Config;
+    use crate::model::{Checksum, Protocol, ProxyChoice};
+
+    fn mk_app_hard(tag: &str) -> App {
+        let dir = crate::model::testenv::uniq_tmp_dir(tag);
+        let reg = dir.join("registry.json").to_string_lossy().to_string();
+        App::new(Config::default(), reg)
+    }
+
+    fn hard_task(name: &str, dir: &str, ck: Option<Checksum>) -> Task {
+        Task::new_queued(
+            1,
+            name.into(),
+            Protocol::Http,
+            format!("http://example.com/{name}"),
+            dir.into(),
+            2,
+            3,
+            ck,
+            ProxyChoice::Direct,
+            unix_now(),
+        )
+    }
+
+    #[test]
+    fn dlg_hard_conns_from_input_range_guard() {
+        assert_eq!(conns_from_input("16", 8), 16);
+        assert_eq!(conns_from_input("0", 8), 8, "0 越下界回退");
+        assert_eq!(conns_from_input("129", 8), 8, "129 越上界回退");
+        assert_eq!(conns_from_input("x", 8), 8, "非数字回退");
+    }
+
+    #[test]
+    fn dlg_hard_parse_speed_limit_rejects_overflow() {
+        let big = "9".repeat(400);
+        assert_eq!(parse_speed_limit(&big), None, "超长数字解析 inf → 拒绝");
+        assert_eq!(parse_speed_limit("1024"), Some(1024));
+        assert_eq!(parse_speed_limit(""), None);
+    }
+
+    #[tokio::test]
+    async fn dlg_hard_register_new_task_selects_last_filtered() {
+        let mut app = mk_app_hard("ezr-dlg-hard-reg");
+        app.register_new_task(hard_task("one.bin", "/tmp/ezr-h1", None));
+        app.register_new_task(hard_task("two.bin", "/tmp/ezr-h2", None));
+        let flen = app.filtered().len();
+        assert_eq!(flen, 2, "过滤 0 = 全量");
+        assert_eq!(app.selected, flen - 1, "注册后选中尾部新任务");
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn dlg_hard_checksum_from_input_uses_selected_algo() {
+        let mut app = mk_app_hard("ezr-dlg-hard-ck1");
+        let raw = "ab".repeat(16);
+        let res = app.checksum_from_input(1, &raw, 5);
+        assert!(matches!(res, Some(Some(_))), "MD5 32 位合法 → 接受");
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn dlg_hard_delete_arm1_removes_files_and_clamps_selection() {
+        let base = crate::model::testenv::uniq_tmp_dir("ezr-dlg-hard-del");
+        let d1 = base.join("t1");
+        let d2 = base.join("t2");
+        std::fs::create_dir_all(&d1).ok();
+        std::fs::create_dir_all(&d2).ok();
+        std::fs::write(d2.join("two.bin"), b"x").ok();
+        let mut app = mk_app_hard("ezr-dlg-hard-del2");
+        app.register_new_task(hard_task("one.bin", &d1.to_string_lossy(), None));
+        app.register_new_task(hard_task(
+            "two.bin",
+            &d2.to_string_lossy(),
+            Some(Checksum {
+                algo: CHECKSUM_ALGOS[0].0,
+                value: "ab".repeat(32),
+            }),
+        ));
+        assert_eq!(app.selected, 1);
+        app.open_delete_dialog();
+        assert!(app.dialog.is_some(), "删除对话框打开");
+        assert_eq!(
+            app.dialog.as_ref().unwrap().task_name,
+            "two.bin",
+            "删除对话框携带目标任务名"
+        );
+        app.dlg_activate_delete(1);
+        assert!(app.dialog.is_none(), "确认后对话框关闭");
+        assert_eq!(app.tasks.len(), 1, "任务移除");
+        assert!(
+            app.selected < app.filtered().len(),
+            "删除后 selected 越界钳制"
+        );
+        app.shutdown().await;
+        std::fs::remove_dir_all(&base).ok();
+    }
+
+    #[tokio::test]
+    async fn dlg_hard_open_modify_dialog_preserves_task_fields() {
+        let ck = Checksum {
+            algo: CHECKSUM_ALGOS[0].0,
+            value: "ab".repeat(32),
+        };
+        let mut t = hard_task("mod.bin", "/tmp/ezr-h-mod", Some(ck));
+        t.max_download_speed = 12345;
+        t.max_upload_speed = 6789;
+        let (cd, cu) = (t.max_download_speed, t.max_upload_speed);
+        let mut app = mk_app_hard("ezr-dlg-hard-mod");
+        app.register_new_task(t);
+        app.open_modify_dialog();
+        let d = app.dialog.as_ref().expect("modify 对话框打开");
+        assert_eq!(d.task_name, "mod.bin", "task_name 保留");
+        assert_eq!(d.ck_type, 1, "MD5 → 下拉索引 1");
+        assert_eq!(d.ck_sel, 1, "ck_sel 同步 ck_type");
+        assert_eq!(d.conns.value, "2", "并发保留");
+        assert_eq!(d.down_prefill, cd, "下行预填 = 任务限速");
+        assert_eq!(d.up_prefill, cu, "上行预填 = 任务限速");
+        assert_eq!(d.up_limit.value, fmt_speed_limit(cu), "上行文本保留");
+        app.shutdown().await;
+    }
+}

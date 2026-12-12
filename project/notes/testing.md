@@ -1623,3 +1623,14 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 - **纯函数补测**：`retry_after_of_parses_http_date` 用 `httpdate::fmt_http_date` 构造未来时刻（手写 "Mon, 09 Feb 2098..." 会因星期失配 parse 失败），补 HTTP-date 解析臂；CRAP 7.35→5.00（comp 5，cov 1）。
 - **测试夹具单源**：`single_source(tag, total)` 返回 (dir, url, HitLog) 供同值热调/Cancel/拒绝面测试共用；`HitLog` 类型别名消 clippy type_complexity；`stub_serve` 复用替代自写 canned 服务器——CPD 261=261 与 HEAD 基线恒等（零新增克隆）。
 - **度量终态**：CRAP ACTIONABLE 104（本轮重测基线 106；-2 = run_single 8.07 + single_reissue 9.38 收敛；登记 103 的差 +1 属沙箱测量熵 ±1 注记，非新增可修点）；行覆盖 47411/49513=95.8%；变异点 flow.rs 82 / download.rs 152 / dialogs.rs 111（>100 两文件按沿袭判例登记，cleaner 不强拆）。
+
+## hardender 加固轮（20261211，六文件消费面）追加
+- **cargo-mutants 27.1.0 的 revert 恢复原始 mtime（§7 陷阱的工具内变体）**：apply→test→revert 自洽循环中 revert 以原始 mtime 还源文件，此后任何 cargo 构建（含下一调用基线与人工 cargo 命令）被指纹判"仍新鲜"而跳过，复用上一突变体二进制——表象：未变异树跑出变异行为（min_len 测试在纯净树失败）。突变体判定本身不受污染（每突变体强制重建），但**跨调用/人工命令前必须 touch 被测文件**；基线行 "0s build" 即陈旧二进制告警。
+- **滚动 -E 同行泄漏实录（§8 条款应验）**：mouse.rs 以 missed 行集构造 -E 排除滚动磨面后，plan 收缩到 4——同行**未判位点**被一并排除且 --iterate 持久化排除并集；308 行排查法 = 全清单 − previously_caught − missed 快照 = 未判集，再以 -F 定向补判。修法沿既定条款：滚动 -E 磨完必须跑无 -E 收敛轮。
+- **突变体二进制陈旧判据与账目修复序**：文件级账目 = 各阶段 -o 目录账目并集（caught 持久于 previously_caught.txt，missed/timeout 每轮重写）；被 timeout 杀死的调用其 caught 不入账——以「全清单 − previously_caught」重算 pending 再 -F 定向收编，勿信单轮文件。
+- **六文件消费面账目**：scrollbar 223 = 208C + 4U + 11 等价（9 条 sb_hard 测试杀 15）；textfield 226 = 219C + 3T + 4 等价（4 条 tf_hard 杀 17=宽面转 12+直杀 5）；multiline 216 = 216C 全杀（4 条 ml_hard，越界 row 经 pub 字段直构杀钳制族）；dialogs 111 = 105C + 5 等价 + 1 QA 域承载（6 条 dlg_hard 杀 16）；mouse.rs 100 真幸存登记（见 handoff）；download.rs 53C + 99 待判登记。
+- **宽面转杀率与滤选面设计**：inline 窄面假 MISSED 由模块族宽面转杀（multiline 36/45、dialogs 23/39、textfield 17/26）；mouse/dialogs 的 UI 路由幸存对 `ui:: g_appcore:: v115:: mutation:: v172:: g_v147:: g_slots:: dialog` 全免疫——路由臂级缺口需 App+draw+click 级新测，非滤选面问题。**面的耗时画像**：inline 面 0.3-2s；ui:: 族 25-50s；supervisor::tests 95s（mock server tokio 测试占大头）——大文件先 inline 磨面、幸存者再升宽面。
+- **等价高频模式库新增三型**：①防御性钳制恒等（min(row, len-1) 在 row≤len-1 不变量下 +/÷ 不可分——可经 pub 字段直构越界态杀灭，ml_hard 判例；失效条件 = 越界路径出现）；②窗口收敛单调性（need=切边数随 b 单调不降 → seen-break 与 steps>8 死分支，250:37/250:20/243:19 判例；失效条件 = 宽度函数非单调）；③parse 失败收敛（num 空或多点均经 parse::f64 失败归 None，||→&& 不可分，57:23 判例）。
+- **f64 字面量算术恒等族**：2+2≡2*2、a+b*c≡a*(b*c)（常量 1 下）等阈值恒等突变体（scrollbar 227 行 6 个 + 224:31）——数字敏感断言杀不死，等价论证 + 失效条件（常量改动）。
+- **插桩直采管线 SF 域过滤两段式**：llvm-cov export 全量 lcov 含 registry 依赖（3479 SF）——先限 `project/ezr/src/` 域再排 tests 口径（kept 105），否则 ACTIONABLE 虚高（2035 vs 103）。CRAP 103 精确命中登记口径；行覆盖 95.8% 恒等（+273 DA 行 = 新加固测试自身行）。
+- **软 Gherkin 复用层路径敏感性（20261207 哨兵判例的根因补全）**：stamp/manifest 的 feature_path 为**生成时沙箱绝对路径**——跨沙箱必失配 → 哨兵探针呈全量执行形态；差分复用验证须同路径重建 work-dir 或改按 content-hash 锚定。本轮探针后 `git checkout -- project/features/` 恢复字节原样（stamp 被探针覆写为空 scenarios）。

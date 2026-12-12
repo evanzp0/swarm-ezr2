@@ -825,3 +825,52 @@ mod tests {
         assert_eq!(segs3, vec![(0, 0)], "空行早返回");
     }
 }
+
+#[cfg(test)]
+mod tf_hard {
+    use super::*;
+
+    #[test]
+    fn tf_hard_w_range_boundaries_and_zero_width_classes() {
+        assert_eq!(w("a"), 1, "ASCII 窄字符");
+        assert_eq!(w("\u{2E7F}"), 1, "CJK 首段下界外");
+        assert_eq!(w("\u{2E80}"), 2, "CJK 首段下界");
+        assert_eq!(w("\u{A4CF}"), 2, "CJK 首段上界");
+        assert_eq!(w("\u{FF60}"), 2, "全角块上界");
+        assert_eq!(w("\u{FF61}"), 1, "全角块上界外");
+        assert_eq!(w("\u{FE00}"), 0, "变体选择符零宽");
+        assert_eq!(w("\u{200B}"), 0, "零宽空格类");
+        assert_eq!(w("\u{2060}"), 0, "词连接符零宽");
+        assert_eq!(w("\u{FEFF}"), 0, "BOM 零宽");
+    }
+
+    #[test]
+    fn tf_hard_is_empty_reflects_value() {
+        assert!(TextInput::new().is_empty(), "空输入为空");
+        assert!(!TextInput::with_value("x").is_empty(), "有值输入非空");
+    }
+
+    #[test]
+    fn tf_hard_field_window_cursor_home_right_cut_window_exact() {
+        let val = "abcdefghijklmnopqrstuvwxyz";
+        let mut t = TextInput::with_value(val);
+        t.set_cursor(0);
+        let fd = t.field_window("", 6, true);
+        assert_eq!(fd.win.win_lo, 0);
+        assert_eq!(fd.win.win_hi, 5, "右裁窗：reserve 收敛一轮后 b=5");
+        assert!(!fd.win.left_cut);
+        assert_eq!(fd.post, "abcde…", "右裁尾指示");
+        assert_eq!(fd.win.cols, vec![0, 1, 2, 3, 4, 5]);
+    }
+
+    #[test]
+    fn tf_hard_field_window_tiny_budget_breaks_first_iteration() {
+        let val = "abcdefghijklmnopqrstuvwxyz";
+        let mut t = TextInput::with_value(val);
+        t.set_cursor(0);
+        let fd = t.field_window("", 2, true);
+        assert_eq!(fd.win.win_hi, 2, "budget<3 首轮即按全预算取窗");
+        assert_eq!(fd.post, "ab…");
+        assert_eq!(fd.win.cols, vec![0, 1, 2]);
+    }
+}
