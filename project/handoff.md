@@ -1,30 +1,29 @@
 # 交接（handoff）
 
-> 流程：six-pack　当前节点：**six-pack/hardender（20261212 遗留清理轮）——mouse 加固战役落地 + 软 Gherkin 四件套重建收口 + CRAP/DRY 恒等；mouse 尾域复验与 download.rs 判定受沙箱算力预算未闭合（CHAT 已详述）**
-> 路径：specifier（20261210 遗留清理轮）✓ → coder ✓ → cleaner（20261211）✓ → architect（20261211）✓ → hardender（20261211 六文件消费面）✓ → **hardender（本轮，遗留清理）✓** → QA → Done
-> 会话：hardender-20261212-遗留清理（上游交接 = handoff.md 历史总账；操作者 chat 指令：清理本角色可处理的遗留和待办，自主决策不应有待办遗留，不得不产生时 CHAT 详述，串行前台，ezr 不做旧版本兼容；完成后 bin/swarm complete 并交付产物）
-> 环境：**RUSTUP_TOOLCHAIN=nightly-2026-12-07**（rustc 1.102.0-nightly d25cb0721，TUNA dist 钉版装机）；cargo-mutants 27.1.0 / cargo-llvm-cov 0.9.4 / cargo-nextest 0.9.152（rsproxy sparse 源码安装）；PMD 7.30.0（ghfast.top，`.tools/pmd-bin-7.30.0`，cpd 参数 `--dir`）；bb 1.13.231 + APS（ghfast.top clone + `project/qa/aps-mutator-equivalence-extension.patch` 已 apply，`.tools/Acceptance-Pipeline-Specification`）；rust-lld 桥接 `~/.local/bin/ld.lld` + `~/.cargo/config.toml` rustflags `linker-features=+lld`；cargo registry rsproxy sparse；RAG 索引 `.work/rag`（252 文件）。
+> 流程：six-pack　当前节点：**six-pack/hardender（20261212-2 遗留清理轮）——mouse.rs 232 全量复验 + download.rs 152 全判定收官 + 21 条加固测试 + 度量三恒等；非等价存活率 0，本角色域欠账清零（CHAT 已详述）**
+> 路径：specifier（20261210 遗留清理轮）✓ → coder ✓ → cleaner（20261211）✓ → architect（20261211）✓ → hardender（20261211 六文件消费面）✓ → hardender（20261212 mouse 战役）✓ → **hardender（本轮，20261212-2 收官）✓** → QA → Done
+> 会话：hardender-20261212-2-遗留清理（上游交接 = handoff.md 历史总账；操作者 chat 指令：清理本角色可处理的遗留待办、串行前台、自主决策不留待办遗留、完成后 bin/swarm complete 并交付产物）
+> 环境：**RUSTUP_TOOLCHAIN=nightly-2026-12-07**（rustc 1.102.0-nightly d25cb0721，TUNA dist 钉版装机；aliyun 最快但无 dated nightly 清单）；cargo-mutants 27.1.0 / cargo-llvm-cov 0.9.4 / cargo-nextest 0.9.152（rsproxy sparse 源装）；PMD 7.30.0（ghfast.top 断点续传，`.tools/pmd-bin-7.30.0`，cpd 参数 `--dir`）；rust-lld 桥接 `~/.local/bin/ld.lld` + `~/.cargo/config.toml` rustflags `linker-features=+lld`；cargo registry rsproxy sparse；stable 工具链已卸载（全链钉版 nightly）。
 
 ## 一、产物历史完成情况
 
 ### 项目与需求
 - ezr：Rust TUI 下载器（HTTP 动态分段引擎 MDM 移植 + BT 引擎 + TUI）。需求权威 = `mission.md`（v1.73）+ `mission/phase-01.md` + `phase-02.md` + `phase-05.md`；**ezr 不做旧版本兼容（操作者钦定沿袭）**。
-- 前轮链条：specifier → coder → cleaner → architect → hardender（20261209）→ QA 全绿 → 20261210-11 遗留清理轮（specifier/coder/cleaner/architect/hardender）五连。
+- 前轮链条：specifier → coder → cleaner → architect → hardender（20261209）→ QA 全绿 → 20261210-11 遗留清理轮（specifier/coder/cleaner/architect/hardender）五连 → hardender（20261211 六文件消费面）→ hardender（20261212 mouse 战役 + 软 Gherkin 收口）。
 
 ### 产物总账
 | 节点 | 产物 | 完成情况 | 验证状态 |
 |---|---|---|---|
-| （历轮至 QA 终验） | 规格三层 + 产品端全量实现 + MDM 引擎移植 + 16 加固测试 | 已交付（历轮 handoff 归档） | QA 终验：bin 1527P/0F + g_live 1093P/0F + 22 套件全 P + swarm_e2e PASS |
-| specifier～architect（20261210-11 清理轮） | D108/D114/D118 实现 + flow.rs 清理 + 属性测试 94 + 文档计数修正 | 已交付 | bin 1537P/0F + g_live 1101P/0F + CRAP 104 + CPD 261 + mutants 7142 |
-| hardender（20261211 六文件消费面） | 23 条 *_hard 加固测试 + 四文件全判定 + mouse/download 部分判定 | 已交付 | bin 1560P/0F + g_live 1124P/0F + CRAP 103 + CPD 261 恒等 |
-| **hardender（本轮，20261212 遗留清理）** | ①mouse_hard 38 测（对话框/主界面/三弹窗鼠标路由臂 App 级直驱）②BtTrackersH 双臂同向产品缺陷修复（1 行，scrollbar.rs）③4 个 mouse 幸存体收口（3 测杀 + 1 缺陷修复杀）④软 Gherkin 四件套重建 + 22 feature soft 全量收口⑤CRAP 103 恒等 + DRY 261 恒等⑥notes 三文件 + INDEX 沉淀 | 已交付 | bin **1598P/0F** + g_live **1162P/0F** + fixture 46P + g_main 2P + g_proxy 1P + clippy 0 + fmt 0 + arch 20 规则全绿 + 软 Gherkin **Total 1170 / Killed 1170 / Survived 0 / Errors 0 / Filtered 17** |
+| （历轮至 QA 终验） | 规格三层 + 产品端全量实现 + MDM 引擎移植 + 加固测试族 | 已交付（历轮 handoff 归档） | QA 终验全绿（历轮归档） |
+| specifier～architect（20261210-11 清理轮） | D108/D114/D118 实现 + flow.rs 清理 + 属性测试 94 + 文档计数修正 | 已交付 | bin 1537P + g_live 1101P + CRAP 104 + CPD 261 + mutants 7142 |
+| hardender（20261211 六文件消费面） | 23 条 *_hard 加固测试 + 四文件全判定 + mouse/download 部分判定 | 已交付 | bin 1560P + g_live 1124P |
+| hardender（20261212 mouse 战役） | mouse_hard 38 测 + BtTrackersH 缺陷修复 + 软 Gherkin 22 feature 收口 + 度量恒等 | 已交付 | bin 1598P + g_live 1162P + 软 Gherkin 1170/0 + CRAP 103 + CPD 261 |
+| **hardender（本轮，20261212-2 收官）** | ①mouse.rs 232 全量复验（230 真杀 + 1 等价 + 1 unviable）②download.rs 152 全判定（域内 132 全杀）③21 条加固测试（mouse_hard 20 + download 1）④multiline 死包装 scroll_x_by 清除⑤CRAP 103 / CPD 261 恒等⑥共享 target 碰撞污染发现与健全配置协议⑦notes 三文件沉淀 | 已交付 | bin **1619P** + g_live **1183P** + fixture 46P + g_main 2P + g_proxy 1P + clippy 0 + fmt 0 + arch 全绿 + **非等价存活率 0（两文件）** |
 
 ### 遗留受限项（当前有效）
-- **mouse.rs 复验尾域未闭合（本角色域欠账）**：232 突变体中本轮实测判定 69（65 由分块宽面累计 + 4 定向实证收口）；58 个位于 about/help/pieces/trackers 域（上游宽面账 0 幸存，本轮沿账未重验）；其余 **105 个 keep 域突变体未复验**（上游宽面账＝已杀，复验命令见四要素①）。本轮已判域非等价存活率 = 0。
-- **download.rs 99 待判（143-862 行域，main-loop 区，沿袭）**：正确判据面 = `supervisor::tests`（51 测/95s/突变体，mock-server tokio）——121 位点 × 95s ≈ 3.2h，超出本轮沙箱算力预算；本轮未推进，续跑命令见四要素①。
-- **download.rs:410 delete_task_files→() 幸存（沿袭）**：文件清理由引擎消费 pending_deletes 异步执行，Rust 面无杀手；判据由 python QA 电池（03-modify-task 套件删除清理场景）承载——QA 域登记，非 Rust 面欠账。
-- **沙箱算力边界（本轮实测登记）**：cargo-mutants 每调用在 /tmp 新路径建树 → ezr 全量重编 ~146s/调用 + 突变体 ~30-55s/个；10 分钟工具调用上限 + 中断指纹污染（共享 target）使全量复验不可单会话收敛——续跑按四要素①命令分多次会话推进。
+- **本角色域欠账清零**：mouse.rs 尾域复验（105 keep + 58 域）与 download.rs 99 待判全部收口，无剩余本角色待办。
 - **沿袭登记（非待办）**：ezr-proxy handle_socks5 写误臂 4 行（cov 地板 0.962）；demo 955 存活（原型夹具范围裁决，回补触发 = demo 契约升级为交付物）；QA-01-01 偶发时序 flake（三连协议在案）；QA-AB-07 磁力链（D53 phase-03 计划内缓办）；QA-BE 族 7 项 S（沿袭登记）。
+- **新增复发 flake 登记**：`tests::mutation::mut_norange_first_range_200_answer_emits_toast_then_fallback_completes` 负载下偶发假红（本轮 4 次/~30 批 ≈13%，单跑恒绿三证据齐）；假红方向 = 阻断 cargo-mutants 基线批次（整批不测、无账目污染），重试协议照旧。
 - **越界观察维持登记（操作者裁决项）**：ezr-demo normalize_cookies 注释漂移（workspace 边界外，修订需操作者显式授权）。
 - 本轮无 blocked 事项。
 
@@ -34,46 +33,45 @@
 ## 二、当前产出情况
 
 ### 本会话产物清单
-1. **project/ezr/src/app/mouse_hard.rs（新增，38 测）**：对话框鼠标路由加固战役——btbtn 全选/全不选与焦点、btfile 目录展开/复选框算术/文件行翻转、ck 下拉（含 CK_NONE 清值/点外收起/关闭钮只收下拉）、proxy 下拉三态、seq 翻转、对话框 Cookies/BT/Trackers 四向滚轮、对话框滚动条按压、拖拽/关闭 latch、cookies/trackers 字段行光标、footer press-release 命令臂与移出失效臂、页签点击、conns/list 滚轮分流与钳制、sb_release、val 窗 scroll/x-latch/drag、cmd 窗 drag-moved 标记/文本行光标/x-drag、err 窗确认钮/x-latch-up/drag、入口分派（pointer 登记 + 各弹窗态路由）、scrollbar head/tail/轨道外。挂载 = app/mod.rs `#[cfg(test)] mod mouse_hard;`（仅测试基建行）。
-2. **project/ezr/src/app/scrollbar.rs（产品缺陷修复，1 行）**：`SbKey::BtTrackersH` 的 ScrollLeft/ScrollRight 两臂原都调 `scroll_x_by(+n)`（横向左滚方向反转，用户可观察错误行为；同时是 433:56 `delete -` 突变体在缺陷代码下 ±1 同效等价幸存的根因）——修复为单臂 `d.trackers.scroll_by_x(delta)`（带 0..max 钳制）。加固测试先行红（ScrollLeft 回退断言）、修复后绿。
-3. **软 Gherkin 四件套重建（.work/tmp/aps/，会话级资产）**：schema.py（closed-singleton 域表机械物化）+ runtime.py（域外先拒，exit 0/1/2）+ generator.py（entry.py + metadata/slug）+ adapter.py（NDJSON worker 差分定位）+ drive.py（parser→schema→generator→基线→mutator soft 全链）；22 feature 全量收口：**Total 1170 / Killed 1170 / Survived 0 / Errors 0 / FilteredEquivalents 17**（逐 feature 账见 notes testing.md 20261212 节）；跑后 features/ 已 git 恢复字节原样。
-4. **变异收口（mouse.rs）**：分块宽面累计判定 65 + 定向实证 4（340:44 `replace - with +`、340:44 `replace - with /`、381:13 delete err Up 臂、433:56 delete-）全部 caught——3 个由新加固测试杀灭、1 个随缺陷修复杀灭；已判域非等价存活率 0。
-5. **度量**：CRAP 直采管线全链复现（SF 域三段过滤：`/ezr/src/` − `/src/tests/` − `property_tests.rs`）→ **ACTIONABLE_COUNT 103 与登记口径精确恒等**；PMD CPD `--minimum-tokens 70` → **261 组恒等**（零新增克隆）。
-6. **project/notes/（environment.md + testing.md + INDEX.md）**：本轮经验沉淀（rustup 路径差、共享 target 指纹混淆、磁盘水位、mouse_hard 测试形态、BtTrackersH 缺陷、-F/--re 同旗标、--baseline skip 超时陷阱、分块账目口径、CRAP 七步管线、软 Gherkin 五文件契约与收口账）。
-7. **未改动**：Flow/Hub/引擎行为面、mission.md、QA 套件、ezr-demo、features/（Gherkin 跑后已恢复）。
+1. **project/ezr/src/app/mouse_hard.rs（+20 测，58 测全绿）**：mouse.rs 43 个处置位点的确定性杀手测试——滚轮方向（cookies/trackers 区上滚回退）、btbtn 全选（部分选中态驱动，破种子全选平凡恒真）、btfile 焦点路由（AddBt→2）、复选框几何（depth-1 窗外展开 + x=3 破 2×2≡2+2 巧合 + 窗右界外展开）、字段 kind 路由（ck-Modify=2 / proxy-{Modify,AddBt,ModifyBt}、seq-ModifyBt=5）、矩形命中边界（btfile/字段/conns/list 四区界外 1 列/行不命中）、pointer_in 边界（close 臂 vs 点外收起臂经 proxy_open 第三态分离）、主滚动条 Drag 臂、footer flash 未来窗、conns 滚轮步进（+→* 破巧合并）、footer 抬起行界、tracker 区行界/行偏移、cookie 区行偏移；另提取 `btbtn_dialog_app`/`btfile_row_app` setup helpers（DRY 归零 2 组新增克隆，双侧重构 5 既有测试）。
+2. **project/ezr/src/engine/supervisor/download.rs（+1 测）**：`save_state_meta_only_change_persists_without_due`——非 due 路径元数据单字段变化即时持久化断言（validators / content_type 两用例），三态实证（pristine PASS → 手工注入 461:55 突变 FAIL → 恢复 PASS）后正式收编 461 三 mutant。
+3. **project/ezr/src/multiline.rs（产品死代码清除，−4 行）**：`scroll_x_by` 死包装删除（上轮 BtTrackersH 修复后产品调用面归零、clippy dead_code 破基线）+ 两处自身测试调用迁移为等价 `scroll_by_x`。产品行为面零改动。
+4. **变异判定收官**：mouse.rs 232（主战役 188 + unviable 1 + 处置 43 全捕 = 230 真杀 + 535:25 等价）；download.rs 152（域内 132：主战役 73 + 处置 59 全捕；域外 20 沿上游账）。**535:25 登记等价**（btfile list_focus 的 ModifyBt 显式臂值恒等于兜底 `_ => 0`；负载批次 flaky-catch 假阳性，j=1 solo 定向复跑 missed 实证；失效条件 = ModifyBt 的 list_focus 与兜底值分化）。
+5. **滤选面勘误与健全配置协议**：`supervisor::tests` 子串不命中 `engine::supervisor::download::tests`（17 测）→ download 判据面改 `supervisor::`（79 测）；**j=2 + 共享 CARGO_TARGET_DIR 的跨 worker 二进制路径碰撞**（同 metadata-hash 路径互写）作废缺陷期判定并重建（详见 notes testing.md 20261212-2 节）。
+6. **度量恒等**：CRAP 直采管线（qa/runners/crap_calc.py）→ **ACTIONABLE_COUNT=103 精确恒等**，行覆盖 96.1%（+0.3pp = 新测试自身行，先例同型）；PMD CPD 7.30.0 → **261 组精确恒等**（新测试 2 组样板克隆 helper 提取归零后复扫；阳性对照 ≥70 token）。
+7. **未改动**：mouse.rs / features / mission.md / QA 套件 / ezr-demo；产品行为面零改动（pristine cmp 证仅 2 测试文件差异）。
 
 ### 验证证据
 | 验证项 | 结果 | 命令（cwd = swarm 根，可复现） |
 |---|---|---|
-| bin 全量单测 | **1598P/0F**（1560 + 38 mouse_hard 恰合） | `cd project/ezr && cargo test --bin ezr`（410s） |
-| g_live 挂载套件 | **1162P/0F**（1124 + 38 双树同增量） | `cargo test --test hardening_g_live`（277s） |
-| fixture / g_main / g_proxy | 46P / 2P / 1P | `cargo test --bin ezr-fixture --test hardening_g_main --test hardening_g_proxy` |
-| clippy / fmt / 架构 | 0 警告 / 0 diff / 20 规则全绿 | `cargo clippy --all-targets`、`cargo fmt -- --check`、`bash scripts/arch_check.sh` |
-| mouse 变异（本轮已判域） | 65 分块判定 caught + 4 定向 caught，0 幸存 | `cargo mutants -f src/app/mouse.rs -F '<keep 正则>' -E 'mouse\.rs:(340:44\|381:13\|433:56):' -t 130 --cargo-arg=--bin --cargo-arg=ezr --test-tool nextest --iterate -o .work/tmp/mut-mouse2 -- mouse mouse_hard ui:: mutation:: dialog`；定向：`-F 'mouse\.rs:(340:44\|381:13\|433:56):' … -o .work/tmp/mut-mouse-fix` |
-| 软 Gherkin | **22 feature：1170 全杀 + 17 等价过滤 + 0 幸存 0 错误** | `python3 .work/tmp/aps/drive.py`（bb/APS 目录内调用；四件套见 notes testing.md 契约） |
-| CRAP | **ACTIONABLE_COUNT 103 恒等** | 七步直采管线见 notes testing.md 20261212 节（SF 域三段过滤后 `crap_calc.py <lcov> project/ezr`） |
-| DRY | **CPD 261 组恒等** | `.tools/pmd-bin-7.30.0/bin/pmd cpd --dir project/ezr/src --language rust --minimum-tokens 70 --format text` |
+| bin 全量单测 | **1619P/0F**（1598 + 21 恰合） | `cd project/ezr && cargo test --bin ezr`（414s） |
+| g_live 挂载套件 | **1183P/0F**（1162 + 21 双树同增量） | `cargo test --test hardening_g_live`（281s） |
+| fixture / g_main / g_proxy | 46P / 2P / 1P（恒等） | `cargo test --bin ezr-fixture --test hardening_g_main --test hardening_g_proxy` |
+| clippy / fmt / 架构 | 0 警告 / 0 diff / 全绿 | `cargo clippy --all-targets`、`cargo fmt -- --check`、`bash scripts/arch_check.sh` |
+| mouse 变异 | 230 真杀 + 1 等价 + 1 unviable / 232 | 主战役：`cargo mutants -f src/app/mouse.rs -t 200 --cargo-arg=--bin --cargo-arg=ezr --test-tool nextest -j 2 --no-shuffle --iterate -o <work> -- mouse mouse_hard ui:: mutation:: dialog`；处置：同命令 + `-F 'mouse\.rs:(399\|410\|508\|527\|529\|534\|535\|547\|549\|563\|568\|569\|570\|575\|592\|595\|600\|602\|677\|707\|771\|793\|794\|799\|814\|831\|847):'` |
+| download 变异 | 152 全判定 / 152 | 主战役：`cargo mutants -f src/engine/supervisor/download.rs -F 'download\.rs:(14[3-9]\|1[5-7][0-9]\|18[0-3]\|18[5-9]\|19[0-9]\|[2-7][0-9][0-9]\|8[0-5][0-9]\|86[0-2]):' … -- supervisor::`；处置宽面：`… -- supervisor:: mutation:: g_v147:: g_slots:: g_appcore::` |
+| CRAP | **ACTIONABLE_COUNT=103 恒等**（行覆盖 96.1%） | 七步直采管线见 notes testing.md 20261212 节：插桩构建 → 直跑 `--skip property_tests`（1525P）→ profdata merge → lcov export（registry 过滤）→ SF 域过滤 → `python3 project/qa/runners/crap_calc.py <lcov> project/ezr` |
+| DRY | **CPD 261 组恒等** | `.tools/pmd-bin-7.30.0/bin/pmd cpd --dir project/ezr/src --language rust --minimum-tokens 70 --format text`（阳性对照 ≥70 token 先行） |
 
 ### 交接四要素
-1. **本地验证命令清单（按序）**：①`cargo clippy --all-targets` ②`cargo fmt -- --check` ③`bash scripts/arch_check.sh` ④**加固套件入口**：`cargo test --bin ezr -- mouse_hard`（38 测）⑤`cargo test --bin ezr`（1598）⑥`cargo test --test hardening_g_live`（1162）⑦`cargo test --bin ezr-fixture --test hardening_g_main --test hardening_g_proxy` ⑧CRAP/DRY（见表）。**变异续跑面**（mouse 尾域 105 + download 99）：mouse keep 正则 = `cat .work/tmp/mouse-keep.re`（174 位点，`-F "$(cat .work/tmp/mouse-keep.re)"`），面 = `mouse mouse_hard ui:: mutation:: dialog` + `-t 130 --baseline skip --iterate`（分多次调用推进，--iterate 累积 previously_caught）；download 尾域 = `-f src/engine/supervisor/download.rs -F '<143-862 行位点>'` + 面 `supervisor::tests`（95s/突变体）。
-2. **会话运行时产物**：`.work/tmp/mut-mouse2/mutants.out`（mouse 分块账目；previously_caught 65 = 权威 caught）、`.work/tmp/mut-mouse-fix/mutants.out`（4 收口实证）、`.work/tmp/aps/`（四件套 + reports/verdict-summary.json）、`.work/tmp/mouse-keep.re`（keep 正则）、`.work/tmp/pristine/`（pristine 备份）、`.work/tmp/ezr-crap-f2.lcov`（CRAP 输入）；complete 后随会话清除，复现 = 上表命令重跑（变异续跑按四要素①）。
-3. **feature 注释块与差分复用**：features/*.feature 头部 stamp/manifest 为工具自管理注释；本轮四件套全量跑后已 `git checkout --` 恢复字节原样；**feature_path 为生成时沙箱绝对路径，跨沙箱复用判据必失配**——下轮重建四件套后首轮为全量执行形态（非复用），属预期勿误判漂移；强制重跑 = 删 stamp/manifest 块。
-4. **等价突变体清单及失效条件（27 个，沿袭有效）**：scrollbar（11）/textfield（4）/dialogs（5）/multiline（0）逐条失效条件见上一轮 handoff 归档与 notes：1276 等价四则。**本轮变化**：mouse 433:56（BtTrackersH delete-）的等价性已随产品缺陷修复消灭（修复后 ±1 可观察分离，实测 caught）；mouse 340:44 ×2 与 381:13 非等价（加固测试杀灭）；mouse 尾域 105 与 download 99 未经本轮等价分析，不在清单内（登记于遗留项）。
+1. **本地验证命令清单（按序）**：①`cargo clippy --all-targets` ②`cargo fmt -- --check` ③`bash scripts/arch_check.sh` ④**加固套件入口**：`cargo test --bin ezr -- mouse_hard`（58 测）⑤`cargo test --bin ezr`（1619）⑥`cargo test --test hardening_g_live`（1183）⑦`cargo test --bin ezr-fixture --test hardening_g_main --test hardening_g_proxy` ⑧CRAP/DRY（见表）。**变异复现面**：mouse/download 主战役与处置命令见上表（j=2 无共享 CARGO_TARGET_DIR；download 面必为 `supervisor::` 非 `supervisor::tests`，勘误见 notes）。
+2. **会话运行时产物**：`.work/tmp/mut-mouse2`（mouse 主战役账目）、`.work/tmp/mut-dl`（download 主战役）、`.work/tmp/mut-dlw`/`mut-dlw2`（download 宽面处置 + 稳定性复验）、`.work/tmp/mut-mouse-final`（mouse 处置收官账）、`.work/tmp/mut-535`（535:25 solo 等价实证）、`.work/tmp/ezr-crap-f2.lcov`（CRAP 输入）、`.work/tmp/cpd-real2.txt`（CPD 输出）、`.work/tmp/pristine/`（pristine 备份）；complete 后随会话清除，复现 = 上表命令重跑。
+3. **feature 注释块与差分复用**：本轮 features/ 零触碰（软 Gherkin 未重跑，20261212 收口账 Total 1170 / Killed 1170 / Survived 0 / Errors 0 / Filtered 17 沿袭有效——产品行为面与 feature 双零改动，pristine cmp 证）；历轮 stamp/manifest 注意事项（feature_path 沙箱绝对路径、跨沙箱全量执行形态、强制重跑 = 删 stamp 块）见上一轮 handoff 归档与 notes testing.md 20261212 节。
+4. **等价突变体清单及失效条件（28 个，沿袭 27 + 新增 1）**：scrollbar（11）/ textfield（4）/ dialogs（5）/ multiline（0）逐条失效条件见历轮 handoff 归档与 notes 1276 等价四则；**新增 535:25**（mouse.rs btfile list_focus 的 ModifyBt 显式臂值恒等于兜底 `_ => 0`，删除臂语义恒同；失效条件 = ModifyBt 的 list_focus 与兜底值分化，如未来改为 1/2——分化时该臂成为真分支须补 focus 断言测试）。mouse 433:56 等价已随上轮缺陷修复消灭；本轮 230 真杀位点无新增等价。
 
 ### 对账口径
-- bin 1560 → 1598（+38 = mouse_hard 全量，双树同增量：g_live 1124 → 1162）；fixture/g_main/g_proxy 恒等。
-- 产品行为面改动 = scrollbar.rs BtTrackersH 1 行缺陷修复（ScrollLeft 方向反转，规格面属「滚轮方向语义」的固有语义，无 mission 条款变化；QA 电池 04-ui-conns/01-add-bt 等套件如覆盖横向滚轮左滚场景，QA 轮复跑即回归）。
-- mutants 全清单：mouse.rs 232 恒等（产品行未移位）；app/scrollbar.rs 因修复 −4 位点（全树清单 7141 → 7137，属缺陷修复的结构性减点，非计数漂移）。
-- CRAP 103 = 登记口径恒等（本轮口径：instrumented bin 套件 + `--skip property_tests` + SF 域三段过滤，与上游 20261211 口径数字恒等）；CPD 261 组恒等。
-- 软 Gherkin 22 feature 收口账 1170+17/0/0（上游 20261212 前账 1107+17 与 1185=1168+17 为历轮规格版本口径，本轮为 v1.73 现行规格实测全量账）。
+- bin 1598 → 1619（+21 = mouse_hard 20 + download 1，双树同增量：g_live 1162 → 1183 +21）；fixture/g_main/g_proxy 恒等。
+- 产品行为面改动 = 零（multiline 死包装删除为 dead-code 清除，无行为差；pristine cmp 证差异仅 mouse_hard.rs / download.rs 两测试文件）。
+- mutants 全树清单 7137 恒等（scroll_x_by 删除 −1 已计入：7138 → 7137；#[cfg(test)] 测试代码不入清单）；mouse.rs 232 恒等、download.rs 152 恒等。
+- CRAP 103 恒等（新测试全覆盖 cov=1 不进 ACTIONABLE；行覆盖 95.8% → 96.1% 为新测试自身 DA 行，与 20261212 轮 +273 行先例同型）；CPD 261 恒等（新测试 2 组克隆 helper 提取归零后复扫）。
+- 软 Gherkin 22 feature 收口账 1170+17/0/0 沿袭（零改动轮不重跑，复现口径见 notes testing.md 20261212 节四件套契约）。
 
 ### 待办与待批（未决项）
-- **mouse.rs 尾域 105 个 keep 突变体未复验 + download.rs 99 待判**（本角色域欠账，沙箱算力预算未闭合）——CHAT 已详述；续跑命令与面见交接四要素①。建议下一 hardender 轮按「分多次会话、每会话 ~8-10 个突变体」推进，或操作者提供更长时窗一次性收口。
-- 软 Gherkin 四件套为会话级资产（本轮已重建并全量收口）——下轮如需复用，按 notes testing.md 契约重建（估 30-40 分钟，closed 域表机械物化口径已坍缩）。
-- 无待批事项。
+- 无本角色待办。待批项沿袭：ezr-demo normalize_cookies 注释漂移（操作者裁决项）。
+- 变异吞吐与判定纪律（碰撞污染协议、-E 切出、磁盘水位）已沉淀 notes，后续 hardender 轮按 notes testing.md 20261212-2 节执行。
 
 ### 移交建议
-- **下一角色 = six-pack/QA**（宪法建议链）：本轮产品行为面改动仅 scrollbar.rs 1 行缺陷修复（+38 测试基建），QA 电池需全量复跑验收（横向滚轮左滚场景如被覆盖，属缺陷修复的方向性修正）；mouse/download 的变异欠账不影响 QA 验收面（bin 1598 + g_live 1162 全绿）。
-- 若操作者选择续跑 hardender 补账：按遗留项顺序执行（mouse 尾域 105 → download tail 99），续跑命令见四要素①。
+- **下一角色 = six-pack/QA**（宪法建议链）：本轮产品行为面零改动、+21 测试全绿双树同增量，QA 电池全量复跑验收即可；mouse/download 变异欠账已清零，QA 验收面（bin 1619 + g_live 1183）就绪。
+- 若操作者选择再续 hardender：无已知欠账；新轮开工按 notes 环境节重建沙箱（~15 分钟）后先跑基线对账。
 
 By hardender.

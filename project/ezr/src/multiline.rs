@@ -426,10 +426,6 @@ impl MultiLineBuf {
         self.view_x = (self.view_x as i64 + delta as i64).clamp(0, max.max(0)) as usize;
     }
 
-    pub fn scroll_x_by(&mut self, n: usize) {
-        self.scroll_by_x(n as i32);
-    }
-
     pub fn scroll_x_to(&mut self, pos: usize) {
         self.follow = false;
         self.view_x = pos.min(self.max_scroll_x);
@@ -774,9 +770,9 @@ mod tests {
         assert!(!b.follow, "绝对定位同样解除跟随");
         let mut t = buf_with(&["long-tracker-url"], false, 8);
         t.max_scroll_x = 7;
-        t.scroll_x_by(3);
+        t.scroll_by_x(3);
         assert_eq!(t.view_x, 3);
-        t.scroll_x_by(99);
+        t.scroll_by_x(99);
         assert_eq!(t.view_x, 7, "水平滚动钳制 max_scroll_x");
         t.scroll_x_to(2);
         assert_eq!(t.view_x, 2);

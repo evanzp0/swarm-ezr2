@@ -1255,4 +1255,42 @@ mod tests {
         let got = retry_after_of(&h).expect("HTTP-date 应解析为时长");
         assert!(got.as_secs() > 0, "未来时刻应为正时长");
     }
+
+    #[tokio::test(start_paused = true)]
+    async fn save_state_meta_only_change_persists_without_due() {
+        let mut hub = test_hub();
+        hub.sc_path = "/tmp/ezr-save-meta-test.ezr".into();
+        let _ = std::fs::remove_file(&hub.sc_path);
+        let mut saved: Option<Sidecar> = None;
+        let mut synced = Synced::new(0);
+        save_state(&hub, &mut saved, &mut synced, false).await;
+        assert!(saved.is_some(), "首次调用 saved=None 必须落盘基线");
+        let base = Sidecar::load(&hub.sc_path).expect("sidecar 基线文件已写");
+        hub.validators.lock().expect("validators 锁").etag = Some("\"etag-v2\"".into());
+        let sc2 = hub.sidecar_snapshot();
+        assert_ne!(sc2.validators, base.validators, "快照必须反映新 etag");
+        save_state(&hub, &mut saved, &mut synced, false).await;
+        let after =
+            Sidecar::load(&hub.sc_path).expect("非 due 的 validators 单字段变化必须即时持久化");
+        assert_eq!(
+            after.validators.etag.as_deref(),
+            Some("\"etag-v2\""),
+            "validators 变化未落盘（461:38/55 判据）"
+        );
+        hub.content_type = Some("application/x-bittorrent".into());
+        let sc3 = hub.sidecar_snapshot();
+        assert_ne!(
+            sc3.content_type, after.content_type,
+            "快照必须反映新 content_type"
+        );
+        save_state(&hub, &mut saved, &mut synced, false).await;
+        let after2 =
+            Sidecar::load(&hub.sc_path).expect("非 due 的 content_type 单字段变化必须即时持久化");
+        assert_eq!(
+            after2.content_type.as_deref(),
+            Some("application/x-bittorrent"),
+            "content_type 变化未落盘（461:73 判据）"
+        );
+        let _ = std::fs::remove_file(&hub.sc_path);
+    }
 }

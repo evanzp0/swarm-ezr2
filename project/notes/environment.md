@@ -995,3 +995,9 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - **磁盘水位直接决定构建速度**：9.9G 盘 83% 满时单构建实测劣化到 393s（常态 114-146s），清出真实树 target（2.4G 可随时重建）到 58% 后恢复。构建异常变慢先查 `df -h /`，再查指纹。
 - PMD 7.30 cpd 目录参数恢复 `--dir`（7.29 漂移为 `-d`，版本间参数名不稳定，先 `--help` 再用）。
 - llvm-tools-preview 不随 minimal profile 安装：CRAP 直采管线前显式 `rustup component add llvm-tools-preview`（TUNA dist 在架），profdata/llvm-cov 从 `<tc>/lib/rustlib/x86_64-unknown-linux-gnu/bin/` 直取。
+
+## hardender 遗留清理轮二（20261212-2）沙箱重建追加
+- 镜像当期实测：aliyun rustup-init 直链最快（37ms 清单、28MB/s dist 抽样）但**无 dist/<date>/ 历史 nightly 清单**（钉版 nightly 报 no release found）——钉版工具链走 TUNA（dist/2026-12-07 清单在架 0.08s，组件一次装齐）；stable 装机后**卸载回收 ~1G**（全程只用钉版 nightly，rustup 代理不受影响）。
+- PMD 7.30.0 经 ghfast.top 本轮 ~250KB/s（135MB 断点续传两次 570s 窗拉满，`curl -C -` 标准动作）；解包 pmd-bin-7.30.0 + chmod +x bin/pmd；阳性对照样本 ≥70 token（小样本 0 命中误判）。
+- 磁盘三段管理实测：真实树 target 1.7G（CARGO_PROFILE_DEV_DEBUG=0）+ 插桩 cov-target ~2G + registry src 可删（按需重解包）；变异 scratch 每 worker ~1-1.2G——跑变异前清真实树增量与旧账目，83% 满会触发 scratch 编译失败误报 unviable（见 testing.md 同轮条目）。
+- 度量工具：cargo-mutants 27.1.0 / cargo-llvm-cov 0.9.4 / cargo-nextest 0.9.152 经 rsproxy sparse `cargo install`（RUSTUP_TOOLCHAIN=钉版下 ~2-7min/个）；llvm-profdata/llvm-cov 直取工具链 lib/rustlib/<triple>/bin/（llvm-tools-preview 已随 minimal+组件装齐）。

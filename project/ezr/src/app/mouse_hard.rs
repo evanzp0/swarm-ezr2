@@ -50,13 +50,25 @@ fn seed_bt_tree(d: &mut super::Dialog) {
     ]);
 }
 
-#[tokio::test]
-async fn hard_dialog_btbtn_all_and_none_toggle_every_row() {
-    let mut a = app("btbtn");
+fn btbtn_dialog_app(tag: &str) -> App {
+    let mut a = app(tag);
     a.dialog = Some(bt_dialog(DialogKind::AddBt));
     seed_bt_tree(a.dialog.as_mut().unwrap());
     a.dlg_btbtn_rects = vec![(rect(2, 10, 8, 1), 0), (rect(12, 10, 8, 1), 1)];
+    a
+}
 
+fn btfile_row_app(tag: &str) -> App {
+    let mut a = app(tag);
+    a.dialog = Some(bt_dialog(DialogKind::AddBt));
+    seed_bt_tree(a.dialog.as_mut().unwrap());
+    a.dlg_btfile_rects = vec![(rect(2, 6, 30, 1), 0)];
+    a
+}
+
+#[tokio::test]
+async fn hard_dialog_btbtn_all_and_none_toggle_every_row() {
+    let mut a = btbtn_dialog_app("btbtn");
     a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 4, 10));
     let d = a.dialog.as_ref().unwrap();
     assert_eq!(d.bt_counts().0, 2, "全选按钮必须选中全部文件");
@@ -87,10 +99,7 @@ async fn hard_dialog_btbtn_modify_bt_focus_is_zero() {
 
 #[tokio::test]
 async fn hard_dialog_btfile_dir_click_expands_and_sets_cursor() {
-    let mut a = app("btfile-dir");
-    a.dialog = Some(bt_dialog(DialogKind::AddBt));
-    seed_bt_tree(a.dialog.as_mut().unwrap());
-    a.dlg_btfile_rects = vec![(rect(2, 6, 30, 1), 0)];
+    let mut a = btfile_row_app("btfile-dir");
     a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 20, 6));
     let d = a.dialog.as_ref().unwrap();
     assert_eq!(d.bt_cursor, 0, "目录行点击置 bt_cursor");
@@ -101,10 +110,7 @@ async fn hard_dialog_btfile_dir_click_expands_and_sets_cursor() {
 
 #[tokio::test]
 async fn hard_dialog_btfile_checkbox_click_toggles_selection() {
-    let mut a = app("btfile-cb");
-    a.dialog = Some(bt_dialog(DialogKind::AddBt));
-    seed_bt_tree(a.dialog.as_mut().unwrap());
-    a.dlg_btfile_rects = vec![(rect(2, 6, 30, 1), 0)];
+    let mut a = btfile_row_app("btfile-cb");
     let before = a.dialog.as_ref().unwrap().bt_counts().0;
     a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 4, 6));
     let after = a.dialog.as_ref().unwrap().bt_counts().0;
@@ -610,4 +616,424 @@ fn hard_scrollbar_hit_head_tail_track() {
     assert!(matches!(bar.hit(0, 1), Some(Hit::Head)), "首行 = 头箭头");
     assert!(matches!(bar.hit(0, 8), Some(Hit::Tail)), "末行 = 尾箭头");
     assert!(bar.hit(0, 9).is_none(), "轨道外不命中");
+}
+
+#[tokio::test]
+async fn hard_dialog_wheel_up_direction_cookies_and_trackers() {
+    let mut a = app("wheel-up");
+    a.dialog = Some(bt_dialog(DialogKind::Add));
+    let d = a.dialog.as_mut().unwrap();
+    d.cookies.set_text("1\n2\n3\n4\n5\n6\n7\n8\n9\n10");
+    d.cookies.max_scroll = 5;
+    d.cookies.scroll_down(3);
+    d.trackers
+        .set_text("u1\nu2\nu3\nu4\nu5\nu6\nu7\nu8\nu9\nu10");
+    d.trackers.max_scroll = 5;
+    d.trackers.scroll_down(3);
+    a.dlg_cookies_area = Some(rect(2, 6, 30, 3));
+    a.dlg_trackers_area = Some(rect(2, 12, 30, 3));
+    a.on_mouse(mev(MouseEventKind::ScrollUp, 5, 7));
+    assert_eq!(
+        a.dialog.as_ref().unwrap().cookies.view,
+        2,
+        "cookie 区滚轮上滚必须回退视图（399:55 判据）"
+    );
+    a.on_mouse(mev(MouseEventKind::ScrollUp, 5, 13));
+    assert_eq!(
+        a.dialog.as_ref().unwrap().trackers.view,
+        2,
+        "tracker 区滚轮上滚必须回退视图（410:52 判据）"
+    );
+    a.shutdown().await;
+}
+
+#[tokio::test]
+async fn hard_dialog_btbtn_select_all_from_partial_state() {
+    let mut a = btbtn_dialog_app("btbtn-partial");
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 14, 10));
+    assert_eq!(a.dialog.as_ref().unwrap().bt_counts().0, 0);
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 4, 10));
+    assert_eq!(
+        a.dialog.as_ref().unwrap().bt_counts().0,
+        2,
+        "部分选中态下全选必须选中全部（508:25 判据）"
+    );
+    a.shutdown().await;
+}
+
+#[tokio::test]
+async fn hard_dialog_btfile_row_click_addbt_focus_is_two() {
+    let mut a = btfile_row_app("btfile-focus");
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 20, 6));
+    assert_eq!(
+        a.dialog.as_ref().unwrap().focus,
+        2,
+        "AddBt 文件行点击必须置列表焦点 2（534:25 判据）"
+    );
+    a.shutdown().await;
+}
+
+#[tokio::test]
+async fn hard_dialog_btfile_checkbox_boundary_geometry() {
+    for (tag, col, row, depth_click) in [("cb-a", 5, 6, 0), ("cb-b", 4, 8, 1), ("cb-c", 7, 6, 0)] {
+        let mut a = app(tag);
+        a.dialog = Some(bt_dialog(DialogKind::AddBt));
+        seed_bt_tree(a.dialog.as_mut().unwrap());
+        if depth_click == 1 {
+            a.dialog.as_mut().unwrap().bt_tree[0].expanded = true;
+            a.dlg_btfile_rects = vec![(rect(2, 6, 30, 1), 0), (rect(2, 8, 30, 1), 2)];
+        } else {
+            a.dlg_btfile_rects = vec![(rect(2, 6, 30, 1), 0)];
+        }
+        let before = a.dialog.as_ref().unwrap().bt_counts().0;
+        a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), col, row));
+        let d = a.dialog.as_ref().unwrap();
+        if tag == "cb-a" {
+            assert_ne!(
+                d.bt_counts().0,
+                before,
+                "depth0 复选框窗内列 5 必须翻转选择而非展开（547:48 +→* 判据）"
+            );
+        } else if tag == "cb-b" {
+            assert!(
+                d.bt_rows()[2].1.expanded,
+                "depth1 目录行列 4 在复选框窗外必须展开目录（547:48 +→- 判据）"
+            );
+        } else {
+            assert!(
+                d.bt_tree[0].expanded,
+                "depth0 复选框窗右界列 7 必须视为窗外而展开（549:73 判据）"
+            );
+        }
+        a.shutdown().await;
+    }
+}
+
+#[tokio::test]
+async fn hard_dialog_ck_field_modify_opens_dropdown() {
+    let mut a = app("ck-modify");
+    a.dialog = Some(dialog(DialogKind::Modify, 2));
+    a.dlg_field_rects = vec![(rect(2, 7, 30, 1), 2)];
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 5, 7));
+    assert!(
+        a.dialog.as_ref().unwrap().ck_open,
+        "Modify 校验字段点击必须打开下拉（563:25 判据）"
+    );
+    a.shutdown().await;
+}
+
+#[tokio::test]
+async fn hard_dialog_proxy_field_routes_by_kind() {
+    for (tag, kind, idx) in [
+        ("proxy-modify", DialogKind::Modify, 4),
+        ("proxy-addbt", DialogKind::AddBt, 6),
+        ("proxy-modifybt", DialogKind::ModifyBt, 4),
+    ] {
+        let mut a = app(tag);
+        a.dialog = Some(dialog(kind, idx));
+        a.dlg_field_rects = vec![(rect(2, 7, 30, 1), idx)];
+        a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 5, 7));
+        assert!(
+            a.dialog.as_ref().unwrap().proxy_open,
+            "{tag} 代理字段必须按 kind 路由打开下拉（568/569/570 判据）"
+        );
+        a.shutdown().await;
+    }
+}
+
+#[tokio::test]
+async fn hard_dialog_seq_field_modifybt_toggles() {
+    let mut a = app("seq-modifybt");
+    a.dialog = Some(dialog(DialogKind::ModifyBt, 5));
+    let before = a.dialog.as_ref().unwrap().sequential;
+    a.dlg_field_rects = vec![(rect(2, 7, 30, 1), 5)];
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 5, 7));
+    assert_ne!(
+        a.dialog.as_ref().unwrap().sequential,
+        before,
+        "ModifyBt 顺序下载字段点击必须翻转（575:25 判据）"
+    );
+    a.shutdown().await;
+}
+
+#[tokio::test]
+async fn hard_dialog_field_rect_boundary_no_action() {
+    let mut a = app("field-boundary");
+    a.dialog = Some(dialog(DialogKind::Add, 0));
+    a.dlg_field_rects = vec![(rect(2, 6, 30, 3), 7)];
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 32, 7));
+    assert_eq!(
+        a.dialog.as_ref().unwrap().focus,
+        0,
+        "字段矩形右界外 1 列点击不得命中（rect_hit 边界护栏）"
+    );
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 5, 9));
+    assert_eq!(
+        a.dialog.as_ref().unwrap().focus,
+        0,
+        "字段矩形下界外 1 行点击不得命中（rect_hit 边界护栏）"
+    );
+    a.shutdown().await;
+}
+
+#[tokio::test]
+async fn hard_dialog_cookies_click_row_offset() {
+    let mut a = app("ck-row");
+    a.dialog = Some(bt_dialog(DialogKind::Add));
+    a.dialog.as_mut().unwrap().focus = 7;
+    a.dlg_field_rects = vec![(rect(2, 6, 30, 5), 7)];
+    a.dialog.as_mut().unwrap().cookies.set_text("a\nb\nc\nd\ne");
+    a.dlg_cookies_area = Some(rect(2, 7, 30, 4));
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 5, 10));
+    assert_eq!(
+        a.dialog.as_ref().unwrap().cookies.row,
+        3,
+        "cookie 区第 4 行点击必须落第 3 行光标（595:58 判据）"
+    );
+    a.shutdown().await;
+}
+
+#[tokio::test]
+async fn hard_dialog_cookies_guard_skips_out_of_area() {
+    let mut a = app("ck-guard");
+    a.dialog = Some(bt_dialog(DialogKind::Add));
+    a.dialog.as_mut().unwrap().focus = 7;
+    a.dlg_field_rects = vec![(rect(2, 6, 30, 7), 7)];
+    a.dialog
+        .as_mut()
+        .unwrap()
+        .cookies
+        .set_text("1\n2\n3\n4\n5\n6\n7\n8\n9\n10");
+    a.dlg_cookies_area = Some(rect(2, 7, 30, 4));
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 5, 6));
+    assert_eq!(
+        a.dialog.as_ref().unwrap().cookies.row,
+        9,
+        "cookie 字段命中必须聚焦到末行，区上方点击不得改位（592 判据）"
+    );
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 5, 11));
+    assert_eq!(
+        a.dialog.as_ref().unwrap().cookies.row,
+        9,
+        "cookie 区下界外 1 行点击不得改位（592 判据）"
+    );
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 5, 12));
+    assert_eq!(
+        a.dialog.as_ref().unwrap().cookies.row,
+        9,
+        "cookie 区下界外 2 行点击不得改位（592 判据）"
+    );
+    a.shutdown().await;
+}
+
+#[tokio::test]
+async fn hard_dialog_trackers_guard_and_offset() {
+    let mut a = app("tr-guard");
+    a.dialog = Some(bt_dialog(DialogKind::AddBt));
+    a.dialog.as_mut().unwrap().focus = 8;
+    a.dlg_field_rects = vec![(rect(2, 6, 30, 7), 8)];
+    a.dialog
+        .as_mut()
+        .unwrap()
+        .trackers
+        .set_text("u1\nu2\nu3\nu4\nu5\nu6\nu7\nu8\nu9\nu10");
+    a.dlg_trackers_area = Some(rect(2, 7, 30, 4));
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 5, 6));
+    assert_eq!(
+        a.dialog.as_ref().unwrap().trackers.row,
+        9,
+        "tracker 字段命中必须聚焦到末行，区外点击不得改位（600 判据）"
+    );
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 5, 11));
+    assert_eq!(
+        a.dialog.as_ref().unwrap().trackers.row,
+        9,
+        "tracker 区下界外 1 行点击不得改位（600:54 判据）"
+    );
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 5, 12));
+    assert_eq!(
+        a.dialog.as_ref().unwrap().trackers.row,
+        9,
+        "tracker 区下界外 2 行点击不得改位（600 判据）"
+    );
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 5, 10));
+    assert_eq!(
+        a.dialog.as_ref().unwrap().trackers.row,
+        3,
+        "tracker 区第 4 行点击必须落第 3 行光标（602:61 判据）"
+    );
+    a.shutdown().await;
+}
+
+#[tokio::test]
+async fn hard_main_drag_moves_scrollbar() {
+    let mut a = app("sb-drag");
+    for i in 0..6 {
+        a.tasks.push(crate::app::testutil::dl_task(i + 1, "t.bin"));
+    }
+    a.visible_rows = 2;
+    a.scroll = 0;
+    a.list_scrollbar = Some(Bar::vertical(rect(39, 10, 1, 10), 6, 2, 0));
+    a.sb_drag = Some((SbKey::List, 0));
+    a.on_mouse(mev(MouseEventKind::Drag(MouseButton::Left), 39, 14));
+    assert!(a.scroll > 0, "主列表滚动条拖拽必须推进滚动（677:13 判据）");
+    a.shutdown().await;
+}
+
+#[tokio::test]
+async fn hard_main_footer_flash_window_in_future() {
+    let mut a = app("footer-flash");
+    a.footer_cmd_rects = vec![(rect(0, 20, 10, 1), 0)];
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 5, 20));
+    let (_, due) = a.footer_flash.expect("按下必须登记闪烁窗（707:57 判据）");
+    assert!(
+        due > std::time::Instant::now(),
+        "闪烁窗口必须落在未来（707:57 +→- 判据）"
+    );
+    a.shutdown().await;
+}
+
+#[tokio::test]
+async fn hard_main_conns_area_row_boundary() {
+    let mut a = app("conns-boundary");
+    a.conns_area = Some(rect(0, 10, 40, 5));
+    a.focus = Panel::List;
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 5, 15));
+    assert_eq!(
+        a.focus,
+        Panel::List,
+        "连接区下界外 1 行点击不得改焦点（771:46 判据）"
+    );
+    a.shutdown().await;
+}
+
+#[tokio::test]
+async fn hard_main_list_boundary_no_select() {
+    let mut a = app("list-boundary");
+    for i in 0..3 {
+        a.tasks.push(crate::app::testutil::dl_task(i + 1, "t.bin"));
+    }
+    a.list_area = Some(rect(0, 10, 40, 16));
+    a.focus = Panel::Conns;
+    a.selected = 0;
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 40, 11));
+    assert_eq!(
+        a.focus,
+        Panel::Conns,
+        "任务列表右界外 1 列点击不得命中（793 判据）"
+    );
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 5, 26));
+    assert_eq!(
+        a.focus,
+        Panel::Conns,
+        "任务列表下界外 1 行点击不得命中（794 判据）"
+    );
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 5, 25));
+    assert_ne!(
+        a.selected, 3,
+        "列表末项后空槽点击不得选中越界项（799:23 判据）"
+    );
+    a.shutdown().await;
+}
+
+#[tokio::test]
+async fn hard_main_up_release_boundary_no_cmd() {
+    let mut a = app("footer-boundary");
+    a.footer_cmd_rects = vec![(rect(0, 20, 10, 1), 0)];
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 5, 20));
+    a.on_mouse(mev(MouseEventKind::Up(MouseButton::Left), 10, 20));
+    assert!(!a.cmd_open, "按钮右界外 1 列抬起不得执行命令（814 判据）");
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 5, 20));
+    a.on_mouse(mev(MouseEventKind::Up(MouseButton::Left), 5, 21));
+    assert!(
+        !a.cmd_open,
+        "按钮下界外 1 行抬起不得执行命令（814:30 判据）"
+    );
+    a.shutdown().await;
+}
+
+#[tokio::test]
+async fn hard_main_conns_scroll_advances_step() {
+    let mut a = app("conns-step");
+    a.tasks.push(crate::app::testutil::task_with_conns(
+        1,
+        "c.bin",
+        crate::model::TaskState::Downloading,
+        6,
+    ));
+    a.selected = 0;
+    a.conns_area = Some(rect(0, 10, 40, 5));
+    a.visible_conns_rows = 2;
+    a.conns_scroll = 0;
+    a.on_mouse(mev(MouseEventKind::ScrollDown, 5, 12));
+    assert_eq!(
+        a.conns_scroll, 2,
+        "连接区下滚必须推进 2 行（831:56 +→* 判据）"
+    );
+    a.shutdown().await;
+}
+
+#[tokio::test]
+async fn hard_pointer_in_boundary_collapses_without_xpress() {
+    let mut a = app("ptr-boundary");
+    a.dialog = Some(dialog(DialogKind::Add, 4));
+    a.dialog.as_mut().unwrap().ck_open = true;
+    a.dialog.as_mut().unwrap().proxy_open = true;
+    a.popup_close_rect = Some(rect(60, 2, 3, 1));
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 63, 2));
+    let d = a.dialog.as_ref().unwrap();
+    assert!(
+        !d.ck_open && d.proxy_open,
+        "关闭钮右界外 1 列必须走点外收起且不清代理下拉（847:23 判据）"
+    );
+    assert!(!a.x_press, "界外点击不得进入关闭按压态（847:23 判据）");
+    a.dialog.as_mut().unwrap().ck_open = true;
+    a.dialog.as_mut().unwrap().proxy_open = true;
+    a.x_press = false;
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 61, 3));
+    let d = a.dialog.as_ref().unwrap();
+    assert!(
+        !d.ck_open && d.proxy_open,
+        "关闭钮下界外 1 行必须走点外收起且不清代理下拉（847:70 判据）"
+    );
+    assert!(!a.x_press, "界外点击不得进入关闭按压态（847:70 判据）");
+    a.shutdown().await;
+}
+
+#[tokio::test]
+async fn hard_dialog_btfile_rect_boundary_no_hit() {
+    let mut a = app("btfile-boundary");
+    a.dialog = Some(bt_dialog(DialogKind::AddBt));
+    seed_bt_tree(a.dialog.as_mut().unwrap());
+    a.dialog.as_mut().unwrap().bt_cursor = 5;
+    a.dlg_btfile_rects = vec![(rect(2, 6, 30, 1), 0)];
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 32, 6));
+    assert_eq!(
+        a.dialog.as_ref().unwrap().bt_cursor,
+        5,
+        "文件行矩形右界外 1 列点击不得命中（527:41 判据）"
+    );
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 5, 7));
+    assert_eq!(
+        a.dialog.as_ref().unwrap().bt_cursor,
+        5,
+        "文件行矩形下界外 1 行点击不得命中（529:38 判据）"
+    );
+    a.shutdown().await;
+}
+
+#[tokio::test]
+async fn hard_dialog_btfile_checkbox_geometry_offset_x3() {
+    let mut a = app("btfile-cb-x3");
+    a.dialog = Some(bt_dialog(DialogKind::AddBt));
+    seed_bt_tree(a.dialog.as_mut().unwrap());
+    a.dlg_btfile_rects = vec![(rect(3, 6, 30, 1), 0)];
+    let before = a.dialog.as_ref().unwrap().bt_counts().0;
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 5, 6));
+    assert_ne!(
+        a.dialog.as_ref().unwrap().bt_counts().0,
+        before,
+        "x=3 几何下 depth0 复选框首列点击必须翻转选择（547:44 +→* 判据）"
+    );
+    a.shutdown().await;
 }
