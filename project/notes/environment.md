@@ -1001,3 +1001,9 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - PMD 7.30.0 经 ghfast.top 本轮 ~250KB/s（135MB 断点续传两次 570s 窗拉满，`curl -C -` 标准动作）；解包 pmd-bin-7.30.0 + chmod +x bin/pmd；阳性对照样本 ≥70 token（小样本 0 命中误判）。
 - 磁盘三段管理实测：真实树 target 1.7G（CARGO_PROFILE_DEV_DEBUG=0）+ 插桩 cov-target ~2G + registry src 可删（按需重解包）；变异 scratch 每 worker ~1-1.2G——跑变异前清真实树增量与旧账目，83% 满会触发 scratch 编译失败误报 unviable（见 testing.md 同轮条目）。
 - 度量工具：cargo-mutants 27.1.0 / cargo-llvm-cov 0.9.4 / cargo-nextest 0.9.152 经 rsproxy sparse `cargo install`（RUSTUP_TOOLCHAIN=钉版下 ~2-7min/个）；llvm-profdata/llvm-cov 直取工具链 lib/rustlib/<triple>/bin/（llvm-tools-preview 已随 minimal+组件装齐）。
+
+## QA 终验遗留清理轮（20261213）环境追加
+- **nightly-2026-12-07 的 cargo 移除 `registry.index` 配置**：`~/.cargo/config.toml` 里 `[registry] index = "sparse+…"` 报 "the `registry.index` config value is no longer supported" 且 **cargo metadata 直接解析失败**（fmt/clippy/test 全体起手即炸，表象与项目无关极易误诊）——rsproxy 换源只保留 `[source.crates-io] replace-with` + `[source.rsproxy-sparse]` 两节，删 `[registry]` 节。
+- **rustup 脚本 404 ≠ 镜像不可用（再证 + 本轮路径）**：TUNA 无 `rustup/rustup-init.sh`（脚本不镜像）；官方 `https://sh.rustup.rs` 取脚本秒级，工具链下载走 `RUSTUP_DIST_SERVER/RUSTUP_UPDATE_ROOT` 指到 TUNA 即可。钉版安装 `rustup toolchain install nightly-2026-12-07 --profile minimal --component rustfmt,clippy,llvm-tools-preview`（rustup 1.29.3 逗号合并组件实测有效），装机后 stable 卸载回收 ~1G。
+- PMD 7.30.0 经 ghfast.top 本轮单窗拉齐（~150-200KB/s，129MB 无需续传，与 20261212-2 轮 570s 断点续传形成对照——镜像速度按当期实测，历史结论不跨会话沿用再证）；api.github.com 取资产清单路径 = `repos/pmd/pmd/releases/tags/pmd_releases/<ver>`（apache/pmd 转发 404）。
+- 全新沙箱 Python QA 依赖分两类装：纯 python 包（pyte/wcwidth/torf/bencodepy）普通 pip 即可；libtorrent 必须 `--only-binary :all:` 钉 2.1.3 wheel（源码编译 300s 超时勿试）。QA 不跑变异时 cargo-mutants/nextest 无需安装。

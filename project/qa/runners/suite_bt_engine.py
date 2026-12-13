@@ -71,7 +71,8 @@ class LtPeer:
     """libtorrent 控制 peer（suite_modify_bt 同源：+限速/+文件优先级/+手动连 peer）。"""
 
     def __init__(self, name, port, torrent, save_path, upload_limit=None,
-                 download_limit=None, priorities=None, host="127.0.0.1"):
+                 download_limit=None, priorities=None, host="127.0.0.1",
+                 extra_settings=None):
         import libtorrent as lt
         self.name, self.lt = name, lt
         settings = {
@@ -84,6 +85,8 @@ class LtPeer:
             "alert_mask": lt.alert.category_t.error_notification
             | lt.alert.category_t.status_notification,
         }
+        if extra_settings:
+            settings.update(extra_settings)
         if upload_limit is not None:
             settings["upload_rate_limit"] = upload_limit
         if download_limit is not None:
@@ -1228,9 +1231,11 @@ class BtEngineSuite(Suite):
                 assert tr.wait_ready()
                 pay = _make_payload(env.fixture_root)
                 torrent = _make_torrent(pay, f"http://127.0.0.1:{tr.port}/announce")
-                s1 = LtPeer("s1", self._next_port(), torrent, pay)
+                s1 = LtPeer("s1", self._next_port(), torrent, pay,
+                            extra_settings={"close_redundant_connections": False})
                 assert s1.wait_total_done(4 * FSIZE, 25)
-                seed2 = LtPeer("s2", self._next_port(), torrent, pay)
+                seed2 = LtPeer("s2", self._next_port(), torrent, pay,
+                               extra_settings={"close_redundant_connections": False})
                 assert seed2.wait_total_done(4 * FSIZE, 25)
                 env.write_config(
                     "[common]\n"
@@ -1262,7 +1267,7 @@ class BtEngineSuite(Suite):
                         break
                     app.pump(0.5)
                 assert exited, \
-                    "tracker complete(=3) > seeders_count_gt(2) 满足应收尾退出做种"
+                    "seeders_count_gt=2 满足（x1 实际连接种子数 ≥ 2，两 LT 种子保持连接）应收尾退出做种并收 tracker stopped"
                 self._quit(app)
                 app = None
                 env.write_config(
