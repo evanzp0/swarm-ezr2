@@ -31,11 +31,7 @@ pub(crate) fn draw_pieces(f: &mut Frame, app: &mut App, area: Rect) {
     let (name, proto, meta, conc, x, y, bt_states, segs, total, downloading, is_bt) = {
         let snap = app.sel_task().map(|t| {
             let (x, y, _plen) = t.chunk_info();
-            // 元信息行（与产品 ezr pieces.rs 同构，v1.66/D104）：分块显示单位 = min_split——
-            // BT = 块大小 256 KB；HTTP = 块大小 1.00 MiB（fmt(min_split) 二进制标签，v1.67/D105②）。
             let meta = format!("块大小 {}", chunk_size_label(t.protocol));
-            // 「并发」= 实际并发连接数（与并发面板行数同口径），
-            // 非任务设置的最高并发数（D99⑤）。
             let conc = app.conns_actual_of(t);
             let bt = t.protocol.is_bt();
             (
@@ -121,7 +117,6 @@ pub(crate) fn draw_pieces(f: &mut Frame, app: &mut App, area: Rect) {
 
     if app.pieces_follow {
         app.pieces_follow = false;
-        // 前沿定位（与产品 ezr 同构，v1.66/D103）：首个非 Done 分块所在行居中。
         let bt_len = bt_states.as_ref().map_or(0, |v| v.len());
         let frontier_chunk = if is_bt {
             bt_states
@@ -148,7 +143,6 @@ pub(crate) fn draw_pieces(f: &mut Frame, app: &mut App, area: Rect) {
         rows[1],
     );
 
-    // 元信息行（v1.66/D104）：HTTP 与 BT 同构「块大小」口径，计数单位「块」。
     let meta = Span::styled(
         format!(
             "  {} · {} · {x}/{y} 块 · 并发 {}",
@@ -160,8 +154,6 @@ pub(crate) fn draw_pieces(f: &mut Frame, app: &mut App, area: Rect) {
     );
     f.render_widget(Paragraph::new(Line::from(vec![meta])), rows[2]);
 
-    // 行状态来源（v1.66/D102/D103）：BT = 全量网格；HTTP = 固定分块按可视窗口
-    // 从段快照派生（纯读、逐帧仅算可视范围，不触碰连接/调度）。
     let mut lines: Vec<Line> = Vec::with_capacity(grid_h);
     for r in 0..grid_h {
         let s = (start_row + r) * cols;
@@ -445,8 +437,6 @@ pub(crate) fn draw_trackers(f: &mut Frame, app: &mut App, area: Rect) {
                 YELLOW,
             )
         } else {
-            // per-tracker 假值锚 tracker 报告值（v1.56/D80④ 修订：字段语义对齐后做种态
-            // x1=0，弹窗改锚 complete/incomplete，fallback 连接值），微扰模拟各 tracker 差异
             let rep_seeds = tr_seeds.unwrap_or(seeders);
             let rep_peers = tr_peers.unwrap_or(peers);
             (

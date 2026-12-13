@@ -1665,3 +1665,11 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 - **修复（套件侧最小修复）**：LtPeer 增 `extra_settings` 参数（不传时行为不变，其余套件零影响）；BE-23 的 s1/s2 传 `close_redundant_connections=False` 保持 x1=2 稳定；断言消息同步修正为 x1 口径（原文「tracker complete(=3) > seeders_count_gt(2)」系语义误述——规则从不读 tracker complete，那是展示层 x2 字段）。验证：BE-23 单例 10/10 绿 + bt_engine 全套 17P/0F/7S。
 - **e2e 间歇失败诊断三件套（会话级驱动，.work/tmp）**：①monkeypatch `sys.modules["harness"].shutil.rmtree` 禁清理保现场（tracker jsonl/registry 全留）；②monkeypatch 套件模块 `_tracker_log` 做 tee 录像——注意其返回为**全量累积快照**，逐 poll 追加会产生 N 倍重复，去重须按事件首次出现口径，勿按 (event,left,秒) 键误判；③patch `EzrApp.pump` 录 (t, alive, exit_code) 存活时间线，直接回答「app 是否死亡」。产品侧疑点再加环境变量门控临时插桩（如 EZR_STOPTRACE 写文件不经 PTY，避免污染 pyte 画面），修完即除。
 - **判别教训**：①快照画面「已完成 (1)」页签容纳做种中任务——做种任务显示在已完成页签，快照状态栏不能当作任务已退出做种的证据；②断言消息里写的语义（如 tracker complete）与规则实现语义（x1）可能不一致，诊断时以规格条款为准绳逐句核对；③周期性 announce 持续 = 引擎任务存活且未收停止命令，静默 = 公告循环死——两种形态指向完全不同的根因方向。
+
+## QA demo 清理裁决轮（20261213-2，six-pack/QA）：demo 注释清零与守卫翻转
+- **「仅注释删除」的三件套证明法**（比逐行 diff 目检强）：①词法级剥离器跨行状态机（字符串/原始串 r#*"/字节串/C 串/Python 三引号/多行字符串内容零触碰、shebang 保留、docstring 是字符串不删）+ 内置词法自测用例先行全绿；②**幂等复核**——对剥离产物二次扫描必须 0 变更（残留注释的权威判据：词法器视角零命中，rg 粗扫会把字符串内 URL 误报为残留）；③**token 级等价审计**——HEAD 源码经同一剥离器处理后与工作树做「全空白剔除后全串对照」，任何非空白字符差（代码被删/标识符改动/次序变化）都会破坏相等；本轮 40 文件唯差异 = 守卫翻转 hunks（预期内）。
+- **剥离器自测抓出的 for-continue 陷阱（可复用）**：前缀匹配 `for p in prefixes` 内的 `continue` 只续 for 不续 while——字符串单元消费后 while 体尾部的 `buf.append(c); i+=1` 照跑，前缀字符重复入 buf 且 i 越界（表象：`r#"x"#;` 剥出 `r#"x"#r`）。跨层循环的「消费即跳过」必须 hit+break+**while 级 continue** 模式（与 strip_python 的 hit 探测同构）。
+- **全行注释删除遗留双空行**：注释行夹在两空行之间时剥后成双空行，rustfmt 必红——HEAD fmt 本绿 ⇒ 剥后跑一次 `cargo fmt`，其 diff ⊆ 本轮触碰区域（空白归一），再 `--check` 复绿。
+- **显示层吞字陷阱（rg/sed/管道均中招）**：`app.tasks[hi].id` 在工具输出中显示为 `app.tasksi].id`（`[h` 被渲染层当 ANSI CSI 类序列吞掉）——**显示 ≠ 内容**，据显示"修文件"必引入真损坏；权威判据 = python repr/逐字符 codepoint/`cat -A`。判定文件损坏前先字节级复核（本轮实证：cargo check 全绿与"语法错误"矛盾即其信号）。
+- **D114 demo 镜像欠账收口（20261210 钦定的同步面补完）**：demo 代码已归一（normalize_cookies 在确认点调用）但守卫仍旧口径——`add_confirm_stores_raw_cookies` 断言原文落库必假红（HEAD 实测 106P/1F）。与 20261110「demo 守卫重定基线需操作者裁决」条款的边界：该条款管行为口径未定的守卫重定基线（PTY verify 家族），本例口径已由 D114 钦定，翻转 = 机械完成同步面不需再裁决。翻转后 107P/0F。陈旧断言消息（"原文口径"措辞）随翻转一并改判为归一口径。
+- **demo 测试计数随轮漂移**：档案里 61P/0F 是历史轮数字，HEAD 实测 107 测——基线计数一律先实测再对账，不沿用档案值。

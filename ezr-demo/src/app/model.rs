@@ -186,8 +186,6 @@ pub enum ConnPhase {
     Closed,
 }
 
-/// HTTP 并发连接活动三态（FR-05-13 v1.2/D94，与产品 ezr engine::ConnActivity
-/// 同构）：并发面板「信息」列内容来源。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConnActivity {
     Connecting,
@@ -207,8 +205,6 @@ impl ConnActivity {
 
 #[derive(Clone)]
 pub struct Connection {
-    /// 连接序号（引擎口径：任务内 1 起编号，断开后剩余连接编号不重排；
-    /// 并发面板 HTTP「序号」列直读此值）。
     pub id: usize,
 
     pub ip: String,
@@ -245,7 +241,6 @@ pub struct Connection {
 
     pub phase_in: f64,
 
-    /// 重试原因（信息列「正在重试：<原因>」臂；无重试时 None）。
     pub retry_reason: Option<String>,
 }
 
@@ -330,21 +325,14 @@ pub struct Task {
 
     pub chunk_done: u32,
 
-    /// HTTP 动态段视图（FR-05-13/D99⑤，与产品 ezr 同构）：planner 段
-    /// (start, cursor, reserved) 快照；BT 任务恒空（BT 走块口径）。
     pub segments: Vec<(u64, u64, u64)>,
 
-    /// 实际连接的种子数（x1，FR-02-37 v1.3；qBt seedsCount 同源，D80①）。
     pub seeders: usize,
 
-    /// tracker 报告种子数（x2，最新成功 announce complete 值；未知 None → 括号段省略）。
     pub tracker_seeds: Option<usize>,
 
-    /// tracker 报告 peers 数（y2，incomplete 值；未知 None → 括号段省略）。
     pub tracker_peers: Option<usize>,
 
-    /// 实际连接的非种子 peers 数（y1，leecher；qBt leechsCount 同源）。
-    /// D80④ 修订（操作者钦定）：demo 字段定义与产品 FR-02-37 v1.3 保持一致，显示直读无换算。
     pub peers: usize,
 
     pub availability: f64,
@@ -393,15 +381,12 @@ pub struct Task {
     pub proxy: ProxyChoice,
     pub created: String,
 
-    /// BT 任务内部文件列表（非 BT 任务恒空；demo 由任务名确定性伪生成）
     pub bt_files: Vec<BtFile>,
 
     pub task_max_down: u64,
 
     pub task_max_up: u64,
 
-    /// 任务级 Cookies 头值（FR-01-120/D114：各行 trim 去空行 "; " 连接单串；
-    /// 非空 = 下载请求携带 `Cookie: <值>` 头，空 = 不携带；修改框预填/回写原样）
     pub cookies: String,
 
     pub trackers: Vec<String>,
@@ -443,9 +428,6 @@ impl Task {
         Some((remain / self.speed) as u64)
     }
 
-    /// 分块口径（与产品 ezr Task::chunk_info 同构）：
-    /// BT = (已完成块数, 总块数, 块大小)；HTTP = (已完成分块数, 总分块数, 分块字节)
-    /// （v1.66/D104 分块口径，x 与网格 🟩 计数同源，D107）。
     pub fn chunk_info(&self) -> (u32, u32, u64) {
         if self.protocol.is_bt() {
             let piece = chunk_size(self.protocol);
@@ -465,10 +447,6 @@ impl Task {
         self.resumable
     }
 
-    /// 分块状态四色网格（与产品 ezr Task::pieces 同构）：
-    /// BT = 全历史块网格（chunk_done 已完成 + 连接所在块 Active/Partial）；
-    /// HTTP = 固定分块（= min_split，v1.66/D103/D104）字节覆盖映射四态，
-    /// 段快照 (start, cursor, reserved) 纯读派生（D102/D106）。
     pub fn pieces(&self) -> Vec<PieceState> {
         if self.protocol.is_bt() {
             let piece = chunk_size(self.protocol);
@@ -510,10 +488,6 @@ impl Task {
             .collect()
     }
 
-    /// HTTP 段快照逐帧同步（D106）：cursor = start + conn.done（写前沿逐帧推进），
-    /// Connected 且未收口的连接认领在写窗口 = 前沿所在显示块内（reserved =
-    /// http_claim_window_end）；Connecting/已收口连接认领释放（reserved = cursor）。
-    /// 未领段、已收口段与 Closed 连接不产生在传。BT 零接触。
     pub fn sync_http_segments(&mut self) {
         if self.protocol.is_bt() {
             return;
@@ -672,7 +646,6 @@ pub(super) fn pseudo_total(name: &str) -> u64 {
     80_000_000 + h % 5_000_000_000
 }
 
-/// BT 种子内的单个文件（demo：由任务名确定性伪生成，大小合计 = 任务总大小）。
 #[derive(Clone, Debug)]
 pub struct BtFile {
     pub path: String,
@@ -686,35 +659,27 @@ pub(super) fn bt_selected_total(files: &[BtFile]) -> u64 {
     files.iter().filter(|f| f.selected).map(|f| f.size).sum()
 }
 
-/// BT 内部文件树节点：目录聚合大小并维护三态勾选（全选/全不选/部分选择），
-/// 支持展开/收拢（默认收拢）；文件为叶子。
 #[derive(Clone, Debug)]
 pub struct BtNode {
     pub name: String,
 
-    /// 目录 = 无尾斜杠路径前缀；文件 = 完整相对路径
     pub path: String,
 
     pub is_dir: bool,
 
-    /// 文件 = 自身大小；目录 = 子树聚合
     pub size: u64,
 
     pub depth: usize,
 
     pub expanded: bool,
 
-    /// 文件 = 自身勾选；目录 = 子树全部选中
     pub selected: bool,
 
-    /// 仅目录：子树部分选中
     pub partial: bool,
 
     pub children: Vec<BtNode>,
 }
 
-/// 由扁平文件列表构建文件树（按 `/` 分段；目录默认收拢），
-/// 随后自底向上聚合目录大小与三态。
 pub(super) fn bt_build_tree(files: &[BtFile]) -> Vec<BtNode> {
     let mut roots: Vec<BtNode> = Vec::new();
     for f in files {
@@ -788,7 +753,6 @@ fn bt_tree_insert(
     }
 }
 
-/// 自底向上同步目录聚合：大小 = 子树合计；勾选态 = 全选/部分选择/全不选。
 pub(super) fn bt_sync_dir_states(nodes: &mut [BtNode]) {
     for n in nodes.iter_mut() {
         if n.is_dir {
@@ -801,7 +765,6 @@ pub(super) fn bt_sync_dir_states(nodes: &mut [BtNode]) {
     }
 }
 
-/// 递归设置全部文件勾选态（目录三态随后由 sync 重算）。
 pub(super) fn bt_set_all(nodes: &mut [BtNode], on: bool) {
     for n in nodes.iter_mut() {
         if n.is_dir {
@@ -822,7 +785,6 @@ pub(super) fn bt_invert_all(nodes: &mut [BtNode]) {
     }
 }
 
-/// 按可见行索引路径切换勾选：文件翻转自身；目录 全选⇄全不选（部分 → 全选）。
 pub(super) fn bt_toggle_node(nodes: &mut [BtNode], path: &[usize]) {
     let Some(&idx) = path.first() else {
         return;
@@ -842,7 +804,6 @@ pub(super) fn bt_toggle_node(nodes: &mut [BtNode], path: &[usize]) {
     }
 }
 
-/// 设置指定路径节点的展开/收拢（仅目录生效）。
 pub(super) fn bt_set_expanded(nodes: &mut [BtNode], path: &[usize], expanded: bool) {
     let Some(&idx) = path.first() else {
         return;
@@ -859,7 +820,6 @@ pub(super) fn bt_set_expanded(nodes: &mut [BtNode], path: &[usize], expanded: bo
     }
 }
 
-/// 深度优先收集可见行（收拢目录跳过子树）：(索引路径, 节点引用)。
 pub(super) fn bt_visible_rows<'a>(
     nodes: &'a [BtNode],
     prefix: &mut Vec<usize>,
@@ -875,7 +835,6 @@ pub(super) fn bt_visible_rows<'a>(
     }
 }
 
-/// 当前展开状态下的可见行数。
 pub(super) fn bt_row_count(nodes: &[BtNode]) -> usize {
     nodes
         .iter()
@@ -889,7 +848,6 @@ pub(super) fn bt_row_count(nodes: &[BtNode]) -> usize {
         .sum()
 }
 
-/// 统计（已选文件数, 文件总数）——目录不计数。
 pub(super) fn bt_count_files(nodes: &[BtNode]) -> (usize, usize) {
     let mut sel = 0usize;
     let mut total = 0usize;
@@ -908,8 +866,6 @@ pub(super) fn bt_count_files(nodes: &[BtNode]) -> (usize, usize) {
     (sel, total)
 }
 
-/// 已选文件的字节合计（目录节点不直接累加——其 size 是子树总量而非已选量，
-/// 需下钻到文件叶子按勾选态取值；隐藏在收拢目录下的文件同样计入）。
 pub(super) fn bt_selected_bytes(nodes: &[BtNode]) -> u64 {
     nodes
         .iter()
@@ -925,7 +881,6 @@ pub(super) fn bt_selected_bytes(nodes: &[BtNode]) -> u64 {
         .sum()
 }
 
-/// 深度优先摊平为扁平文件列表（保持插入顺序；目录态不落盘）。
 pub(super) fn bt_tree_files(nodes: &[BtNode], out: &mut Vec<BtFile>) {
     for n in nodes {
         if n.is_dir {
@@ -974,7 +929,6 @@ const BT_NAMES: [&str; 18] = [
     "notes.md",
 ];
 
-/// 由种子名/磁力名确定性伪生成 BT 内部文件列表（大小合计恰好 = total）。
 pub(super) fn pseudo_bt_files(name: &str, total: u64) -> Vec<BtFile> {
     let mix = |mut x: u64| {
         x ^= x >> 33;
@@ -1021,8 +975,6 @@ pub(super) fn pseudo_bt_files(name: &str, total: u64) -> Vec<BtFile> {
         });
     }
 
-    // 演示口径：按哈希默认取消 1–2 个小文件的选择（体现「可选文件下载」能力；
-    // 确认时校验至少选中一个，用户可再勾回）
     let unsel = 1 + (h % 2) as usize;
     let mut idxs: Vec<usize> = (0..n).collect();
     idxs.sort_by_key(|&i| files[i].size);
@@ -1037,8 +989,6 @@ pub(super) fn pseudo_bt_files(name: &str, total: u64) -> Vec<BtFile> {
     files
 }
 
-/// 从命令窗口输入（本地 .torrent 路径）推导任务名
-/// （磁力链接已随 D59 退役：命令窗口分流臂拒绝，D56 消息臂 ③）。
 pub fn bt_task_name(source: &str) -> String {
     let base = source
         .trim()
@@ -1258,7 +1208,6 @@ pub(super) fn make_chunk_conns_lease(
     (conns, x as u32)
 }
 
-/// 已提交字节区间并集（排序归并相邻/重叠区间，D107 同源计数底座）。
 fn http_committed_union(segs: &[(u64, u64, u64)]) -> Vec<(u64, u64)> {
     let mut parts: Vec<(u64, u64)> = segs
         .iter()
@@ -1278,7 +1227,6 @@ fn http_committed_union(segs: &[(u64, u64, u64)]) -> Vec<(u64, u64)> {
     merged
 }
 
-/// 块 k 的已提交覆盖判定：块区间 [k·cb, min((k+1)·cb, total)) 被并集完整覆盖。
 fn http_block_covered(merged: &[(u64, u64)], total: u64, k: u64, cb: u64) -> bool {
     let a = k * cb;
     let b = (a + cb).min(total);
@@ -1288,9 +1236,6 @@ fn http_block_covered(merged: &[(u64, u64)], total: u64, k: u64, cb: u64) -> boo
     merged.iter().any(|&(lo, hi)| lo <= a && hi >= b)
 }
 
-/// HTTP 固定分块四态（v1.66/D103）：分块 = HTTP_CHUNK_SIZE，块内字节覆盖映射——
-/// 整块已落盘 = Done；在传字节（活动段 [cursor,reserved)）且下载中 = Active（优先）；
-/// 有落盘字节无在传 = Partial；其余 = Empty。段快照纯读派生（D102/D106），不触碰连接。
 pub fn http_chunk_state(
     segs: &[(u64, u64, u64)],
     total: u64,
@@ -1329,8 +1274,6 @@ pub fn http_chunk_state(
     }
 }
 
-/// 已完成分块数（D104 计数 x）：与网格 🟩 计数同源（D107）——已提交并集逐块
-/// 覆盖判定，含末块零头收口（完成态 x = ⌈total/cb⌉ = y）。
 pub fn http_chunk_done(segs: &[(u64, u64, u64)], total: u64, cb: u64) -> u64 {
     let merged = http_committed_union(segs);
     let y = chunk_total(total, cb) as u64;
@@ -1339,8 +1282,6 @@ pub fn http_chunk_done(segs: &[(u64, u64, u64)], total: u64, cb: u64) -> u64 {
         .count() as u64
 }
 
-/// 下载前沿分块号（打开定位）：首个非 Done 块（与网格同源判定，D107）；
-/// 全部完成 = 总块数。
 pub fn http_frontier_chunk(segs: &[(u64, u64, u64)], total: u64, cb: u64) -> u64 {
     let merged = http_committed_union(segs);
     let y = chunk_total(total, cb) as u64;
@@ -1349,26 +1290,14 @@ pub fn http_frontier_chunk(segs: &[(u64, u64, u64)], total: u64, cb: u64) -> u64
         .unwrap_or(y)
 }
 
-/// 认领在写窗口（D106）：reserved = 前沿所在显示块尾，钳制段尾——
-/// 每条活动连接至多点亮其写前沿所在 1 块（🟦 块数 ≤ 活动连接数）。
 fn http_claim_window_end(cursor: u64, seg_end: u64) -> u64 {
     ((cursor / HTTP_CHUNK_SIZE + 1) * HTTP_CHUNK_SIZE).min(seg_end)
 }
 
-/// 段尾（D106 段快照三元组不携带段尾）：下一段 start 或 total（平铺衔接不变量）。
 pub(super) fn http_segment_end(segs: &[(u64, u64, u64)], i: usize, total: u64) -> u64 {
     segs.get(i + 1).map_or(total, |next| next.0)
 }
 
-/// HTTP 动态分段领用（与产品 ezr planner 段快照同构，FR-05-13/D99⑤/D106）：
-/// 剩余区间 [done, total) 均分为 2×并发 个段（末段吸收余数），
-/// 前 n 条连接各领一段；段快照三元组 = (start, cursor, reserved)——
-/// 创建/领用时认领未发生（reserved = cursor，无在传），cursor 逐帧由
-/// sync_http_segments 推进并携认领在写窗口（前沿所在块内）；
-/// prefill = true 时领用段 cursor 预推进少量字节（恢复/暂停态已提交前缀，
-/// 网格呈 🟨 部分段）。未领段 = (s, s, s) 无在传（⬜）。
-/// 已完成（remain = 0）→ 段表 = [(0, total, total)] 单段全绿
-/// （evt DownloadDone 口径同构），无连接。
 pub(super) fn make_http_leases(
     total: u64,
     done_total: u64,
@@ -1628,8 +1557,6 @@ mod http_leases_tests {
             "刚刚",
         );
         let cb = HTTP_CHUNK_SIZE;
-        // 手工段快照（字节覆盖映射 D103/D106）：seg0 整块收口 / seg1 块1 前半落盘
-        // + 认领窗口至前沿块尾 / seg2 块3 零头落盘 + 在传至块尾 / seg3 未领无在传。
         t.segments = vec![
             (0, cb, cb),
             (cb, cb + cb / 2, 2 * cb),
@@ -1683,7 +1610,6 @@ mod http_leases_tests {
 
     #[test]
     fn http_resume_sidecar_restores_chunk_states() {
-        // 重启续传（D103）：sidecar 段恢复 → 已提交前缀段 + 段游标 → 🟩/🟨/⬜ 正确重现。
         let cb = HTTP_CHUNK_SIZE;
         let total = 8 * cb;
         let done = 2 * cb + cb / 2;
@@ -1707,8 +1633,6 @@ mod http_leases_tests {
 
     #[test]
     fn make_http_leases_aligns_fresh_tiling_to_chunk_multiples() {
-        // D101 对齐镜像：新开任务段表起点间距 = HTTP_CHUNK_SIZE 倍数（末段除外）；
-        // 段尾由平铺衔接派生（D106 三元组不携带段尾）。
         let total = 97 * HTTP_CHUNK_SIZE + 5_000;
         let cb = HTTP_CHUNK_SIZE;
         let (_, segs) = crate::app::make_http_leases(total, 0, 4, 11, false);
@@ -1732,8 +1656,6 @@ mod http_leases_tests {
 
     #[test]
     fn active_blocks_match_active_connections_on_fresh_lease() {
-        // D106 核心：每条 Connected 连接认领在写窗口 = 前沿所在显示块内
-        // → 🟦 块数 = 持有在传认领的活动连接数（≤ 并发）。
         let cb = HTTP_CHUNK_SIZE;
         let total = 8 * cb;
         let mut t = crate::app::demo::mk(
@@ -1874,7 +1796,6 @@ mod http_leases_tests {
 
     #[test]
     fn chunk_done_counts_final_partial_block_when_complete() {
-        // D107：完成态 x = y（末块零头收口计入）；Σfloor 判废（原 x = y-1）。
         let cb = HTTP_CHUNK_SIZE;
         let total = 5 * cb + cb / 2;
         let segs = vec![(0, total, total)];
@@ -1907,7 +1828,6 @@ mod http_leases_tests {
 
     #[test]
     fn chunk_done_matches_grid_done_count_across_shapes() {
-        // D107 同源性质：x = 网格 🟩 计数（任意段快照形态）。
         type Segs = Vec<(u64, u64, u64)>;
         let cb = HTTP_CHUNK_SIZE;
         let shapes: Vec<(u64, Segs)> = vec![
@@ -1945,8 +1865,6 @@ mod http_leases_tests {
 
     #[test]
     fn resume_mid_block_progress_counts_cross_boundary_block() {
-        // D107：续传跨段零头——prefix 1.5 块 + 领用段再进 0.9 块 → 已提交 [0, 2.4 块)
-        // → 2 整块（Σfloor 判废：1 + 0 = 1）。
         let cb = HTTP_CHUNK_SIZE;
         let total = 8 * cb;
         let segs = vec![

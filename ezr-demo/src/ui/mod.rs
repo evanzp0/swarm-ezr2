@@ -167,8 +167,6 @@ pub(crate) fn link_break_spans(s: &str, style: Style) -> Vec<Span<'static>> {
     spans
 }
 
-/// 任务行 1 文件名三点折叠（FR-01-118/D75）：总长 ≤ max 显示列原样；
-/// 超出即保留前 max−3 列 + "..."（三个 ASCII 句点），按字符边界切分不劈宽字。
 pub(crate) fn fold_name_dots(s: &str, max: usize) -> String {
     if w(s) <= max {
         return s.to_string();
@@ -415,7 +413,6 @@ pub(crate) fn draw_close_btn(
     Some(r)
 }
 
-/// 裁剪弹窗左右边缘外溢的宽字符尾格（防宽字符跨边框渲染错位）。
 pub(crate) fn clip_wide_at_edges(f: &mut Frame, area: Rect) {
     if area.width == 0 || area.height == 0 {
         return;
@@ -695,9 +692,6 @@ mod cursor_tests {
 
     #[test]
     fn bt_limit_fields_focus_cursor_after_last_char() {
-        // 对账口径（同步自 ezr BT 限速字段聚焦光标修复轮）：BT 添加/修改对话框
-        // 「并发(7 列标签)/下载限速(8 列标签)/上传限速(8 列标签)」聚焦时终端原生
-        // 光标列 = 行首 + 标签宽 + 2 列提示符 + 值宽 = 最后字符后方一格。
         let mut app = crate::app::App::new();
         app.open_add_bt_dialog_with("/tmp/demo.torrent");
         {
@@ -1085,7 +1079,6 @@ mod conns_flags_tests {
     #[test]
     fn failed_queued_completed_details_drop_size_items() {
         let app = App::new();
-        // 已失败：任务行携带总字节，明细只剩重试/倒计时
         let f = app
             .tasks
             .iter()
@@ -1108,7 +1101,6 @@ mod conns_flags_tests {
             "已失败明细行保留重试信息: {:?}",
             rows[2]
         );
-        // 等待中：明细只剩排队/槽位提示
         let q = app
             .tasks
             .iter()
@@ -1131,7 +1123,6 @@ mod conns_flags_tests {
             "等待中明细行保留排队提示: {:?}",
             rows[2]
         );
-        // 已完成：明细只剩校验结论
         let c = app
             .tasks
             .iter()
@@ -1314,11 +1305,9 @@ mod conns_flags_tests {
     #[test]
     fn tab_switch_preserves_and_restores_selection_and_scroll() {
         let mut app = App::new();
-        // 页签 0：选中第 3 项（滚动置顶附近）后切走
         app.selected = 2;
         app.scroll = 0;
         let origin_id = app.tasks[app.filtered()[2]].id;
-        // 切到「已完成」页签，改动选中/滚动后再切回
         app.cycle_filter(1);
         app.selected = app.filtered().len() - 1;
         app.scroll_to_selection();
@@ -1341,8 +1330,6 @@ mod conns_flags_tests {
         app.scroll = 0;
         let origin_id = app.tasks[app.filtered()[2]].id;
         app.cycle_filter(1);
-        // 离开期间页签 0 集合位移：首位任务转「已完成」移出页签 0，其后任务索引整体前移
-        // （纯索引还原会选中错位邻居 = 操作者报告的缺陷形态）
         app.tasks[0].state = TaskState::Completed;
         app.cycle_filter(-1);
         assert_eq!(
@@ -1356,13 +1343,11 @@ mod conns_flags_tests {
     #[test]
     fn tab_switch_clamps_restored_state_when_tab_set_shrinks_and_renders_all_rows() {
         let mut app = App::new();
-        // 页签 1 选中尾项并让视口跟随
         app.cycle_filter(1);
         app.selected = app.filtered().len() - 1;
         app.scroll_to_selection();
         let tail_id = app.sel_task().map(|t| t.id).expect("页签 1 非空");
         app.cycle_filter(-1);
-        // 离开期间页签 1 集合收缩：原尾项任务转「下载中」移出页签 1
         let ti = app
             .tasks
             .iter()
@@ -1377,8 +1362,6 @@ mod conns_flags_tests {
             app.selected
         );
         assert_eq!(app.selected, flen - 1, "原尾项已移出 → 兜底夹紧到新尾项");
-        // 渲染列表：视口足以容纳全部任务时必须全量渲染
-        // （还原 scroll 越界时 draw_list 按视口容量自愈夹紧兜底）
         let w = 110u16;
         let h = 34u16;
         let mut term = Terminal::new(TestBackend::new(w, h)).unwrap();
@@ -1392,7 +1375,6 @@ mod conns_flags_tests {
             }
         }
         let text = rows.join("\n");
-        // ratatui Buffer 宽字符占位格为空格符号，去空格归一化后再查 CJK 徽标
         let compact = text.replace(' ', "");
         assert!(
             compact.contains("[做种中]") && compact.contains("[已完成]"),
@@ -1425,18 +1407,14 @@ mod fmt_speed_binary_tests {
 
 #[test]
 fn fold_name_dots_caps_at_32_display_widths() {
-    // 32 ASCII 列恰好原样（FR-01-118/D75）
     let exact = "a".repeat(32);
     assert_eq!(fold_name_dots(&exact, 32), exact);
-    // 33 ASCII 列 → 前 29 列 + "..."（三个 ASCII 句点，共 32 列）
     let long = "a".repeat(33);
     let folded = fold_name_dots(&long, 32);
     assert_eq!(folded, format!("{}...", "a".repeat(29)));
     assert_eq!(w(&folded), 32);
-    // 16 个汉字 = 32 显示列，恰好不折叠
     let cjk16 = "汉".repeat(16);
     assert_eq!(fold_name_dots(&cjk16, 32), cjk16);
-    // 17 个汉字 = 34 列 → 折叠到 29 列内完整汉字 + "..."（不劈半）
     let cjk17 = "汉".repeat(17);
     let folded_cjk = fold_name_dots(&cjk17, 32);
     assert!(folded_cjk.ends_with("..."));
@@ -1448,7 +1426,6 @@ fn fold_name_dots_caps_at_32_display_widths() {
     );
     assert!(folded_cjk.starts_with(&"汉".repeat(14)));
     assert!(!folded_cjk.contains('\u{FFFD}'));
-    // 预算 < 32（窄面板）继续按预算折叠
     let folded20 = fold_name_dots(&long, 20);
     assert_eq!(w(&folded20), 20);
 }
@@ -1843,7 +1820,6 @@ mod ui_v172_tests {
             1,
             "光标停在第二行"
         );
-        // 裸 Enter = 确认对话框：URL 清空后被拒，不关窗（D113 Enter 语义）
         app.dialog.as_mut().unwrap().url.clear();
         app.on_dialog_key(KeyCode::Enter, KeyModifiers::NONE);
         assert!(app.dialog.is_some(), "确认被拒（URL 空）对话框保持");
@@ -1853,7 +1829,6 @@ mod ui_v172_tests {
                 .is_some_and(|m| m.contains("请输入下载 URL")),
             "空 URL 确认拒绝 toast"
         );
-        // Tab 环绕：7 → 8（立即下载）
         app.on_dialog_key(KeyCode::Tab, KeyModifiers::NONE);
         assert_eq!(
             app.dialog.as_ref().unwrap().focus,
@@ -1910,7 +1885,7 @@ mod ui_v172_tests {
             .unwrap();
         assert_eq!(
             app.tasks[idx].cookies, "sid=abc",
-            "确认回写任务（原文口径）"
+            "确认回写任务（归一口径：单行输入归一不变）"
         );
         app.open_modify_dialog();
         app.dialog.as_mut().unwrap().cookies.set_text("");
@@ -1925,7 +1900,7 @@ mod ui_v172_tests {
         assert_eq!(
             b.text(),
             "  k1=v1  \n\nk2=v2\n",
-            "落库 = 盒内原文逐字保留（不去 \n、不加分号）"
+            "缓冲 = 盒内原文逐字保留（不去 \n、不加分号；落库归一见 D114）"
         );
         assert!(MultiLineBuf::new().text().is_empty(), "空缓冲 = 空串");
         let back = cookies_buf("k1=v1\nk2=v2");
@@ -1942,7 +1917,7 @@ mod ui_v172_tests {
     }
 
     #[test]
-    fn add_confirm_stores_raw_cookies() {
+    fn add_confirm_stores_normalized_cookies() {
         let mut app = App::new();
         app.open_add_dialog();
         {
@@ -1958,8 +1933,8 @@ mod ui_v172_tests {
             .position(|x| x.url == "http://example.com/ck.bin")
             .expect("任务已创建");
         assert_eq!(
-            app.tasks[idx].cookies, "a=1\nb=2",
-            "添加确认 = 盒内原文落库（不去 \n 不加分号）"
+            app.tasks[idx].cookies, "a=1; b=2",
+            "添加确认 = 归一落库（D114 钦定：逐行 trim、空行剔除、'; ' 衔接）"
         );
     }
 }

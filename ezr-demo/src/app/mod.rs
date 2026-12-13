@@ -34,17 +34,10 @@ pub(crate) use dialogs::cookies_buf;
 
 pub const FILTERS: [&str; 2] = ["正在下载", "已完成"];
 
-/// 页签列表视图状态快照（页签切换保留/还原，FR-01-117）：
-/// 切走页签时快照「选中任务身份 + 选中索引 + 滚动位置」，切回时尽可能还原——
-/// 选中优先按任务身份重新定位（任务仍在该页签即选回原任务，页签内集合位移免疫），
-/// 滚动位置原样还原，集合收缩/视口变化由 tick 守卫与 draw_list 自愈夹紧兜底。
 #[derive(Clone, Copy)]
 pub struct TabListState {
-    /// 上次离开页签时选中任务的 id（还原时优先按任务身份定位）
     pub selected_task: Option<u32>,
-    /// 上次离开页签时的选中索引（任务不在该页签时兜底）
     pub selected: usize,
-    /// 上次离开页签时的滚动位置（首行任务索引）
     pub scroll: usize,
 }
 
@@ -63,7 +56,6 @@ pub struct App {
 
     pub filter: usize,
 
-    /// 每个过滤页签独立的列表视图状态（切页签保留/还原，FR-01-117）
     pub tab_states: Vec<TabListState>,
 
     pub speed_hist: Vec<u64>,
@@ -234,42 +226,30 @@ pub struct App {
 
     pub dlg_proxy_rects: Vec<(Rect, usize)>,
 
-    /// （仅 BT 对话框）文件树可点击行热区（行号 = 可见行下标）
     pub dlg_btfile_rects: Vec<(Rect, usize)>,
 
-    /// （仅 BT 对话框）文件列表框标题 [全选]/[全不选] 按钮热区（0=全选 1=全不选）
     pub dlg_btbtn_rects: Vec<(Rect, usize)>,
 
-    /// （仅 BT 对话框）文件列表滚动条几何（拖拽/点击轨道）
     pub dlg_bt_sb: Option<scrollbar::Bar>,
 
-    /// （仅 BT 对话框）文件列表内容区（滚轮滚动判定 + 行高）
     pub dlg_bt_area: Option<Rect>,
 
-    /// （仅 BT 对话框）文件列表可视行数（滚轮/翻页步长）
     pub dlg_bt_visible: usize,
 
-    /// （仅 BT 对话框）trackers 输入框垂直滚动条几何（拖拽/点击轨道）
     pub dlg_cookies_sb: Option<scrollbar::Bar>,
 
-    /// HTTP 对话框 Cookies 输入盒内容区热区（点击定位光标/滚轮滚动命中，FR-01-120）
     pub dlg_cookies_area: Option<Rect>,
 
     pub dlg_trackers_sb: Option<scrollbar::Bar>,
 
-    /// （仅 BT 对话框）trackers 输入框水平滚动条几何（拖拽/点击轨道/箭头）
     pub dlg_trackers_h_sb: Option<scrollbar::Bar>,
 
-    /// （仅 BT 对话框）trackers 输入框内容区（点击定位光标 / 滚轮滚动）
     pub dlg_trackers_area: Option<Rect>,
 
-    /// 命令窗口（A 唤起）：多行文本框 + 确定按钮
     pub cmd_open: bool,
 
-    /// 命令窗口多行文本缓冲（可复用 MultiLineBuf：逻辑行×TextInput + 光标行 + 视口）
     pub cmd: MultiLineBuf,
 
-    /// 命令窗口焦点：0 = 文本框，1 = 确定按钮
     pub cmd_focus: usize,
 
     pub cmd_pos: Option<(u16, u16)>,
@@ -280,13 +260,10 @@ pub struct App {
 
     pub cmd_area: Option<Rect>,
 
-    /// 命令窗口文本框内容区（点击定位光标 / 滚轮滚动；不含滚动条列）
     pub cmd_text_area: Option<Rect>,
 
-    /// 命令窗口文本区滚动条几何（拖拽/点击轨道）
     pub cmd_sb: Option<scrollbar::Bar>,
 
-    /// 命令窗口确定按钮热区
     pub cmd_btn_rect: Option<Rect>,
 
     pub err_open: bool,
@@ -301,7 +278,6 @@ pub struct App {
 
     pub err_btn_rect: Option<Rect>,
 
-    /// 命令窗口光标屏幕位（渲染层发布，draw 收口 set_cursor_position）
     pub cmd_cursor_screen: Option<(u16, u16)>,
 
     pub footer_cmd_rects: Vec<(Rect, usize)>,
@@ -565,14 +541,6 @@ impl App {
         self.set_filter(next);
     }
 
-    /// 切换过滤页签统一入口（键盘 ]/[ 循环、鼠标点击页签、添加任务跳回，FR-01-117）：
-    /// ①快照当前页签列表状态（选中任务身份 + 选中索引 + 滚动位置）；
-    /// ②还原目标页签快照——选中优先按任务身份重新定位（任务仍在该页签即选回
-    ///   原任务，页签内集合位移/收缩免疫），否则回退快照索引并夹紧；
-    ///   滚动位置原样还原（「尽可能还原」，集合收缩/视口变化由 tick 守卫与
-    ///   draw_list 自愈夹紧兜底）；空页签复位 0/0；
-    /// ③同步 last_selected 抑制 tick 视口跟随，保证还原的滚动位置不被
-    ///   吸附回选中窗口（滚轮「只移视口不动选中」留下的选中离屏态也按原样还原）。
     pub(crate) fn set_filter(&mut self, idx: usize) {
         if idx >= FILTERS.len() || idx == self.filter {
             return;

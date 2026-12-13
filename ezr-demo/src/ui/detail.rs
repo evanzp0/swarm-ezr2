@@ -219,9 +219,6 @@ pub(crate) fn draw_detail(f: &mut Frame, app: &mut App, area: Rect) {
     lines.push(Line::from(url_line));
 
     {
-        // 分块行（与产品 ezr detail.rs chunk_row 同构，FR-05-13/D83）：
-        // BT = x/y · 块大小/块；HTTP = <已下载>/<总字节> · 动态分段（无块口径）；
-        // 不支持分块或内容为空 = "-"。
         let state_c = state_color(t.state);
         let mut l = vec![Span::raw("  "), label("分块")];
         if t.protocol.is_bt() {

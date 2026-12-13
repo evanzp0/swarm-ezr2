@@ -134,8 +134,6 @@ def main():
     default_prog = _build if os.path.exists(_build) else _fallback
     program = sys.argv[1] if len(sys.argv) > 1 else default_prog
 
-    # 命令窗口分流入口带读取校验（与产品 cmd_confirm 同构）——运行时落真实
-    # .torrent fixture 供 D 场景分流臂读取
     with open("/tmp/v153-fixture.torrent", "wb") as f:
         f.write(b"d4:infod6:lengthi1eee")
 
@@ -146,7 +144,6 @@ def main():
         print("== A. 任务行 1 文件名折叠（FR-01-118/D75） ==")
         scr = s.screen()
         check("A1 恰 32 列文件名（ubuntu…iso）原样不折叠", "ubuntu-24.04.2-desktop-amd64.iso" in scr)
-        # 长名任务：A → 长段 URL → Enter → HTTP 添加框 → Enter 确认
         s.send(b"a", 0.6)
         url = ("https://dl.example.com/pool/" + LONG_SEG).encode()
         s.send(url, 0.5)

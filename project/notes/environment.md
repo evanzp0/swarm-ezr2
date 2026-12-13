@@ -1007,3 +1007,9 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - **rustup 脚本 404 ≠ 镜像不可用（再证 + 本轮路径）**：TUNA 无 `rustup/rustup-init.sh`（脚本不镜像）；官方 `https://sh.rustup.rs` 取脚本秒级，工具链下载走 `RUSTUP_DIST_SERVER/RUSTUP_UPDATE_ROOT` 指到 TUNA 即可。钉版安装 `rustup toolchain install nightly-2026-12-07 --profile minimal --component rustfmt,clippy,llvm-tools-preview`（rustup 1.29.3 逗号合并组件实测有效），装机后 stable 卸载回收 ~1G。
 - PMD 7.30.0 经 ghfast.top 本轮单窗拉齐（~150-200KB/s，129MB 无需续传，与 20261212-2 轮 570s 断点续传形成对照——镜像速度按当期实测，历史结论不跨会话沿用再证）；api.github.com 取资产清单路径 = `repos/pmd/pmd/releases/tags/pmd_releases/<ver>`（apache/pmd 转发 404）。
 - 全新沙箱 Python QA 依赖分两类装：纯 python 包（pyte/wcwidth/torf/bencodepy）普通 pip 即可；libtorrent 必须 `--only-binary :all:` 钉 2.1.3 wheel（源码编译 300s 超时勿试）。QA 不跑变异时 cargo-mutants/nextest 无需安装。
+
+## QA demo 清理裁决轮（20261213-2）环境追加
+- **rustup 装机全前台经 rsproxy**（操作者钦定流程：先测速选最快镜像再装）：四镜像 dist 抽样实测 rsproxy 9.3MB/s > SJTU 5.9MB/s，TUNA/USTC 旧 dist 路径 404/403（资产在架性随当期漂移，快≠可用再证）；rustup 1.29.3 + stable 1.100.1 装机 ~30s。本轮 demo 侧用途无需钉版 nightly，stable 即全绿（fmt 默认配置即可——demo crate 无 rust-toolchain.toml、无 unstable rustfmt 选项依赖）。
+- **钉版语境警示（重测可比性）**：`project/ezr/rust-toolchain.toml` channel=`nightly` 无日期——新沙箱任何 project/ezr 内 cargo 命令自动装**当期最新 nightly**而非基线的 nightly-2026-12-07；按「对照基线与实验同语境」条款，字节零改动的产品面重测（CRAP/覆盖率）产出的数字与基线不可比，**字节恒等证据（git diff）优先于重测**；确需重测时先按 notes/environment.md 尾部口径重建钉版工具链。
+- cargo registry 沿 rsproxy sparse 口径（只保留 `[source.crates-io] replace-with` + `[source.rsproxy-sparse]` 两节，无 `[registry]` 节，沿 20261213 条款）；PMD 7.30.0 直连 github release 连接超时（129s 无连接），ghfast.top 本轮 85MB/240s 超窗后 `curl -C -` 断点续传补完——镜像速度按当期实测第三证。
+- QA runners 引用 ezr-demo 仅为文档性提及（suite_ui_conns.py docstring），无功能依赖——demo 侧清理对 e2e 电池零影响面。

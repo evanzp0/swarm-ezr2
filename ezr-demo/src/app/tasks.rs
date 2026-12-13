@@ -3,8 +3,6 @@ use std::time::Instant;
 use super::*;
 
 impl App {
-    /// 单任务「实际并发连接数」（与产品 ezr conns_actual_of 同构，D99⑤）：
-    /// 与并发面板行数同口径（活跃连接计数）；非并发展示状态 = 0。
     pub fn conns_actual_of(&self, t: &Task) -> usize {
         if !t.state.shows_conns() {
             return 0;

@@ -110,7 +110,7 @@ def border_broken(tui, x_left, y_top, y_bot, x_right):
     s = tui.screen
     if y_bot >= tui.rows or x_right >= tui.cols:
         return f"越界: y_bot={y_bot} x_right={x_right}"
-    right_ok = ("│", "╮", "╯", "↑", "║", "↓")  # ║ = 聚焦滑块、│ = 单线轨道（画在右边框列）
+    right_ok = ("│", "╮", "╯", "↑", "║", "↓")
 
     def gap_ok(y):
         """留白格：必须紧邻 ↑（上方留白）或 ↓（下方留白）箭头。"""
@@ -223,13 +223,9 @@ def cycle(tui, label, open_keys, close_keys, title, snapshot, mask):
 
 def main():
     program = sys.argv[1] if len(sys.argv) > 1 else "./target/release/ezr-tui-demo"
-    # phase2：A 键 = 命令窗口入口；打开添加对话框需输入 URL + Ctrl+J(\n) 分流
-    # （phase2.6：命令窗口 Enter = 确认分流，Shift+Enter/Alt+Enter = 换行，
-    #   此处用 \n=Ctrl+J 确认；对话框内 Enter 语义不变）
     URL = b"https://mirrors.edge.kernel.org/fedora/releases/42/Workstation/x86_64/iso/Fedora-Workstation-Live-x86_64-42.iso"
 
 
-    # ---- 场景 0：straddle 宽度扫描（112 = 历史复现宽度）----
     print("== 场景 0：straddle 宽度扫描（打开 A → 边框完整 → Esc → 还原） ==")
     for cols in [100, 104, 108, 110, 111, 112, 113, 114, 116, 118]:
         tui = Tui(program, cols=cols, rows=36)
@@ -256,7 +252,6 @@ def main():
         finally:
             tui.close()
 
-    # ---- 场景 1..7：各浮层 翻转零清屏 + 一致性（112x36 标准尺寸）----
     tui = Tui(program)
     try:
         tui.pump(1.6)
@@ -269,7 +264,7 @@ def main():
         tui.send(b"a", wait=0.3)
         tui.send(URL, wait=0.3)
         tui.send(b"\n", wait=0.5)
-        for _ in range(4):  # URL -> 保存到 -> 并发 -> 下载限速 -> 校验（v1.15 限速字段加入）
+        for _ in range(4):
             tui.send(b"\t", wait=0.15)
         tui.mark()
         tui.send(b"\r", wait=0.5)
@@ -282,8 +277,8 @@ def main():
         else:
             check("校验下拉: 出现（定位「校验算法」）", False)
         tui.mark()
-        tui.send(b"\x1b", wait=0.4)   # 收起下拉
-        tui.send(b"\x1b", wait=0.5)   # 关闭对话框
+        tui.send(b"\x1b", wait=0.4)
+        tui.send(b"\x1b", wait=0.5)
         tui.pump(0.3)
         check("校验下拉: 收起+关窗零清屏", CLEAR_ALL not in tui.bytes_since_mark)
         dbox = locate_dialog_box(tui, "添加任务：HTTP(S)")

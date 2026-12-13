@@ -108,11 +108,6 @@ impl App {
                         }
                         t.downloaded = agg.min(t.total);
                     } else {
-                        // HTTP 动态分段（FR-05-13/D99⑤/D106，与产品 planner 同构）：
-                        // 完成的段 cursor 收口保留在快照中（Done 臂），连接再领取
-                        // 下一未领段；无未领段可领时连接关闭；下载量逐帧累加。
-                        // 段快照 = (start, cursor, reserved)，段尾由平铺衔接派生；
-                        // 认领在写窗口与 cursor 逐帧由 sync_http_segments 同步。
                         let finished: Vec<usize> = t
                             .connections
                             .iter()
@@ -163,8 +158,6 @@ impl App {
                         t.downloaded = t.downloaded.saturating_add(task_bytes).min(t.total);
                     }
 
-                    // 信息列重试臂（FR-05-13 v1.2/D94）：卡死任务的在传连接
-                    // 呈「正在重试：连接超时」，恢复/新连接清除。
                     for c in t.connections.iter_mut() {
                         c.retry_reason = if stalled && c.cap() > 0 && c.done < c.cap() {
                             Some("连接超时".to_string())
@@ -281,8 +274,6 @@ impl App {
                         t.running_since = None;
                         t.has_slot = false;
 
-                        // DownloadDone 口径（与产品 evt 同构）：HTTP 动态段收口
-                        // 为单段全绿快照。
                         if !t.protocol.is_bt() {
                             t.segments = vec![(0, t.total, t.total)];
                         }

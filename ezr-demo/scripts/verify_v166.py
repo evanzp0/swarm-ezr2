@@ -190,12 +190,6 @@ def main():
         s.send(b"\x1b", 0.4)
 
         print("== D. 恢复臂（🟦 回归；先清空槽位竞争者） ==")
-        # v1.71 修复（D1 恢复臂确定性重构）：MAX_DOWNLOAD_SLOTS=5，开机后 sim
-        # 自动重试/校验完成使 win11/gpt4all/sintel/feed-pack 也占槽，加上等待
-        # 任务瓜分（C 组暂停 ubuntu 释放的槽），ubuntu 恢复时恒 5/5 满载排队、
-        # 网格永无 🟦。改为删除 ubuntu/blender 之外的全部任务（等待任务与下载
-        # 中任务一并清除，消除瓜分与回流；保留 sintel（BT，F 组零接触载体）。
-        # 删除后占用 = sintel 1/5，ubuntu 恢复立即获槽晋级。
         for _nm in [
             "rust-toolchain-nightly.tar.zst",
             "imagenet-mini-dataset.zip",

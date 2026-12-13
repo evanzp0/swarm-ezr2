@@ -22,19 +22,14 @@ pub enum SbKey {
 
     Val,
 
-    /// 命令窗口文本区（可视行滚动）
     CmdText,
 
-    /// BT 对话框文件树列表（可见行滚动）
     BtFiles,
 
-    /// BT 对话框 trackers 输入框（可视行滚动）
     BtTrackers,
 
-    /// BT 对话框 trackers 输入框（无 wrap 水平列滚动）
     BtTrackersH,
 
-    /// HTTP 对话框 Cookies 多行输入盒（可视行滚动，FR-01-120/D112）
     DlgCookies,
 }
 
@@ -155,8 +150,6 @@ impl App {
                 self.val_scroll = clamp_offset(self.val_scroll as i64 + delta as i64, max);
             }
             SbKey::CmdText => {
-                // 滚动条交互（箭头/轨道/拖拽）解除视口跟随：跟随只在光标移动时拉回，
-                // 否则每帧回贴光标会让滚动条"失效"
                 self.cmd.scroll_by(delta);
             }
             SbKey::BtFiles => {
@@ -226,9 +219,6 @@ impl App {
     }
 
     pub(super) fn sb_press(&mut self, key: SbKey, bar: &scrollbar::Bar, hit: scrollbar::Hit) {
-        // 单次取时：SbHold::due() 以 since == last 判定「尚未连发过」（首次连发
-        // 延迟 FIRST_DELAY=400ms）——两次独立 Instant::now() 差几微秒即不等，
-        // 会让首次连发提前到 120ms（按压瞬间多步进一格的根因）
         let now = Instant::now();
         match hit {
             scrollbar::Hit::Thumb(grab) => {

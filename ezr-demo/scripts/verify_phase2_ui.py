@@ -49,8 +49,6 @@ import time
 import types
 
 ROWS, COLS = 44, 120
-# 种子路径：分流入口带读取校验（与产品 cmd_confirm 同构，不可读 → 错误窗口）——
-# 运行时落一个真实 .torrent 文件供分流臂读取
 import os as _os
 import tempfile as _tempfile
 TORRENT = _os.path.join(
@@ -67,12 +65,11 @@ def check(name, cond, detail=""):
     print(f"  [{'PASS' if cond else 'FAIL'}] {name}" + (f" —— {detail}" if detail and not cond else ""))
 
 
-# 复用 check_popup_integrity.py 的 MiniTerm 网格模型（久经考验的 ANSI 子集解析）
 src = open('scripts/check_popup_integrity.py').read().replace(
     'if __name__ == "__main__":\n    main()', '')
 mod = types.ModuleType('cpi')
 exec(compile(src, 'cpi', 'exec'), mod.__dict__)
-mod.ROWS = ROWS  # 终端行数对齐（默认 36）
+mod.ROWS = ROWS
 CONT = mod.CONT
 
 
@@ -162,11 +159,11 @@ def bt_listbox(rows, title, add):
     if pos is None:
         return None
     xl, yt, _xr = pos
-    box_x = xl + 3          # 对话框内框 x+2 = 列表框左边框列
-    box_y = yt + (4 if add else 3)   # 顶 padding 1 行后列表框顶边框行
-    box_h = (7 if add else 6) + 2    # 标准 7/6 可视行（phase2.10）+ 上下边框
+    box_x = xl + 3
+    box_y = yt + (4 if add else 3)
+    box_h = (7 if add else 6) + 2
     return dict(box_x=box_x, box_y=box_y, box_h=box_h, inner_x=box_x + 1,
-                inner_y0=box_y + 1, sb_col=box_x + 71)  # 滚动条 = 列表框右边框列
+                inner_y0=box_y + 1, sb_col=box_x + 71)
 
 
 def caption_stats(rows, g):
@@ -185,7 +182,6 @@ def main():
         s.send(b"a", 0.6)
         rows = s.raw_rows()
         scr = s.screen()
-        # 命令窗口 78×16 居中于 120×44 → x21,y14；文本区 x25,y17，宽 70
         check("A0 命令窗口定位（x21,y14）", (locate_dialog(rows, "请输入命令或链接") is not None
                                         or rows[14][21] == "╭"))
         check("A1 标题 = 请输入命令或链接", "请输入命令或链接" in scr)
@@ -196,7 +192,6 @@ def main():
         check("A2b 按钮行右侧无键位提示（phase2.5 移除）",
               "Enter 换行" not in scr and "Ctrl+Enter 确认" not in scr)
 
-        # 无字数上限：400 个 x（旧版上限 300 会被吞）→ 70×5+50 六段全渲染
         s.send(b"x" * 400, 1.2)
         rows = s.raw_rows()
         segs = [rows[17 + i][25:25 + 70].replace(CONT, "").rstrip() for i in range(6)]
@@ -204,35 +199,31 @@ def main():
               segs[:5] == ["x" * 70] * 5 and segs[5] == "x" * 50,
               f"segs={[len(s2) for s2 in segs]}")
 
-        # 追加至 1000 字符 → 15 段 > 9 可视行 → 滚动条出现在文本框右边框列 95
         s.send(b"x" * 600, 1.2)
         col = "".join(s.raw_rows()[y][95] for y in range(17, 26))
         check("A7 文本框滚动条在文本框右边框（panel 层级）",
               ("↑" in col and "↓" in col) or "║" in col, f"滚动条列 = {col!r}")
 
-        # A8 滚动条活性：清空 → 10 行（> 9 可视行）→ 点 ↑ 箭头视口上滚且不回弹
-        # （回归：旧版每帧强制回贴光标，滚动条点了也白点——"死"滚动条）
         for _ in range(3):
             s.send(b"\x7f" * 400, 0.3)
-        se = b"\x1b[13;2u"   # Shift+Enter（kitty CSI 13;2u）= 换行（\r 现为确认）
+        se = b"\x1b[13;2u"
         s.send(se.join(b"L%d" % i for i in range(10)), 0.8)
         rows = s.raw_rows()
         check("A8 前置：10 行溢出且视口跟随光标（首行 = L1）",
               rows[17][25:27] == "L1",
               f"首行 = {rows[17][25:31]!r}")
-        s.send(b"\x1b[<0;96;18M", 0.15)   # 按下滚动条 ↑ 箭头（0 基 col 95, row 17）
-        s.send(b"\x1b[<0;96;18m", 0.15)   # 释放
+        s.send(b"\x1b[<0;96;18M", 0.15)
+        s.send(b"\x1b[<0;96;18m", 0.15)
         rows = s.raw_rows()
         check("A8 点击 ↑ 箭头 → 视口上滚一行（首行 = L0）",
               rows[17][25:27] == "L0",
               f"首行 = {rows[17][25:31]!r}")
-        s.rd(0.7)                         # 多帧重绘后仍不回弹（按需跟随）
+        s.rd(0.7)
         rows = s.raw_rows()
         check("A8 视口停留原处（不回贴光标）",
               rows[17][25:27] == "L0",
               f"首行 = {rows[17][25:31]!r}")
 
-        # 清空（1000 个 x → 10 轮退格）→ Shift+Enter 换行两行（kitty CSI 13;2u）
         for _ in range(10):
             s.send(b"\x7f" * 100, 0.3)
         s.send(b"ab", 0.25)
@@ -243,7 +234,6 @@ def main():
               rows[17][25:27] == "ab" and rows[18][25:27] == "cd",
               f"r17={rows[17][25:31]!r} r18={rows[18][25:31]!r}")
 
-        # 清空后 Alt+Enter（ESC 前缀）换行两行
         s.send(b"\x7f" * 10, 0.3)
         s.send(b"ab", 0.25)
         s.send(b"\x1b\r", 0.3)
@@ -253,49 +243,38 @@ def main():
               rows[17][25:27] == "ab" and rows[18][25:27] == "cd",
               f"r17={rows[17][25:31]!r} r18={rows[18][25:31]!r}")
 
-        # A-UD ↑↓ 可视行导航（word wrap 口径：列保持 + 短行落行尾 + wrap 段行；
-        # 回归：旧版 ↑↓ = 逻辑行 + 无条件行尾，列位置全部丢失）
-        # 清空（ab⏎cd = 5 次退格，10 次富余）
         s.send(b"\x7f" * 10, 0.3)
-        # 两行 abcdef ⏎ xy（光标在 xy 行尾）→ ↑ 列保持到上行列 2 → 输入 Z 插中间
         s.send(b"abcdef", 0.35)
-        s.send(b"\x1b[13;2u", 0.3)       # Shift+Enter 换行
+        s.send(b"\x1b[13;2u", 0.3)
         s.send(b"xy", 0.3)
-        s.send(b"\x1b[A", 0.3)           # ↑ → 上行列 2（"abcdef" 中间有字符）
+        s.send(b"\x1b[A", 0.3)
         s.send(b"Z", 0.35)
         rows = s.raw_rows()
         check("A-UD ↑ 列保持（Z 插在上行列 2 = abZcdef，非行尾 abcdefZ）",
               rows[17][25:25 + 7].replace(CONT, "") == "abZcdef",
               f"row17 = {rows[17][25:45]!r}")
-        s.send(b"\x1b[B", 0.3)           # ↓ → 下行列 3 > "xy" 宽 2 → 行尾
+        s.send(b"\x1b[B", 0.3)
         s.send(b"W", 0.35)
         rows = s.raw_rows()
         check("A-UD ↓ 短行落行尾（W 追加 = xyW）",
               rows[18][25:25 + 3].replace(CONT, "") == "xyW",
               f"row18 = {rows[18][25:35]!r}")
-        # wrap 段行：清空 → 80 字符无空格长行（折行 70+10 两段）→ ↑ 跨段回
-        # 第一段（同一逻辑行）列 10 → 输入 Q（旧版逻辑行 no-op，Q 落在第二段）
         s.send(b"\x7f" * 20, 0.4)
         s.send(b"0123456789" * 8, 0.8)
-        s.send(b"\x1b[A", 0.3)           # ↑ → 可视段 0 列 10（行尾插入点钳制列 10）
+        s.send(b"\x1b[A", 0.3)
         s.send(b"Q", 0.4)
         rows = s.raw_rows()
         check("A-UD ↑ 跨 wrap 段行（Q 插在第一段列 10）",
               rows[17][25:25 + 11].replace(CONT, "") == "0123456789Q",
               f"row17 = {rows[17][25:45]!r}")
-        # 清空（81 字符）继续原 A6 流程：End 先把光标送回行尾——↑+Q 后光标在
-        # 行中（列保持导航的结果），行中退格清不掉光标之后的 70 个字符
-        s.send(b"\x1b[F", 0.3)           # End → 末行行尾
+        s.send(b"\x1b[F", 0.3)
         s.send(b"\x7f" * 100, 0.5)
 
-        # 清空后输入种子路径 + Enter → 添加任务：BT（光标随换行在末行尾）
         for _ in range(3):
             s.send(b"\x7f" * 10, 0.12)
 
-        # A6 鼠标点击定位光标：hello world → 点 'w'（第 7 字符）→ 输入 X
-        #    ⇒ hello Xworld（点字符格 = 光标停其前；旧版偏后一字）
         s.send(b"hello world", 0.4)
-        col = 25 + 6 + 1   # 终端 0 基列 31 → SGR 1 基 32；行 y17 → SGR 18
+        col = 25 + 6 + 1
         s.send(f"\x1b[<0;{col};18M".encode(), 0.25)
         s.send(f"\x1b[<0;{col};18m".encode(), 0.3)
         s.send(b"X", 0.4)
@@ -303,7 +282,6 @@ def main():
         check("A6 鼠标点击 'w' 定位光标（X 插在其前）",
               rows[17][25:25 + 12].replace(CONT, "") == "hello Xworld",
               f"row17 = {rows[17][25:45]!r}")
-        # 点行尾空白 → 光标到段尾；再输入 Y ⇒ hello XworldY
         col2 = 25 + 40 + 1
         s.send(f"\x1b[<0;{col2};18M".encode(), 0.25)
         s.send(f"\x1b[<0;{col2};18m".encode(), 0.3)
@@ -313,7 +291,6 @@ def main():
               rows[17][25:25 + 13].replace(CONT, "") == "hello XworldY",
               f"row17 = {rows[17][25:45]!r}")
 
-        # 清空 A6 残留后输入种子路径 + Enter（= 触发 [确定] 按钮 click）→ 添加任务：BT
         s.send(b"\x7f" * 20, 0.35)
         s.send(TORRENT.encode(), 0.5)
         s.send(b"\r", 0.9)
@@ -330,16 +307,15 @@ def main():
         s.rd(1.5)
         s.send(b"a", 0.4)
         s.send(TORRENT.encode(), 0.4)
-        s.send(b"\r", 0.9)     # Enter = 触发 [确定] click → 添加任务：BT
-        s.send(b"\t", 0.25)     # 焦点 → 保存到
-        s.send(b"\t", 0.25)     # 焦点 → 文件树
+        s.send(b"\r", 0.9)
+        s.send(b"\t", 0.25)
+        s.send(b"\t", 0.25)
         rows = s.raw_rows()
         g = bt_listbox(rows, "添加任务：BT", add=True)
         check("B0 列表框几何定位", g is not None)
         if g is None:
             return 1
 
-        # 右上标题固定「选择下载文件」；动态统计在右下角（底边框右侧）
         top = rows[g["box_y"]][g["box_x"]:g["box_x"] + 74].replace(CONT, "")
         check("B1 列表框标题固定 = 选择下载文件", "选择下载文件" in top, top[:44])
         check("B1 旧 (x/y) 格式消失",
@@ -363,17 +339,15 @@ def main():
               first.startswith("  ["),
               f"首行 = {first[:14]!r}")
 
-        # 逐行 → 展开所有目录（▸ 消失为止）
         all_open = False
         for _ in range(80):
             if "▸" not in s.screen():
                 all_open = True
                 break
-            s.send(b"\x1b[C", 0.1)   # → 展开
-            s.send(b"\x1b[B", 0.1)   # ↓
+            s.send(b"\x1b[C", 0.1)
+            s.send(b"\x1b[B", 0.1)
         check("B4 逐行 → 后目录全部展开（▸ 消失）", all_open)
 
-        # 计数/字节联动 + 三态（右下角动态统计）
         s.send(b"n", 0.5)
         rows = s.raw_rows()
         m0 = caption_stats(rows, g)
@@ -389,7 +363,6 @@ def main():
               f"x0={x0} z0={z0} got={m1.groups() if m1 else None} raw="
               + rows[g["box_y"] + g["box_h"] - 1][g["box_x"]:g["box_x"] + 72].replace(CONT, ""))
 
-        # 逐行 Space 直到出现 [-]（部分选择态；目录/文件行均可触发）
         partial = False
         for _ in range(8):
             if "[-]" in s.screen():
@@ -399,19 +372,16 @@ def main():
             s.send(b"\x1b[B", 0.15)
         check("B5 部分选择态 [-] 出现", partial)
 
-        # 垂直滚动条：列表框右边框列（panel 层级）↑ ║ ↓（箭头在首/末内容行）
         col = "".join(s.raw_rows()[y][g["sb_col"]]
                       for y in range(g["box_y"] + 1, g["box_y"] + g["box_h"] - 1))
         check("B8 文件树垂直滚动条在列表框右边框（↑║↓）",
               ("↑" in col and "↓" in col) or "║" in col, f"滚动条列 = {col!r}")
 
-        # B9 滚动条活性：光标 ↓ 到末行（视口钉在底部）→ 点 ↑ 箭头仍可上滚且不回弹
-        # （回归：旧版每帧强制回贴光标，光标停在末行时滚动条完全无法上滚）
         for _ in range(60):
-            s.send(b"\x1b[B", 0.04)          # ↓ 移动光标至最后一行
+            s.send(b"\x1b[B", 0.04)
         s.rd(0.3)
         top_before = s.raw_rows()[g["box_y"] + 1][g["inner_x"]:g["inner_x"] + 71].replace(CONT, "")
-        sbc, sbr = g["sb_col"] + 1, g["box_y"] + 2   # SGR 1 基坐标（↑ 箭头）
+        sbc, sbr = g["sb_col"] + 1, g["box_y"] + 2
         s.send(f"\x1b[<0;{sbc};{sbr}M".encode(), 0.15)
         s.send(f"\x1b[<0;{sbc};{sbr}m".encode(), 0.15)
         top_after = s.raw_rows()[g["box_y"] + 1][g["inner_x"]:g["inner_x"] + 71].replace(CONT, "")
@@ -424,7 +394,6 @@ def main():
               top_stay == top_after,
               f"停留={top_stay.strip()[:20]!r} 期望={top_after.strip()[:20]!r}")
 
-        # B-TP 顶 padding（§4.3 S2）：对话框顶边框下一行为空，首行内容（种子）在 y+2
         rows = s.raw_rows()
         pos = locate_dialog(rows, "添加任务：BT")
         if pos is not None:
@@ -439,16 +408,10 @@ def main():
         else:
             check("B-TP 顶 padding 几何定位", False)
 
-        # B-TR trackers 多行输入 panel（v1.9 焦点表列表→并发→限速×2→代理→trackers，
-        # Tab 步数随焦点表膨胀，改用点击面板聚焦更稳）；
-        # 空缓冲显示占位提示；Alt+Enter 换行可视；5 可视行 + 无 word wrap +
-        # 水平/垂直滚动条
         rows = s.raw_rows()
         pos = locate_dialog(rows, "添加任务：BT")
         if pos is not None:
             xl, yt, _xr = pos
-            # trackers 框位置动态定位（v1.53 按顺序下载复选项加入，字段行数随
-            # 规格演进，硬编码偏移退役）
             tr_y = find_trackers_panel(rows, xl, yt)
             top_tr = rows[tr_y][xl + 3:xl + 3 + 72].replace(CONT, "") if tr_y is not None else ""
             check("B-TR trackers panel 标题 = trackers", tr_y is not None and " trackers " in top_tr,
@@ -460,36 +423,24 @@ def main():
             check("B-TR 空缓冲占位提示（可输入多行 traker…）",
                   "可输入多行 traker，使用 ALT+ENTER 换行" in inner_tr,
                   f"内容 = {inner_tr.strip()[:44]!r}")
-            # 点击面板聚焦（0 基 (xl+30, tr_y+2)）后键入
             s.send(f"\x1b[<0;{xl + 31};{tr_y + 3}M".encode(), 0.15)
             s.send(f"\x1b[<0;{xl + 31};{tr_y + 3}m".encode(), 0.3)
-            # Alt+Enter 换行：tr1 → ESC+\r → tr2（视口跟随光标，第二行可见）
             s.send(b"tr1", 0.3)
-            s.send(b"\x1b\r", 0.3)           # Alt+Enter = 换行
+            s.send(b"\x1b\r", 0.3)
             s.send(b"tr2", 0.4)
             rows = s.raw_rows()
             check("B-TR Alt+Enter 换行：tr1/tr2 均渲染在首列",
                   rows[tr_y + 1][xl + 4:xl + 4 + 3].replace(CONT, "") == "tr1"
                   and rows[tr_y + 2][xl + 4:xl + 4 + 3].replace(CONT, "") == "tr2",
                   f"r0={rows[tr_y + 1][xl + 4:xl + 12]!r} r1={rows[tr_y + 2][xl + 4:xl + 12]!r}")
-            # B-TR ↑↓ 可视行导航（列保持 + 短行落行尾；与命令窗口同一组件口径）：
-            # ↑ 到上行（列 3 = "tr1" 行尾）→ ← 列 2 → ↓ 下行列 2（"tr2" 中间）
-            # → 输入 Y 插在其前 = "trY2"（回归：旧版 ↑↓ 无条件行尾 = "tr2Y"）
-            s.send(b"\x1b[A", 0.25)          # ↑
-            s.send(b"\x1b[D", 0.25)          # ←
-            s.send(b"\x1b[B", 0.25)          # ↓
+            s.send(b"\x1b[A", 0.25)
+            s.send(b"\x1b[D", 0.25)
+            s.send(b"\x1b[B", 0.25)
             s.send(b"Y", 0.35)
             rows = s.raw_rows()
             check("B-TR ↑↓ 列保持导航（Y 插在下行列 2 = trY2）",
                   rows[tr_y + 2][xl + 4:xl + 4 + 4].replace(CONT, "") == "trY2",
                   f"row = {rows[tr_y + 2][xl + 4:xl + 12]!r}")
-            # 无 word wrap：清空后输入 87 字符合法 udp 长 URL ⇒ 只渲染 70 列水平窗口
-            # （跟随行尾光标：view_x 钳在 max_scroll_x=17，首行 = 末 70 列前缀
-            # 123456789…），第二行必须为空（不折行）；水平滚动条出现在下边框
-            # （← 轨道 ═ →）。用合法 scheme 行：后续裸 Enter 确认可直接过
-            # v1.9 scheme 校验（规避本沙箱 PTY 对 \x7f 连发 ~2/批的投递上限）
-            # （合并行光标落接缝后，行中 Y 右侧的 '2' 退格不可达——先 End 归位
-            # 缓冲末尾再退格：tr1⏎trY2 = 8 字符 + 1 次行首合并，≥ 9 次清空；发 12 次富余）
             s.send(b"\x1b[F", 0.25)
             s.send(b"\x7f" * 12, 0.4)
             s.send(b"udp://t.example/" + b"0123456789" * 7 + b"5", 0.9)
@@ -502,26 +453,22 @@ def main():
             bot_tr = rows[tr_y + 6][xl + 3:xl + 3 + 72].replace(CONT, "")
             check("B-TR 水平滚动条在下边框（← ═ →）",
                   "←" in bot_tr and "→" in bot_tr, f"底边框 = {bot_tr!r}")
-            # Home → 光标回行首，水平视口回贴 view_x=0（首行渲染完整前缀）
             s.send(b"\x1b[H", 0.4)
             rows = s.raw_rows()
             row0 = rows[tr_y + 1][xl + 4:xl + 4 + 70].replace(CONT, "")
             check("B-TR Home 后首行渲染前缀（view_x=0）",
                   row0.startswith("udp://t.example/"), f"row0={row0[:16]!r}")
-            # 点水平滚动条 → 箭头（0 基 col xl+72, row tr_y+6）：视口右移 2 列且不回弹
             s.send(f"\x1b[<0;{xl + 73};{tr_y + 7}M".encode(), 0.15)
             s.send(f"\x1b[<0;{xl + 73};{tr_y + 7}m".encode(), 0.25)
             rows = s.raw_rows()
             row0 = rows[tr_y + 1][xl + 4:xl + 4 + 70].replace(CONT, "")
             check("B-TR 点 → 箭头 → 水平视口右移 2 列（前缀 up 消失）",
                   row0.startswith("p://t.example/0"), f"row0={row0[:16]!r}")
-            s.rd(0.7)                         # 多帧重绘后仍不回弹（按需跟随）
+            s.rd(0.7)
             rows = s.raw_rows()
             row0 = rows[tr_y + 1][xl + 4:xl + 4 + 70].replace(CONT, "")
             check("B-TR 水平视口停留原处（不回贴行首光标）",
                   row0.startswith("p://t.example/0"), f"row0={row0[:16]!r}")
-            # trackers 焦点下裸 Enter = 确认（与 [立即下载] click 同义）
-            # → 校验分流触发（87 字符行为合法 udp tracker，可通过 v1.9 scheme 校验）
             s.send(b"\r", 0.6)
             scr = s.screen()
             check("B-TR trackers 焦点 Enter = 确认（窗口关闭并分流）",
@@ -536,7 +483,7 @@ def main():
     s = Session(program)
     try:
         s.rd(1.5)
-        s.send(b"\x1b[F", 0.4)   # End → sintel（BT 任务）
+        s.send(b"\x1b[F", 0.4)
         s.send(b"m", 0.7)
         rows = s.raw_rows()
         scr = s.screen()
@@ -554,8 +501,6 @@ def main():
             top = rows[g["box_y"]][g["box_x"]:g["box_x"] + 74].replace(CONT, "")
             check("C1 [全选] / [全不选] 按钮在位", "[全选]" in top and "[全不选]" in top)
             check("C2 目录默认收拢（▸ 有）", "▸" in scr)
-            # C-TR trackers 预填（修改对话框演示数据）：首行 tracker 可见；
-            # 4 行演示数据在 5 可视行内全可见（无 wrap，框高 7）
             pos = locate_dialog(rows, "修改任务：BT")
             if pos is not None:
                 xl, yt, _xr = pos

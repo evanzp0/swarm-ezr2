@@ -202,14 +202,13 @@ def main():
         for _ in range(7):
             s.send(b"\t", 0.08)
         s.send(b"k1=v1", 0.2)
-        s.send(b"\x1b\r", 0.3)  # ALT+ENTER 换行
+        s.send(b"\x1b\r", 0.3)
         s.send(b"k2=v2", 0.2)
         got = box_rows(s, " Cookies ")
         body = got[0] if got else []
         check("B1 Tab×7 聚焦 Cookies 盒 + 键入落盒", any("k1=v1" in r for r in body), str(body))
         check("B2 ALT+ENTER 换行生效（两行分置，D113）",
               any("k1=v1" in r for r in body) and any("k2=v2" in r for r in body), str(body))
-        # 粘贴 4 行：自动分行 + 视口跟随末行（首行滚出可视）+ 垂直滚动条出现
         s.send(b"\x1b[200~a=1\nb=2\nc=3\nd=4\x1b[201~", 0.5)
         got = box_rows(s, " Cookies ")
         if got:
@@ -224,7 +223,7 @@ def main():
         else:
             check("B3 粘贴多行自动分行（盒丢失）", False)
             check("B4 垂直滚动条出现（盒丢失）", False)
-        s.send(b"\x1b", 0.5)  # Esc 关闭
+        s.send(b"\x1b", 0.5)
         check("B5 Esc 关闭对话框", "添加任务：HTTP(S)" not in s.screen())
 
         print("== C. 值语义与修改框预填（D113/D114/D115） ==")
@@ -234,7 +233,7 @@ def main():
         s.send(b"k1=v1", 0.2)
         s.send(b"\x1b\r", 0.3)
         s.send(b"k2=v2", 0.2)
-        s.send(b"\r", 0.8)  # Enter 在 Cookies 盒 = 确认对话框（D113）
+        s.send(b"\r", 0.8)
         scr = s.screen()
         check("C1 Cookies 盒内 Enter = 确认（对话框关闭，D113）",
               "添加任务：HTTP(S)" not in scr)

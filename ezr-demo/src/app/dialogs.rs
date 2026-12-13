@@ -10,7 +10,6 @@ use super::demo::mk;
 use super::model::ADD_POOL;
 use super::*;
 
-/// BT 任务默认 trackers（新增未填时采用；修改面板预填同源；4 行，5 可视行内全可见；行超宽可水平滚动）
 fn demo_bt_trackers() -> Vec<String> {
     vec![
         "udp://tracker.ezr.dev:6969/announce".to_string(),
@@ -20,10 +19,6 @@ fn demo_bt_trackers() -> Vec<String> {
     ]
 }
 
-/// 确认落库 = 盒内原文逐字保留（`cookies.text()`：\n 连接，不去行、不加分号）；
-/// 线上 Cookie 头归一在引擎装配点完成（产品端 identity_get 同口径）。
-/// 存储值 → 多行缓冲预填（FR-01-120/D115 修订：存储值为原文，按 \n 分行回显；
-/// 空串 = 空缓冲）
 pub(crate) fn normalize_cookies(text: &str) -> String {
     text.split('\n')
         .map(str::trim)
@@ -99,8 +94,6 @@ pub(super) fn format_speed_limit(v: u64) -> String {
 
 impl App {
     pub(super) fn add_dialog_enter(&mut self, focus: usize) {
-        // 焦点表（FR-01-120/D111 顺延）：0 URL / 1 保存到 / 2 并发 / 3 下载限速 /
-        // 4 校验 / 5 校验码 / 6 代理 / 7 Cookies / 8 立即下载 / 9 仅添加 / 10 取消
         if focus == 4 {
             let d = self.dialog.as_mut().unwrap();
             d.ck_open = true;
@@ -122,8 +115,6 @@ impl App {
     }
 
     pub(super) fn modify_dialog_enter(&mut self, focus: usize) {
-        // 焦点表（FR-01-120/D111 顺延）：0 并发 / 1 下载限速 / 2 校验 / 3 校验码 /
-        // 4 代理 / 5 Cookies / 6 确定 / 7 取消
         if focus == 2 {
             let d = self.dialog.as_mut().unwrap();
             d.ck_open = true;
@@ -194,7 +185,6 @@ impl App {
                     .insert(&c.to_string(), 128);
             }
         } else if focus == 7 {
-            // Cookies 多行输入盒（FR-01-120/D113）：字符入盒（控制字符忽略）
             if !c.is_control() {
                 let d = self.dialog.as_mut().unwrap();
                 d.cookies.insert_char(c);
@@ -235,7 +225,6 @@ impl App {
                     .insert(&c.to_string(), 128);
             }
         } else if focus == 5 {
-            // Cookies 多行输入盒（FR-01-120/D113）：字符入盒（控制字符忽略）
             if !c.is_control() {
                 let d = self.dialog.as_mut().unwrap();
                 d.cookies.insert_char(c);
@@ -497,8 +486,6 @@ impl App {
         self.tasks.push(t);
         self.dialog = None;
 
-        // 添加完成跳回「正在下载」页签选中新任务（页签快照保留/还原同口径，FR-01-117；
-        // 新任务选中变化由 tick 守卫让视口跟随，其余任务状态在切回时按快照还原）
         self.set_filter(0);
         let flen = self.filtered().len();
         if flen > 0 {
@@ -584,15 +571,12 @@ impl App {
         }
     }
 
-    /// 打开「添加任务：HTTP(S)」（ADD_POOL 轮换预填；A 键已改为命令窗口入口，
-    /// 本入口保留给回归测试与未来直加通道使用）
     #[cfg(test)]
     pub fn open_add_dialog(&mut self) {
         let prefill = ADD_POOL[(self.prefill_seq as usize) % ADD_POOL.len()];
         self.open_add_dialog_with(prefill);
     }
 
-    /// 打开「添加任务：HTTP(S)」并预填指定 URL（命令窗口分流入口）
     pub fn open_add_dialog_with(&mut self, prefill: &str) {
         let (proto, _) = parse_url_task(prefill);
 
@@ -633,7 +617,6 @@ impl App {
         });
     }
 
-    /// 打开「添加任务：BT」并预填种子来源（本地 .torrent 路径 / 磁力链接；命令窗口分流入口）
     pub fn open_add_bt_dialog_with(&mut self, source: &str) {
         let name = bt_task_name(source);
         let total = pseudo_total(&name);
@@ -671,7 +654,6 @@ impl App {
         });
     }
 
-    /// 打开「修改任务：BT」（选中任务为 BT 时由 M 分流进入）
     pub fn open_modify_bt_dialog(&mut self) {
         let Some(t) = self.sel_task() else {
             self.set_toast("没有选中的任务");
@@ -901,9 +883,6 @@ impl App {
 }
 
 impl App {
-    // ---------- BT 对话框（添加 / 修改） ----------
-
-    /// （仅 AddBt）trackers 焦点键入：字符插入（控制字符忽略）
     fn bt_trackers_char(&mut self, c: char) {
         if !c.is_control() {
             if let Some(d) = self.dialog.as_mut() {
@@ -913,9 +892,6 @@ impl App {
     }
 
     pub(super) fn add_bt_dialog_enter(&mut self, focus: usize) {
-        // 焦点表：0 种子 / 1 保存到 / 2 文件列表 / 3 并发 / 4 下载限速 / 5 上传限速
-        // / 6 代理 / 7 按顺序下载（Enter 已在键层切换勾选，不达此处）/ 8 trackers
-        // / 9 立即下载 / 10 仅添加 / 11 取消
         if focus == 6 {
             let d = self.dialog.as_mut().unwrap();
             d.proxy_open = true;
@@ -934,8 +910,6 @@ impl App {
     }
 
     pub(super) fn modify_bt_dialog_enter(&mut self, focus: usize) {
-        // 焦点表：0 文件列表 / 1 并发 / 2 下载限速 / 3 上传限速 / 4 代理
-        // / 5 按顺序下载（Enter 已在键层切换勾选，不达此处）/ 6 trackers / 7 确定 / 8 取消
         if focus == 4 {
             let d = self.dialog.as_mut().unwrap();
             d.proxy_open = true;
@@ -1026,9 +1000,6 @@ impl App {
     }
 
     pub(super) fn dlg_activate_add_bt(&mut self, btn: usize) {
-        // 焦点表（现行）：9 立即下载 / 10 仅添加 / 11 取消——与按钮行渲染 idx
-        // 同源（D110：v1.53 按顺序下载顺延后旧映射 8/9/10 已漂移，鼠标点「取消」
-        // 落空臂、点「仅添加」误关窗，本轮对齐修复）
         match btn {
             9 => self.dlg_confirm_add_bt(false),
             10 => self.dlg_confirm_add_bt(true),
@@ -1038,9 +1009,6 @@ impl App {
     }
 
     pub(super) fn dlg_activate_modify_bt(&mut self, btn: usize) {
-        // 焦点表（现行）：7 确定 / 8 取消——与按钮行渲染 idx 同源（D110：限速
-        // 两字段 + 按顺序下载两轮顺延后旧映射 6/7 已漂移，鼠标点「取消」落空
-        // 臂、点「确定」误关窗不落库，本轮对齐修复）
         match btn {
             7 => self.dlg_confirm_modify_bt(),
             8 => self.dialog = None,
@@ -1177,8 +1145,6 @@ impl App {
         } else {
             trackers
         };
-        // BT 演示口径：伪生成做种人数（x1）/连接非种子 peers 数（y1）——字段定义与产品
-        // FR-02-37 v1.3 一致（D80④ 修订，操作者钦定），避免详情全为 0
         let h = (id as u64) % 97;
         t.seeders = (3 + h % 40) as usize;
         t.tracker_seeds = Some(t.seeders + 5 + (h % 13) as usize);
@@ -1194,8 +1160,6 @@ impl App {
         self.tasks.push(t);
         self.dialog = None;
 
-        // 添加完成跳回「正在下载」页签选中新任务（页签快照保留/还原同口径，FR-01-117；
-        // 新任务选中变化由 tick 守卫让视口跟随，其余任务状态在切回时按快照还原）
         self.set_filter(0);
         let flen = self.filtered().len();
         if flen > 0 {

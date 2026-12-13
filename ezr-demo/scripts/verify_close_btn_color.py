@@ -48,13 +48,13 @@ def cell(x, y):
     return screen.buffer[y][x]
 
 
-GREEN = "00cd00"  # pyte 调色盘中 ANSI green 的十六进制（Color::Green → SGR 38;5;2）
-DIM2 = "58666c"  # Rgb(88, 102, 108)
-RED = "e25c54"  # Rgb(226, 92, 84)
+GREEN = "00cd00"
+DIM2 = "58666c"
+RED = "e25c54"
 
 ok = True
 pump(1.5)
-os.write(fd, b"o")  # 打开 About 弹窗
+os.write(fd, b"o")
 pump(1.0)
 
 ty = find_about_row()
@@ -62,10 +62,9 @@ assert ty is not None, "About 弹窗未找到"
 row = screen.display[ty]
 bxs = [x for x, ch in enumerate(row) if ch in "╭╮╰╯"]
 left, right = min(bxs), max(bxs)
-bx = right - 4  # 0-based：popup.x + width - 5
+bx = right - 4
 seg = row[bx:bx + 3]
 assert seg == "[✗]", f"关闭按钮字符异常: {seg!r}"
-# 左右 padding 列保持边框线（─）原样
 assert row[bx - 1] == "─" and row[bx + 3] == "─", \
     f"padding 列应保持边框线: {row[bx-1]!r} {row[bx+3]!r}"
 
@@ -85,8 +84,7 @@ def check_brackets(tag, border_cell, b0, x0, b1):
     return good
 
 
-# ---- 1) 常态 ----
-border0 = cell(bx - 1, ty)  # 左 padding 列的边框 ─
+border0 = cell(bx - 1, ty)
 b0, x0, b1 = cell(bx, ty), cell(bx + 1, ty), cell(bx + 2, ty)
 print(
     f"常态  : 边框={border0.fg}/bold={border0.bold} | "
@@ -100,8 +98,7 @@ if x0.fg != DIM2 or x0.bold:
     ok = False
     print(f"FAIL: 常态 ✗ 非纯 DIM2/无 bold: {x0.fg!r}/bold={x0.bold}")
 
-# ---- 2) 悬停（SGR motion 35） ----
-cx, cy = bx + 2, ty + 1  # 1-based SGR 坐标（✗ 列）
+cx, cy = bx + 2, ty + 1
 os.write(fd, f"\x1b[<35;{cx};{cy}M".encode())
 pump(0.4)
 border0 = cell(bx - 1, ty)
@@ -112,7 +109,6 @@ if x0.fg != RED or not x0.bold:
     ok = False
     print(f"FAIL: 悬停 ✗ 非红+粗: {x0.fg!r}/bold={x0.bold}")
 
-# ---- 3) 按压（down） ----
 os.write(fd, f"\x1b[<0;{cx};{cy}M".encode())
 pump(0.4)
 border0 = cell(bx - 1, ty)
@@ -126,7 +122,6 @@ if x0.bg not in (None, "", "default"):
     ok = False
     print(f"FAIL: 按压 ✗ 出现背景色: {x0.bg!r}")
 
-# ---- 4) 原地松开 = 关闭 ----
 os.write(fd, f"\x1b[<0;{cx};{cy}m".encode())
 pump(0.6)
 if find_about_row() is not None:

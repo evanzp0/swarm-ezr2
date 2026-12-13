@@ -69,7 +69,7 @@ def rebuild(screen: pyte.Screen) -> tuple[list[str], list[str]]:
         for x in range(screen.columns):
             data = screen.buffer[y][x].data
             if data == "":
-                di.append(" ")  # 宽字符右半占位
+                di.append(" ")
             else:
                 lo.append(data)
                 di.append(data)
@@ -121,29 +121,26 @@ def main() -> None:
     screen = pyte.Screen(COLS, ROWS)
     stream = pyte.ByteStream(screen)
 
-    # (时刻s, 键): 10×down 快速走到页签尾（捕获后期处理）→ 停留等 neovim 完成 →
-    # Home+2×down 构造状态 A → ]/[ 往返实证页签快照保留/还原（场景 E）
     schedule: list[tuple[float, bytes]] = []
     for i in range(10):
         schedule.append((0.4 + i * 0.12, b"\x1b[B"))
-    schedule.append((2.0, b"\x1b[B"))  # → sintel；neovim 完成后触发夹紧
-    # 场景 E：页签 0 状态 A（Home 回顶 + 2×down → 选中第 3 项、滚动置顶）
-    schedule.append((6.6, b"\x1b[H"))  # Home → 选中回顶
+    schedule.append((2.0, b"\x1b[B"))
+    schedule.append((6.6, b"\x1b[H"))
     schedule.append((6.95, b"\x1b[B"))
-    schedule.append((7.2, b"\x1b[B"))  # → 选中第 3 项（计数 3/10 项）
-    schedule.append((7.6, b"]"))  # 切页签 1（快照 A 存档）
-    schedule.append((8.0, b"\x1b[B"))  # 页签 1 选中下移（制造差异）
-    schedule.append((8.4, b"["))  # 切回页签 0 → 还原 A
-    schedule.append((9.3, b"]"))  # 再切页签 1（快照 A 再次存档）
+    schedule.append((7.2, b"\x1b[B"))
+    schedule.append((7.6, b"]"))
+    schedule.append((8.0, b"\x1b[B"))
+    schedule.append((8.4, b"["))
+    schedule.append((9.3, b"]"))
     for t, key in [(9.7, b"\x1b[B"), (10.1, b"\x1b[B"), (10.5, b"\x1b[A"),
                    (11.0, b"\x1b[A"), (11.6, b"\x1b[B"), (12.2, b"\x1b[B")]:
         schedule.append((t, key))
-    schedule.append((13.0, b"\x1b[F"))  # End → 页签 1 选中尾项（计数 4/4 项）
-    schedule.append((13.5, b"["))  # 切回页签 0 → 复验还原 A
-    schedule.append((14.6, b"\x1b[B"))  # → 选中第 4 项（状态 B：4/10 项）
-    schedule.append((15.0, b"]"))  # 切页签 1（快照 B 存档）
-    schedule.append((15.4, b"\x1b[H"))  # 页签 1 选中回顶（制造差异）
-    schedule.append((15.8, b"["))  # 切回页签 0 → 还原 B
+    schedule.append((13.0, b"\x1b[F"))
+    schedule.append((13.5, b"["))
+    schedule.append((14.6, b"\x1b[B"))
+    schedule.append((15.0, b"]"))
+    schedule.append((15.4, b"\x1b[H"))
+    schedule.append((15.8, b"["))
 
     start = time.time()
     sent = 0
@@ -199,8 +196,6 @@ def main() -> None:
     check("[HTTP] [已暂停] 328.0 MB" in text, "已暂停任务行携带总字节")
 
     print("== 场景 C：明细统计行不再出现 <已下载字节>/<总字节>（v1.49 尺寸上移） ==")
-    # 注：详情「分块」行在动态分段口径（FR-05-13/D83）下合法呈现
-    # `<dl>/<total> · 动态分段` 字节对——负向守卫先剔除分块行再断言。
     stat_lines = [ln for ln in text.splitlines() if "分块" not in ln]
     stat_text = "\n".join(stat_lines)
     for pair, label in [
@@ -229,7 +224,6 @@ def main() -> None:
     check("LT" in text, "剩余时间缩写 LT 保留（FR-02-38 v1.21，BT/HTTP 下载预计时长）")
 
     print("== 场景 E：页签切换保留/还原列表状态（FR-01-117，帧对断言） ==")
-    # 差异制造证明：切走期间页签 1 状态确实被改动（与还原值不同）
     tab1_after_down = latest_in(frames, 8.05, 8.35)
     check(tab1_after_down is not None and counter_of(tab1_after_down) == "2/4 项",
           "切走期间页签 1 选中下移（计数 2/4 项，与还原值 3/10 项不同）")
@@ -240,7 +234,6 @@ def main() -> None:
     check(tab1_home is not None and counter_of(tab1_home) == "1/4 项",
           "页签 1 Home 选中回顶（计数 1/4 项，与还原值 4/10 项不同）")
 
-    # 状态 A：切走前 vs 切回后（首次 + 复验两次）
     pre_a = latest_in(frames, 7.25, 7.55)
     for label, win in [("还原 A", (8.5, 9.1)), ("复验还原 A", (13.6, 14.3))]:
         post = latest_in(frames, *win)
@@ -254,7 +247,6 @@ def main() -> None:
         check(ma is not None and mb is not None and ma[1] == mb[1] and ma[1],
               f"{label}：首可见任务行还原（{ma[1] if ma else '?'}）")
 
-    # 状态 B：切走前 vs 切回后
     pre_b = latest_in(frames, 14.65, 14.95)
     post_b = latest_in(frames, 15.9, 16.6)
     check(pre_b is not None and post_b is not None, "还原 B：捕获到切走前/切回后帧")

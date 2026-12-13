@@ -148,9 +148,6 @@ import unicodedata
 
 import pyte
 
-# 二进制路径：仓库内 release 构建（bin/ezr-tui-demo 为随包预编译副本）。
-# 以本脚本位置解析（脚本位于 <repo>/ezr-demo/scripts/，构建位于 <repo>/ezr-demo/target/release/），
-# 不再硬编码原仓库布局的绝对路径；无 target/ 构建产物时回退 bin/ 预编译副本
 _PROG_BUILD = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "target", "release", "ezr-tui-demo"
 )
@@ -158,14 +155,12 @@ _PROG_FALLBACK = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "bin", "ezr-tui-demo"
 )
 PROG = _PROG_BUILD if os.path.exists(_PROG_BUILD) else _PROG_FALLBACK
-YEL_HEX = "e4b23e"      # 黄 Rgb(228,178,62)
+YEL_HEX = "e4b23e"
 
 PASS: list[str] = []
 FAIL: list[str] = []
 
-# 分块行：BT = `分块     x/y · N 大小/块`（x=已完成块数，y=总块数）
 CHUNK_RE = re.compile(r"分块\s+(\d+)/(\d+) · (\d+(?:\.\d+)?) ([KMG]B)/块")
-# 分块行：HTTP = `分块     <已下载>/<总字节> · 动态分段`（FR-05-13/D83 无块口径）
 DYN_CHUNK_RE = re.compile(
     r"分块\s+(\d+(?:\.\d+)? [KMG]?B)/(\d+(?:\.\d+)? [KMG]?B) · 动态分段"
 )
@@ -186,9 +181,6 @@ def size_b(txt: str) -> float:
     return float(v) * {"B": 1, "KB": 1e3, "MB": 1e6, "GB": 1e9}[unit]
 
 
-# phase2：A 键改为命令窗口入口——打开「添加任务：HTTP(S)」需先经命令窗口
-# 输入 URL 并 Ctrl+J（\n 字节）确认分流（phase2.6：Enter 亦确认——命令窗口
-# Enter = 触发 [确定] 按钮 click；Ctrl+J/Ctrl+Enter 同效），随后再回车确认添加。
 FEDORA_URL = "https://mirrors.edge.kernel.org/fedora/releases/42/Workstation/x86_64/iso/Fedora-Workstation-Live-x86_64-42.iso"
 
 def check(name: str, ok: bool, detail: str = "") -> None:
@@ -205,9 +197,6 @@ def key_bytes(k: str) -> bytes:
     }
     if k in named:
         return named[k]
-    # SGR 鼠标事件注入（与 capture.py 同口径，1 基列/行）：mclick:列:行
-    # 完整点击 = 按下（M）+ 释放（m）两个事件（TUI 点击在 Up 触发，
-    # 与窗口拖拽共用左键：按下开始拖拽、未移动松开 = 点击）
     if k.startswith("mclick:"):
         _, x, y = k.split(":")
         return f"\x1b[<0;{x};{y}M\x1b[<0;{x};{y}m".encode()
@@ -249,7 +238,6 @@ def run(cols, lines, duration, keys=None, key_delay_frac=0.45, watch=None,
         try:
             rows = tuple(screen.display)
         except Exception:
-            # pyte 对行尾宽字符偶发渲染崩溃：沿用上一帧画面
             rows = samples[-1][1] if samples else ("",) * 38
         t = time.time() - t0
         samples.append((t, rows))
@@ -334,11 +322,9 @@ def scenario_a():
 
     samples, screen = run(120, 44, 33.0, watch=watch)
 
-    # 1) 全程不出现「连接中」
     all_text = "\n".join("".join(rows) for _, rows in samples)
     check("A1 全程无「连接中」", "连接中" not in all_text)
 
-    # 2) win11 任务：已失败 → 等待中 → 下载中
     seen = {}
     for t, rows in samples:
         for row in rows:
@@ -355,20 +341,17 @@ def scenario_a():
           "[下载中]" in seen and seen["[下载中]"] > seen.get("[等待中]", 99))
     check("A5 [等待中] 徽标为黄色", wait_fg == {YEL_HEX}, str(wait_fg))
 
-    # 3) 详情面板：类型行 + 分块行文字格式
     final_rows = samples[-1][1]
     final = "\n".join(final_rows)
     check("A6 详情含「类型」行", "\n 类型" in final or " 类型 " in final.replace("\n ", "\n", 1) or any(r.strip().startswith("类型") for r in final_rows))
     check("A7 类型值 = HTTPS", "HTTPS" in final)
 
-    # 4) 协议徽标黄色（ubuntu 行 [HTTPS]）
     for y, row in enumerate(final_rows):
         if "[HTTPS]" in row:
             ok, det = badge_fg_ok(screen, y, "[HTTPS]", YEL_HEX)
             check("A8 [HTTPS] 徽标为黄色", ok, det)
             break
 
-    # 5) 分块行：<已下载>/<总字节> · 动态分段 文字格式（HTTP 动态分段，无块口径）
     m = dyn_chunk_match(final_rows)
     check("A9 分块行为 <已下载>/<总字节> · 动态分段 文字格式", m is not None,
           m.group(0).strip() if m else "not found")
@@ -380,11 +363,9 @@ def scenario_a():
         check("A11 动态分段无块口径（行内无 /块）",
               "/块" not in m.group(0), m.group(0).strip())
 
-    # 6) 列表行无线程数
     ok, det = list_rows_have_no_threads(final_rows)
     check("A12 任务列表行不含线程数", ok, det)
 
-    # 7) 下载槽位（Task 11）
     check("A13 头部显示 下载槽位 5/5（失败重试占用槽位）", "下载槽位 5/5" in all_text)
     rust_blk = task_block(final_rows, "rust-toolchain-nightly")
     check("A14 rust 全程排队第 1 位（列表顺序优先）",
@@ -421,10 +402,7 @@ def scenario_b():
 
 def scenario_c():
     print("\n== 场景 C：A 添加任务（等待中·排队第 4 位）+ D 删除回归 ==")
-    # 预填轮换 prefill_seq=100 → ADD_POOL[100 % 6] = Fedora（v1.20：任务 ID
-    # 已改随机分配，本序号仅驱动预填池轮换，推进口径不变）
     name = "Fedora-Workstation-Live-x86_64-42.iso"
-    # 列表行任务名 32 显示列折叠（FR-01-118）：列表匹配用折叠安全前缀
     name_short = "Fedora-Workstation-Live-x86_6"
     samples, _ = run(120, 44, 9.0,
                      keys=["a", FEDORA_URL, "ctrlj", "enter", "d", "2"],
@@ -471,14 +449,12 @@ def scenario_d():
         check("D5 BT 块大小标签 = 256 KB",
               m.group(3) == "256" and m.group(4) == "KB", m.group(3) + " " + m.group(4))
         x = int(m.group(1))
-        # sintel 下载中：x 初值 4882(1.28GB/256KB)，以 ~11 块/s 增长（5s 场景 ≤ +80）
         check("D6 BT 已完成块数 x 从 4882 起持续增长", 4882 <= x <= 4980, f"x={x}")
 
 
 def scenario_e():
     print("\n== 场景 E：添加对话框——三按钮（v1.15/FR-01-103）+ 6 字段，默认 NONE ==")
     samples, _ = run(120, 44, 5.0, keys=["a", FEDORA_URL, "ctrlj"], key_delay_frac=0.3)
-    # 取按键后的最后几帧（对话框稳定可见）
     final_rows = samples[-1][1]
     final = "\n".join(final_rows)
     check("E1 对话框已打开（标题「添加任务：HTTP(S)」）", "添加任务：HTTP(S)" in final)
@@ -523,26 +499,20 @@ def find_text_pos(screen, needle: str):
 
 def scenario_i():
     print("\n== 场景 I：校验下拉键盘流（NONE 默认/必填校验码/NONE 输入拦截）+ MD5 建任务 ==")
-    # 字段序：URL(0)→保存到(1)→并发(2)→下载限速(3)→校验(4)——tab×4 到校验行
     keys = (["a", FEDORA_URL, "ctrlj", "tab", "tab", "tab", "tab", "enter", "down", "enter", "tab"]
-            + ["a", "b", "c", "d", "enter"]          # MD5 + 仅 4 位校验码 → 长度报错
-            + ["bs"] * 4                              # 清空校验码
-            + ["enter"]                               # 空校验码提交 → 必填报错（需求修订）
-            + list("d41d8cd98f00b204e9800998ecf8427e")       # 合法 32 位
-            + ["enter"]                               # 确认建任务（MD5 校验）
-            # 第二轮 URL 追加 "2"：原版场景依赖 App 打开对话框时的 prefill 轮换
-            # （两轮 URL 天然不同）；命令窗口分流后两轮同为显式 URL，会命中
-            # 「⚠ 任务已存在」去重守卫导致对话框不再关闭（I3/I6 误报）。
-            + ["a", FEDORA_URL + "2", "ctrlj", "tab", "tab", "tab", "tab", "enter", "home", "enter", "tab"]  # 重开对话框，下拉切 NONE（校验码清空）
-            + list("d41d8cd98f00b204e9800998ecf8427e")       # NONE 下输入被拦截（需求修订）
-            + ["enter"])                              # 确认建任务（NONE = 不校验）
-    # 键序拉长（两轮建任务），key_interval 压到 0.08s 保证 17s 内全部发完
+            + ["a", "b", "c", "d", "enter"]
+            + ["bs"] * 4
+            + ["enter"]
+            + list("d41d8cd98f00b204e9800998ecf8427e")
+            + ["enter"]
+            + ["a", FEDORA_URL + "2", "ctrlj", "tab", "tab", "tab", "tab", "enter", "home", "enter", "tab"]
+            + list("d41d8cd98f00b204e9800998ecf8427e")
+            + ["enter"])
     samples, _ = run(120, 44, 17.0, keys=keys, key_delay_frac=0.12, key_interval=0.08)
     all_text = "\n".join("".join(rows) for _, rows in samples)
     final_rows = samples[-1][1]
     final = "\n".join(final_rows)
 
-    # 下拉框曾展开：NONE（不校验）与全部算法出现过
     for item in ("NONE", "MD5", "SHA-1", "SHA-224", "SHA-384", "SHA-512", "Adler-32"):
         check(f"I1 下拉框展示 {item}", item in all_text)
     check("I2 非法校验码报错（MD5 需 32 位，当前 4 位）",
@@ -552,29 +522,24 @@ def scenario_i():
     check("I3 对话框已确认关闭", "添加任务：HTTP(S)" not in final)
     check("I4 toast「已添加任务」出现（MD5 + NONE 两次）",
           all_text.count("已添加任务 #") >= 2)
-    # 第一轮：MD5 + 合法校验码 → 详情出现校验行（MD5 · 校验码前缀 · 待校验）
     check("I5 MD5 任务详情出现校验行「MD5 · d41d8cd98f…（待校验）」",
           "MD5 · d41d8cd98f" in all_text and "（待校验）" in all_text)
-    # 第二轮：NONE（不校验）→ 输入被拦截 + 建任务无校验码（末帧详情无校验行）
     check("I6 NONE 下校验码输入被拦截且新任务无校验码（需求修订）",
           "d41d8cd" not in final)
 
 
 def scenario_j():
     print("\n== 场景 J：鼠标点击展开校验算法下拉框并选择 SHA-512 ==")
-    # 第一轮：仅打开对话框，探测「NONE ▾」（默认选中）字段与下拉项坐标（布局确定性复用）
     _, screen1 = run(120, 44, 5.0, keys=["a", FEDORA_URL, "ctrlj"], key_delay_frac=0.3)
     pos_field = find_text_pos(screen1, "NONE ▾")
     check("J1 第一轮定位校验算法字段", pos_field is not None, str(pos_field))
     if pos_field is None:
         return
     fy, fx = pos_field
-    # 第二轮：a 打开 → 点击字段展开下拉框（保持展开以便定位选项）
     samples, screen2 = run(120, 44, 6.0,
                            keys=["a", FEDORA_URL, "ctrlj", f"mclick:{fx + 1}:{fy + 1}"],
                            key_delay_frac=0.25)
     all_text = "\n".join("".join(rows) for _, rows in samples)
-    # 下拉框曾展开（标题出现）；随后重新定位 SHA-512 选项坐标再点击
     check("J2 点击字段后下拉框展开（标题「校验算法」出现）", "校验算法" in all_text)
     pos_item = find_text_pos(screen2, "SHA-512")
     check("J3 下拉框中定位 SHA-512 选项", pos_item is not None, str(pos_item))
@@ -626,8 +591,6 @@ def scenario_g():
     final_rows = samples[-1][1]
     final = "\n".join(final_rows)
 
-    # 指数退避序列（FR-M1-42）：fail#2=8s、fail#3=16s；
-    # fail#4=503 Retry-After 优先采用 10s（FR-M1-43，backoff(3)=32s ≠ 10s）；fail#5=一致性失效 60s 从头重下
     check("G1 退避序列：toast「8s 后自动重试」", "8s 后自动重试" in all_text)
     check("G2 退避序列：toast「16s 后自动重试」", "16s 后自动重试" in all_text)
     check("G3 Retry-After 优先：toast「10s 后自动重试」", "10s 后自动重试" in all_text)
@@ -652,9 +615,6 @@ def scenario_g():
 
 def scenario_k():
     print("\n== 场景 K：SHA-256 校验失败停等（不自动重试）+ R 重新校验（无块重传）→ 校验通过完成 ==")
-    # gpt4all 位于「正在下载」页签第 9 项（home + down×8）；校验失败在 10.6s 发生，
-    # 按键从 65% 处开始（≈11.05s，r 落在 ≈12.5s）保证按 R 时任务已失败；
-    # 重校验 2.6s 后通过 → 完成收尾 ≈15.2s（17s 运行内可见）
     samples, _ = run(120, 44, 17.0,
                      keys=["home"] + ["down"] * 8 + ["r"], key_delay_frac=0.65)
     all_text = "\n".join("".join(rows) for _, rows in samples)
@@ -668,10 +628,8 @@ def scenario_k():
           "重新校验（无块重传）" in all_text)
     check("K5 重校验通过完成收尾（toast「✓ SHA-256 校验通过」）",
           "✓ SHA-256 校验通过" in all_text)
-    # 校验通过 → 归档类任务进「后期处理中」（非归档类直接「已完成」离开页签）；
-    # 绝不回「等待中/已失败」（生产 v1.17/D10+D34：R 重校验不重传、清码才不校验）
     g_blk = task_block(final_rows, "gpt4all-models-bundle")
-    k6_left = g_blk is None  # 非归档类：已离开「正在下载」页签
+    k6_left = g_blk is None
     k6_post = g_blk is not None and "[后期处理中]" in g_blk
     check("K6 gpt4all 终态离开失败链路（后期处理中/已完成，非等待中/已失败）",
           k6_left or k6_post,
@@ -680,11 +638,6 @@ def scenario_k():
 
 def scenario_l():
     print("\n== 场景 L：开始前磁盘空间预检失败（不自动重试）→ R 手动重试预检通过 ==")
-    # 暂停 ubuntu/media/llama3 释放 3 个槽位 → rust/imagenet 递补开始、
-    # tensorflow（排队第 3 位）获得槽位后开始前预检失败（FR-M1-44：不自动重试、释放槽位）；
-    # 随后选中 tensorflow 按 R → 重新排队 → 预检已通过进入下载中。
-    # 导航（「进行中」页签；neovim 启动数秒后完成退页签，列表变 10 项）：
-    # tensorflow = 第 8 项（home+down×7）；预检在 ~4.6s 发生，用未绑定键 x 垫待后按 R。
     samples, _ = run(120, 44, 15.0,
                      keys=["home", "space", "down", "space", "down", "down", "down", "space",
                            "down", "down", "down", "x", "x", "x", "x", "r"],
@@ -714,9 +667,6 @@ def scenario_l():
 
 def scenario_m():
     print("\n== 场景 M：详情「失败原因」展示失败分类文案（FR-M1-40，附状态码）==")
-    # win11 时间线（重试回队列含 3s 启动延迟）：f4（HTTP 503，Retry-After 10s）
-    # 在 ~51-61s 之间停等；52s 处选中 win11（「进行中」页签第 7 项，home+down×6，
-    # neovim 已完成退页签）→ 详情失败原因行应展示含状态码的失败文案。
     samples, _ = run(120, 44, 58.0,
                      keys=["home"] + ["down"] * 6, key_delay_frac=0.90)
     all_text = "\n".join("".join(rows) for _, rows in samples)
@@ -734,7 +684,6 @@ def scenario_m():
 
 def scenario_h():
     print("\n== 场景 H：等待中按 Space → 已暂停（退出等待队列）；槽位满再按 → 回队列 ==")
-    # H 第一次运行：选中 rust（列表第 3 项，等待中，排队第 1）→ Space → 已暂停
     samples, _ = run(120, 44, 6.0,
                      keys=["home", "down", "down", "space"],
                      key_delay_frac=0.30)
@@ -756,7 +705,6 @@ def scenario_h():
           tf_blk.replace("\n", " | ").strip()[:80] if tf_blk else "not found")
     check("H5 头部槽位保持 5/5", "下载槽位 5/5" in final)
 
-    # H 第二次运行（全新实例）：rust 暂停后再按 Space（槽位满 5/5）→ 回到等待中
     samples2, _ = run(120, 44, 7.0,
                       keys=["home", "down", "down", "space", "space"],
                       key_delay_frac=0.25)
@@ -797,8 +745,6 @@ def conns_panel_left(screen):
     return None
 
 
-# 并发连接首列标识：HTTP = 序号数字；BT = 掩码 IP
-# IPv4 掩码「首段.*.末端」如 192.*.100；IPv6 掩码「首段:*:末端」如 2001:*:7334
 IPV4_MASK_RE = re.compile(r"^(\d{1,3}\.\*\.\d{1,3}(?:/\d+)?)(?=\s|$)")
 IPV6_MASK_RE = re.compile(r"^([0-9a-f]{1,4}:\*:[0-9a-f]{1,4}(?:/\d+)?)(?=\s|$)")
 SERIAL_RE = re.compile(r"^\s{0,4}(\d{1,3})\s")
@@ -834,7 +780,6 @@ def selected_conn_ident(screen, px):
         row_buf = screen.buffer[y]
         for x in range(screen.columns):
             if row_buf[x].bg == "162a30" and x >= px - 2:
-                # 内容自 px+3 起（内框 px+1 + 2 列 padding，本页重构）
                 seg = true_row(screen, y)[px + 3 :]
                 return conn_token(seg)
     return None
@@ -843,12 +788,11 @@ def selected_conn_ident(screen, px):
 def scenario_n():
     print("\n== 场景 N：顶部布局对齐 / 头部精简 / 并发连接列序（HTTP·BT）/ 已完成明细为空 / 速度防闪烁 ==")
 
-    # 第一段：无按键 6s（默认选中 ubuntu，HTTP 下载中）——布局 + 头部内容 + HTTP 列 + 闪烁采样
     flicker = []
 
     def watch(t, rows, scr):
         if t < 1.5:
-            return  # 预热期（首帧速度尚未建立）不参与闪烁判定
+            return
         px = conns_panel_left(scr)
         if px is None:
             return
@@ -859,8 +803,6 @@ def scenario_n():
     samples, screen = run(120, 44, 6.0, watch=watch)
     final_rows = samples[-1][1]
 
-    # N1 头部字段（第七轮）：单行排列 = 并发、会话已下载、全局 ↓↑、峰值 ↓↑；
-    # 峰值写在面板内容里而非标题行边框上
     d0, d1 = final_rows[0], final_rows[1]
     n1a = all(t in d1 for t in ("并发", "会话已下载", "全局", "峰值"))
     check("N1a 头部字段单行存在（row1 = 并发/会话已下载/全局/峰值）", n1a,
@@ -877,25 +819,16 @@ def scenario_n():
           "峰值" not in d0 and "峰值" in d1 and "↓" in d1 and "↑" in d1,
           d0.strip()[:50])
 
-    # N2 顶部布局（宽字还原真实列位，第八轮：头部 5 行仪表面板 + 任务队列并入）：
-    #   row0 = 头部顶边框（通栏 ╭…╮）；row1 = 字段单行 + │分隔 + 内嵌流量图（右端）；
-    #   row2 = 分割线（字段区宽）+ │分隔 + 流量图；row3 = 页签行 + │分隔 + 流量图；
-    #   row4 = 头部底边框；row5 = 任务列表/任务详情顶边框；
-    #   row16 = 并发连接标题行（详情 11 行自 row5 起）
     r0, r1, r2, r3, r4, r5 = (true_row(screen, i) for i in (0, 1, 2, 3, 4, 5))
     tl0 = [x for x, ch in enumerate(r0) if ch == "╮"]
     tl5 = [x for x, ch in enumerate(r5) if ch == "╮"]
     borders = set("╭╮╰╯─│┌┐└┘├┤┬┴┼")
 
-    # 图区块字符集：面积图填充用八级块元素（▁▂▃▄▅▆▇█）
     blocks = set("▁▂▃▄▅▆▇█")
 
     def stroke_cols(row, start):
         return [x for x in range(start, screen.columns) if row[x] in blocks]
 
-    # 流量图区 = 头部内容区右端（120 列终端：内宽 118 = 字段区 94 + │ 1
-    # + 图区 23；需求修订：图区左右不留空白，与上下 padding 一致）；
-    # 左/右界 = rows1-3 中块字符（面积填充）最左/最右列
     all_strokes = [x for ty in (1, 2, 3) for x in stroke_cols(true_row(screen, ty), 1)]
     chart_l = min(all_strokes) if all_strokes else screen.columns - 24
     chart_r = max(all_strokes) if all_strokes else chart_l
@@ -909,13 +842,13 @@ def scenario_n():
     check("N2c 图区占内容区右端约 20%（23±2 列）且 rows1-3 均有波形",
           21 <= chart_r - chart_l + 1 <= 25 and bool(all_strokes),
           f"图宽={chart_r - chart_l + 1}")
-    sep_x = chart_l - 1  # │ 分隔符列（需求修订：图区紧贴分隔符，左右 0 列空白）
+    sep_x = chart_l - 1
     check("N2d 行2 = 分割线贯通字段区 + │ 分隔符 + 图区直达右边框（左右无留白）",
           all(r2[x] == "─" for x in range(1, sep_x))
           and r2[sep_x] == "│"
           and all(r2[x] not in borders for x in range(sep_x + 1, screen.columns - 1)),
           repr(r2[1:6]) + repr(r2[sep_x - 1:sep_x + 2]))
-    d3 = screen.display[3]  # display 行 CJK 连续（true_row 会在宽字后插占位列）
+    d3 = screen.display[3]
     check("N2e 页签行并入头部（row3 = 正在下载 ( → 已完成 ( → │ → 下载槽位，内联左对齐）",
           "正在下载 (" in d3 and "已完成 (" in d3 and "下载槽位" in d3
           and d3.index("正在下载 (") < d3.index("已完成 (") < d3.index("下载槽位")
@@ -927,8 +860,6 @@ def scenario_n():
           next(("任务队列@row%d" % y for y in range(screen.lines)
                 if "任务队列" in true_row(screen, y)), "none"))
 
-    # 面积波形：图区每列均有块字符（自底向上填充、无断列）；纵向起伏 ≥2/3 行；
-    # 全行无盲文点阵字符（不用点）；顶线含部分块字符（1/8 格亚字符精度）
     stroke_set = set(all_strokes)
     check("N2g 波形连续无断列（图区每个字符列均有 ≥1 面积块字符）",
           len(stroke_set) == chart_r - chart_l + 1,
@@ -949,11 +880,9 @@ def scenario_n():
     check("N2j 任务列表自头部正下方起（row5 顶边框、左缘 col0）",
           r5[0] == "╭" and len(tl5) == 2,
           f"row5 首字符={r5[0]!r} ╮位={tl5}")
-    # 详情 12 行（v1.20：10 内容行，自 row5 起）→ 并发连接标题行 = row17
     check("N2k 并发连接面板（标题行 = 详情顶 + 12 行 = 第 17 行）",
           "并发连接" in screen.display[17], true_row(screen, 17).strip()[:40])
 
-    # N3 HTTP 任务（ubuntu）并发连接列 = 序号/下载速度/累计下载/信息（四列，D94）
     head_line = next((r for r in final_rows if "序号" in r and "下载速度" in r), None)
     check("N3a 并发连接表头存在（序号/下载速度）", head_line is not None)
     if head_line:
@@ -966,15 +895,9 @@ def scenario_n():
         check("N3e 在传连接信息 = 正在接收数据...（至少 1 行）", len(info_rows) >= 1,
               info_rows[0].strip()[:60] if info_rows else "none")
 
-    # N4 速度防闪烁：1.5s 后所有并发明细行恒有速度值（无「-」闪现）
     check("N4 并发明细速度不闪烁（采样期无缺速行）", not flicker,
           flicker[0] if flicker else "采样 4.5s")
 
-    # 第二段：end 选中 sintel（BT 下载中）→ 首列掩码 IP。
-    # m3：新增 客户端/协议 两列（置于末尾）后 BT 表宽 59；本页重构：明细左右
-    # 各 2 列 padding 后数据视口 = 内框 48 − 4 = 44 列，初始视口 [0,44) 可见
-    # IP/下载速度/累计下载/上传速度 四列（「累计上传」39-46 列被右缘裁切），
-    # 客户端/协议在视口外；尾列在横向滚动后另行验证（N5b，←→/横向滚动条双通道）
     samples2, screen2 = run(120, 44, 5.0, keys=["end"], key_delay_frac=0.3)
     rows2 = samples2[-1][1]
     final2 = "\n".join(rows2)
@@ -987,13 +910,6 @@ def scenario_n():
           bt_head.strip()[:70] if bt_head else "not found")
     check("N6 BT 下载中任务选中（sintel）", "sintel-4k-2160p" in final2)
 
-    # N5b：聚焦并发面板后 → ×8 横向滚动到最右（上限 = 表宽 59 − 视口 44 + 1 = 16，
-    # 末列「协议」宽字完整可见）→ 尾部五列移入视野；「下载速度」12-19 列被左缘
-    # 裁切不再整词可见。按键整体推迟到 3s 后（key_delay_frac=0.6）：本页签内
-    # neovim 约 2.3s 完成移出 → sintel 下标前移 = 选中变化 → 横向偏移按设计
-    # 归零重置（§5.4），滚动按键须落在重置之后才能累积到上限
-    # BT 九列表宽 123（v1.17）＞ 视口 44：横向滚动分段验证——
-    # ① 40 连按（步长 2）触发协议列贴边吸附到最右 → 尾三列（客户端/相关度/协议）
     samples2b, _ = run(120, 44, 4.5 + 40 * 0.05 + 2.0,
                        keys=["end", "tab", "tab"] + ["right"] * 40,
                        key_delay_frac=0.6, key_interval=0.05)
@@ -1002,7 +918,6 @@ def scenario_n():
     check("N5b → 横向滚动到最右：尾三列齐全（客户端/相关度/协议 移入视野；与 N5 合计九列）",
           bt_head_r is not None and all(s in bt_head_r for s in ("客户端", "相关度", "协议")),
           bt_head_r.strip()[:70] if bt_head_r else "not found")
-    # ② 20 连按 = 中段窗口 → 速度/累计四列移入视野
     samples2c, _ = run(120, 44, 4.5 + 20 * 0.05 + 2.0,
                        keys=["end", "tab", "tab"] + ["right"] * 20,
                        key_delay_frac=0.6, key_interval=0.05)
@@ -1012,7 +927,6 @@ def scenario_n():
           bt_head_m is not None and all(s in bt_head_m for s in ("上传速度", "累计下载", "累计上传")),
           bt_head_m.strip()[:70] if bt_head_m else "not found")
 
-    # N10/N11 BT 首列 = 掩码 IP：12 条互不重复、无完整地址泄露、IPv4/IPv6 混合
     px_n = conns_panel_left(screen2)
     bt_tokens = [s for s, _ in conns_data_rows(screen2, px_n)] if px_n is not None else []
     check("N10 BT 首列 12 条掩码 IP（格式合规且互不重复）",
@@ -1024,8 +938,6 @@ def scenario_n():
           and not re.search(r"\d+\.\d+\.\d+\.\d+", " ".join(bt_tokens)),
           str(bt_tokens))
 
-    # 第三段：end → ] 切到已完成页签（FR-01-117 页签循环）→ down×2 选中 godot
-    # （done 页签序：arch 做种中 → ffmpeg → godot）→ 明细为空、徽标 0/1 项
     samples3, _ = run(120, 44, 5.0, keys=["end", "]", "down", "down"], key_delay_frac=0.35)
     rows3 = samples3[-1][1]
     final3 = "\n".join(rows3)
@@ -1040,8 +952,6 @@ def scenario_n():
 def scenario_o():
     print("\n== 场景 O：Tab 聚焦并发面板 + ↑/↓ 选中明细 + B 断开连接（BT 生效 / HTTP 拒绝）==")
 
-    # 第一段：end 选中 sintel（BT，12 条连接）→ tab×2 聚焦并发面板
-    # → ↓×3 ↑ → B 断开（统一列表选择交互：聚焦后 ↑↓ 选明细）
     keys = ["end", "tab", "tab", "down", "down", "down", "up", "b"]
     samples, screen = run(120, 44, 9.0, keys=keys, key_delay_frac=0.35)
     all_text = "\n".join("".join(rows) for _, rows in samples)
@@ -1051,7 +961,6 @@ def scenario_o():
     if px is None:
         return
 
-    # ↓×3 → ↑ 后选中第 3 条（掩码 IP）；B 断开后选中第 3 条原位置
     sel = selected_conn_ident(screen, px)
     tokens = [s for s, _ in conns_data_rows(screen, px)]
     check("O2 ↓×3 + ↑ 选中第 3 条（高亮）",
@@ -1076,7 +985,6 @@ def scenario_o():
           hint_row is None,
           hint_row.strip()[:50] if hint_row else "not found")
 
-    # 第二段：ubuntu（HTTP，列表聚焦）按 B → 拒绝（toast + 行数不变）
     samples2, screen2 = run(120, 44, 5.0, keys=["b"], key_delay_frac=0.4)
     all_text2 = "\n".join("".join(rows) for _, rows in samples2)
     final_rows2 = samples2[-1][1]
@@ -1090,7 +998,6 @@ def scenario_o():
           hint2.strip()[:50] if hint2 else "not found")
     check("O9 HTTP 任务明细行数不变（序号 1..8）", serials2 == list(range(1, 9)), str(serials2))
 
-    # 第三段：顶部再按 ↑ → 选中保持第 1 条（边界钳制）
     samples3, screen3 = run(120, 44, 4.0, keys=["end", "tab", "tab", "up"], key_delay_frac=0.4)
     px3 = conns_panel_left(screen3)
     tokens3 = [s for s, _ in conns_data_rows(screen3, px3)] if px3 is not None else []
@@ -1102,7 +1009,6 @@ def scenario_o():
 def scenario_p():
     print("\n== 场景 P：仅「下载中」/「做种中」有并发明细（其余状态空、徽标 0/y 项）+ 交互守卫 ==")
 
-    # 第一段：↓↓↓ 选中 blender（已暂停）→ 明细空；tab×2 聚焦并发面板后 ↓ 提示无明细可选
     samples, screen = run(120, 44, 8.0,
                           keys=["down", "down", "down", "tab", "tab", "down"], key_delay_frac=0.3)
     all_text = "\n".join("".join(rows) for _, rows in samples)
@@ -1118,7 +1024,6 @@ def scenario_p():
     px = conns_panel_left(screen)
     serials = [s for s, _ in conns_data_rows(screen, px)] if px is not None else []
     check("P5 已暂停任务无明细数据行", serials == [], str(serials))
-    # 第二段：↓↓ 选中 rust（等待中）→ 明细空；B 提示无可断开连接
     samples2, _ = run(120, 44, 5.0, keys=["down", "down", "b"], key_delay_frac=0.35)
     all_text2 = "\n".join("".join(rows) for _, rows in samples2)
     rows2 = samples2[-1][1]
@@ -1130,7 +1035,6 @@ def scenario_p():
           act2.strip()[:50] if act2 else "not found")
     check("P8 等待中任务 B 提示无可断开连接", "当前状态无可断开的并发连接" in all_text2)
 
-    # 第三段：↓↓↓↓↓↓ 选中 win11（已失败）→ 明细空
     samples3, _ = run(120, 44, 4.5, keys=["down"] * 6, key_delay_frac=0.35)
     rows3 = samples3[-1][1]
     final3 = "\n".join(rows3)
@@ -1140,8 +1044,6 @@ def scenario_p():
           "（无并发连接）" in final3 and act3 is not None and " 0/8 项 " in act3,
           act3.strip()[:50] if act3 else "not found")
 
-    # 第四段：win11 按 R 重试 → 生产 v1.17/FR-01-34 同口径：正常重新排队
-    # 「等待中」并让出槽位（原持有槽位不保留），队首 rust 递补获得槽位开始下载
     samples4, screen4 = run(120, 44, 11.0, keys=["down"] * 6 + ["r"], key_delay_frac=0.22)
     rows4 = samples4[-1][1]
     final4 = "\n".join(rows4)
@@ -1154,7 +1056,6 @@ def scenario_p():
           "（无并发连接）" in final4 and act4 is not None and " 0/8 项 " in act4,
           act4.strip()[:50] if act4 else "not found")
 
-    # 第五段：选中 gpt4all（校验中）→ 明细空
     samples5, _ = run(120, 44, 4.5, keys=["down"] * 8, key_delay_frac=0.3)
     rows5 = samples5[-1][1]
     final5 = "\n".join(rows5)
@@ -1165,9 +1066,6 @@ def scenario_p():
           "（无并发连接）" in final5 and act5 is not None and " 0/8 项 " in act5,
           act5.strip()[:50] if act5 else "not found")
 
-    # 第六段：neovim（后期处理中）——启动后约 2.2s 完成并移出本页签（列表缩短、
-    # 选中项回跳），故用快速按键 + 采样帧断言：选中 neovim 且仍为 [后期处理中]
-    # 的帧内明细为空、徽标 0/2 项（任务名出现在 详情+列表+保存路径 ≥2 处 = 已选中）
     samples6, _ = run(120, 44, 2.6, keys=["down"] * 9, key_delay_frac=0.02)
     hit6 = False
     for _, rows6 in samples6:
@@ -1178,8 +1076,6 @@ def scenario_p():
             break
     check("P16 后期处理中任务选中且明细为空 + 徽标 0/2 项（neovim 采样帧）", hit6)
 
-    # 第七段：↓×2 选中 arch（做种中，doing 页签序位 3）→ 明细显示（掩码 IP、徽标 1/1 项）。
-    # 九列齐全在横向滚动后另行验证（P20b，同 N5b 口径）
     samples7, screen7 = run(120, 44, 5.0, keys=["]"], key_delay_frac=0.4)
     rows7 = samples7[-1][1]
     final7 = "\n".join(rows7)
@@ -1196,7 +1092,6 @@ def scenario_p():
           and all(s in head7 for s in ("地址", "标志", "下载速度"))
           and "客户端" not in head7 and "协议" not in head7,
           head7.strip()[:70] if head7 else "not found")
-    # 横向滚动到最右（表宽 123 − 视口 44，步长 2 → 40 连按触发贴边吸附）→ 尾三列移入视野
     samples7b, _ = run(120, 44, 4.5 + 42 * 0.05 + 2.0,
                        keys=["]", "tab", "tab"] + ["right"] * 42,
                        key_delay_frac=0.5, key_interval=0.05)
@@ -1205,7 +1100,6 @@ def scenario_p():
     check("P20b → 横向滚动到最右：尾三列齐全（客户端/相关度/协议 移入视野；与 P20 合计九列）",
           head7b is not None and all(s in head7b for s in ("客户端", "相关度", "协议")),
           head7b.strip()[:70] if head7b else "not found")
-    # 中段窗口（20 连按）→ 速度/累计四列移入视野
     samples7c, _ = run(120, 44, 4.5 + 22 * 0.05 + 2.0,
                        keys=["]", "tab", "tab"] + ["right"] * 20,
                        key_delay_frac=0.5, key_interval=0.05)
@@ -1227,18 +1121,15 @@ def scenario_r():
         第一个 Ctrl+J（ctrlj，\n 字节）确认命令窗口（分流打开添加对话框），第二个 enter 确认添加。"""
         return ["bs"] * 130 + list(url)
 
-    # 预填池轮换：首开 ADD_POOL[100%6]=Fedora（99 字符）、次开 magnet、三开 cuda，
-    # 130 次退格均可清空后再输入目标 URL；目标文件名 = URL 路径末段（同推导名）
-    url_a = "http://a.io/alpha-release.bin"  # 推导名 alpha-release.bin
-    url_b = "https://cdn.other.org/files/alpha-release.bin"  # 异 URL，同推导名
+    url_a = "http://a.io/alpha-release.bin"
+    url_b = "https://cdn.other.org/files/alpha-release.bin"
 
-    # ---- R1 正路径：重复拒绝 + 保留文件删除 → 异 URL 同名接续 ----
     keys = (
-        ["a"] + clear_and_type(url_a) + ["ctrlj", "enter"]  # 命令窗口确认分流 → 添加任务（等待中）
-        + ["a"] + clear_and_type(url_a) + ["ctrlj", "enter"]  # 同 URL 同目录重复添加 → 拒绝
-        + ["esc", "esc"]  # 第一 Esc 关错误窗口（bug25 载体），第二 Esc 关保持打开的对话框
-        + ["d", "1"]  # 仅删除任务（保留文件）→ 模拟盘 sidecar 残留
-        + ["a"] + clear_and_type(url_b) + ["ctrlj", "enter"]  # 异 URL 同推导名 → 路径基接续
+        ["a"] + clear_and_type(url_a) + ["ctrlj", "enter"]
+        + ["a"] + clear_and_type(url_a) + ["ctrlj", "enter"]
+        + ["esc", "esc"]
+        + ["d", "1"]
+        + ["a"] + clear_and_type(url_b) + ["ctrlj", "enter"]
     )
     dur = 4.0 + len(keys) * 0.05 + 8.0
     samples1, _screen1 = run(120, 44, dur, keys=keys, key_delay_frac=0.03,
@@ -1268,11 +1159,10 @@ def scenario_r():
     check("R1-7 接续沿用推导原名（无 .1 序号后缀）",
           "alpha-release.bin.1" not in all_text1)
 
-    # ---- R2 反路径：删除任务及本地文件 → 同名 URL 再添加不接续 ----
     keys2 = (
-        ["a"] + clear_and_type(url_a) + ["ctrlj", "enter"]  # 命令窗口确认分流 → 添加
-        + ["d", "2"]  # 删除任务及本地文件（sidecar 一并清理）
-        + ["a"] + clear_and_type(url_a) + ["ctrlj", "enter"]  # 再添加 → 无断点可接续
+        ["a"] + clear_and_type(url_a) + ["ctrlj", "enter"]
+        + ["d", "2"]
+        + ["a"] + clear_and_type(url_a) + ["ctrlj", "enter"]
     )
     dur2 = 4.0 + len(keys2) * 0.05 + 8.0
     samples2, _screen2 = run(120, 44, dur2, keys=keys2, key_delay_frac=0.03,
@@ -1304,7 +1194,6 @@ def scenario_s():
     def meta_row(rows):
         return next((r for r in rows if "块大小" in r and "并发" in r), "")
 
-    # 第一段：ubuntu（HTTPS 支持续传，下载中，8 并发）按 P → 弹窗打开
     samples1, _ = run(120, 44, 6.0, keys=["p"], key_delay_frac=0.3)
     rows1 = samples1[-1][1]
     text1 = "\n".join(rows1)
@@ -1335,15 +1224,12 @@ def scenario_s():
           and re.search(r"共 \d+ 块", text1) is None
           and re.search(r"共 \d+ 段", text1) is None)
 
-    # 第二段：p → esc 关闭回列表
     samples2, _ = run(120, 44, 4.0, keys=["p", "esc"], key_delay_frac=0.2)
     rows2 = samples2[-1][1]
     text2 = "\n".join(rows2)
     check("S10 Esc 关闭弹窗回列表（任务列表可见）",
           "分块状态" not in text2 and "[HTTPS]" in text2)
 
-    # 第二段 b：] 切已完成页签 + down 选中 ffmpeg（已完成 HTTPS）→ P：
-    # 92/92 块 · 并发 0（96.4MB\u00f71MiB 末块零头收口），网格全 \U0001f7e9 = x = y（D107）
     samples2b, _ = run(120, 44, 5.0, keys=["]", "down", "p"], key_delay_frac=0.3)
     rows2b = samples2b[-1][1]
     text2b = "\n".join(rows2b)
@@ -1356,8 +1242,6 @@ def scenario_s():
     check("S10c 已完成任务网格全 \U0001f7e9 = x = y = 92（D107 同源，含末块零头收口）",
           g2b == 92, f"\U0001f7e9\u00d7{g2b}")
 
-    # 第三段：blender（已暂停，支持续传，prefill 冻结零头；正在下载页签行 4）→ P：
-    # 138/313 块 · 并发 0；\U0001f7e8 有、\U0001f7e6 无（非「下载中」任何块都不显示 \U0001f7e6）
     samples3, _ = run(120, 44, 5.0, keys=["down"] * 3 + ["p"], key_delay_frac=0.12)
     rows3 = samples3[-1][1]
     text3 = "\n".join(rows3)
@@ -1372,7 +1256,6 @@ def scenario_s():
           and "已暂停" not in meta3 and g3 == 138,
           f"{meta3.strip()[:60]} \U0001f7e9\u00d7{g3}")
 
-    # 第四段：media-assets（HTTP 服务器不支持断点续传）→ P 拒绝：无弹窗 + toast
     samples4, _ = run(120, 44, 5.0, keys=["down", "p"], key_delay_frac=0.2)
     text4_all = "\n".join("\n".join(rows) for _, rows in samples4)
     rows4 = samples4[-1][1]
@@ -1381,9 +1264,6 @@ def scenario_s():
     check("S17 toast「不支持分块下载（服务器不支持断点续传）」",
           "不支持分块下载" in text4_all and "断点续传" in text4_all)
 
-    # 第五段：feed-pack-24m（HTTP 下载中，24 MiB \u00f7 1 MiB = 24 块全可见，4 并发）
-    # → D105\u00b2/D106/D107 金标准：x=\U0001f7e9=10（同源）、\U0001f7e6=4=并发（每连接至多 1 块）、
-    # 四色计数和 = 24（全块可见，窗口不裁剪）
     samples5, _ = run(120, 44, 6.0, keys=["down"] * 10 + ["p"], key_delay_frac=0.12)
     rows5 = samples5[-1][1]
     text5 = "\n".join(rows5)
@@ -1400,8 +1280,6 @@ def scenario_s():
           b5 == 4 and g5 + b5 + y5 + w5 == 24,
           f"\U0001f7e9{g5}+\U0001f7e6{b5}+\U0001f7e8{y5}+\u2b1c{w5}")
 
-    # 第六段：sintel（BT 下载中，down\u00d79 = 列表行 10）→ 块大小 256 KB、
-    # x/15984 块 · 并发 12、含 \U0001f7e6=12=并发（BT 全量网格每活动连接所在块点亮，D106）
     samples6, _ = run(120, 44, 6.0, keys=["down"] * 9 + ["p"], key_delay_frac=0.12)
     rows6 = samples6[-1][1]
     text6 = "\n".join(rows6)
@@ -1416,13 +1294,10 @@ def scenario_s():
     check("S20b \U0001f7e6 = 12 = 并发（D106 BT 全量网格：每活动连接所在块点亮）",
           b6 == 12, f"\U0001f7e6\u00d7{b6}")
 
-    # 第七段：再按 P 关闭（toggle 语义，q/Q 同为关闭）
     samples7, _ = run(120, 44, 4.0, keys=["p", "p"], key_delay_frac=0.2)
     check("S21 再次按 P 关闭弹窗",
           "分块状态" not in "\n".join(samples7[-1][1]))
 
-    # 第八段：sintel（BT 15984 块）→ End 跳末页（末页远离下载前沿，
-    # 整屏应只剩 \u2b1c 未下载块；图例行含四色块，排除后仅看网格）
     samples8, _ = run(120, 44, 5.0, keys=["down"] * 9 + ["p", "end"], key_delay_frac=0.15)
     text8 = "\n".join(samples8[-1][1])
     grid8, g8, b8, y8, _w8 = grid_counts(samples8[-1][1])

@@ -11,13 +11,10 @@ use crate::scrollable_panel::{ScrollablePanel, ScrollbarMode};
 
 use super::*;
 
-/// HTTP 四列数据宽（FR-05-13 v1.2/D94：序号 4 / 下载速度 12 / 累计下载 10 /
-/// 信息 18，内容宽 47，与产品 ezr HTTP_COLW/HTTP_CONTENT_W 同构）。
 const HTTP_COLW: [usize; 4] = [4, 12, 10, 18];
 const HTTP_CONTENT_W: usize = 47;
 
 fn http_info_text(c: &crate::app::Connection) -> String {
-    // 三态判定（与产品 ezr activity_text 同构）：重试臂 > 连接臂 > 接收臂。
     let activity = if let Some(reason) = &c.retry_reason {
         ConnActivity::Retrying(reason.clone())
     } else if c.phase == ConnPhase::Connecting || c.cum_down == 0 {

@@ -346,15 +346,12 @@ impl App {
                         self.cmd_drag = None;
                         self.cmd_drag_moved = false;
                         if !moved {
-                            // 点击确定按钮 = 确认；点击文本框 = 定位光标
                             if Self::pointer_in(&self.cmd_btn_rect, m.column, m.row) {
                                 self.cmd_focus = 1;
                                 self.cmd_confirm();
                             } else if Self::pointer_in(&self.cmd_text_area, m.column, m.row) {
                                 self.cmd_focus = 0;
-                                // 点击定位光标 = 光标移动：重新拉回视口跟随
                                 if let Some(a) = self.cmd_text_area {
-                                    // 可视行 → (逻辑行, 字符偏移)：与渲染共用同一 wrap 布局
                                     self.cmd.click_at(
                                         a.width as usize,
                                         (m.row - a.y) as usize,
@@ -375,18 +372,15 @@ impl App {
             match m.kind {
                 MouseEventKind::ScrollUp => {
                     if Self::pointer_in(&self.dlg_cookies_area, m.column, m.row) {
-                        // 滚轮滚动 Cookies 盒视口（scroll_by 内部解除跟随，FR-01-120/D112）
                         self.sb_scroll(SbKey::DlgCookies, -1);
                         return;
                     }
                     if Self::pointer_in(&self.dlg_trackers_area, m.column, m.row) {
-                        // 滚轮滚动 trackers 视口（scroll_by 内部解除跟随）
                         self.sb_scroll(SbKey::BtTrackers, -1);
                         return;
                     }
                     if Self::pointer_in(&self.dlg_bt_area, m.column, m.row) {
                         if let Some(d) = self.dialog.as_mut() {
-                            // 滚轮滚动解除视口跟随（滚动条同），否则下一帧被拉回光标处
                             d.bt_follow = false;
                             d.bt_scroll = d.bt_scroll.saturating_sub(1);
                         }
@@ -412,7 +406,6 @@ impl App {
                     }
                 }
                 MouseEventKind::ScrollLeft => {
-                    // 水平滚轮（部分终端 shift+滚轮映射）：trackers 视口左移
                     if Self::pointer_in(&self.dlg_trackers_area, m.column, m.row) {
                         self.sb_scroll(SbKey::BtTrackersH, -1);
                         return;
@@ -595,7 +588,6 @@ impl App {
                     .find(|(r, _)| in_rect(*r))
                     .map(|(_, i)| *i);
                 if let Some(i) = tab_hit {
-                    // 页签点击与键盘 ]/[ 同口径：按页签快照保留/还原列表状态（FR-01-117）
                     self.set_filter(i);
 
                     self.focus = Panel::List;
@@ -846,7 +838,6 @@ impl App {
                 })
                 .copied()
         };
-        // 文件列表框标题 [全选]/[全不选] 按钮（0=全选 1=全不选）
         let btbtn_rects = self.dlg_btbtn_rects.clone();
         if let Some(i) = hit(&btbtn_rects) {
             if let Some(d) = self.dialog.as_mut() {
@@ -883,10 +874,8 @@ impl App {
             if let Some(d) = self.dialog.as_mut() {
                 d.focus = list_focus;
                 d.bt_cursor = i;
-                // 点击选中行 = 光标移动：重新拉回视口跟随
                 d.bt_follow = true;
                 let (is_dir, depth) = meta.unwrap_or((false, 0));
-                // 复选框列 = [行首 padding 2 + 缩进, +3)：点击勾选；目录行其余区域点击 = 展开/收拢
                 let cb_lo = rect.x + 2 + (depth.min(8) * 2) as u16;
                 let cb_hi = cb_lo.saturating_add(3);
                 let on_checkbox = m.column >= cb_lo && m.column < cb_hi;
@@ -915,8 +904,6 @@ impl App {
                 d.focus_field(i);
 
                 if is_cookies {
-                    // 点击 Cookies 盒文本区 = 定位光标（wrap 模式：行 = 视口 +
-                    // 相对可视行、列按显示宽度半格映射，FR-01-120/D112）
                     if let Some(a) = cookies_area {
                         if m.row >= a.y && m.row < a.y.saturating_add(a.height) {
                             let tw = a.width.max(1) as usize;
@@ -925,8 +912,6 @@ impl App {
                         }
                     }
                 } else if is_trackers {
-                    // 点击 trackers 文本区 = 定位光标（与命令窗口同约定；
-                    // 无 wrap 模式：行 = 视口 + 相对行，列 = view_x + 点击列）
                     if let Some(a) = trackers_area {
                         if m.row >= a.y && m.row < a.y.saturating_add(a.height) {
                             d.trackers

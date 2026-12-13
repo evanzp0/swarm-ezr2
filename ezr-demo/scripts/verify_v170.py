@@ -79,18 +79,15 @@ class Session:
         self.rd(wait)
 
     def rows(self):
-        # CONT 过滤串（显示文本空间）
         return ["".join(c for c in self.term.grid[y] if c != CONT) for y in range(ROWS)]
 
     def raw_rows(self):
-        # 原始网格（含 CONT 占位，列 = 真实终端列）
         return ["".join(self.term.grid[y]) for y in range(ROWS)]
 
     def screen(self):
         return "\n".join(self.rows())
 
     def click(self, x, y, wait=0.4):
-        # SGR 鼠标：按下 + 抬起（列/行 1-based；x = 原始网格列）
         self.send(f"\x1b[<0;{x + 1};{y + 1}M".encode(), 0.08)
         self.send(f"\x1b[<0;{x + 1};{y + 1}m".encode(), wait)
 
@@ -184,7 +181,6 @@ def find_button(s, label):
         needle = f"[ {label} ]"
         i = txt.find(needle)
         if i >= 0:
-            # 中心字符的原始列 = seq 映射；label 含 CJK 时按显示列取中
             center = i + len(needle) // 2
             center = min(center, len(seq) - 1)
             return (seq[center][0], y)
@@ -198,7 +194,6 @@ def main():
     default_prog = _build if os.path.exists(_build) else _fallback
     program = sys.argv[1] if len(sys.argv) > 1 else default_prog
 
-    # 添加 BT 对话框入口 fixture（BⅡ 无进度列臂）
     with open("/tmp/v170-fixture.torrent", "wb") as f:
         f.write(b"d4:infod6:lengthi1eee")
 
@@ -207,8 +202,6 @@ def main():
         s.rd(1.5)
 
         def goto(key, up=False):
-            # 双向扫描：先按指定方向，未果反向（页签过滤视图中目标可能在
-            # 光标任一侧；从末项向下找上邻项永不收敛）
             keys = [b"\x1b[A", b"\x1b[B"] if up else [b"\x1b[B", b"\x1b[A"]
             for k in keys:
                 for _ in range(20):
@@ -218,7 +211,6 @@ def main():
             return any("▌ " in r and key in r for r in s.rows())
 
         print("== A. LT 显示（FR-02-38 v1.23/D108） ==")
-        # 初始视口含 ubuntu（index 0）
         l3 = item_l3(s.rows(), "ubuntu-24.04.2", "[HTTPS]")
         check("A1 HTTP 下载臂正常速度 LT 显示时长（回归基线）",
               re.search(r" LT \d", l3) is not None, l3[:100])
@@ -227,8 +219,6 @@ def main():
         check("A3 BT 下载臂正常速度 LT 显示时长（回归基线）",
               re.search(r" LT \d", l3) is not None, l3[:100])
 
-        # 零速观察窗 = 暂停全部下载任务腾空槽位 → 恢复目标任务（排队晋级 →
-        # 全连接拨号 → speed 恒 0.0）；槽位被占时恢复任务饿死在队列（排除法）
         def pause_downloading(key, up=False):
             if goto(key, up=up):
                 cur = next((r for r in s.rows() if "▌ " in r and key in r), "")
@@ -238,14 +228,11 @@ def main():
         for key in ("sintel-4k", "ubuntu-24.04.2", "media-assets", "llama3-8b",
                     "feed-pack-24m"):
             pause_downloading(key, up=key != "sintel-4k")
-        # 恢复 sintel：队列前位（rust/imagenet/tensorflow）吃满 3 槽后 sintel
-        # 拿到第 4 槽（5 槽 − win11 重试可能占 1）
         check("A4 sintel 恢复进入等待队列", goto("sintel-4k") is True)
         s.send(b" ", 0.6)
         caught = poll_until(s, lambda: zero_speed_l3(s, "sintel-4k-2160p-x265", "[BT]"),
                             12, 0.03)
         if not caught:
-            # 槽位竞态兜底：再暂停/恢复一轮（此时队列为空，sintel 独占）
             s.send(b" ", 0.5)
             s.send(b" ", 0.6)
             caught = poll_until(s, lambda: zero_speed_l3(s, "sintel-4k-2160p-x265", "[BT]"),
@@ -262,7 +249,6 @@ def main():
             15)
         check("A7 速度恢复后 LT 回时长（dash 臂不粘滞）", back)
 
-        # HTTP 臂：暂停 sintel 腾槽 → 恢复 ubuntu（队列已空，独占槽位）
         check("A8 sintel 暂停腾槽", goto("sintel-4k") and True)
         s.send(b" ", 0.5)
         check("A9 ubuntu 恢复", goto("ubuntu-24.04.2", up=True))

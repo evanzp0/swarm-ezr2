@@ -1361,3 +1361,8 @@ B 类快照（任务启动烘焙、sidecar 格式即引擎 D89）使 mode 断言
 - **属性测试 94=92+2**：cookie 装配归一幂等（join("\n") → cookie_header_value → 再归一恒等 + 分段全非空——装配点单源契约的属性化）+ Content-Range 往返（bytes a-b/total 与 * 形态 parse 回三元组恒等——分段恢复探测的解析契约；域限 2^40 且 saturating_add 防溢出）。
 - **文档计数陈旧修正（产物卫生）**：README 的绝对计数（1305 测/10 规则/9 套）随轮次漂移必陈旧——文档写构成不写瞬时计数（「20 规则」「22 套」为结构面；测试计数退役为"见 handoff"）；arch_check.sh 头注「十四条」→「二十条」与规则数对齐。
 - **度量恒等账**：CRAP ACTIONABLE 104=104（行覆盖 47410/49513=95.8%，vs 基线 47411 差 -1 行属测量熵 ±1）；CPD 261=261（PMD 7.30.0 A/B：worktree vs HEAD）；变异点 7142=7142（flow.rs 82 / download.rs 152 / dialogs.rs 111 恒等——可见性变更与 cfg(test) re-export 不产生变异点，property_tests.rs 不入扫描域）。
+
+## demo 范围与注释清零裁决（20261213-2，操作者钦定，six-pack/QA 执行）
+- **demo 永久豁免 six-pack 各角色处理（操作者 20261213 裁决，含 hardender）**：变异存活（demo 955）按原型夹具范围维持，20261209 轮登记的「回补触发 = demo 契约升级为交付物」条款**废止**——demo 不因任何后续契约状态变化进入 six-pack 处理链。demo 的守卫测试（cargo test 族）照常可跑（107P/0F），豁免的是加固/评审等角色加工，不是可运行性。
+- **demo 注释清零（操作者授权轮，宪法「源文件零注释」延伸到 ezr-demo）**：剥离范围 = src/**/*.rs + scripts/*.py（Cargo.lock 头注属工具自管理 stamp 豁免、Cargo.toml 本无注释、docs/README 是文档非注释不入范围）；剥离量 1000 全行 + 135 行内截（40 文件）。normalize_cookies 的文档注释漂移（描述旧「原文保留」行为、代码已归一）即当年登记的越界观察本体，随清零关闭。
+- **demo 与产品的同构面纪律不受清零影响**：抄写 ezr-demo 组件时键路由层成对接入、D 系钦定值 demo 镜像同步等既有条款照旧——demo 仍是产品 UI 的镜像参照，只是不再作为加固对象。

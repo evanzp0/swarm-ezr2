@@ -20,8 +20,6 @@ import sys
 import time
 
 ROWS, COLS = 44, 120
-# 种子路径：分流入口带读取校验（与产品 cmd_confirm 同构，不可读 → 错误窗口）——
-# 脚本运行时落一个真实 .torrent 文件供分流臂读取
 import os as _os
 import tempfile as _tempfile
 TORRENT_DIR = _tempfile.mkdtemp(prefix="ezr-tgi-")
@@ -54,8 +52,6 @@ CONT = mod.CONT
 exec(compile(open('scripts/verify_phase2_ui.py').read().split('def main()')[0].replace(
     'if __name__ == "__main__":\n    sys.exit(main())', ''), 'vtp', 'exec'))
 
-# vp2 头部自带同名 TORRENT 常量会覆盖上文定义——在其后重置为本脚本运行时
-# 生成的真实 .torrent 文件（分流入口带读取校验，与产品 cmd_confirm 同构）
 TORRENT = _os.path.join(TORRENT_DIR, "ubuntu-24.04.2-desktop-amd64.iso.torrent")
 
 
@@ -76,7 +72,7 @@ def main():
     s = Session(program)
     try:
         s.rd(1.5)
-        s.send(b"\x1b[F", 0.4)            # End → sintel（BT，2 trackers）
+        s.send(b"\x1b[F", 0.4)
         s.send(b"t", 0.6)
         got = popup_cells(s)
         check("T0 弹窗打开（标题 Trackers）", got is not None)
@@ -124,8 +120,8 @@ def main():
         s.rd(1.5)
         s.send(b"a", 0.6)
         s.send(TORRENT.encode(), 0.6)
-        s.send(b"\r", 0.8)                # 分流 → 添加任务：BT
-        s.send(b"\r", 0.8)                # 焦点 0 裸 Enter = 确认（trackers 留空）
+        s.send(b"\r", 0.8)
+        s.send(b"\r", 0.8)
         rows = s.raw_rows()
         scr = s.screen()
         check("T2 任务已添加（对话框关闭）", "添加任务：BT" not in scr)
@@ -177,30 +173,25 @@ def main():
     print("== T3 ftp:// 拒绝（白名单外 scheme；FR-02-21 v1.15）==")
     s = Session(program)
     try:
-        s.rd(3.0)                         # 等 neovim 后期处理 toast（~2.2s 起 3s）消退
-        s.send(b"\x1b[F", 0.4)            # End → sintel
-        s.send(b"m", 0.7)                 # 修改任务：BT（初始焦点 0 = 文件列表）
+        s.rd(3.0)
+        s.send(b"\x1b[F", 0.4)
+        s.send(b"m", 0.7)
         rows = s.raw_rows()
         pos = locate_dialog(rows, "修改任务：BT")
         check("T3 修改 BT 对话框打开", pos is not None)
         if pos:
-            # 焦点模型修复后（char/backspace/key/paste 四表统一 trackers_focus()
-            # 编号 AddBt=8/ModifyBt=6）：Tab×6 键盘导航至 trackers（focus 0→6），
-            # 不依赖鼠标坐标；End 归末行尾，退格清空既有 tracker，键入 wss 单行；
-            # Tab×1 至「确定」（6→7），Enter 确认 → tracker_reject 命中 wss → 拒绝 toast。
-            # （PTY 下 Alt+Enter 仍不被 crossterm 解析为换行键事件，故清空+单行绕开换行。）
             for _ in range(6):
-                s.send(b"\t", 0.22)       # Tab×6: focus 0→6（trackers）
-            s.send(b"\x1b[F", 0.3)        # End → to_last（末行尾）
-            s.send(b"\x7f" * 80, 0.6)     # 退格清空 trackers 既有内容
+                s.send(b"\t", 0.22)
+            s.send(b"\x1b[F", 0.3)
+            s.send(b"\x7f" * 80, 0.6)
             s.send(b"ftp://bad.example", 0.5)
-            s.send(b"\t", 0.25)           # Tab focus 6→7（确定）
-            s.send(b"\r", 0.7)            # Enter = 确认 → tracker_reject 命中 wss → 拒绝
+            s.send(b"\t", 0.25)
+            s.send(b"\r", 0.7)
             scr = s.screen()
             check("T3 ftp 行被拒绝（对话框保持打开）", "修改任务：BT" in scr)
             check("T3 拒绝 toast（不支持的 tracker 协议）",
                   "不支持的 tracker 协议" in scr)
-        s.send(b"\x1b", 0.4)              # Esc 关闭（不落库）
+        s.send(b"\x1b", 0.4)
     finally:
         s.close()
 

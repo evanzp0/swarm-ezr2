@@ -29,19 +29,17 @@ def main() -> None:
     duration = float(args[3]) if len(args) > 3 else 4.0
 
     pid, fd = pty.fork()
-    if pid == 0:  # 子进程：在 pty 中运行 TUI
+    if pid == 0:
         os.environ["TERM"] = "xterm-256color"
         os.execvp(program, [program])
         os._exit(1)
 
-    # 设置伪终端窗口大小
     fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", lines, cols, 0, 0))
 
     screen = pyte.Screen(cols, lines)
     stream = pyte.ByteStream(screen)
     deadline = time.time() + duration
 
-    # 可选按键注入：在捕获中段逐个发送（如 "jjj a space tab"）
     keys_arg = args[4] if len(args) > 4 else ""
     keys = [k for k in keys_arg.split(",") if k]
     key_start = time.time() + duration * 0.45
@@ -52,12 +50,10 @@ def main() -> None:
             "enter": b"\r", "esc": b"\x1b", "tab": b"\t", "space": b" ",
             "pgup": b"\x1b[5~", "pgdn": b"\x1b[6~", "home": b"\x1b[H", "end": b"\x1b[F",
             "bs": b"\x7f",
-            # Ctrl 组合键：Ctrl+↑/↓（xterm 修饰键编码）与 Ctrl+B（0x02）/ Ctrl+R（0x12）
             "c-up": b"\x1b[1;5A", "c-down": b"\x1b[1;5B", "c-b": b"\x02", "c-r": b"\x12",
         }
         if k in named:
             return named[k]
-        # SGR 鼠标事件注入: mclick:列:行 / mup:列:行 / mwu:列:行 / mwd:列:行
         if k.startswith("mclick:"):
             _, x, y = k.split(":")
             return f"\x1b[<0;{x};{y}M".encode()
@@ -74,7 +70,6 @@ def main() -> None:
 
     sent = 0
     while time.time() < deadline:
-        # 到达发送时刻则逐键发送
         if sent < len(keys) and time.time() >= key_start + sent * 0.18:
             os.write(fd, key_bytes(keys[sent]))
             sent += 1

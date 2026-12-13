@@ -13,8 +13,6 @@ impl App {
                 self.set_toast("✓ 配置已重新加载（演示）");
                 return;
             }
-            // 命令窗口确认键放行：Ctrl+J（\n 字节，普通终端的 Ctrl+Enter）与
-            // kitty 协议的 Ctrl+Enter（CSI 13;5u → Enter+CONTROL）
             if self.cmd_open && (code == KeyCode::Char('j') || code == KeyCode::Enter) {
                 self.on_cmd_key(code, mods);
             }
@@ -221,15 +219,11 @@ impl App {
     }
 }
 impl App {
-    /// 对话框按键分发（mods 需透传：trackers 输入的 Alt+Enter / kitty 协议
-    /// Shift+Enter 换行依赖修饰键区分 Enter 语义）。
     pub fn on_dialog_key(&mut self, code: KeyCode, mods: KeyModifiers) {
         let (kind, focus) = match &self.dialog {
             Some(d) => (d.kind, d.focus),
             None => return,
         };
-        // 焦点表（FR-01-120/D111 顺延）：Add = 7 Cookies + 按钮 8/9/10 共 11 位；
-        // Modify = 5 Cookies + 按钮 6/7 共 8 位
         let nfocus = match kind {
             DialogKind::Add => 11,
             DialogKind::Modify => 8,
@@ -250,7 +244,6 @@ impl App {
             .dialog
             .as_ref()
             .is_some_and(|d| d.cookies_focus() == Some(d.focus));
-        // 按顺序下载复选项（FR-02-39）：Space/Enter = 切换勾选（不确认不关窗）
         let seq_focused = matches!(
             (kind, focus),
             (DialogKind::AddBt, 7) | (DialogKind::ModifyBt, 5)
@@ -287,8 +280,6 @@ impl App {
 
             KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right => {
                 if cookies_focused {
-                    // Cookies 多行输入盒（FR-01-120/D113）：↑↓ 跨行导航（wrap 可视
-                    // 行，列保持）、←→ 行内移动，不跳焦点
                     if let Some(d) = self.dialog.as_mut() {
                         match code {
                             KeyCode::Up => d.cookies.up(),
@@ -299,8 +290,6 @@ impl App {
                         }
                     }
                 } else if trackers_focused {
-                    // trackers 多行输入：↑↓ 可视行导航（列保持，短行落行尾），
-                    // ←→ 行内移动，不跳焦点
                     if let Some(d) = self.dialog.as_mut() {
                         match code {
                             KeyCode::Up => d.trackers.up(),
@@ -311,7 +300,6 @@ impl App {
                         }
                     }
                 } else if on_bt_list {
-                    // 文件树焦点：↑↓ 移动光标，←→ 收拢/展开目录，不跳焦点
                     if let Some(d) = self.dialog.as_mut() {
                         match code {
                             KeyCode::Up => d.bt_list_move(-1),
@@ -348,10 +336,6 @@ impl App {
                 }
             }
             KeyCode::Enter => {
-                // 多行输入焦点：Alt+Enter（ESC 前缀，任何终端可区分）/
-                // Shift+Enter（kitty 协议 CSI 13;2u）= 文本框内换行；
-                // 裸 Enter = 确认（与按钮 click 同义，与整窗口径一致——
-                // Cookies 盒同口径，FR-01-120/D113）
                 if trackers_focused && mods.intersects(KeyModifiers::ALT | KeyModifiers::SHIFT) {
                     if !self.dialog.as_mut().unwrap().trackers.newline() {
                         self.set_toast("⚠ trackers 最多 64 行");
@@ -405,14 +389,12 @@ impl App {
             }
             KeyCode::Char(c) => {
                 if trackers_focused {
-                    // 字符插入在 add/modify_bt_dialog_char 内处理（控制字符忽略）
                     match kind {
                         DialogKind::AddBt => self.add_bt_dialog_char(focus, c),
                         DialogKind::ModifyBt => self.modify_bt_dialog_char(focus, c),
                         _ => {}
                     }
                 } else if cookies_focused {
-                    // Cookies 盒字符插入在 add/modify_dialog_char 内处理（控制字符忽略）
                     match kind {
                         DialogKind::Add => self.add_dialog_char(focus, c),
                         DialogKind::Modify => self.modify_dialog_char(focus, c),
@@ -457,9 +439,6 @@ impl App {
             return;
         }
         let (kind, focus) = (d.kind, d.focus);
-        // trackers / Cookies 多行输入：粘贴保留换行分段（\n 拆行、段内过滤控制
-        // 字符），与命令窗口文本框同径；单行字段仍走 dlg_apply_paste（控制字符
-        // 全剔除）。Cookies 盒粘贴多行自动分行（FR-01-120/D113）
         if d.trackers_focus() == Some(focus) {
             d.trackers.insert_str(text);
             return;

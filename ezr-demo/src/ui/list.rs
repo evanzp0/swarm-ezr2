@@ -11,8 +11,6 @@ use crate::scrollable_panel::{ScrollablePanel, ScrollbarMode};
 
 use super::*;
 
-/// 任务行标题尺寸项：所有协议/所有状态下，尺寸已知即在状态徽标后显示 <总字节>。
-/// 尺寸未知（不可断点 HTTP 且未进入后期阶段）时不显示，避免出现伪造的 0 B。
 pub(crate) fn title_size_txt(t: &Task) -> String {
     if t.size_known() {
         format!(" {}", fmt_size(t.total))
@@ -40,11 +38,6 @@ fn share_ratio_text(t: &Task) -> String {
     }
 }
 
-/// seeders/peers 段（FR-02-37 v1.3/D80）：x1(x2)/y1(y2)——x1 连接种子、x2 tracker 报告种子、
-/// y1 连接的非种子 peers 数（leecher；qBt leechsCount = num_peers − num_seeds 同源）、
-/// y2 tracker 报告 peers；tracker 值未知 → 括号段省略（x1/y1）。
-/// demo Task.seeders/Task.peers 字段定义与产品对齐（D80④ 修订，操作者钦定）：
-/// seeders = x1、peers = y1 直存直读，v1.55 显示层饱和减法口径退役。
 pub(crate) fn sp_txt(t: &Task) -> String {
     let seeds = match t.tracker_seeds {
         Some(x2) => format!("{}({})", t.seeders, x2),
@@ -79,9 +72,6 @@ pub(crate) fn task_lines(
 
     let known = t.size_known();
 
-    // 列表百分比（与产品 ezr display_percent 同构）：未收满一律地板到 0.1%
-    // （99.96% 四舍五入会显示成 100.0%，伴随尾部传输被读作「100% 后还在继续
-    // 下载」）；收满即精确 100.0%。
     let display_percent = if t.downloaded < t.total {
         (t.progress() * 1000.0).floor() / 10.0
     } else {
@@ -99,7 +89,6 @@ pub(crate) fn task_lines(
     let cursor_w = 2usize;
     let badges_w = w(&proto_badge) + 1 + w(&state_badge) + w(&title_size);
     let pct_w = w(&pct_txt);
-    // 预留 2 列：1 列名称与徽标间隔 + 1 列徽标/尺寸与右端百分比最小间隔
     let name_budget = width
         .saturating_sub(cursor_w + badges_w + pct_w + 2)
         .clamp(8, 64)
@@ -144,10 +133,6 @@ pub(crate) fn task_lines(
     } else {
         l2.extend(plain_bar(bar_w, 0.0, state_c));
     }
-    // 进度条行 = 2 列前导 + bar(width-4)，**行尾恒无任何内容**（操作者 bug 轮
-    // 指令，与产品端 ezr 同构：校验中/后期处理中行尾提示文字与行宽预算不符
-    // ——提示溢出仅露 2 列，SHA-512 任务恰显 `SH`——整臂退役；状态由行 1
-    // 状态徽标承载）。
 
     let dash = Span::styled("-", Style::default().fg(DIM));
     let mut l3: Vec<Span<'static>> = vec![Span::raw("  ")];
@@ -234,9 +219,6 @@ pub(crate) fn task_lines(
                     Style::default().fg(DIM),
                 ));
             } else {
-                // 零速 dash 臂（FR-02-38 v1.23/D108）：速度项显示为 0 B/s（含
-                // 速度恰为 0 与微小速度取整显示为 0）→ LT 显示 '-'，不再给出
-                // 不可信的预估时长（含原速度恰为 0 时的 "--:--" 形态）
                 l3.push(Span::raw("  LT "));
                 l3.push(dash.clone());
             }
@@ -330,10 +312,6 @@ pub(crate) fn draw_list(f: &mut Frame, app: &mut App, area: Rect) {
         return;
     }
 
-    // 集合收缩自愈（切页签 / 模拟迁移状态 / 清理已完成）：
-    //   1) 选中项越界 → 夹紧到最后，并让滚动窗口重新覆盖选中行；
-    //   2) 滚动越界（残留 scroll > 可渲染上限）→ 夹紧到 len-rows，
-    //      避免视口只渲染尾部残行（PTY 实证发现：切页签后列表仅剩 1 行）。
     if app.selected >= idxs.len() {
         app.selected = idxs.len() - 1;
         app.scroll_to_selection();

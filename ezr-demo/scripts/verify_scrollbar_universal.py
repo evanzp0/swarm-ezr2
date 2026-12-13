@@ -173,17 +173,13 @@ def hbar_geom(t, yh):
 
 
 def main():
-    # ============ 会话 1：主界面 120x33（End 选中 sintel BT 任务） ============
-    # 120x33 下并发连接面板高 12：垂直紧贴几何 → 轨道 8 格、滑块 7 格、
-    # 行程 1 —— 能同时驱动箭头/滑块/轨道三种交互（面板高 < 6 则组件按
-    # 契约不绘制）
     t = Tui(120, 33)
     try:
         time.sleep(1.4)
         t.read_all()
-        t.key(b"\x1b[F", 0.35)      # End → sintel（BT，12 连接）
+        t.key(b"\x1b[F", 0.35)
         t.key(b"\t", 0.25)
-        t.key(b"\t", 0.5)           # Tab×2 → 聚焦并发连接
+        t.key(b"\t", 0.5)
 
         title_y, bot_y, right_x = find_panel(t, "并发连接", min_col=60)
         check("P1 并发连接面板定位", title_y is not None and bot_y is not None,
@@ -191,7 +187,6 @@ def main():
         if title_y is None:
             return summary()
 
-        # ---- 字形与几何（P2-P8） ----
         xa, xb = hbar_geom(t, bot_y)
         check("P2 BT 并发面板底部水平滚动条出现（←═→）",
               xa is not None and xb is not None,
@@ -219,7 +214,6 @@ def main():
         check("P8 垂直滚动条 = ↑│║│↓（║ 滑块在 │ 单线轨道上）",
               "↑" in vcol and "║" in vcol and "↓" in vcol and "│" in vcol,
               repr(vcol))
-        # ---- P8b：垂直紧贴（不留白）：↑ 下方、↓ 上方直接是轨道/滑块 ----
         check("P8b ↑ 下方紧贴轨道/滑块（垂直不留白，无空白格）",
               t.col_at(right_x, title_y + 2) in ("│", "║"),
               repr(t.col_at(right_x, title_y + 2)))
@@ -234,7 +228,6 @@ def main():
                   t.col_at(xa + 1, bot_y) == " ",
                   repr(t.col_at(xa + 1, bot_y)))
 
-        # ---- P9：↓ 箭头单击 = 步进 1 ----
         first0 = conns_first_data(t, title_y, bot_y)
         t.click(right_x, dn_y)
         first1 = conns_first_data(t, title_y, bot_y)
@@ -243,7 +236,6 @@ def main():
               f"{first0!r} → {first1!r}")
         after_click = first1
 
-        # ---- P9b：↓ 箭头按压高亮（按下即亮、松开 400ms 余辉、过期复原） ----
         def hot(c):
             """按压高亮态：前景色 = 滑块同款（聚焦 → 绿）+ 加粗，无背景色。
             crossterm 把基本色发为 256 色（38;5;2），pyte 归一化为十六进制：
@@ -266,19 +258,18 @@ def main():
         c = t.screen.buffer[dn_y][right_x]
         check("P9b3 余辉结束复原（非滑块色高亮）", not hot(c), f"fg={c.fg} bg={c.bg}")
 
-        # ---- P10：↓ 按住连发 + P10b 高亮保持/拖出取消 ----
         t.mdown(right_x, dn_y)
         time.sleep(0.5)
         t.read_all(0.2)
         c = t.screen.buffer[dn_y][right_x]
         check("P10b1 按住期间箭头保持高亮", hot(c), f"fg={c.fg} bg={c.bg}")
-        t.mdrag(right_x, (title_y + bot_y) // 2)      # 拖离箭头
+        t.mdrag(right_x, (title_y + bot_y) // 2)
         time.sleep(0.2)
         t.read_all(0.2)
         c = t.screen.buffer[dn_y][right_x]
         check("P10b2 拖出箭头 = 取消高亮（连发不中断）", not hot(c),
               f"fg={c.fg} bg={c.bg}")
-        time.sleep(1.0)             # 0.4s 起振 + ~1.3s 连发
+        time.sleep(1.0)
         t.mup(right_x, dn_y)
         time.sleep(0.4)
         t.read_all()
@@ -287,13 +278,12 @@ def main():
               first2 and first2[:12] not in {(first0 or "")[:12], (after_click or "")[:12]},
               f"click→{after_click!r} hold→{first2!r}")
 
-        # ---- P11/P12：滑块拖拽回顶 ----
         thumb_rows = [y for y in range(title_y + 1, bot_y)
                       if t.col_at(right_x, y) == "║"]
         check("P11 前置：垂直滑块可见", len(thumb_rows) > 0, str(thumb_rows))
         if thumb_rows:
             ty = thumb_rows[len(thumb_rows) // 2]
-            top_track = title_y + 2   # ↑（紧贴顶角 +1）之下第一轨道格
+            top_track = title_y + 2
             t.mdown(right_x, ty)
             steps = 6
             for i in range(1, steps + 1):
@@ -312,8 +302,7 @@ def main():
                   and thumb_after and thumb_after[0] == title_y + 2,
                   f"first={first3!r} expect={first0!r} thumb={thumb_after}")
 
-            # ---- P13：轨道点击翻页 ----
-            t.click(right_x, up_y)      # 确保滑块贴顶（P12 已回顶，此处幂等），
+            t.click(right_x, up_y)
             before = conns_first_data(t, title_y, bot_y)
             thumb_rows2 = [y for y in range(title_y + 1, bot_y)
                            if t.col_at(right_x, y) == "║"]
@@ -329,26 +318,22 @@ def main():
                 check("P13 轨道点击 = 朝点击方向整页滚动", False,
                       f"no track below thumb at {track_below}")
 
-        # ---- P14/P15：键盘 →/← 横向滚动 ----
-        # BT 九列表宽 123（v1.17）＞ 视口：→×30（步长 2 = 60 列）后地址/标志
-        # 移出、累计上传移入；←×40 回最左地址回视野
-        t.click(95, (title_y + bot_y) // 2)   # 点面板中部 = 聚焦（清按压态）
+        t.click(95, (title_y + bot_y) // 2)
         hdr0 = conns_header(t, title_y, bot_y) or ""
         for _ in range(30):
-            t.key(b"\x1b[C", 0.04)            # → ×30 = 60 列
+            t.key(b"\x1b[C", 0.04)
         hdr_r = conns_header(t, title_y, bot_y) or ""
         check("P14 → 键横向滚动：地址列移出、累计上传列移入",
               "地址" not in hdr_r and "累计上传" in hdr_r,
               f"before={hdr0.strip()[:28]!r} after={hdr_r.strip()[:28]!r}")
         for _ in range(45):
-            t.key(b"\x1b[D", 0.04)            # ← ×45 回最左（钳到 0）
+            t.key(b"\x1b[D", 0.04)
         hdr_b = conns_header(t, title_y, bot_y) or ""
         check("P15 ← 键横向滚回：地址列回到视野",
               hdr_b.strip().startswith("地址"), repr(hdr_b.strip()[:16]))
 
-        # ---- P16：水平滑块拖到最左 ----
         if xa is not None:
-            t.mdown(xb, bot_y)                # 先按住 → 连发到最右
+            t.mdown(xb, bot_y)
             time.sleep(1.2)
             t.mup(xb, bot_y)
             time.sleep(0.3)
@@ -377,13 +362,10 @@ def main():
     finally:
         t.close()
 
-    # ============ 会话 2：pieces 弹窗（拖滑块 = 滚内容、窗口不动） ============
     t2 = Tui(120, 44)
     try:
         time.sleep(1.4)
         t2.read_all()
-        # 动态分段口径（FR-05-13/D99⑤）：HTTP 弹窗网格 = 段快照（2×并发 16 格，
-        # 单行无滚动条）→ End 选中 sintel（BT 15984 块，多行网格）驱动滚动条交互
         t2.key(b"\x1b[F", 0.4)
         t2.key(b"p", 0.8)
         p_title = next((y for y in range(t2.nrows) if "分块状态" in t2.text(y)), None)

@@ -1,5 +1,3 @@
-// 绘制层辅助函数（bt_text_row 9 参 / draw_tree_panel 10 参）与 ezr main.rs 同口径：
-// TUI 面板渲染参数面属结构事实，以 allow 登记而非硬造参数结构体。
 #![allow(clippy::too_many_arguments)]
 
 mod app;
@@ -91,8 +89,6 @@ async fn main() -> std::io::Result<()> {
         EnableBracketedPaste,
         EnableMouseCapture,
         crossterm::cursor::EnableBlinking,
-        // disambiguate escape codes：支持 kitty 键盘协议的终端上 Shift+Enter
-        // 可区分上报（命令窗口换行）；不支持的终端降级为 Ctrl+J 换行
         PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
     )?;
     let backend = CrosstermBackend::new(stdout);

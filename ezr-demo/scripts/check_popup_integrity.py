@@ -40,18 +40,11 @@ import time
 import unicodedata
 
 COLS, ROWS = 112, 36
-CONT = "\u0000"  # 宽字符的右半格占位
+CONT = "\u0000"
 PENETRATE_WORDS = ("等待空闲", "排队第")
-# pieces 弹窗四个色块字符：unicode-width 0.2（ratatui 同源）按 emoji presentation
-# 计宽 2（真实终端同样推进 2 格），Python unicodedata EAW 为 N/否则 1——
-# 理想终端模型需与 ratatui 口径一致，否则网格行内连续色块会错位
 PIECE_WIDE = ("⬜", "🟩", "🟨", "🟦")
 
 
-# phase2：A 键 = 命令窗口入口；打开添加对话框需输入 URL + Ctrl+J(\n) 分流
-# （phase2.6：命令窗口 Enter = 确认分流，Shift+Enter/Alt+Enter = 换行；
-#   此处用 \n=Ctrl+J 确认——普通终端上 Shift+Enter
-#  与 Enter 字节不可区分）
 URL = b"https://mirrors.edge.kernel.org/fedora/releases/42/Workstation/x86_64/iso/Fedora-Workstation-Live-x86_64-42.iso"
 
 
@@ -63,20 +56,11 @@ def rects_for(cols: int):
     """
     ax = (cols - 74) // 2
     dx = (cols - 66) // 2
-    # 添加框 74×13（v1.15 三按钮布局 + 下载限速字段行加入后 7 字段行；
-    # §4.3 S2 padding 统一）；删除框 66×7 不变
     add_y = (ROWS - 13) // 2
     add = (ax, add_y, 74, 13)
     dele = (dx, (ROWS - 7) // 2, 66, 7)
-    # 下拉浮层挂在对话框内校验字段行下方：px = dlg.x + 1(边框) + 9，
-    # py = 校验行（对话框内第 7 行内容 = add_y + 6）+ 1；
-    # （需求修订：选项表新增 NONE 首行，8 项 → 高度 = 项数 + 2 = 10）
     drop = (ax + 10, add_y + 7, 24, 10)
-    # pieces 分块弹窗（P）：68x20 居中（高度 19→21 为 padding 统一，
-    # 21→23 为网格上下各空 1 行呼吸行，64→67 为加宽 3 列；
-    # 23→20 为高度收缩 3 行/网格 11 行，67→68 为网格右边扩 1 列）
     pieces = ((cols - 68) // 2, (ROWS - 20) // 2, 68, 20)
-    # 帮助窗口（H）：70x24 居中（内容超窗，右缘滚动条覆盖边框）
     help_dlg = ((cols - 70) // 2, (ROWS - 24) // 2, 70, 24)
     return add, dele, drop, pieces, help_dlg
 
@@ -108,7 +92,6 @@ class MiniTerm:
 
     def put(self, ch: str) -> None:
         if self.y < ROWS and self.x < self.cols:
-            # 问题终端：向宽字符右半格独立写入窄字符 → 保留原宽字符（残影）
             if self.ghost and self.grid[self.y][self.x] == CONT and self.cw(ch) == 1:
                 self.x = min(self.x + 1, self.cols - 1)
                 return
@@ -154,7 +137,6 @@ class MiniTerm:
         elif final == "J" and params in ("2", "3"):
             self.grid = [[" "] * self.cols for _ in range(ROWS)]
 
-    # ---- 检查辅助 ----
     def cell(self, x: int, y: int) -> str:
         return self.grid[y][x] if 0 <= y < ROWS and 0 <= x < self.cols else "?"
 
@@ -184,14 +166,10 @@ def check_box(term: MiniTerm, rect, name: str, results: list, title_w: int,
     for yy in range(y + 1, y1):
         if term.cell(x, yy) != "│":
             bad.append(f"左边框@({x},{yy})={term.cell(x, yy)!r}")
-        # right_extra：合法覆盖右边框的字符（pieces 弹窗通用滚动条：
-        # ↑↓ 上下箭头 + ║ 双线滑块 + │ 单线轨道，紧贴绘制不留白；
-        # 留白容忍仅为历史兼容，防误吞真缺格）
         r = term.cell(x1, yy)
         if r != "│" and r not in right_extra \
                 and not (r == " " and gap_ok(yy)):
             bad.append(f"右边框@({x1},{yy})={r!r}")
-    # 水平边：title 文字（含其合法半格）之外的区域不得是宽字符半格（错位特征）
     for xx in range(x + 1 + title_w, x1):
         if term.cell(xx, y) == CONT:
             bad.append(f"顶边半格@({xx},{y})")
@@ -245,7 +223,7 @@ def main() -> None:
     results: list = []
     term = MiniTerm(ghost=ghost, cols=cols)
     try:
-        read(term, fd, 1.5)  # 启动稳定
+        read(term, fd, 1.5)
         print(f"场景 1：添加对话框")
         os.write(fd, b"a" + URL + b"\n")
         read(term, fd, 1.0)
@@ -263,16 +241,15 @@ def main() -> None:
         print("场景 3：校验算法下拉浮层")
         os.write(fd, b"a" + URL + b"\n")
         read(term, fd, 0.5)
-        # 字段序 URL0/保存到1/并发2/下载限速3/校验4：tab×4 到校验行（v1.15 限速字段加入）
         for _ in range(4):
             os.write(fd, b"\t")
             time.sleep(0.15)
-        os.write(fd, b"\r")  # 对话框内 Enter 打开校验下拉（对话框 Enter 语义不变）
+        os.write(fd, b"\r")
         read(term, fd, 1.0)
         check_box(term, dropdown, "下拉浮层四边边框完整 + 无穿透", results, title_w=10)
-        os.write(fd, b"\x1b")  # 收起下拉
+        os.write(fd, b"\x1b")
         read(term, fd, 0.4)
-        os.write(fd, b"\x1b")  # 关闭添加对话框（恢复列表，p 才能作用于选中任务）
+        os.write(fd, b"\x1b")
         read(term, fd, 0.5)
 
         print("场景 4：pieces 分块弹窗（P，网格全宽字符色块 + 图例行）")

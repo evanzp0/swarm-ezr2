@@ -109,9 +109,6 @@ struct Row {
 
 pub(crate) fn draw_task_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: DialogKind) {
     let is_add = kind == DialogKind::Add;
-    // 尺寸（FR-01-120/D111 + 滚动条交互修复轮）：74×18 → 74×19 / 74×16 → 74×17——
-    // Cookies 多行输入盒外框 5 → 6 行（可视 3 → 4），垂直滚动条 track_len 1 → 2，
-    // 箭头/轨道/拖拽恢复可命中（track_len < 2 时 hit() 设计性静默）
     let (title, dw, dh) = if is_add {
         (" 添加任务：HTTP(S) ", 74u16, 19u16)
     } else {
@@ -304,9 +301,6 @@ pub(crate) fn draw_task_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: D
 
     let n_rows = rows.len() as u16;
 
-    // Cookies 多行输入盒（FR-01-120/D112 + 滚动条交互修复轮）：外框 6 行 = 圆角边框
-    // + 标题 ` Cookies ` + 可视内容 4 行；wrap 自动换行、仅垂直滚动条（内容可视行
-    // > 4 按需出现）；焦点 = 代理之后末位（添加 7 / 修改 5，D111）
     let cookies_focus = if is_add { 7usize } else { 5usize };
     let cookies_rect = Rect {
         x: inner.x + 2,
@@ -338,7 +332,6 @@ pub(crate) fn draw_task_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: D
     }
     app.dlg_field_rects.push((cookies_rect, cookies_focus));
 
-    // 按钮行（FR-01-120/D111 顺延）：Cookies 盒占 6 行，按钮行随之下移
     let btn_row = inner.y + n_rows + 2 + 6;
     let buttons: Vec<(&str, usize)> = if is_add {
         vec![("立即下载", 8), ("仅添加", 9), ("取消", 10)]
@@ -546,7 +539,6 @@ pub(crate) fn draw_delete_dialog(f: &mut Frame, app: &mut App, area: Rect) {
     }
 }
 
-/// BT 文本字段行渲染（种子/保存到/并发）：返回取窗几何回填给命中映射。
 fn bt_text_row(
     f: &mut Frame,
     app: &mut App,
@@ -583,7 +575,6 @@ fn bt_text_row(
     Some(win)
 }
 
-/// BT 下拉行渲染（代理）：黄色值 + ▾。
 fn bt_checkbox_row(
     f: &mut Frame,
     focus: usize,
@@ -630,36 +621,6 @@ fn bt_dropdown_row(f: &mut Frame, focus: usize, idx: usize, label: &str, value: 
     f.render_widget(Paragraph::new(Line::from(spans)), rect);
 }
 
-/// BT 对话框（添加 / 修改任务：BT）：种子来源 + 内部文件树勾选列表 + 并发/代理
-/// + trackers 多行输入。
-///
-/// 布局（§6.9/§6.10，§4.3 S2 padding 规范）：
-/// - AddBt 78×26：顶 padding 1 行（首行内容 = 内框 y+1）/ 种子 / 保存到 /
-///   「选择下载文件」列表框（7 可视行）/ 并发 / 代理 / trackers 输入框
-///   （5 可视行）/ 按钮前空行 1 行 / 按钮行 / 底 padding 1 行；
-/// - ModifyBt 78×24：顶 padding 1 行 / 任务名 / 文件列表框（6 可视行）/ 并发 /
-///   代理 / trackers 输入框（5 可视行）/ 按钮前空行 / 按钮行 / 底 padding
-///   （小终端列表框按剩余高度收缩，不低于 1 行）；
-/// - 文件列表框 = 可复用 TreePanel 组件（`ui::tree::draw_tree_panel`）：
-///   左上标题固定「选择下载文件」，右下角动态统计「已选 <x> 个文件，共 <z>」
-///   （x = 已选文件数，z = 已选文件字节合计，收拢目录下的已选文件同样计入，
-///   绘制在底边框右侧，不覆盖右下角框角字符）；右上角 [全选] [全不选] 按钮
-///   （悬停黄色高亮，无下划线）由对话框层绘制；目录 ▾/▸ 展开·收拢（默认收拢），
-///   三态勾选 `[x]`/`[-]`/`[ ]`，行首缩进体现层级，右对齐大小（目录 = 子树聚合），
-///   内容区行首/行尾各 2 列 padding，光标行 SEL_BG 满行；
-/// - trackers 输入框 = 可复用多行文本输入 panel 组件
-///   （`ui::multiline::draw_multi_line_input`，wrap = false 无 wrap 模式）：
-///   左上标题「trackers」，空缓冲显示占位提示「可输入多行 traker，使用
-///   ALT+ENTER 换行」；5 可视行，逻辑行 1:1 渲染不做 word wrap，行内超宽
-///   内容由水平滚动条（下边框 ←→/轨道/拖拽 + 水平滚轮）承接，溢出 5 行由
-///   垂直滚动条（右边框）承接；http(s) URL 行渲染层反终端自动链接
-///   （VS15 + 交替微差色，与 trackers 弹窗 URL 列同口径，不改缓冲与映射）；
-///   Alt+Enter（任何终端）/ Shift+Enter（kitty 协议终端）换行，
-///   Enter = 确认（与按钮 click 同义）；
-/// - 内容超出可视行/可视列时，滚动条由 ScrollablePanel 绘制在列表框/输入框
-///   右边框与下边框上（与任务列表 ScrollPanel 同构：同箭头/轨道/内边距几何，
-///   panel 层级，不占用内容列）；视口跟随为按需制：光标移动/树结构变化时拉回，
-///   滚动条/滚轮滚动后停留原处（光标停在末行也可自由上滚）。
 pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: DialogKind) {
     let is_add = kind == DialogKind::AddBt;
     let (title, dw, dh) = if is_add {
@@ -688,9 +649,6 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: Dia
     f.render_widget(block, dlg);
 
     app.popup_close_rect = draw_close_btn(f, app, dlg, w(title));
-    // 布局最低需求：Add = 顶 padding 1 + 2 字段行 + 1 列表行 + 并发/限速/代理/按顺序下载 5
-    // + trackers 框 7 + 按钮前空行 1 + 按钮 1 + 底 padding 1 + 边框 2（自留 20）；
-    // Modify = 顶 padding 1 + 1 任务名 + 其余同上（自留 19）。低于此值不渲染。
     let min_h = if is_add { 21 } else { 20 };
     if inner.width < 30 || inner.height < min_h {
         return;
@@ -728,12 +686,7 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: Dia
     let mut field_rects: Vec<Option<Rect>> = vec![None; nfocus];
     let mut field_wins: Vec<Option<FieldWin>> = vec![None; nfocus];
 
-    // ---------- 文件列表框（TreePanel 组件） ----------
-    // 顶 padding 1 行（§4.3 S2）：首行内容 = 内框 y+1。
-    // Add = padding + 种子 + 保存到 两字段行；Modify = padding + 任务名一行
     let list_y = if is_add { inner.y + 3 } else { inner.y + 2 };
-    // 可视行数：标准 7 行（Modify 6；限速字段加入后窗口同步 78×28/78×26）；
-    // 小终端按剩余高度收缩（Add 需 19 行自留，Modify 需 18）
     let list_rows = ((inner.height as usize).saturating_sub(if is_add { 20 } else { 19 }))
         .min(if is_add { 7 } else { 6 })
         .max(1);
@@ -745,8 +698,6 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: Dia
     };
     {
         let d = app.dialog.as_mut().unwrap();
-        // 视口跟随（按需）：光标移动/树结构变化时拉回一次；滚动条/滚轮滚动后
-        // 不强制回贴——否则光标停在末行时视口被钉死在底部，滚动条无法上滚
         if d.bt_follow {
             d.bt_scroll_follow(list_rows);
             d.bt_follow = false;
@@ -754,14 +705,6 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: Dia
         let max = d.bt_row_count().saturating_sub(list_rows.max(1));
         d.bt_scroll = d.bt_scroll.min(max);
     }
-    // 行数据快照（避免与 app 可变借用冲突）；修改对话框树行携带「下载进度」
-    // 列值（FR-02-03 v1.17/D109，20261208 两轮改判 D109③⑤ 同构）：文件行 =
-    // bt_progress_map 按路径取该文件真实落盘字节（done piece ∩ 文件字节范围）÷
-    // 文件大小；目录行 = 子树选中文件已下载合计 ÷ 子树选中文件 size 合计
-    // （D109⑤ 第二条 bug 指令改判 + qBittorrent recalculateProgress 口径：未选
-    // 文件剔出分子分母，选中全满目录 = 100%；分母 0 → 100% 空臂；size 列仍显
-    // 子树全部合计）；列值 = 磁盘态（对话框内勾选为待确认编辑态不影响）；添加
-    // 对话框无任务进度语义不渲染该列（progress = None）
     let (tree_rows, bt_cursor, bt_scroll, sel_cnt, sel_bytes) = {
         let d = app.dialog.as_ref().unwrap();
         let prog_map = if is_add {
@@ -827,7 +770,6 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: Dia
         (rows, d.bt_cursor, d.bt_scroll, sel, bytes)
     };
     let list_focused = focus == list_focus;
-    // 左上标题固定；动态统计移至 panel 右下角（底边框右侧）
     let tree_title = " 选择下载文件 ";
     let tree_caption = format!("已选 {} 个文件，共 {}", sel_cnt, fmt_size(sel_bytes));
     let tree = draw_tree_panel(
@@ -851,11 +793,9 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: Dia
     app.dlg_btfile_rects = tree.row_rects;
     field_rects[list_focus] = Some(box_rect);
 
-    // 右上标题：[全选] [全不选] 按钮（悬停高亮；点击作用于文件树）
-    // 显示宽：[全选] = 1+2+2+1 = 6；[全不选] = 1+2+2+2+1 = 8
     app.dlg_btbtn_rects.clear();
     {
-        let right = box_rect.x + box_rect.width.saturating_sub(1); // 右角列（┐）
+        let right = box_rect.x + box_rect.width.saturating_sub(1);
         let none_x = right.saturating_sub(8);
         let all_x = none_x.saturating_sub(1 + 6);
         for (txt, bx, bw, idx) in [
@@ -869,7 +809,6 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: Dia
                 height: 1,
             };
             let hot = hovered(app.pointer, r);
-            // 悬停 = 黄色加亮（不加下划线）
             let st = if hot {
                 Style::default().fg(YELLOW).add_modifier(Modifier::BOLD)
             } else if list_focused {
@@ -889,7 +828,6 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: Dia
         }
     }
 
-    // ---------- 字段行 ----------
     if is_add {
         field_rects[0] = Some(row_rect(inner.y + 1));
         field_wins[0] = bt_text_row(
@@ -964,7 +902,6 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: Dia
             row_rect(fields_y + 4),
         );
     } else {
-        // 任务名行（静态；顶 padding 1 行）
         let name_rect = Rect {
             x: inner.x + 2,
             y: inner.y + 1,
@@ -1033,9 +970,6 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: Dia
         );
     }
 
-    // ---------- trackers 多行输入框（可复用组件，无 wrap 模式） ----------
-    // 高度 7 = 边框 2 + 5 可视行：逻辑行 1:1 渲染不做 word wrap，行内超宽由
-    // 水平滚动条（下边框）承接，溢出 5 行由垂直滚动条（右边框）承接
     let trackers_rect = Rect {
         x: inner.x + 2,
         y: list_y + box_rect.height + 5,
@@ -1076,7 +1010,6 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: Dia
         }
     }
 
-    // ---------- 按钮行 ----------
     let btn_row = inner.y + inner.height - 2;
     let buttons: Vec<(&str, usize)> = if is_add {
         vec![("立即下载", 9), ("仅添加", 10), ("取消", 11)]
@@ -1110,7 +1043,6 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: Dia
         bx += bw + 2;
     }
 
-    // ---------- 代理下拉浮层 ----------
     if proxy_open {
         let items: Vec<String> = app.proxy_labels.clone();
         let pw = 26u16;

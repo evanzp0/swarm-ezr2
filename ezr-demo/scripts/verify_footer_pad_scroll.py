@@ -25,7 +25,7 @@ import pyte
 
 BIN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                    "target", "release", "ezr-tui-demo")
-COLS, ROWS = 110, 26  # 小高度：强制并发面板溢出（8 连接 > 可视数据行）
+COLS, ROWS = 110, 26
 
 screen = pyte.Screen(COLS, ROWS)
 stream = pyte.ByteStream(screen)
@@ -104,9 +104,8 @@ def main():
         lines = render()
         _ = lines
 
-        # ---------- A: footer 双行化（chips 恢复 + toast 保留，本轮修订） ----------
-        fr1 = ROWS - 3  # 页脚内容行 1（chips；总高 4：边框 2 + 内容 2）
-        fr2 = ROWS - 2  # 页脚内容行 2（toast）
+        fr1 = ROWS - 3
+        fr2 = ROWS - 2
         lines = render()
         left_border_x = find_in_row(fr1, "│")
         right_border_x = COLS - 1 - lines[fr1][::-1].index("│")
@@ -126,18 +125,15 @@ def main():
               find_in_row(fr2, "◆") is not None and find_in_row(fr1, "◆") is None,
               f"row2={lines[fr2]!r}")
 
-        # ---------- B 前置：定位并发连接面板（保持原口径） ----------
         title_y = next((y for y in range(ROWS) if find_in_row(y, "并发连接") is not None), None)
         check("B1 前置：找到并发连接面板", title_y is not None)
         data_top = data_bot = bottom_first = init_first = None
         if title_y is not None:
             bottom_y = next((y for y in range(title_y + 1, ROWS) if find_in_row(y, "╰") is not None), ROWS - 1)
-            data_top = title_y + 2          # 标题行 + 表头行之下
+            data_top = title_y + 2
             data_bot = bottom_y - 1
             panel_l = left_border_x
             panel_r = right_border_x
-            # 并发面板左列 = 标题行 ╭（右列 42% 起点列）；滚轮与切片都落在
-            # 本面板内（旧版用整行/全屏中点，滚轮落左列任务列表——修复）
             right_panel_l = find_in_row(title_y, "╭ 并发连接")
             if right_panel_l is None:
                 right_panel_l = panel_l
@@ -149,8 +145,6 @@ def main():
             check("B2 前置：面板初始无空白数据行", len(data_blank_rows(lines)) == 0,
                   f"blanks={data_blank_rows(lines)}")
 
-            # 面板首行判定只取首列序号（速度/累计值为实时模拟数据，
-            # 逐秒跳动不可比对；序号 = 连接池槽位号，稳定）
             def panel_first(ls):
                 m = re.match(r"\s*(\d+)",
                              ls[data_top][right_panel_l + 1: panel_r].strip())
@@ -160,7 +154,6 @@ def main():
             cx = (right_panel_l + 1 + panel_r) // 2
             cy = (data_top + data_bot) // 2
 
-            # 大量下滚（20 次 × 2 行 ≫ 连接总数，必然多次触底）
             for _ in range(20):
                 sgr_wheel(fd, cx, cy, down=True)
                 time.sleep(0.02)
@@ -174,7 +167,6 @@ def main():
                   bottom_first != init_first and bottom_first != "",
                   f"init={init_first!r} now={bottom_first!r}")
 
-            # 再追加 5 次下滚：必须保持满窗（到底即停）
             for _ in range(5):
                 sgr_wheel(fd, cx, cy, down=True)
                 time.sleep(0.02)
@@ -189,7 +181,6 @@ def main():
             )
             check("B6 数据行骨架稳定（无行时有时无）", same_shape)
 
-            # 上滚恢复
             for _ in range(20):
                 sgr_wheel(fd, cx, cy, down=False)
                 time.sleep(0.02)
@@ -199,7 +190,6 @@ def main():
             check("B7 上滚回顶：面板首行恢复初始连接", panel_first(lines6) == init_first,
                   f"now={panel_first(lines6)!r} expect={init_first!r}")
 
-        # ---------- A5-A7: chips 点击回归（命中矩形随双行 + 2 列 padding 平移） ----------
         hx = find_in_row(fr1, "帮助")
         check("A5 前置：footer 行 1 可见「帮助」chip", hx is not None)
         if hx is not None:
@@ -207,15 +197,13 @@ def main():
             time.sleep(0.8)
             read_all(fd, 0.6)
             lines2 = render()
-            # 帮助窗口出现 = 页脚行之外的区域出现「帮助」字样（页脚 chip 排除）
             opened = any(find_in_row(y, "帮助") is not None for y in range(0, ROWS - 5))
             check("A6 点击 H 打开帮助窗口", opened)
             if opened:
-                send(fd, b"q")  # 帮助窗口内 q = 关窗（不退出）
+                send(fd, b"q")
                 time.sleep(0.6)
                 read_all(fd, 0.5)
 
-        # ---------- A7: 点击 Q 退出（双行页脚命中矩形回归） ----------
         lines_now = render()
         qx = find_in_row(fr1, "退出")
         if qx is not None:

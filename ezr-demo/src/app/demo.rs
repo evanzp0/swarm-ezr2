@@ -20,8 +20,6 @@ pub(super) fn mk(
         let (conns, x) = make_chunk_conns(total, done, conns, piece, id as u64);
         (conns, x, Vec::new(), done.min(total))
     } else {
-        // HTTP 动态分段领用（FR-05-13/D99⑤）：恢复态（done>0）预推进 cursor
-        // 形成部分段形态；已完成（remain=0）→ 单段全绿快照、无连接。
         let (conns, segs) = make_http_leases(total, done, conns, id as u64, done > 0);
         let skip = if done > 0 { 1 } else { 0 };
         let prefill: u64 = segs
@@ -304,8 +302,6 @@ pub(super) fn demo_tasks() -> Vec<Task> {
 
     v[0].proxy = ProxyChoice::Named("办公网代理".to_string());
 
-    // 做种臂样例（FR-02-37 v1.3/D80④ 修订，操作者钦定）：真实做种形态——SEEDS 括号外 0
-    // （做种端只连下载者）、PEERS = 35 非种子直连，呈现「做种态 SEEDS=0 而 PEERS 有数」
     v[2].seeders = 0;
     v[2].tracker_seeds = Some(45);
     v[2].peers = 35;
@@ -332,7 +328,6 @@ pub(super) fn demo_tasks() -> Vec<Task> {
         value: "d14a028c2a3a2bc9476102bb288234c415a2b01f828ea62ac5b3e42f".to_string(),
     });
 
-    // 下载臂样例：peers = 连接非种子 peers 数（y1 直存，D80④ 修订；观测形态 8(14)/15(31) 不变）
     v[13].seeders = 8;
     v[13].tracker_seeds = Some(14);
     v[13].peers = 15;
@@ -379,8 +374,6 @@ pub(super) fn demo_tasks() -> Vec<Task> {
     v[6].post_process = true;
     v[11].post_process = true;
 
-    // BT 任务内部文件列表（demo：按任务名确定性伪生成，大小合计 = 任务总大小；
-    // 默认全选，保证 sum(selected) == total 与既有断言一致）
     {
         let (name, total) = (v[2].name.clone(), v[2].total);
         let mut files = pseudo_bt_files(&name, total);
