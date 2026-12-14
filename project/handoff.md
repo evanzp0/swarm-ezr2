@@ -1,70 +1,73 @@
 # 交接（handoff）
 
-> 流程：six-pack　当前节点：**six-pack/specifier（20261214 phase-03 裁决落实轮）——phase-03 v1.1 定稿（D123① 重设计 + D125 按 lt RC_1_2 源码核证 + D130④ 透明登记）+ 规格五修订两重写 + QA 五同步；规格就绪待批，产品端实现归下一 coder 轮**
-> 路径：specifier（20261210 遗留清理轮）✓ → coder ✓ → cleaner ✓ → architect ✓ → hardender ×3 ✓ → QA ×2 ✓（20261213-2 六角色链收官）→ specifier（20261214 phase-03 建档定稿，v1.0）✓ → **specifier（本轮，20261214 二轮裁决落实，v1.1）→ 待操作者裁决续启 coder**
-> 会话：specifier-20261214-phase03裁决落实（上游交接 = handoff.md 历史总账；操作者 chat 裁决原文：D121②（裸 40hex 补头后预填）使用当前设计 / D125 参考 qtorrent 源代码中的实现 / D130④（reject 未请求取宽容忽略）参考 qtorrent 源代码中的实现 / D131 使用当前设计 / D123① 重设计——命令窗口输入磁力链确认后关闭命令窗口弹出「获取元数据」窗口（可关闭，关闭后终止本次下载任务的创建），获取到元数据后弹出「添加 bt 下载任务窗口」（获取元数据没有创建下载任务，也不会有「下载中」状态），后面流程和界面同现有的 bt 下载，元数据窗口也要在 ezr-demo 中加一下）
-> 环境：stable 1.100.1（rustup 1.29.3 TUNA 装机沿袭）；APS 工具链 .tools/Acceptance-Pipeline-Specification + bb v1.13.231（.tools/bb-bin）就位（调用约定：cd 工具仓库 + 绝对路径 + 输出写 .work/tmp）；RAG 索引 260 文件（本轮增量 12 变更）。
+> 流程：six-pack　当前节点：**six-pack/coder（20261214-2 操作者 bug 轮）——元数据窗口进度条全宽 + 添加 BT 首行字段改名 url + 磁力预填口径固化（124P/0F + PTY 零新增）**
+> 路径：specifier（20261210 遗留清理轮）✓ → coder ✓ → cleaner ✓ → architect ✓ → hardender ×3 ✓ → QA ×2 ✓（20261213-2 六角色链收官）→ specifier（20261214 phase-03 建档 v1.0）✓ → specifier（v1.1 裁决落实）✓ → coder（20261214 phase-03 demo 同构，FR-03-14）✓ → **coder（本轮，20261214-2 操作者 bug 轮）**
+> 会话：coder-20261214-bug-round（上游交接 = handoff.md 历史总账 + 操作者 chat bug 指令三条：①获取元数据窗口进度条太短应与窗口长度相当并保留左右 padding；②添加 BT 任务窗口第一行字段 title「种子」→「url」；③magnet 添加的 BT 任务经元数据就绪转后首行值应保持 magnet 原文而非 .torrent 路径）
+> 环境：stable 1.100.1（rustup 1.29.3，rsproxy.cn 镜像；cargo 经 $HOME/.cargo/bin）；pyte 0.8.2（PTY 脚本依赖）；产品端 project/ezr/** 两轮累计零改动。
 
 ## 一、产物历史完成情况
 
 ### 项目与需求
-- ezr：Rust TUI 下载器（HTTP 动态分段引擎 MDM 移植 + BT 引擎 + TUI）。需求权威 = `mission.md`（**v1.75**）+ `mission/phase-01.md` + `phase-02.md` + **`phase-03.md`（v1.1 裁决落实定稿）** + `phase-05.md`；ezr 不做旧版本兼容（操作者钦定沿袭）。
-- ezr-demo：仓内 TUI 界面演示原型（镜像参照物）。20261213 裁决「demo 永久豁免」由操作者 20261214 显式指令对指定面解除（trackers 窗口/并发 panel 旗标/帮助/docs/**获取元数据窗口**，FR-03-14④⑦），其余 demo 面豁免维持。
-- 前轮链条：specifier → coder → cleaner → architect → hardender（20261209）→ QA 全绿（20261210）→ 20261210-11 遗留清理轮五连 → hardender（20261211 六文件消费面）→ hardender（20261212 mouse + 软 Gherkin 收口）→ hardender（20261212-2 收官）→ QA（20261213 终验遗留清理）→ QA（20261213-2 demo 清理裁决）→ 链收官 → specifier（20261214 phase-03 建档 v1.0）→ **specifier（本轮 v1.1 裁决落实）**。
+- ezr：Rust TUI 下载器（HTTP 动态分段引擎 MDM 移植 + BT 引擎 + TUI）。需求权威 = `mission.md`（**v1.75**）+ `mission/phase-01.md` + `phase-02.md` + **`phase-03.md`（v1.1 裁决落实定稿）** + `phase-04.md` + `phase-05.md`；ezr 不做旧版本兼容（操作者钦定沿袭）。
+- ezr-demo：仓内 TUI 界面演示原型（镜像参照物）。20261213「demo 永久豁免」裁决由操作者 20261214 显式指令对指定面解除（trackers 窗口/并发 panel 旗标/帮助/docs/获取元数据窗口，FR-03-14①–④⑦），其余 demo 面豁免维持。
+- 前轮链条：specifier → coder → cleaner → architect → hardender（20261209）→ QA 全绿（20261210）→ 20261210-11 遗留清理轮五连 → hardender（20261211/12/12-2）→ QA（20261213 终验 + 20261213-2 demo 清理裁决）→ 链收官 → specifier（20261214 phase-03 建档 v1.0 + v1.1）→ coder（20261214 FR-03-14 demo 同构）。
 
 ### 产物总账
 | 节点 | 产物 | 完成情况 | 验证状态 |
 |---|---|---|---|
-| （历轮至 20261213-2） | phase-01/02/05 规格三层 + 产品端全量实现 + MDM 引擎移植 + 加固测试族 + demo 注释清零 | 已交付（历轮 handoff 归档） | bin 1619P + g_live 1183P + CRAP 103 + CPD 261 + e2e 286P/0F/10S + demo 107P/0F（历轮归档） |
-| specifier（20261214 v1.0 建档） | phase-03 v1.0（FR-03-01–14 + D120–D133）+ mission.md v1.74 + features 五新建八修订 + qa 五新建七同步 + notes 实例二 | 已交付（上轮 handoff 归档 + tarball） | APS 13/13 退出码 0；qBt trackerlistmodel.cpp + BEP 原文核证 |
-| **specifier（本轮，20261214 v1.1 裁决落实）** | **`mission/phase-03.md` v1.1**（v1.1 头注 + FR-03-01/02/03 重写 + FR-03-04②④⑤⑥⑦⑧/08②/14④ 修订 + 验收 1 重写 + D122/D123/D124/D125 重写 + D121⑥/D121②/D130④/D131 注记 + **D134 新增**）+ **mission.md v1.75**（标题版本 + v1.75 注记 + 分期索引 phase-03 行）+ **features/17-magnet-task 七场景重构**（01 分流臂 → 元数据窗口 / 02 获取元数据窗口 / 03 BT 对话框磁力确认 / 04 会话端到端 / 05 进度与无 peer 稳态 / 06 持久化与全交互做种联动 / 07 ezr-demo 演示臂新建）+ **features/06/07/14/16 修订**（06 修订注重写 + 描述元数据窗口去向 / 07 场景 07 重写为磁力确认对话框 + 头注 / 14 头注参数族 α=5 短超时 1s 主超时 15s bootstrap×1 + 场景 02 超时行 + 场景 03 α 行 / 16 头注 + 场景 04 reject 行注记）+ **qa 五同步**（17-magnet-task-qa 重写 QA-MG-01–07 / 14-dht-qa 头注 + QA-DH-02 超时判据 / 06-cmd-window-qa 头注 + QA-CW-02 注 / 07-add-bt-qa 复活注 + QA-AB-07 / 16-bep10-fast-qa 头注 + QA-EF-04⑤） | 已交付 | APS parser+dry 本轮触碰 5 份 **5/5 退出码 0**（findings = possible-synonym/near-duplicate/placeholder-variant 建议类，与既有语料同水平）；**lt RC_1_2 五文件源码核证**（锚点见 phase-03.md D125 依据列）；产品面 git 零改动 |
+| （历轮至 20261214） | phase-01/02/05 规格三层 + 产品端全量实现 + MDM 引擎移植 + 加固测试族 + FR-03-14 demo 六面同构 | 已交付（历轮 handoff 归档） | demo 123P/0F + clippy 0 + fmt 干净 + PTY 八脚本基线名单级零新增（历轮归档） |
+| specifier（20261214 v1.0 + v1.1） | phase-03 v1.1（FR-03-01–14 + D120–D134）+ mission.md v1.75 + features 五新建八修订 | 已交付（历轮 handoff 归档） | APS 13/13 + 5/5 退出码 0 |
+| coder（20261214） | FR-03-14 ezr-demo 六面同构（trackers sticky 三行/旗标池 18/帮助 87 行/元数据窗口 64×9 全链/docs §6.14/守卫 107→123P） | 已交付（历轮 handoff 归档） | 123P/0F；PTY 基线对照零新增 |
+| **coder（本轮，20261214-2）** | **操作者 bug 轮三面修复**：①**元数据窗口进度条全宽**（`META_BAR_W=40` 定宽退役，bar_w = content_w = 内框 62 − 左右各 2 列 S2 padding = **58 列**，`█`/`░` 同宽贯通；操作者 bug 轮钦定「与窗口长度相当、保留左右 padding」）；②**添加 BT 首行字段 title「种子」→「url」**（dialogs.rs bt_text_row label；焦点 0/值预填/标签 pad 7 列 + `> ` 同构不变；空值 toast 口径不变；帮助窗「字段焦点循环」文案同步 url·目录·列表·并发·限速·代理·trackers·按钮）；③**磁力预填口径固化**（现状核查 = `open_add_bt_dialog_from_magnet` 已 `torrent: with_value(magnet)` + 只读锁，确认建任务任务 url = 磁力原文——现状已满足操作者要求，本轮以渲染级守卫测试固化并登记口径）；连带同步：旧断言消息「种子行」→「url 行/磁力行」按域改判（元数据窗口两行 wrap 行 = 磁力行、BT 对话框首行 = url 行）、docs 头部 v1.73 修订条目 + §6.9（磁力来源态①/打开预填/布局示例/焦点表/焦点循环/确认臂）+ §6.11 磁力臂与 .torrent 臂预填口径 + §6.14 进度条全宽登记 + §4.2.6 实例表 + §7.3 交互表 + verify_phase2_ui.py B-TP 断言改判（种子→url，切片 [2:6]→[2:5] 按显示宽重算，注明操作者 bug 轮依据） | 已交付 | cargo test **124P/0F**（123→+1 新增磁力就绪转渲染守卫 + 元数据窗口测试扩全宽断言）；cargo fmt --check 干净；cargo clippy --all-targets **0 警告**；PTY verify_phase2_ui 复跑失败名单与沿袭基线一致（仅 C1×2，零新增）且 B-TP url 断言 PASS；verify_trackers_popup 复跑仅沿袭 T0/T3（T1/T2 全绿零波及）；前台冒烟 9/9（见验证证据） |
 
 ### 遗留受限项（当前有效）
-- **沿袭登记（非待办、非本轮域）**：ezr-proxy handle_socks5 写误臂 4 行（cov 地板 0.962）；QA-BE 族 7 项 S（沿袭登记）；QA-01-01 偶发时序 flake（协议在案）；`resume_download_shows_active_blocks_and_four_states` 插桩负载 flake；`mutation::mut_norange_first_range_200_answer_emits_toast_then_fallback_completes` 负载假红（hardender 域沿袭）。
-- **本轮新增登记（待批项，见下）**：①D125⑥ announce 周期 10 分钟——lt torrent.cpp DHT announce 周期源码级核证未完成（本轮 web 取证配额耗尽，torrent.cpp 全文超出抓取通道截断上限），维持既有口径（BEP 5 生态通行节拍）登记**可回退待补证**；②D130④ reject 未请求 = 忽略 + 警告——lt peer_connection.cpp 源码级核证同因未完成，宽容裁定维持登记**可回退待补证**（BEP 6 原文 SHOULD close 口径不变）；上述两项非歧义（行为口径已定且可验收），仅核证依据待补，coder 可按现行口径实现、下轮 specifier 可 web 补证后裁决翻转（规格注记级改动）。
-- 本轮无 blocked 事项；两项待补证已在答复操作者 CHAT 中详细说明。
+- **沿袭登记（非待办、非本轮域）**：ezr-proxy handle_socks5 写误臂 4 行（cov 地板 0.962）；QA-BE 族 7 项 S；QA-01-01 偶发时序 flake；`resume_download_shows_active_blocks_and_four_states` 插桩负载 flake；`mutation::mut_norange...` 负载假红；specifier 轮 D125⑥（announce 10 分钟）与 D130④（reject 宽容）两项 lt 源码级补证待 web 配额恢复（规格注记级，非实现阻塞）。
+- **PTY verify 家族环境沿袭失败（基线名单级核对一致，历轮沿袭，按 20261110「不修」沿袭）**：verify_ezr 19 项（N/O/P 场景族：掩码 IP 列提取读到序号列、B 断开/递补时序——两次连跑名单逐项一致 = 确定性环境失败）、verify_trackers_popup T0（弹窗标题检测）+T3（修改对话框打开）、verify_phase2_ui C1×2（标题/几何）、verify_v172 A3/A4/B3（Cookies 盒行数与视口跟随）、verify_size_move 还原 A/B×3（页签计数时序）、check_popup_integrity 2 项（添加框/下拉边框穿透）、verify_scrollbar_universal 脚本 TypeError（None 坐标）。**本轮两脚本复跑（phase2_ui/trackers_popup）失败名单与该沿袭基线逐项一致，零新增**；收敛需操作者另开专项裁决（20261110 裁决域）。
+- pyte 依赖脚本需 `pip install pyte`；本沙箱已装 0.8.2。cargo 不在默认 PATH，经 `$HOME/.cargo/bin/cargo` 调用（rustup 装于用户主目录）。
+- 本轮无 blocked 事项。
 
 ### 实现定义值登记（累计覆盖为最新全量）
-- **D44–D119 沿袭全部有效**；**D120–D133 v1.0 登记**（本轮 D121②⑥/D122/D123/D124/D125/D130④/D131 修订或重写）；**D134 本轮新增**（磁力元数据窗口与确认链微口径：会话判重/模态/种子行只读/无超时/会话四源参与/就绪焦点流/toast 统一/64×9 几何）。全部见 phase-03.md v1.1 §3 全表。
+- **产品侧 D44–D134 沿袭全部有效**（全表见 `mission/phase-03.md` v1.1 §3）。
+- **demo 侧实现定义值（演示口径，登记备 QA/下游对账）**：①sticky 三行演示计数 DHT 4/12、PeX 2/8、LSD 1/3（FR-03-14① 常量 `TRACKERS_STICKY_ROWS`）；②元数据演示时间轴 = 0–1.5s 无 peer 稳态 → peer 3 个 + 每 1.2s 收一片（1/4→4/4）→ 5.1s 就绪转（`META_PEER_AT/META_PIECE_EVERY/META_READY_AT`）；③磁力任务演示名池 5 条（`magnet_meta_name`，btih 确定性哈希取模）；④元数据窗口布局 = 内框 62×7：磁力行 2 行（y+1/2）+ 状态行（y+3）+ **进度条 = 内容行全宽 58 列（y+4；v1.73 操作者 bug 轮全宽改判，原 40 列定宽退役；filled = ⌊58×k/n⌋）** + 提示行（y+5）+ [ 取消 ] 行（y+6，内框末行）；⑤**添加 BT 首行字段 title = url（v1.73；焦点 0、标签 pad 7 列 + `> `，值 = 来源预填：.torrent 臂 = 输入路径、磁力臂 = magnet 原文只读锁；空值 toast `⚠ 请输入种子文件路径` 不变）**。
 
 ## 二、当前产出情况
 
-### 本会话产物清单
-1. **mission/phase-03.md v1.1 裁决落实定稿**（本轮主体产物）：头注补 v1.1 裁决落实注记（四项裁决逐条落实 + 两项待补证透明登记）；FR-03-01 重写（magnet 臂/裸 40hex 臂去向 = 「获取元数据」窗口、判重扩会话域）；FR-03-02 重写为「磁力确认对话框（元数据就绪后）」（种子行只读/真实文件树/确认链照常/toast 统一 .torrent 口径/取消丢弃/手输磁力 toast 臂——原文件树占位/磁力豁免/btih 失败 toast 臂退役）；FR-03-03 重写为「磁力元数据获取会话与任务端到端」（会话非注册表任务/四源会话级/就绪转对话框焦点流/确认建任务即就绪态/无超时持续重试/会话终止面不持久化——原任务内元数据阶段全链退役）；FR-03-04 ②④⑤⑥⑦⑧ 按核证更新（bootstrap 仅启动一次/路由表维护 tick 5s + 自刷新 10 分钟/短超时 1s 主超时 15s 不重发/α=5/announce 10 分钟待补证/限频 5 pkt/s 封禁 300s + 出站 8 KB/s）；FR-03-08② 会话参与 LSD 宣告；FR-03-14④ 获取元数据窗口 demo 同构 + ⑦豁免解除面扩元数据窗口；验收期望 1 重写（新链路）。
-2. **D 表 v1.1**：D122/D123/D124/D125 全量重写（确认对话框参数/元数据窗口显示与会话不建任务/持久化=会话不落盘+任务 .torrent 同构/DHT 引擎参数 lt RC_1_2 逐项核证含锚点）；D121②（补头预填面更新 + 二轮维持）⑥（会话域判重）、D130④（宽容维持 + 待补证）、D131（二轮维持）行内注记；**D134 新增**（磁力元数据窗口与确认链微口径八条）；§3 表头扩 D120–D134。
-3. **mission.md v1.75**：标题版本号 + v1.75 裁决落实注记（裁决原文收录 + 落实要点 + 规格面清单）+ §6 分期索引 phase-03 行改 v1.1 主题行。
-4. **features/17-magnet-task 七场景重构**：场景 01 分流臂（magnet/裸 40hex → 元数据窗口 + 会话判重）；场景 02 获取元数据窗口（64×9 模态/种子行只读 wrap/状态行/进度条/提示行/[ 取消 ]/三通道关闭终止/会话无痕/就绪焦点流）；场景 03 BT 对话框磁力确认（种子行只读/真实树全选/tr 预填/确认 toast .torrent 口径/仅添加无元数据臂/取消丢弃/判重）；场景 04 会话端到端（四源 + 会话连接不进 panel 计数/ut_metadata 分片/SHA-1/reject/坏 data）；场景 05 进度与无 peer 稳态（未发现 peer 持续重试中/无超时/关闭唯一退出）；场景 06 持久化与全交互做种联动（会话不持久化/任务恢复不重拉/注册表 magnet+btih+info b64/三态全交互/做种侧）；场景 07 ezr-demo 演示臂新建（FR-03-14④）；头注释块与 Feature 描述全量更新。
-5. **features/06-cmd-window 修订注 + 描述**：磁力臂去向改元数据窗口（原「BT 对话框预填原文」形态退役注记）、判重会话域注记；场景 02/07/08 正文判据不变（帮助文案与错误臂口径未变）。
-6. **features/07-add-bt 头注 + 场景 07 重写**：磁力确认对话框（元数据就绪后）——种子行只读/真实树/确认 toast 统一/取消臂/判重；场景清单行同步；Examples 保留双样例（含 tr= 编码形态）。
-7. **features/14-dht 头注参数族 + 场景修订**：α=5/短超时 1s + 主超时 15s 不重发/bootstrap×1/限频与出站参数/token 轮换/自刷新 10 分钟注记（v1.1 退役口径声明）；场景 02 超时 Examples 行改判、场景 03 α 行改判。
-8. **features/16-bep10-fast 头注 + 场景 04 行注记**：reject 未请求宽容裁定维持 + lt 补证 pending 登记。
-9. **qa 五份同步**：17-magnet-task-qa 重写（QA-MG-01–07 新用例面 + 环境前置会话无痕/窗口显示面对账口径 + QA-AB-07 合并口径 QA-MG-02/03）；14-dht-qa（头注行为口径 v1.1 + QA-DH-02 超时判据单事务单帧）；06-cmd-window-qa（头注 v1.1 重定向注 + QA-CW-02 注）；07-add-bt-qa（复活注 v1.1 + QA-AB-07 行改 QA-MG-02/03 承接）；16-bep10-fast-qa（头注 + 行为口径 + QA-EF-04⑤ 注记）。
-10. **未改动**：产品源码 project/ezr/**、ezr-demo/**、qa/runners/** 零改动（git 核证）；15-pex-lsd/18-trackers-discovery/01-config-template/01-persistence-config/09/04/01-tui-display/11 等其余规格零改动（磁力会话对其判据面无触碰——LSD 会话参与已由 FR-03-08② phase-03 层承载，15-pex-lsd.feature 场景正文无「元数据阶段」措辞）。
+### 本会话产物清单（git 增量变更面全部位于 ezr-demo/** 与 project/notes、handoff）
+1. `ezr-demo/src/ui/meta.rs`：`META_BAR_W` 常量删除；`let bar_w = content_w;`（进度条 = 内容行全宽，58 列 @64×9 默认窗口）。
+2. `ezr-demo/src/ui/dialogs.rs`：添加 BT 对话框首行 `bt_text_row` label `"种子"` → `"url"`（仅 is_add 分支；修改对话框无此字段）。
+3. `ezr-demo/src/ui/popups.rs`：help_lines「字段焦点循环（种子·…）」→「（url·目录·列表·并发·限速·代理·trackers·按钮）」（行数不变，87 行口径维持）。
+4. `ezr-demo/src/app/cmd.rs`：四条断言消息按新口径改判（磁力行预填/url 行只读锁/只读锁不改写 url 行/url 行预填输入路径）。
+5. `ezr-demo/src/ui/mod.rs`：ui_phase3_tests 新增 `render_meta_only` 定向渲染助手 + `magnet_ready_transition_prefills_url_row_with_magnet` 守卫（就绪转后全屏渲染断言 `url    > magnet:?xt=urn:btih:…` 前缀）；`metadata_window_renders_product_shape_with_demo_values` 扩全宽断言（空轨 `░==58` + 2/4 态 `█==29 && █+░==58`）；两条消息改判（磁力行 = magnet 原文只读/磁力来源 url 行只读）。
+6. `ezr-demo/scripts/verify_phase2_ui.py`：B-TP 断言改判（检查名与期望 `种子`→`url`、切片 `[inner_x+2:inner_x+6]`→`[inner_x+2:inner_x+5]`）+ 头注注明操作者 bug 轮 20261214 依据。
+7. `ezr-demo/docs/ezr-demo UI界面及交互设计规范.md`：头部 **v1.73 修订条目**（三 bug 面全登记）+ §6.9 六处（磁力来源态① url 行预填口径/打开预填/布局示例 `url    >`/焦点表 `0 url`/焦点循环/确认臂 url 来源为空）+ §6.11 两处（.torrent 臂「预填 url 行 = 输入路径」/磁力臂「磁力行 = magnet 原文」×2）+ §6.14 两处（布局「磁力行」/状态行与进度「宽度 = 内容行全宽 58 列」）+ §4.2.6 实例表（url 行只读锁 + v1.73 改名注记）+ §7.3 交互表（磁力行只读）；全文「种子行」旧口径清零（rg 复核零命中）。
+8. `project/notes/testing.md`：本轮四条经验沉淀（字段改名轮同步四面/磁力行与 url 行术语分域/冒烟轮询取样协议/定向渲染断言进度条几何）。
+9. `project/handoff.md`：本文件（整理重写）。
+10. **未改动**：`project/ezr/**`（产品端零字节改动）；`.work/tmp/smoke_bug_round.py` 为本轮冒烟脚本（会话级临时件，complete 清理）。
 
 ### 验证证据
 | 验证项 | 结果 | 命令（cwd = swarm 根，可复现） |
 |---|---|---|
-| APS 解析 + dry 校验 | 本轮触碰 5 份 **5/5 退出码 0**（findings 全建议类：17=20/06=29/07=95/14=16/16=24，possible-synonym/near-duplicate/placeholder-variant 与既有语料同水平——07-add-bt 95 与上轮 38/71 同类） | `(cd .tools/Acceptance-Pipeline-Specification && PATH=$W/.tools/bb-bin:$PATH bb gherkin-parser $W/project/features/<f>.feature $W/.work/tmp/<f>.json && bb gherkin-ir-dry-checker $W/.work/tmp/<f>.json $W/.work/tmp/<f>-dry.json)` ×5 |
-| lt 源码核证锚点 | RC_1_2 五文件 web 抓取取证：dht_settings.hpp（search_branching=5/max_fail_count=20/block_ratelimit=5/block_timeout=5*60/upload_rate_limit=8000/service_port=0/enforce_node_id=false/sample_infohashes_interval=21600）、rpc_manager.cpp（short_timeout=1/timeout=15/不重发/tick 调度）、traversal_algorithm.cpp（branch_factor=setting、短超时放开槽位）、node.cpp（bucket literal 8/自刷新 minutes(10)）、dht_tracker.cpp（tick seconds(5)/key_refresh minutes(5)/bootstrap start()×1） | raw.githubusercontent.com/arvidn/libtorrent/RC_1_2/... （锚点逐条登记 phase-03.md D125 依据列） |
-| 工作区边界 | `git status --short` 修改/新增 = 30 文件（两轮 specifier 累计，本轮触碰 06/07/14/16/17 + qa 17/06/07/14/16 + mission.md + mission/phase-03.md + handoff）；**project/ezr、ezr-demo、qa/runners 零改动（rg 过滤 = 0 行）** | `git status --short` |
-| RAG 索引 | 增量刷新 260 文件（12 变更 27 新分块） | `bin/rag/rag index project` |
+| 单元测试 | **124P / 0F**（基线 123 → +1） | `(cd ezr-demo && ~/.cargo/bin/cargo test)` |
+| clippy | --all-targets 0 警告 | `(cd ezr-demo && ~/.cargo/bin/cargo clippy --all-targets)` |
+| rustfmt | --check 干净 | `(cd ezr-demo && ~/.cargo/bin/cargo fmt --check)` |
+| PTY 改判面复跑 | verify_phase2_ui：B 段全过含 **B-TP url 断言 PASS**，失败仅沿袭 C1×2（名单与基线一致零新增）；verify_trackers_popup：T1/T2 全绿零波及，失败仅沿袭 T0/T3 | `(cd ezr-demo && cargo build --release && python3 scripts/verify_phase2_ui.py && python3 scripts/verify_trackers_popup.py)` |
+| 前台冒烟（PTY 驱动，轮询锚定取样） | **9/9**：元数据窗口打开 → 无 peer 态进度条 `░=58`（全宽 0 填充）→ 轮询至 2/4 分片态 `█=29 ░=29`（全宽 29 填充）→ 就绪转「添加任务：BT」→ 首行 `url    > magnet:?xt=urn:btih:9f86…`（值 = magnet 原文）→ 旧「种子 >」标签零命中 → Esc 关闭终止不建任务 | `(cd ezr-demo && python3 ../.work/tmp/smoke_bug_round.py)` |
+| 残留复核 | docs/src/scripts 旧口径「种子行/种子·/（种子/」rg 零命中 | `rg -n "种子行|种子·|（种子/" ezr-demo/docs ezr-demo/src ezr-demo/scripts` |
+| 工作区边界 | git 变更全部位于 ezr-demo/**、project/notes/**、project/handoff.md；`project/ezr/**` 零改动 | `git status --short` |
 
 ### 对账口径
-- **变更面**：本轮 = 规格/需求文档层 12 文件（phase-03.md、mission.md、features×5、qa×5、handoff）；产品面零字节改动（specifier 角色职责边界）。
-- **帮助行数链**：82 → 86（v1.0 轮）本轮不变（元数据窗口不进帮助组——模态浮层族与错误窗口同待遇，D134 无帮助条款）；模板键数 41 不变；错误窗口 D56 消息臂四臂不变。
-- **窗口几何族**：错误窗口 66×7 / 元数据窗口 **64×9**（本轮新增）/ 添加对话框 78×29——浮层族并列登记 D134⑧。
-- **场景/用例数链**：17-magnet-task 6 场景 → **7**（07 demo 臂新建补齐 FR-03-14⑥ 上轮登记位）；QA-MG 6 用例 → **7**。
-- **退役清单（v1.0 → v1.1，ezr 不做旧版本兼容零保留）**：文件树占位行 `（元数据待获取——确认后自动获取）`、「至少选一」磁力豁免、`✓ 任务已添加: <显示名>` toast、`⚠ 无效的磁力链` 对话框 toast 臂、仅添加「空格后开始元数据获取」臂、任务明细行 `元数据 k/n` 项、元数据「下载中」徽标复用、D124 dn 独立字段、D125 α=3/5s×2 重发/桶刷新 15 分钟/引导 60s 重试。
+- **测试计数链**：demo 单测 123P（FR-03-14 轮基线）→ **124P**（+1：`magnet_ready_transition_prefills_url_row_with_magnet` 新增；`metadata_window_renders_product_shape_with_demo_values` 为断言扩入不增数）；无跳删。
+- **帮助行数链**：87 行不变（「字段焦点循环」为行内文案改判不增行）。
+- **进度条宽度链**：40 列定宽 → **58 列内容全宽**（内框 62 − 左右各 2 列 S2 padding；操作者 bug 轮钦定；`filled = ⌊58×k/n⌋`，2/4 → 29 已双向实证）。
+- **PTY 失败账**：本轮新增 0；两复跑脚本失败名单与沿袭基线逐项一致。
+- **退役清单（demo 面，ezr 不做旧版本兼容零保留）**：`META_BAR_W=40` 定宽口径、添加 BT 首行「种子」字段 title、帮助窗「字段焦点循环（种子·…）」文案、docs 旧「种子行」混合称谓（元数据窗口行统一「磁力行」、BT 对话框首行统一「url 行」）。
 
 ### 待办与待批（未决项）
-- **phase-03 v1.1 规格整体就绪待批**（本角色法定闸门）：无异议即按现行口径交 coder 实现。可回退项提示（全部规格注记级）：①D125⑥ announce 10 分钟（lt torrent.cpp 核证待补——web 配额耗尽）；②D130④ reject 未请求宽容裁定（lt peer_connection.cpp 核证待补——同因）；③D125③ extended_routing_table 首桶扩容不采纳（内部容量策略裁定）；④D125⑪ 30s 重查轮/⑫BEP 51 采样 15 分钟（ezr 自定义项）；⑤D134 元数据窗口微口径八条（64×9 几何/模态/种子行只读/会话判重/无超时等——操作者可对任一条回退）。
-- **产品端实现与 ezr-demo 同构落地归下一 coder 轮**（规格 v1.1 已齐备；coder 依 features/17 v1.1 七场景 + 06/07/14/16 修订面开工）；新 fixture（mini_dht_node/mini_pex_peer/mini_lsd_member/mini_ext_peer）实现归 QA 轮（行为规格登记于各 QA 套件环境前置；mini_dht_node 需含超时静默模式对账「单事务单帧」）。
-- 无 blocked；上节两项待补证非实现阻塞（行为口径已定）。
+- 无 blocked、无待批。三处 bug 面均按操作者指令落地；进度条全宽（58 列）与 url 字段名如操作者有异议可回退（均为单点常量/字符串级）。
+- 提示（非本轮域）：phase-03 产品端实现（FR-03-01–13，project/ezr/**）与四个新 QA fixture 仍未开工——归后续 coder 轮全量实现；PTY verify 家族沿袭失败清单收敛仍属操作者裁决域（20261110「不修」沿袭，建议另开专项轮）。
 
 ### 移交建议
-- 下一步运行 **six-pack/coder**（以本 handoff 为上游交接内容）：phase-03 全量实现——规格依据 = `mission/phase-03.md` v1.1 + features/17（七场景）+ 06/07/14/16 修订面 + 18-trackers-discovery/15-pex-lsd/01-config-template/01-persistence-config（v1.0 轮产出未变面）；建议实现顺序 = FR-03-01/02（命令窗口磁力臂 + 元数据窗口 UI 层）→ FR-03-09（BEP 10 框架）→ FR-03-03（元数据会话端到端）→ FR-03-04/05/06（DHT 族，D125 按 lt 参数）→ FR-03-07/08（PeX/LSD）→ FR-03-10（Fast）→ FR-03-11/12/13（config/窗口/旗标）→ FR-03-14（demo 同构含元数据窗口演示臂）；ezr 不做旧版本兼容。
-- coder 完成后按链流转：cleaner → architect → hardender → QA（QA 需先实现四个新 fixture，行为规格在各 QA 套件环境前置；QA-MG-05 30s 重试轮与 QA-DH-02 单事务单帧需 fixture 计时对账能力）。
-- 下轮 specifier（可选）：web 取证配额恢复后补证 D125⑥（lt torrent.cpp dht_announce 周期）与 D130④（lt peer_connection.cpp incoming_reject 行为），按核证结果维持或翻转（翻转成本 = 规格/feature/qa 注记级）。
-- 环境重建口径沿 handoff 头部；APS 调用约定（cd 工具仓库 + 绝对路径 + 输出 .work/tmp）已验证。
+- 下一步建议按链运行 **six-pack/cleaner**（对 ezr-demo 本轮触碰面做 CRAP/DRY 审查；demo 955 豁免裁决照旧约束清理范围）→ architect → QA；或操作者直接指定后续轮次（如产品端 phase-03 实现，规格依据 = `mission/phase-03.md` v1.1 + features/17 七场景 + 06/07/14/16/18/15 修订面）。
+- 若续跑产品端实现：建议顺序沿 specifier 轮移交建议（FR-03-01/02 → FR-03-09 → FR-03-03 → FR-03-04/05/06 → FR-03-07/08 → FR-03-10 → FR-03-11/12/13 → FR-03-14 已完成）。
 
-By specifier.
+By coder.

@@ -193,7 +193,10 @@ pub(crate) fn draw_conns(f: &mut Frame, app: &mut App, area: Rect) {
                         .bg(bg),
                 ),
                 Span::styled(" ", Style::default().bg(bg)),
-                Span::styled(pad_right(&c.flags, 4), Style::default().fg(DIM).bg(bg)),
+                Span::styled(
+                    pad_right(&truncate(&c.flags, 4), 4),
+                    Style::default().fg(DIM).bg(bg),
+                ),
                 Span::styled(" ", Style::default().bg(bg)),
                 cell(
                     if dl_on {

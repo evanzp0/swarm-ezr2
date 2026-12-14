@@ -397,5 +397,20 @@ pub(super) fn demo_tasks() -> Vec<Task> {
         value: "d41d8cd98f00b204e9800998ecf8427e".to_string(),
     });
 
+    {
+        let bt_dl = &mut v[13];
+        if bt_dl.connections.len() >= 6 {
+            bt_dl.connections[0].flags = "DH".to_string();
+            bt_dl.connections[1].flags = "X".to_string();
+            bt_dl.connections[2].flags = "H".to_string();
+            bt_dl.connections[3].flags = "L".to_string();
+            bt_dl.connections[4].flags = "DUOXHL".to_string();
+            bt_dl.connections[5].flags = "DUOIXHL".to_string();
+        }
+    }
+    if !v[2].connections.is_empty() {
+        v[2].connections[0].flags = "UX".to_string();
+    }
+
     v
 }

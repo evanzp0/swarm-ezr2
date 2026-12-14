@@ -607,6 +607,7 @@ impl App {
             task_name: String::new(),
             task_id: None,
             torrent: TextInput::new(),
+            torrent_lock: false,
             bt_tree: Vec::new(),
             bt_cursor: 0,
             bt_scroll: 0,
@@ -644,12 +645,60 @@ impl App {
             task_name: String::new(),
             task_id: None,
             torrent: TextInput::with_value(source),
+            torrent_lock: false,
             bt_tree: bt_build_tree(&pseudo_bt_files(&name, total)),
             bt_cursor: 0,
             bt_scroll: 0,
             bt_follow: true,
             bt_prog_files: Vec::new(),
             trackers: MultiLineBuf::new(),
+            cookies: MultiLineBuf::new(),
+        });
+    }
+
+    pub fn open_add_bt_dialog_from_magnet(
+        &mut self,
+        magnet: &str,
+        btih: &str,
+        trackers: &[String],
+    ) {
+        let name = magnet_meta_name(btih);
+        let total = pseudo_total(&name);
+        self.dialog_pos = None;
+        self.dialog_drag = None;
+        self.dialog_drag_moved = false;
+        self.dialog = Some(Dialog {
+            kind: DialogKind::AddBt,
+            url: TextInput::new(),
+            dir: TextInput::with_value("/srv/downloads"),
+            conns: TextInput::with_value(default_conns(Protocol::Bt).to_string()),
+            conns_edited: false,
+            down_limit: TextInput::with_value(format_speed_limit(TASK_LIMIT_DEFAULTS.0)),
+            up_limit: TextInput::with_value(format_speed_limit(TASK_LIMIT_DEFAULTS.1)),
+            down_prefill: TASK_LIMIT_DEFAULTS.0,
+            up_prefill: TASK_LIMIT_DEFAULTS.1,
+            ck_type: CK_NONE,
+            ck_value: TextInput::new(),
+            ck_open: false,
+            ck_sel: CK_NONE,
+            proxy_sel: self.default_proxy_sel,
+            proxy_open: false,
+            sequential: false,
+            focus: 0,
+            task_name: String::new(),
+            task_id: None,
+            torrent: TextInput::with_value(magnet),
+            torrent_lock: true,
+            bt_tree: bt_build_tree(&pseudo_bt_files(&name, total)),
+            bt_cursor: 0,
+            bt_scroll: 0,
+            bt_follow: true,
+            bt_prog_files: Vec::new(),
+            trackers: {
+                let mut tr = MultiLineBuf::new();
+                tr.set_text(&trackers.join("\n"));
+                tr
+            },
             cookies: MultiLineBuf::new(),
         });
     }
@@ -719,6 +768,7 @@ impl App {
             task_name: name,
             task_id: Some(id),
             torrent: TextInput::new(),
+            torrent_lock: false,
             bt_tree: bt_build_tree(&files),
             bt_cursor: 0,
             bt_scroll: 0,
@@ -828,6 +878,7 @@ impl App {
             task_name: name,
             task_id: Some(id),
             torrent: TextInput::new(),
+            torrent_lock: false,
             bt_tree: Vec::new(),
             bt_cursor: 0,
             bt_scroll: 0,
@@ -871,6 +922,7 @@ impl App {
             task_name: name,
             task_id: None,
             torrent: TextInput::new(),
+            torrent_lock: false,
             bt_tree: Vec::new(),
             bt_cursor: 0,
             bt_scroll: 0,
@@ -928,9 +980,10 @@ impl App {
             if !c.is_control() {
                 let d = self.dialog.as_mut().unwrap();
                 match focus {
-                    0 => {
+                    0 if !d.torrent_lock => {
                         d.torrent.insert(&c.to_string(), 300);
                     }
+                    0 => {}
                     1 => {
                         d.dir.insert(&c.to_string(), 300);
                     }
@@ -1067,9 +1120,22 @@ impl App {
             dir_raw.trim_end_matches('/').to_string()
         };
 
-        let name0 = bt_task_name(&source);
+        let name0 = match magnet_task_btih(&source) {
+            Some(btih) => magnet_meta_name(&btih),
+            None => bt_task_name(&source),
+        };
         let url = source.clone();
 
+        if let Some(btih) = magnet_task_btih(&url) {
+            if self
+                .tasks
+                .iter()
+                .any(|t| magnet_task_btih(&t.url).is_some_and(|b| b == btih))
+            {
+                self.open_error_window("该链接的任务已存在");
+                return;
+            }
+        }
         if self
             .tasks
             .iter()

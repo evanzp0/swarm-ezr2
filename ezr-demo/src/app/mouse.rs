@@ -16,6 +16,11 @@ impl App {
             return;
         }
 
+        if self.meta_open {
+            self.on_mouse_meta(m);
+            return;
+        }
+
         if self.about_open {
             match m.kind {
                 MouseEventKind::Down(MouseButton::Left) => {
@@ -778,6 +783,48 @@ impl App {
                     self.x_press = false;
                     if hit {
                         self.close_error_window();
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn on_mouse_meta(&mut self, m: MouseEvent) {
+        match m.kind {
+            MouseEventKind::Down(MouseButton::Left) => {
+                self.footer_press = None;
+                if Self::pointer_in(&self.popup_close_rect, m.column, m.row) {
+                    self.x_press = true;
+                    return;
+                }
+                if Self::pointer_in(&self.meta_btn_rect, m.column, m.row) {
+                    self.close_meta_window();
+                    return;
+                }
+                if Self::pointer_in(&self.meta_area, m.column, m.row) {
+                    if let Some(r) = self.meta_area {
+                        self.meta_drag =
+                            Some((m.column.saturating_sub(r.x), m.row.saturating_sub(r.y)));
+                    }
+                }
+            }
+            MouseEventKind::Drag(MouseButton::Left) => {
+                if self.x_press {
+                    self.x_press = Self::pointer_in(&self.popup_close_rect, m.column, m.row);
+                    return;
+                }
+                if let Some((dx, dy)) = self.meta_drag {
+                    self.meta_pos = Some((m.column.saturating_sub(dx), m.row.saturating_sub(dy)));
+                }
+            }
+            MouseEventKind::Up(MouseButton::Left) => {
+                self.meta_drag = None;
+                if self.x_press {
+                    let hit = Self::pointer_in(&self.popup_close_rect, m.column, m.row);
+                    self.x_press = false;
+                    if hit {
+                        self.close_meta_window();
                     }
                 }
             }

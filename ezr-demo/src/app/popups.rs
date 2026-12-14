@@ -48,6 +48,53 @@ impl App {
         }
     }
 
+    pub(crate) fn magnet_dup(&self, btih: &str, magnet: &str) -> bool {
+        (self.meta_open && self.meta_btih == btih)
+            || self
+                .tasks
+                .iter()
+                .any(|t| t.url == magnet || magnet_task_btih(&t.url).is_some_and(|b| b == btih))
+    }
+
+    pub(crate) fn start_meta_session(&mut self, info: MagnetInfo) {
+        if self.magnet_dup(&info.btih, &info.magnet) {
+            self.open_error_window("该链接的任务已存在");
+            return;
+        }
+        self.meta_open = true;
+        self.meta_magnet = info.magnet;
+        self.meta_btih = info.btih;
+        self.meta_trackers = info.trackers;
+        self.meta_start = Instant::now();
+        self.meta_pos = None;
+        self.meta_drag = None;
+        self.meta_area = None;
+        self.meta_btn_rect = None;
+    }
+
+    pub(crate) fn close_meta_window(&mut self) {
+        self.meta_open = false;
+        self.meta_magnet = String::new();
+        self.meta_btih = String::new();
+        self.meta_trackers = Vec::new();
+        self.meta_pos = None;
+        self.meta_drag = None;
+        self.meta_area = None;
+        self.meta_btn_rect = None;
+    }
+
+    pub(crate) fn meta_ready_transition(&mut self) {
+        let magnet = std::mem::take(&mut self.meta_magnet);
+        let trackers = std::mem::take(&mut self.meta_trackers);
+        let btih = std::mem::take(&mut self.meta_btih);
+        self.meta_open = false;
+        self.meta_pos = None;
+        self.meta_drag = None;
+        self.meta_area = None;
+        self.meta_btn_rect = None;
+        self.open_add_bt_dialog_from_magnet(&magnet, &btih, &trackers);
+    }
+
     pub fn open_trackers_popup(&mut self) {
         let Some(t) = self.sel_task() else {
             self.set_toast("未选中任务，无法查看 trackers");

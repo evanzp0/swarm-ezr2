@@ -69,7 +69,11 @@ impl App {
                 self.open_error_window("无法读取种子文件");
             }
         } else {
-            self.open_error_window("暂不支持该类型的链接");
+            match route_magnet(&input) {
+                Some((MagnetRoute::Meta, info)) => self.start_meta_session(info),
+                Some((MagnetRoute::Invalid, _)) => self.open_error_window("无效的磁力链"),
+                None => self.open_error_window("暂不支持该类型的链接"),
+            }
         }
     }
 
@@ -267,12 +271,156 @@ mod cmd_route_tests {
     }
 
     #[test]
-    fn magnet_link_rejected_to_error_window() {
-        let app =
-            confirm_input("magnet:?xt=urn:btih:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b&dn=x");
-        assert!(app.err_open, "磁力链接分流臂退役（D59）→ 错误窗口");
-        assert_eq!(app.err_msg, "暂不支持该类型的链接", "D56 消息臂 ③ 钦定文案");
+    fn magnet_link_routes_to_metadata_window() {
+        let app = confirm_input(
+            "magnet:?xt=urn:btih:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b&dn=x&tr=http%3A%2F%2Ft.example%2Fa",
+        );
+        assert!(app.meta_open, "磁力臂 → 「获取元数据」窗口（FR-03-01①）");
+        assert!(!app.err_open, "无错误窗口");
         assert!(app.dialog.is_none(), "不开 BT 对话框");
+        assert_eq!(app.meta_btih, "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b");
+        assert_eq!(
+            app.meta_trackers,
+            vec!["http://t.example/a"],
+            "tr= 解码预填"
+        );
+        assert_eq!(
+            app.meta_magnet,
+            "magnet:?xt=urn:btih:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b&dn=x&tr=http%3A%2F%2Ft.example%2Fa",
+            "磁力行预填 = magnet 原文（所见即所输）"
+        );
+        assert!(!app.cmd_open, "命令窗口先关闭");
+    }
+
+    #[test]
+    fn bare_infohash_routes_with_prepended_magnet_header() {
+        let app = confirm_input("9F86D081884C7D659A2FEAA0C55AD015A3BF4F1B");
+        assert!(app.meta_open, "裸 40hex 补头臂（D121②）");
+        assert_eq!(
+            app.meta_magnet, "magnet:?xt=urn:btih:9F86D081884C7D659A2FEAA0C55AD015A3BF4F1B",
+            "补头后完整 magnet，原文大小写保留"
+        );
+        assert_eq!(app.meta_btih, "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b");
+    }
+
+    #[test]
+    fn invalid_magnet_rejected_to_error_window() {
+        for bad in [
+            "magnet:?dn=x",
+            "magnet:?xt=urn:sha1:0123456789012345678901234567890123456789",
+            "magnet:?xt=urn:btih:zzzz",
+        ] {
+            let app = confirm_input(bad);
+            assert!(app.err_open, "非法磁力第四臂: {bad}");
+            assert_eq!(app.err_msg, "无效的磁力链", "D121⑤ 钦定文案");
+            assert!(!app.meta_open, "错误臂不开元数据窗口");
+        }
+    }
+
+    #[test]
+    fn duplicate_magnet_rejected_by_btih_and_session_domain() {
+        let btih = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b";
+        let magnet = format!("magnet:?xt=urn:btih:{btih}");
+
+        let mut app = App::new();
+        app.open_cmd_window();
+        app.cmd.line_mut().set(magnet.clone());
+        app.cmd_confirm();
+        assert!(app.meta_open, "首次输入开元数据会话");
+
+        app.open_cmd_window();
+        app.cmd
+            .line_mut()
+            .set(format!("magnet:?xt=urn:btih:{}&dn=y", btih.to_uppercase()));
+        app.cmd_confirm();
+        assert_eq!(
+            app.err_msg, "该链接的任务已存在",
+            "会话域 + btih 小写归一判重（D134①/D121⑥）"
+        );
+        assert!(
+            app.meta_open,
+            "判重不终止进行中会话（错误窗为唯一拦截载体）"
+        );
+
+        app.close_error_window();
+        app.close_meta_window();
+        app.open_cmd_window();
+        app.cmd.line_mut().set(magnet.clone());
+        app.cmd_confirm();
+        assert!(
+            app.meta_open,
+            "会话已终止后同 btih 重新进入 → 新会话（D124① 不持久化）"
+        );
+        assert!(!app.err_open, "重新进入非判重，不弹错误窗");
+    }
+
+    #[test]
+    fn duplicate_magnet_task_rejected_by_registered_btih() {
+        let btih = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b";
+        let magnet = format!("magnet:?xt=urn:btih:{btih}");
+        let mut app = App::new();
+        app.open_cmd_window();
+        app.cmd.line_mut().set(magnet.clone());
+        app.cmd_confirm();
+        app.meta_ready_transition();
+        app.dlg_confirm_add_bt(false);
+        assert_eq!(app.tasks.last().unwrap().url, magnet, "磁力任务入库");
+
+        app.open_cmd_window();
+        app.cmd.line_mut().set(magnet);
+        app.cmd_confirm();
+        assert_eq!(app.err_msg, "该链接的任务已存在", "任务域 btih 判重");
+        assert!(!app.meta_open);
+    }
+
+    #[test]
+    fn metadata_session_ready_transitions_to_bt_dialog() {
+        let mut app = confirm_input(
+            "magnet:?xt=urn:btih:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b&tr=http%3A%2F%2Ft.example%2Fa",
+        );
+        assert!(app.meta_open);
+        app.meta_ready_transition();
+        assert!(!app.meta_open, "就绪后元数据窗口关闭");
+        let d = app.dialog.as_ref().expect("就绪转「添加任务：BT」");
+        assert_eq!(d.kind, DialogKind::AddBt);
+        assert!(
+            d.torrent_lock,
+            "url 行只读编辑锁（D122①；操作者 bug 轮首行字段改名 url）"
+        );
+        assert_eq!(
+            d.torrent.value,
+            "magnet:?xt=urn:btih:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b&tr=http%3A%2F%2Ft.example%2Fa"
+        );
+        assert_eq!(
+            d.trackers.text(),
+            "http://t.example/a",
+            "trackers 预填 = tr= 逐行"
+        );
+        assert!(!d.bt_tree.is_empty(), "文件树 = 演示元数据树");
+    }
+
+    #[test]
+    fn locked_seed_row_ignores_edits() {
+        let mut app = confirm_input("magnet:?xt=urn:btih:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b");
+        app.meta_ready_transition();
+        app.on_dialog_key(KeyCode::Tab, KeyModifiers::empty());
+        app.on_dialog_key(KeyCode::BackTab, KeyModifiers::empty());
+        app.on_dialog_key(KeyCode::Char('X'), KeyModifiers::empty());
+        app.on_dialog_key(KeyCode::Backspace, KeyModifiers::empty());
+        assert_eq!(
+            app.dialog.as_ref().unwrap().torrent.value,
+            "magnet:?xt=urn:btih:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b",
+            "只读锁：字符/退格不改写 url 行"
+        );
+    }
+
+    #[test]
+    fn closing_metadata_window_terminates_session() {
+        let mut app = confirm_input("magnet:?xt=urn:btih:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b");
+        app.on_key(KeyCode::Esc, KeyModifiers::empty());
+        assert!(!app.meta_open, "Esc = 终止演示流程");
+        assert!(app.tasks.len() == 15, "不建任务（FR-03-14④）");
+        assert!(app.dialog.is_none());
     }
 
     #[test]
@@ -296,7 +444,7 @@ mod cmd_route_tests {
         assert_eq!(
             app.dialog.as_ref().unwrap().torrent.value,
             path.to_string_lossy(),
-            "BT 对话框种子来源预填输入路径"
+            "BT 对话框 url 行预填输入路径"
         );
     }
 }

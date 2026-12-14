@@ -7,7 +7,8 @@
   T2 新增 BT 任务（trackers 留空确认）：T 弹窗非空 = 4 条默认 tracker
      （回归：旧版面板预填不入库 → 弹窗空）；47 字符 URL 在 44 列宽自动折行
      （首行 …:1337/annou + 续行 nce）；续行与首行同为 FG 色（无 DIM 续行）；
-     底部无提示行（v1.11）；4 条 tracker 间 3 条细线分隔；右 padding = 左 padding
+     底部无提示行（v1.11）；sticky 发现来源三行（phase-03 同构新增）+ 4 条 tracker 间
+     3 条细线 + sticky 组末分隔线 = 4 条纯 ─ 行；右 padding = 左 padding
   T3 ftp:// 拒绝：修改 BT 对话框 Tab×6 导航至 trackers → End+退格清空 → 键入
      ftp://bad.example 单行 → Tab×1 至「确定」→ Enter → 拒绝 toast、对话框不关闭
      （tracker scheme 白名单 = http(s)/ws(s)/udp，v1.45 FR-02-21 v1.15：ws(s)
@@ -106,7 +107,11 @@ def main():
             seps = [rows[yt + 4 + i][xl + 2:xl + 88].replace(CONT, "") for i in range(8)
                     if rows[yt + 4 + i][xl + 2:xl + 88].strip() != ""
                     and set(rows[yt + 4 + i][xl + 2:xl + 88].replace(CONT, "").strip()) <= {"─"}]
-            check("T1 明细行间细线分隔（2 tracker → 1 条 ──）", len(seps) == 1, f"seps={len(seps)}")
+            check(
+                "T1 明细行间细线分隔（sticky 组末线 + 2 tracker 间 1 条 = 2 条；phase-03 D132③ 改判补充）",
+                len(seps) == 2,
+                f"seps={len(seps)}",
+            )
             check("T1 底部无提示行（v1.11）",
                   all("个 tracker" not in rows[yt + 4 + i] and "PgUp" not in rows[yt + 4 + i] for i in range(18)))
         s.send(b"\x1b", 0.4)
@@ -157,7 +162,17 @@ def main():
                   all("个 tracker" not in ln and "PgUp" not in ln and "滚轮" not in ln
                       for ln in full.splitlines()))
             seps = [r for r in body_rows if r.strip() and set(r.strip()) <= {"─"}]
-            check("T2 4 条 tracker 间 3 条细线分隔", len(seps) == 3, f"seps={len(seps)}")
+            check(
+                "T2 sticky 组末线 + 4 条 tracker 间 3 条细线 = 4 条纯 ─ 行（phase-03 D132③ 改判补充）",
+                len(seps) == 4,
+                f"seps={len(seps)}",
+            )
+            for lit in ("** [DHT] **", "** [PeX] **", "** [LSD] **"):
+                check(
+                    f"T2 sticky 发现来源行 {lit} 在位（phase-03 FR-03-14①）",
+                    any(lit in r for r in body_rows[:3]),
+                    "\n".join(r[:46] for r in body_rows[:4]),
+                )
             udp_row = next((r for r in body_rows if "udp://tracker.ezr.dev:6969" in r), "")
             http_row = next((r for r in body_rows if "http://tracker.ezr.dev:8080" in r), "")
             raw_rows_idx = [rows[yt + 4 + i][xl + 2:xl + 88] for i in range(12)]

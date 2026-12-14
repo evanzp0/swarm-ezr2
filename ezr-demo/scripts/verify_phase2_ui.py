@@ -25,7 +25,8 @@
      演示口径默认取消 1–2 个小文件，故初始非全选）
      B7 内容执行 S2 padding：首行 = 2 空格 + 「[」起（行首 2 列 padding，无额外位移）
      B8 展开后行数溢出 → 列表框右边框列（panel 层级）出现垂直滚动条（↑ ║ ↓）
-     B-TP 顶 padding：对话框顶边框下一行为空（首行内容 = 内框 y+1，种子标签在 y+2）
+     B-TP 顶 padding：对话框顶边框下一行为空（首行内容 = 内框 y+1，url 标签在 y+2；
+          操作者 bug 轮 20261214：首行字段 title「种子」→「url」，值仍 = 输入来源预填）
      B-TR trackers 多行输入 panel：title = trackers；空缓冲占位提示
           「可输入多行 traker，使用 ALT+ENTER 换行」；Alt+Enter 换行可视；
           框高 7 = 边框 2 + 5 可视行；无 word wrap（长行不折行）+ 水平滚动条
@@ -402,8 +403,8 @@ def main():
             check("B-TP 顶 padding：内框首行为空（首行内容 = 内框 y+1）",
                   rows[yt + 1][inner_x:inner_x + 8].strip() == "",
                   f"内框首行 = {rows[yt + 1][inner_x:inner_x + 12]!r}")
-            check("B-TP 种子字段行 = 内框 y+1（行首 2 列 S2 padding）",
-                  rows[yt + 2][inner_x + 2:inner_x + 6].replace(CONT, "") == "种子",
+            check("B-TP url 字段行 = 内框 y+1（行首 2 列 S2 padding；操作者 bug 轮首行字段改名 url）",
+                  rows[yt + 2][inner_x + 2:inner_x + 5].replace(CONT, "") == "url",
                   f"y+1 行 = {rows[yt + 2][inner_x:inner_x + 8]!r}")
         else:
             check("B-TP 顶 padding 几何定位", False)

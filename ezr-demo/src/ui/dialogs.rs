@@ -835,7 +835,7 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: Dia
             app,
             focus,
             0,
-            "种子",
+            "url",
             &torrent,
             "",
             row_rect(inner.y + 1),

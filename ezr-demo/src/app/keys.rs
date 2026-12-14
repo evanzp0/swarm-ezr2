@@ -29,6 +29,16 @@ impl App {
             return;
         }
 
+        if self.meta_open {
+            match code {
+                KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') | KeyCode::Char('Q') => {
+                    self.close_meta_window()
+                }
+                _ => {}
+            }
+            return;
+        }
+
         if self.about_open {
             match code {
                 KeyCode::Esc

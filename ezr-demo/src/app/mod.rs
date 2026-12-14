@@ -278,6 +278,24 @@ pub struct App {
 
     pub err_btn_rect: Option<Rect>,
 
+    pub meta_open: bool,
+
+    pub meta_magnet: String,
+
+    pub meta_btih: String,
+
+    pub meta_trackers: Vec<String>,
+
+    pub meta_start: Instant,
+
+    pub meta_pos: Option<(u16, u16)>,
+
+    pub meta_drag: Option<(u16, u16)>,
+
+    pub meta_area: Option<Rect>,
+
+    pub meta_btn_rect: Option<Rect>,
+
     pub cmd_cursor_screen: Option<(u16, u16)>,
 
     pub footer_cmd_rects: Vec<(Rect, usize)>,
@@ -438,6 +456,15 @@ impl App {
             err_drag: None,
             err_area: None,
             err_btn_rect: None,
+            meta_open: false,
+            meta_magnet: String::new(),
+            meta_btih: String::new(),
+            meta_trackers: Vec::new(),
+            meta_start: Instant::now(),
+            meta_pos: None,
+            meta_drag: None,
+            meta_area: None,
+            meta_btn_rect: None,
             cmd_cursor_screen: None,
             footer_cmd_rects: Vec::new(),
             footer_press: None,

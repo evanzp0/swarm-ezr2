@@ -59,6 +59,8 @@ pub struct Dialog {
 
     pub torrent: TextInput,
 
+    pub torrent_lock: bool,
+
     pub bt_tree: Vec<BtNode>,
 
     pub bt_cursor: usize,
@@ -495,6 +497,7 @@ pub(super) fn text_backspace(kind: DialogKind, d: &mut Dialog, focus: usize) -> 
             d.ck_value.backspace();
             true
         }
+        (DialogKind::AddBt, 0) if d.torrent_lock => false,
         (DialogKind::AddBt, 0) => {
             d.torrent.backspace();
             true
@@ -569,6 +572,7 @@ pub(super) fn dlg_apply_paste(kind: DialogKind, d: &mut Dialog, focus: usize, te
             let hex: String = clean.chars().filter(|c| c.is_ascii_hexdigit()).collect();
             d.ck_value.insert(&hex, 128) > 0
         }
+        (DialogKind::AddBt, 0) if d.torrent_lock => false,
         (DialogKind::AddBt, 0) => d.torrent.insert(&clean, 300) > 0,
         _ => false,
     }

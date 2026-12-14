@@ -15,6 +15,10 @@ impl App {
         self.last_tick = now;
         self.frame = self.frame.wrapping_add(1);
 
+        if self.meta_open && self.meta_start.elapsed().as_secs_f64() >= META_READY_AT {
+            self.meta_ready_transition();
+        }
+
         self.enforce_slots();
 
         self.bw_t += dt;

@@ -233,6 +233,12 @@ const TRACKERS_COL_PEERS: usize = 62;
 const TRACKERS_COL_SEEDS: usize = 69;
 const TRACKERS_COL_MSG: usize = 76;
 
+const TRACKERS_STICKY_ROWS: [(&str, usize, usize); 3] = [
+    ("** [DHT] **", 4, 12),
+    ("** [PeX] **", 2, 8),
+    ("** [LSD] **", 1, 3),
+];
+
 fn wrap_by_width(s: &str, max: usize) -> Vec<String> {
     if max == 0 {
         return vec![s.to_string()];
@@ -415,6 +421,55 @@ pub(crate) fn draw_trackers(f: &mut Frame, app: &mut App, area: Rect) {
 
     let msg_budget = content_w.saturating_sub(TRACKERS_COL_MSG);
     let mut flat: Vec<Vec<Span<'static>>> = Vec::new();
+    for (label, src_peers, src_seeds) in TRACKERS_STICKY_ROWS {
+        let mut row: Vec<Span<'static>> = Vec::new();
+        let mut cur = 0usize;
+        push_col(&mut row, &mut cur, 0, String::new(), Style::default());
+        push_col(
+            &mut row,
+            &mut cur,
+            TRACKERS_COL_URL,
+            label.to_string(),
+            Style::default().fg(DIM),
+        );
+        push_col(
+            &mut row,
+            &mut cur,
+            TRACKERS_COL_STATUS,
+            "工作中".to_string(),
+            Style::default().fg(GREEN),
+        );
+        push_col(
+            &mut row,
+            &mut cur,
+            TRACKERS_COL_PEERS,
+            pad_left(&src_peers.to_string(), 4),
+            Style::default().fg(FG),
+        );
+        push_col(
+            &mut row,
+            &mut cur,
+            TRACKERS_COL_SEEDS,
+            pad_left(&src_seeds.to_string(), 4),
+            Style::default().fg(FG),
+        );
+        if msg_budget > 0 {
+            push_col(
+                &mut row,
+                &mut cur,
+                TRACKERS_COL_MSG,
+                String::new(),
+                Style::default(),
+            );
+        }
+        flat.push(row);
+    }
+    if !trackers.is_empty() {
+        flat.push(vec![Span::styled(
+            "─".repeat(content_w),
+            Style::default().fg(BORDER),
+        )]);
+    }
     let url_style = Style::default().fg(FG);
     for (i, tr) in trackers.iter().enumerate() {
         let url_lines = wrap_by_width(tr, TRACKERS_URL_WRAP);
@@ -518,35 +573,20 @@ pub(crate) fn draw_trackers(f: &mut Frame, app: &mut App, area: Rect) {
     let total = flat.len();
     app.trackers_scroll = app.trackers_scroll.min(total.saturating_sub(vis));
     let start = app.trackers_scroll;
-    if total == 0 {
-        f.render_widget(
-            Paragraph::new(Line::from(Span::styled(
-                "（无 trackers）",
-                Style::default().fg(DIM2),
-            ))),
-            Rect {
-                x: content_x,
-                y: inner.y + 3,
-                width: content_w as u16,
-                height: 1,
-            },
-        );
-    } else {
-        let end = (start + vis).min(total);
-        let lines: Vec<Line> = flat[start..end]
-            .iter()
-            .map(|sp| Line::from(sp.clone()))
-            .collect();
-        f.render_widget(
-            Paragraph::new(lines),
-            Rect {
-                x: content_x,
-                y: inner.y + 3,
-                width: content_w as u16,
-                height: vis as u16,
-            },
-        );
-    }
+    let end = (start + vis).min(total);
+    let lines: Vec<Line> = flat[start..end]
+        .iter()
+        .map(|sp| Line::from(sp.clone()))
+        .collect();
+    f.render_widget(
+        Paragraph::new(lines),
+        Rect {
+            x: content_x,
+            y: inner.y + 3,
+            width: content_w as u16,
+            height: vis as u16,
+        },
+    );
 
     sb.vertical(total, vis, start);
     app.trackers_sb = sb.render_bars(f, rect).vertical;
@@ -601,7 +641,10 @@ pub(crate) fn help_lines() -> Vec<Line<'static>> {
         kd("SR", "分享率（Share Ratio）：累计上传 ÷ 累计下载（BT 任务做种/下载明细行缩写）"),
         kd("LT", "剩余时间（Left Time）：BT/HTTP 下载完成预计还需时长（明细行缩写）"),
         sec("命令窗口（A）"),
-        kd("输入内容", "http(s) URL / 本地 .torrent 路径"),
+        kd(
+            "输入内容",
+            "http(s) URL / 本地 .torrent 路径 / 磁力链接（含 40 位 infohash）",
+        ),
         kd("Enter", "确认分流（= 触发 [确定] 按钮 click；Ctrl+Enter / Ctrl+J 同效）"),
         kd("Shift+Enter", "文本框内换行（需终端支持 kitty 键盘协议；普通终端用 Alt+Enter）"),
         kd("Tab", "文本框 ⇄ [确定] 切换焦点（按钮焦点下 Enter = 确认）"),
@@ -615,7 +658,7 @@ pub(crate) fn help_lines() -> Vec<Line<'static>> {
         kd("Space", "勾选 / 取消光标行（文件单选；目录整目录勾选）"),
         kd("A / N / I", "列表焦点下：全选 / 全不选 / 反选"),
         kd("[全选] / [全不选]", "文件列表框右上角按钮（悬停高亮，点击作用于全部文件与目录）"),
-        kd("Tab / BackTab", "字段焦点循环（种子·目录·列表·并发·限速·代理·trackers·按钮）"),
+        kd("Tab / BackTab", "字段焦点循环（url·目录·列表·并发·限速·代理·trackers·按钮）"),
         kd("Enter", "确认（添加 = 立即下载；修改 = 保存文件勾选；trackers 焦点下同效）"),
         kd("Alt+Enter", "trackers 文本框内换行（kitty 协议终端 Shift+Enter 同效）"),
         kd("鼠标滚轮", "悬停文件树 / trackers 滚动；滚动条在各自 panel 边框上（与任务列表 ScrollPanel 同构），可拖拽 / 点击轨道 / 箭头"),
@@ -638,6 +681,9 @@ pub(crate) fn help_lines() -> Vec<Line<'static>> {
         kd("标志 O / I", "O=乐观免 choke · I=入连（对方拨入）"),
         kd("标志 K", "K=对方未 choke 我方，且我方对其无需求"),
         kd("标志 ?", "?=我方未 choke 对方，且对方对我方无兴趣"),
+        kd("标志 X", "X=来自 PeX 交换的 peer"),
+        kd("标志 H", "H=来自 DHT 网络的 peer"),
+        kd("标志 L", "L=来自本地发现的 peer"),
         sec("滚动条（通用组件）"),
         kd(
             "拖拽滑块 ═║",
@@ -660,6 +706,10 @@ pub(crate) fn help_lines() -> Vec<Line<'static>> {
         kd("T / Esc / q", "关闭弹窗（右上角 [✗] 可点击，悬停高亮）"),
         kd("鼠标拖拽 / 滚轮", "按住窗口空白处拖动移动·滚轮滚动列表（每滚 2 行）"),
         kd("列（qBt 口径）", "# · URL（自动换行）· 状态 · Peers · Seeds · 消息"),
+        kd(
+            "发现来源三行",
+            "** [DHT]/[PeX]/[LSD] 置顶灰显（来源连接计数）",
+        ),
     ]
 }
 

@@ -16,6 +16,7 @@ mod err;
 mod footer;
 mod header;
 mod list;
+mod meta;
 mod multiline;
 mod popups;
 mod tree;
@@ -26,6 +27,7 @@ use dialogs::*;
 use footer::*;
 use header::*;
 use list::*;
+use meta::*;
 use multiline::*;
 use popups::*;
 use tree::*;
@@ -52,6 +54,7 @@ pub(crate) fn overlay_open(app: &App) -> bool {
     app.dialog.is_some()
         || app.cmd_open
         || app.err_open
+        || app.meta_open
         || app.pieces_open
         || app.trackers_open
         || app.help_open
@@ -496,6 +499,10 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         draw_cmd(f, app, area);
     }
 
+    if app.meta_open {
+        draw_meta(f, app, area);
+    }
+
     if app.err_open {
         err::draw_err(f, app, area);
     }
@@ -805,7 +812,9 @@ mod conns_flags_tests {
             .find(|&&i| app.tasks[i].protocol.is_bt() && app.tasks[i].state.shows_conns())
             .expect("正在下载页签含可显示并发的 BT 任务");
         app.selected = app.filtered().iter().position(|&i| i == bt).unwrap();
-        app.tasks[bt].connections[0].flags = "-".to_string();
+        for c in &mut app.tasks[bt].connections {
+            c.flags = "-".to_string();
+        }
         let text = render_conns(&mut app, 130, 14);
         assert!(text.contains("标志"), "表头含标志列: {text}");
         assert!(!text.contains('…'), "宽视口无省略号截断: {text}");
@@ -859,7 +868,7 @@ mod conns_flags_tests {
     }
 
     #[test]
-    fn help_window_contains_five_flag_legend_entries() {
+    fn help_window_contains_eight_flag_legend_entries() {
         let lines = super::popups::help_lines();
         let text = lines
             .iter()
@@ -873,8 +882,8 @@ mod conns_flags_tests {
             .join("\n");
         assert_eq!(
             lines.len(),
-            83,
-            "帮助内容 83 行（与产品 ezr help_lines 同构： trackers 组去掉 demo 专属「URL 类型」条目 + 「输入内容」去磁力链接 D59 + 列/拖拽条目文案对齐）"
+            87,
+            "帮助内容 87 行（phase-03：83 + 并发连接组 X/H/L 三条 + trackers 组发现来源三行一条）"
         );
         assert!(
             text.contains("Ctrl+R") && text.contains("重新加载配置文件"),
@@ -886,12 +895,23 @@ mod conns_flags_tests {
             "O=乐观免 choke · I=入连（对方拨入）",
             "K=对方未 choke 我方，且我方对其无需求",
             "?=我方未 choke 对方，且对方对我方无兴趣",
+            "X=来自 PeX 交换的 peer",
+            "H=来自 DHT 网络的 peer",
+            "L=来自本地发现的 peer",
         ] {
             assert!(
                 text.contains(needle),
-                "帮助【并发连接】组标志缩写条目缺失: {needle}"
+                "帮助【并发连接】组标志缩写 8 条目（FR-03-14③/D133）缺失: {needle}"
             );
         }
+        assert!(
+            text.contains("发现来源三行") && text.contains("** [DHT]/[PeX]/[LSD] 置顶灰显"),
+            "帮助【trackers 弹窗（T）】组含 sticky 三行说明条目（FR-03-14③）"
+        );
+        assert!(
+            text.contains("磁力链接（含 40 位 infohash）"),
+            "帮助【命令窗口（A）】输入内容恢复磁力文案（FR-03-01⑦）"
+        );
     }
 
     #[test]
@@ -2376,5 +2396,290 @@ mod dialog_sb_mouse_tests {
             bar.panel.y + 1,
         ));
         assert!(app.sb_hold.is_none(), "松开释放连发");
+    }
+}
+
+#[cfg(test)]
+mod ui_phase3_tests {
+    use std::time::Duration;
+
+    use ratatui::{backend::TestBackend, Terminal};
+
+    use super::*;
+
+    fn magnet() -> String {
+        "magnet:?xt=urn:btih:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b".to_string()
+    }
+
+    fn session_app() -> App {
+        let mut app = App::new();
+        app.start_meta_session(crate::app::MagnetInfo {
+            magnet: magnet(),
+            btih: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b".to_string(),
+            trackers: vec!["http://t.example/a".to_string()],
+        });
+        app
+    }
+
+    fn render_meta_only(app: &mut App) -> String {
+        let mut term = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        term.draw(|f| super::meta::draw_meta(f, app, f.area()))
+            .unwrap();
+        term.backend().to_string()
+    }
+
+    fn render_full(app: &mut App, w: u16, h: u16) -> String {
+        let mut term = Terminal::new(TestBackend::new(w, h)).unwrap();
+        term.draw(|f| draw(f, app)).unwrap();
+        term.backend().to_string()
+    }
+
+    fn render_conns(app: &mut App, w: u16, h: u16) -> String {
+        let mut term = Terminal::new(TestBackend::new(w, h)).unwrap();
+        let area = Rect::new(0, 0, w, h);
+        term.draw(|f| draw_conns(f, app, area)).unwrap();
+        term.backend().to_string()
+    }
+
+    #[test]
+    fn demo_bt_task_flags_show_discovery_sources_with_multi_source_concat() {
+        let app = App::new();
+        let dl = app
+            .tasks
+            .iter()
+            .find(|t| t.protocol.is_bt() && t.state == TaskState::Downloading)
+            .expect("演示数据含下载中 BT 任务");
+        let flags: Vec<&str> = dl.connections.iter().map(|c| c.flags.as_str()).collect();
+        assert!(
+            flags.contains(&"DH"),
+            "至少一条 DH 连写多源样例（FR-03-14②）: {flags:?}"
+        );
+        assert!(flags.contains(&"X"), "PeX 来源旗标样例: {flags:?}");
+        assert!(flags.contains(&"H"), "DHT 来源旗标样例: {flags:?}");
+        assert!(flags.contains(&"L"), "LSD 来源旗标样例: {flags:?}");
+        let seed = app
+            .tasks
+            .iter()
+            .find(|t| t.state == TaskState::Seeding)
+            .expect("演示数据含做种中 BT 任务");
+        assert!(
+            seed.connections.iter().any(|c| c.flags.contains('X')),
+            "做种 BT 行旗标含 PeX 来源: {:?}",
+            seed.connections
+                .iter()
+                .map(|c| &c.flags)
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn flags_extreme_concat_truncates_with_ellipsis_at_column_width() {
+        let mut app = App::new();
+        app.focus = Panel::Conns;
+        let bt = *app
+            .filtered()
+            .iter()
+            .find(|&&i| app.tasks[i].protocol.is_bt() && app.tasks[i].state.shows_conns())
+            .expect("下载中 BT 任务");
+        app.selected = app.filtered().iter().position(|&i| i == bt).unwrap();
+        app.tasks[bt].connections[0].flags = "DUOIXHL".to_string();
+        let text = render_conns(&mut app, 130, 14);
+        let row = text
+            .lines()
+            .find(|l| l.contains("TCP"))
+            .unwrap_or_else(|| panic!("明细行缺失: {text}"));
+        assert!(
+            row.contains("DUO…"),
+            "多源极值连写超列宽按显示宽尾部 … 截断展示（FR-03-13④）: {row:?}"
+        );
+    }
+
+    #[test]
+    fn trackers_popup_shows_sticky_discovery_rows_above_real_trackers() {
+        let mut app = App::new();
+        let bt = app
+            .tasks
+            .iter()
+            .position(|t| {
+                t.protocol.is_bt() && t.state == TaskState::Downloading && !t.trackers.is_empty()
+            })
+            .expect("演示数据含下载中带 trackers 的 BT 任务");
+        app.selected = app
+            .filtered()
+            .iter()
+            .position(|&i| i == bt)
+            .expect("下载中页签含该任务");
+        app.open_trackers_popup();
+
+        let mut term = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        term.draw(|f| draw(f, &mut app)).unwrap();
+        let text = term.backend().to_string();
+        let rows: Vec<String> = text.lines().map(|l| l.replace('\u{fe0e}', "")).collect();
+
+        for literal in ["** [DHT] **", "** [PeX] **", "** [LSD] **"] {
+            assert!(
+                rows.iter().any(|l| l.contains(literal)),
+                "sticky 三行字面缺失: {literal}"
+            );
+        }
+        let dht_row = rows.iter().position(|l| l.contains("** [DHT] **")).unwrap();
+        let pex_row = rows.iter().position(|l| l.contains("** [PeX] **")).unwrap();
+        let lsd_row = rows.iter().position(|l| l.contains("** [LSD] **")).unwrap();
+        assert!(
+            dht_row + 1 == pex_row && pex_row + 1 == lsd_row,
+            "三行依次置顶"
+        );
+        let first_tracker = rows
+            .iter()
+            .position(|l| l.contains("udp://tracker.example"))
+            .expect("真实 tracker 行在位");
+        assert!(
+            first_tracker > lsd_row,
+            "sticky 三行位于真实 tracker 行之前: dht={dht_row} lsd={lsd_row} tracker={first_tracker}"
+        );
+        let between: Vec<&String> = rows[lsd_row + 1..first_tracker].iter().collect();
+        assert!(
+            between.len() == 1 && between[0].matches('─').count() >= 30,
+            "第三行与首条真实 tracker 行之间恰一条通栏 ─ 分隔线（弹窗外透出文本不计）: {between:?}"
+        );
+        assert!(
+            rows[dht_row].contains("4") && rows[dht_row].contains("12"),
+            "DHT 行演示计数 Peers=4 Seeds=12: {:?}",
+            rows[dht_row]
+        );
+        assert!(
+            rows[lsd_row].contains("1") && rows[lsd_row].contains("3"),
+            "LSD 行演示计数 Peers=1 Seeds=3: {:?}",
+            rows[lsd_row]
+        );
+        assert!(
+            rows.iter().any(|l| l.contains("工作中")),
+            "sticky 状态列演示 = 工作中"
+        );
+    }
+
+    #[test]
+    fn metadata_window_renders_product_shape_with_demo_values() {
+        let mut app = session_app();
+        let text = render_full(&mut app, 120, 40);
+        assert!(
+            text.contains(" 获取元数据 "),
+            "标题「 获取元数据 」（D123②）: {text}"
+        );
+        assert!(
+            text.contains("magnet:?xt=urn:btih:9f86d081"),
+            "磁力行 = magnet 原文只读（wrap 首行载原文前缀）"
+        );
+        assert!(
+            text.contains("未发现 peer，持续重试中…"),
+            "无 peer 稳态状态行（D123③）"
+        );
+        assert!(
+            text.contains("关闭窗口将终止本次任务创建"),
+            "提示行 DIM 文案（D123②）"
+        );
+        assert!(text.contains("[ 取消 ]"), "底部 [ 取消 ] 按钮");
+        let status_row = text
+            .lines()
+            .position(|l| l.contains("未发现 peer，持续重试中…"))
+            .expect("无 peer 状态行在位");
+        let bar_row = text.lines().nth(status_row + 1).unwrap();
+        assert!(
+            bar_row.contains('░') && !bar_row.contains('█'),
+            "无 peer 态进度条为空轨道: {bar_row:?}"
+        );
+        let meta_only = render_meta_only(&mut app);
+        let status_row = meta_only
+            .lines()
+            .position(|l| l.contains("未发现 peer"))
+            .expect("无 peer 状态行在位");
+        let bar_row = meta_only.lines().nth(status_row + 1).unwrap();
+        let track = bar_row.matches('░').count();
+        assert!(
+            track == 58 && !bar_row.contains('█'),
+            "进度条 = 内容行全宽 58 列（内框 62 − 左右各 2 列 S2 padding；操作者 bug 轮全宽改判，原 40 列定宽退役）: {bar_row:?}"
+        );
+
+        app.meta_start -= Duration::from_secs(3);
+        let text = render_full(&mut app, 120, 40);
+        assert!(
+            text.contains("连接 peer 3 个 · 元数据 2/4 分片"),
+            "状态行演示数值（FR-03-14④）: {text}"
+        );
+        assert!(text.contains("█"), "分片完成度进度条填充");
+        let meta_only = render_meta_only(&mut app);
+        let status_row = meta_only
+            .lines()
+            .position(|l| l.contains("连接 peer 3 个"))
+            .expect("有 peer 状态行在位");
+        let bar_row = meta_only.lines().nth(status_row + 1).unwrap();
+        let fill = bar_row.matches('█').count();
+        let track = bar_row.matches('░').count();
+        assert!(
+            fill == 29 && fill + track == 58,
+            "2/4 分片 → 全宽 58 列内 29 填充 + 29 空轨道（filled = 58×2/4）: fill={fill} track={track}"
+        );
+    }
+
+    #[test]
+    fn magnet_ready_transition_prefills_url_row_with_magnet() {
+        let mut app = session_app();
+        app.meta_start -= Duration::from_secs(6);
+        app.tick();
+        assert!(!app.meta_open, "就绪转后元数据窗口关闭");
+        let text = render_full(&mut app, 120, 40);
+        assert!(
+            text.contains("url    > magnet:?xt=urn:btih:9f86d081"),
+            "首行字段 title = url，值 = magnet 原文（操作者 bug 轮：改名 url + 预填保持 magnet 原文，非 .torrent 路径）: {text}"
+        );
+    }
+
+    #[test]
+    fn metadata_window_esc_terminate_and_ready_transition_open_bt_dialog() {
+        let mut app = session_app();
+        app.on_key(
+            crossterm::event::KeyCode::Esc,
+            crossterm::event::KeyModifiers::empty(),
+        );
+        assert!(!app.meta_open, "Esc 关闭 = 终止");
+        assert!(app.dialog.is_none(), "不建演示任务");
+
+        let mut app = session_app();
+        app.meta_start -= Duration::from_secs(6);
+        app.tick();
+        assert!(!app.meta_open, "就绪后元数据窗口自动关闭");
+        let d = app.dialog.as_ref().expect("就绪转演示 BT 对话框");
+        assert!(d.torrent_lock, "磁力来源 url 行只读");
+        assert_eq!(d.torrent.value, magnet());
+        assert_eq!(d.trackers.text(), "http://t.example/a", "tr= 预填");
+    }
+
+    #[test]
+    fn metadata_window_overlay_blocks_panels_and_q_wont_quit() {
+        use crossterm::event::{KeyCode, KeyModifiers};
+        let mut app = session_app();
+        app.on_key(KeyCode::Char('q'), KeyModifiers::empty());
+        assert!(!app.meta_open, "浮层内 q 先关窗（终止演示流程）");
+        assert!(!app.quit, "不退出程序");
+        app.on_key(KeyCode::Esc, crossterm::event::KeyModifiers::empty());
+        assert!(!app.quit, "主界面 Esc 无操作");
+    }
+
+    #[test]
+    fn magnet_confirm_toast_uses_bt_selected_files_format() {
+        use crossterm::event::{KeyCode, KeyModifiers};
+        let mut app = session_app();
+        app.meta_ready_transition();
+        let (sel, total_files) = app.dialog.as_ref().unwrap().bt_counts();
+        app.on_dialog_key(KeyCode::Enter, KeyModifiers::empty());
+        let toast = app.toast.clone().unwrap_or_default();
+        assert!(
+            toast.starts_with("✓ 已添加任务 #") && toast.contains("（BT，已选 "),
+            "确认 toast 与 .torrent 口径统一（D122③）: {toast}"
+        );
+        assert!(
+            toast.contains(&format!("已选 {sel}/{total_files} 文件")),
+            "已选 k/n 文件计数: {toast}"
+        );
     }
 }

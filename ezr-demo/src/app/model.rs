@@ -151,9 +151,29 @@ fn pseudo_transport(seed: u64, idx: usize) -> Transport {
     }
 }
 
-const FLAG_POOL: [&str; 12] = [
-    "-", "D", "d", "U", "u", "DU", "DUO", "UI", "I", "K", "?", "DUOI",
+const FLAG_POOL: [&str; 18] = [
+    "-", "D", "d", "U", "u", "DU", "DUO", "UI", "I", "K", "?", "DUOI", "X", "H", "L", "DH", "DUOX",
+    "DUOIXHL",
 ];
+
+#[cfg(test)]
+pub const QBT_FLAG_ORDER: [char; 11] = ['D', 'd', 'U', 'u', 'O', 'I', 'K', '?', 'X', 'H', 'L'];
+
+#[cfg(test)]
+pub fn flags_in_legend_order(s: &str) -> bool {
+    let mut last = 0usize;
+    for c in s.chars() {
+        let pos = match QBT_FLAG_ORDER.iter().position(|&o| o == c) {
+            Some(p) => p,
+            None => return false,
+        };
+        if pos < last {
+            return false;
+        }
+        last = pos;
+    }
+    true
+}
 
 fn pseudo_flags(seed: u64, idx: usize) -> String {
     let mix = |mut x: u64| {
@@ -989,6 +1009,144 @@ pub(super) fn pseudo_bt_files(name: &str, total: u64) -> Vec<BtFile> {
     files
 }
 
+pub struct MagnetInfo {
+    pub magnet: String,
+    pub btih: String,
+    pub trackers: Vec<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MagnetRoute {
+    Meta,
+    Invalid,
+}
+
+const MAGNET_PREFIX: &str = "magnet:?";
+const URN_BTIH: &str = "urn:btih:";
+
+pub fn is_bare_infohash(line: &str) -> bool {
+    let t = line.trim();
+    t.len() == 40 && t.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            let hi = (b[i + 1] as char).to_digit(16);
+            let lo = (b[i + 2] as char).to_digit(16);
+            if let (Some(h), Some(l)) = (hi, lo) {
+                out.push((h * 16 + l) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+pub fn route_magnet(line: &str) -> Option<(MagnetRoute, MagnetInfo)> {
+    let t = line.trim();
+    if is_bare_infohash(t) {
+        return Some((
+            MagnetRoute::Meta,
+            MagnetInfo {
+                magnet: format!("magnet:?xt=urn:btih:{t}"),
+                btih: t.to_ascii_lowercase(),
+                trackers: Vec::new(),
+            },
+        ));
+    }
+    if !t.to_ascii_lowercase().starts_with(MAGNET_PREFIX) {
+        return None;
+    }
+    let query = &t[MAGNET_PREFIX.len()..];
+    let mut btih: Option<String> = None;
+    let mut xt_seen = false;
+    let mut trackers = Vec::new();
+    for kv in query.split('&') {
+        let (k, v) = match kv.split_once('=') {
+            Some((k, v)) => (k, v),
+            None => (kv, ""),
+        };
+        if k.eq_ignore_ascii_case("xt") {
+            if !xt_seen {
+                xt_seen = true;
+                if v.len() > URN_BTIH.len() && v[..URN_BTIH.len()].eq_ignore_ascii_case(URN_BTIH) {
+                    let hex = &v[URN_BTIH.len()..];
+                    if hex.len() == 40 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
+                        btih = Some(hex.to_ascii_lowercase());
+                    }
+                }
+            }
+        } else if k.eq_ignore_ascii_case("tr") && !v.is_empty() {
+            trackers.push(percent_decode(v));
+        }
+    }
+    let Some(btih) = btih else {
+        return Some((
+            MagnetRoute::Invalid,
+            MagnetInfo {
+                magnet: t.to_string(),
+                btih: String::new(),
+                trackers: Vec::new(),
+            },
+        ));
+    };
+    Some((
+        MagnetRoute::Meta,
+        MagnetInfo {
+            magnet: t.to_string(),
+            btih,
+            trackers,
+        },
+    ))
+}
+
+pub fn magnet_task_btih(url: &str) -> Option<String> {
+    let t = url.trim();
+    if !t.to_ascii_lowercase().starts_with(MAGNET_PREFIX) {
+        return None;
+    }
+    match route_magnet(t) {
+        Some((MagnetRoute::Meta, info)) if !info.btih.is_empty() => Some(info.btih),
+        _ => None,
+    }
+}
+
+pub fn magnet_meta_name(btih: &str) -> String {
+    const POOL: [&str; 5] = [
+        "big-buck-bunny-1080p.mkv",
+        "sintel-4k-trailer-2160p.mp4",
+        "tux-linux-live-2026.iso",
+        "cosmos-laundromat-s01.pack",
+        "elephants-dream-remastered.mkv",
+    ];
+    let h = btih
+        .bytes()
+        .fold(0u64, |a, b| a.wrapping_mul(31).wrapping_add(u64::from(b)));
+    POOL[(h % POOL.len() as u64) as usize].to_string()
+}
+
+pub const META_PEERS: usize = 3;
+pub const META_PIECES: usize = 4;
+pub const META_PEER_AT: f64 = 1.5;
+pub const META_PIECE_EVERY: f64 = 1.2;
+pub const META_READY_AT: f64 = META_PEER_AT + META_PIECE_EVERY * (META_PIECES as f64 - 1.0);
+
+pub fn meta_session_progress(elapsed: f64) -> (usize, usize, usize) {
+    if elapsed < META_PEER_AT {
+        (0, 0, META_PIECES)
+    } else {
+        let k = (((elapsed - META_PEER_AT) / META_PIECE_EVERY) as usize + 1).min(META_PIECES);
+        (META_PEERS, k, META_PIECES)
+    }
+}
+
 pub fn bt_task_name(source: &str) -> String {
     let base = source
         .trim()
@@ -1389,8 +1547,8 @@ mod connection_flags_tests {
                 continue;
             }
             assert!(
-                f.chars().all(|c| "DdUuOIK?".contains(c)),
-                "旗标字符集 ⊆ qBt ezr 子集 DdUuOIK?: {f}"
+                f.chars().all(|c| "DdUuOIK?XHL".contains(c)),
+                "旗标字符集 ⊆ qBt ezr 子集 DdUuOIK?XHL: {f}"
             );
             assert!(!f.contains('D') || !f.contains('d'), "D/d 互斥: {f}");
             assert!(
@@ -1414,6 +1572,10 @@ mod connection_flags_tests {
                 !f.contains('O') || !f.contains('u'),
                 "O/u 互斥（乐观槽必 unchoke）: {f}"
             );
+            assert!(
+                flags_in_legend_order(f),
+                "旗标按 qBt 图例序 D d U u O I K ? X H L 连写（D133④）: {f}"
+            );
         }
     }
 
@@ -1422,12 +1584,23 @@ mod connection_flags_tests {
         assert!(FLAG_POOL.contains(&"-"), "无标志空值形态在池内");
         assert!(
             FLAG_POOL.contains(&"DUOI"),
-            "极值 4 枚连写 DUOI 在池内（列宽 5 判定依据）"
+            "状态旗标极值连写 DUOI 在池内（FR-02-33 判定依据）"
+        );
+        for needle in ["X", "H", "L", "DH", "DUOIXHL"] {
+            assert!(
+                FLAG_POOL.contains(&needle),
+                "发现来源旗标 X/H/L 与多源连写形态在池内（FR-03-13/D133）: {needle}"
+            );
+        }
+        assert_eq!(
+            "DUOIXHL".chars().count(),
+            7,
+            "合法极值 7 枚（D+U+O+I+X+H+L，11 枚含互斥不可能并存，极值形态渲染尾部 … 截断）"
         );
         for f in FLAG_POOL {
             assert!(
-                f.chars().count() <= 4,
-                "极值 4 枚（D+U+O+I），列宽数据 4 + 分隔 1: {f}"
+                f == "-" || f.chars().count() <= 7,
+                "合法极值 7 枚（互斥规则约束下的最长连写）: {f}"
             );
         }
         assert_eq!(
@@ -1448,6 +1621,73 @@ mod connection_flags_tests {
                 c.flags
             );
         }
+    }
+
+    #[test]
+    fn route_magnet_prefills_and_rejects_per_d121() {
+        let (r, info) = route_magnet(
+            "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu.iso",
+        )
+        .unwrap();
+        assert_eq!(r, MagnetRoute::Meta);
+        assert_eq!(
+            info.magnet,
+            "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu.iso"
+        );
+        assert_eq!(info.btih, "08ada5a7a6183aae1e09d831df6748d566095a10");
+
+        let (r, info) = route_magnet("08ADA5A7A6183AAE1E09D831DF6748D566095A10").unwrap();
+        assert_eq!(r, MagnetRoute::Meta, "裸 40hex 补头臂");
+        assert_eq!(
+            info.magnet, "magnet:?xt=urn:btih:08ADA5A7A6183AAE1E09D831DF6748D566095A10",
+            "补头预填保留原文大小写（D121②）"
+        );
+        assert_eq!(info.btih, "08ada5a7a6183aae1e09d831df6748d566095a10");
+
+        let (r, info) = route_magnet(
+            "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&tr=http%3A%2F%2Ft.example%2Fann",
+        )
+        .unwrap();
+        assert_eq!(r, MagnetRoute::Meta);
+        assert_eq!(info.trackers, vec!["http://t.example/ann"], "tr= URL 解码");
+
+        for bad in [
+            "magnet:?dn=ubuntu.iso",
+            "magnet:?xt=urn:sha1:0123456789012345678901234567890123456789",
+            "magnet:?xt=urn:btih:zzzz",
+            "magnet:?",
+        ] {
+            assert_eq!(
+                route_magnet(bad).unwrap().0,
+                MagnetRoute::Invalid,
+                "非法磁力第四臂: {bad}"
+            );
+        }
+        assert!(route_magnet("ftp://fixture.local/a.bin").is_none());
+        assert!(!is_bare_infohash(
+            "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+        ));
+        assert!(!is_bare_infohash("08ada5a7a6183aae1e09d831df6748d566095a1"));
+        assert_eq!(
+            magnet_task_btih("/srv/torrents/a.torrent"),
+            None,
+            ".torrent 路径无 btih"
+        );
+        assert!(
+            magnet_task_btih("magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10")
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn meta_session_progress_timeline_matches_demo_spec() {
+        assert_eq!(meta_session_progress(0.0), (0, 0, 4), "无 peer 稳态空进度");
+        assert_eq!(meta_session_progress(1.4), (0, 0, 4));
+        assert_eq!(meta_session_progress(1.5), (3, 1, 4));
+        assert_eq!(meta_session_progress(3.0), (3, 2, 4), "演示数值 2/4");
+        assert_eq!(meta_session_progress(4.5), (3, 3, 4));
+        assert_eq!(meta_session_progress(5.1), (3, 4, 4), "分片满即就绪");
+        assert_eq!(meta_session_progress(100.0), (3, 4, 4));
     }
 }
 
