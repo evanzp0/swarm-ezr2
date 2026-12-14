@@ -1,36 +1,39 @@
 #!/usr/bin/env python3
 """suite_bt_engine.py — 09-bt-engine-qa.md v1.54 核心用例可执行化（six-pack/QA 2026-11-17）。
 
-实跑覆盖 QA-BE-01/02/03/05/06/08/09/10/11/12/13/14/15/16/21/22/23（17 例，本地
-fixture 全链路）+ S 登记 QA-BE-04/07/17/18/19/20/24（7 例，fixture 能力受限，
-判据内嵌环境条件，沿 suite_modify_bt「重点用例可执行化」先例）。
+实跑覆盖 QA-BE-01…24 全部 24 例（20261214 收编轮：原 7 例 S 全部可执行化，
+本地 fixture 全链路）。
 
 Fixture 组成（每用例独立现场）：
-- mini_http_tracker（BEP3，JSONL announce 日志承载 peer_id/event/uploaded 对账）；
+- mini_http_tracker（BEP3，JSONL announce 日志承载 peer_id/event/uploaded 对账；
+  v20261214 起支持 --static-peer6 静态 IPv6 peer 回复 peers6）；
 - pybtracker（BEP15 UDP tracker）；
 - LtPeer（libtorrent 控制侧 seeder/leecher，suite_modify_bt 同源适配）；
+- rawswarm（原始 peer-wire fixture 族：监听供块 seeder/拨入驱动 peer/BEP9 拉取侧，
+  20261214 收编 BE-04/07/17/18/24）；
 - ezr-mktorrent 多文件种子（root→root 双层布局）。
 driver [bt] 配置经 env.write_config；种子经命令窗口添加（用户可达入口）。
 
-S 判据（内嵌环境条件，规程「S 必须内嵌环境判据」）：
-- BE-04：mini_http_tracker 仅产出 IPv4 compact peers，fixture 无 peers6 回复能力；
-- BE-07：harness 无 BEP9 元数据请求的拉取侧观察点（ut_metadata 分片拼接对账）；
-- BE-17：LtPeer 无 per-(piece,offset) request 日志，零重请求对账不可观察；
-- BE-18：libtorrent 不提供按需 choke/interest/乐观槽驱动，判定表臂不可编程；
-- BE-19/20：harness 无 WebRTC 数据面 seeder（需第二产品实例或 webtorrent-cli），
-  DataChannel 传输臂不可观察（ws tracker announce 臂由 BE-20 的 S 注记指向
-  harness/tracker/mini_ws_tracker.py 存在性）；
-- BE-24：piece 请求顺序需 seeder 侧 request 序日志，LtPeer 不产出。
+原 S 判据（内嵌环境条件）已全部失效可执行化（20261214 收编）：
+- BE-04：mini_http_tracker 增 peers6 静态回复能力 + 沙箱 ::1 实测可用；
+- BE-07：rawswarm.MetaPuller 提供拉取侧观察通道（扩展握手/分片/SHA-1 对账）；
+- BE-17：rawswarm.ListenerPeer 供块 seeder 具备 per-(piece,begin) request 日志
+  与块数预算门控；
+- BE-18：rawswarm.DialerPeer 编程驱动 choke/interest/入连（判定表臂可编程）；
+- BE-19/20：第二产品实例（EZR_HOME 隔离）作为 WebRTC 数据面 seeder；
+- BE-24：ListenerPeer request 序日志承载顺序下载请求序对账。
 
-时序纪律：门控（限速 seeder 拉长观察窗）、正向探测有界重试、持久证据断言
-（tracker JSONL / 落盘字节 / 注册表 / announce 累计值）。
+时序纪律：门控（供块预算/门控拉长观察窗）、正向探测有界重试、持久证据断言
+（tracker JSONL / 落盘字节 / sidecar / 注册表 / announce 累计值）。
 """
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -41,7 +44,10 @@ QA_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, QA_DIR)
 
 from harness import (TMP_ROOT, EzrApp, Suite, Env, assert_in, assert_not_in,  # noqa: E402
-                     _clear_field_prefill)
+                     _clear_field_prefill, registry_tasks)
+
+sys.path.insert(0, QA_DIR)
+import rawswarm  # noqa: E402
 
 MKTORRENT = os.path.join(QA_DIR, "..", "..", "ezr", "target", "debug",
                          "ezr-mktorrent")
@@ -76,7 +82,8 @@ class LtPeer:
         import libtorrent as lt
         self.name, self.lt = name, lt
         settings = {
-            "listen_interfaces": f"{host}:{port}",
+            "listen_interfaces": (f"[{host}]:{port}" if ":" in host
+                                  else f"{host}:{port}"),
             "enable_dht": False, "enable_lsd": False,
             "enable_upnp": False, "enable_natpmp": False,
             "announce_to_all_trackers": True, "announce_to_all_tiers": True,
@@ -135,18 +142,30 @@ class LtPeer:
 
 
 class MiniTracker:
-    def __init__(self, port, log_path, interval=5):
+    def __init__(self, port, log_path, interval=5, static=None, static6=None,
+                 only_static=False):
         self.port = port
-        self.proc = subprocess.Popen(
-            [sys.executable, TRACKER, "--bind", "127.0.0.1",
-             "--port", str(port), "--interval", str(interval), "--log", log_path],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cmd = [sys.executable, TRACKER, "--bind", "127.0.0.1",
+               "--port", str(port), "--interval", str(interval), "--log", log_path]
+        for sp in static or []:
+            cmd += ["--static-peer", sp]
+        for sp in static6 or []:
+            cmd += ["--static-peer6", sp]
+        if only_static:
+            cmd.append("--only-static-peers")
+        self._errlog = log_path + ".stderr"
+        self._errf = open(self._errlog, "w")
+        self.proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL,
+                                     stderr=self._errf)
 
     def wait_ready(self, timeout=10.0):
         deadline = time.time() + timeout
+        time.sleep(0.4)
         while time.time() < deadline:
             if self.proc.poll() is not None:
-                raise RuntimeError("tracker 提前退出")
+                raise RuntimeError(
+                    f"tracker 提前退出 port={self.port} "
+                    f"stderr={open(self._errlog).read()[:300]!r}")
             try:
                 with socket.create_connection(("127.0.0.1", self.port), timeout=1):
                     return True
@@ -190,6 +209,27 @@ def _make_payload(root: str) -> str:
         with open(os.path.join(lay, name), "wb") as f:
             f.write(os.urandom(FSIZE))
     return pay
+
+
+def _make_payload_n(root: str, names: "list[str]") -> str:
+    pay = os.path.join(root, "payload")
+    lay = os.path.join(pay, "root", "root")
+    os.makedirs(lay, exist_ok=True)
+    for name in names:
+        with open(os.path.join(lay, name), "wb") as f:
+            f.write(os.urandom(FSIZE))
+    return pay
+
+
+def _make_torrent_n(pay: str, announce: str, out: str,
+                    names: "list[str]") -> str:
+    lay = os.path.join(pay, "root", "root")
+    r = subprocess.run(
+        [MKTORRENT, "--out", out, "--piece-len", str(PIECE),
+         "--announce", announce] + [os.path.join(lay, n) for n in names],
+        capture_output=True, text=True)
+    assert r.returncode == 0, f"mktorrent 失败: {r.stderr.strip()}"
+    return out
 
 
 def _make_torrent(pay: str, announce: str, out: str | None = None) -> str:
@@ -412,7 +452,11 @@ class BtEngineSuite(Suite):
         top = next((i for i, r in enumerate(rows) if "并发连接" in r), None)
         if top is None:
             return ""
-        return "\n".join(row[64:].rstrip() for row in rows[top:top + 12])
+        left = next((x for x in range(app.screen.columns)
+                     if x < len(rows[top]) and rows[top][x] == "╭"), 64)
+        return "\n".join(
+            (row[left:] if len(row) > left else "").rstrip()
+            for row in rows[top:top + 12])
 
     def _wait_progress(self, frag: str, timeout: float) -> bool:
         deadline = time.time() + timeout
@@ -600,10 +644,200 @@ class BtEngineSuite(Suite):
                 udp.stop()
 
     def _case_4(self):
-        """QA-BE-04（S）IPv6 peers6：fixture 无 IPv6 compact 回复能力。"""
-        self.skip("QA-BE-04", "mini_http_tracker 仅产出 IPv4 compact peers（无 "
-                              "peers6 字段能力），IPv6 建连/字节对账不可观察；"
-                              "失效条件 = fixture 支持 peers6 + 沙箱 IPv6 回环")
+        """QA-BE-04 IPv6 peers6 建连（面板 IPv6 地址）+ 字节落盘对账。"""
+        @self.case("QA-BE-04")
+        def go(env: Env):
+            tr = MiniTracker(self._next_port(),
+                             os.path.join(env.fixture_root, "tr.jsonl"))
+            tr6 = None
+            seeder = None
+            app = None
+            try:
+                assert tr.wait_ready()
+                pay = _make_payload(env.fixture_root)
+                torrent = _make_torrent(pay, f"http://127.0.0.1:{tr.port}/announce")
+                seed_port = self._next_port()
+                seeder = LtPeer("seeder6", seed_port, torrent, pay, host="::1")
+                assert seeder.wait_total_done(4 * FSIZE, 25), "v6 seeder 校验超时"
+                tr6 = MiniTracker(
+                    self._next_port(), os.path.join(env.fixture_root, "tr6.jsonl"),
+                    static6=[f"[::1]:{seed_port}"], only_static=True)
+                assert tr6.wait_ready()
+                _driver_config(env, tr.port, self._next_port() + 10,
+                               extra=[f"http://127.0.0.1:{tr6.port}/announce"],
+                               rate=65536)
+                app = EzrApp(env.home, save_dir=env.save_dir, rows=44)
+                self._cur_app = app
+                self._add_bt_task(app, torrent)
+                src = lambda n: os.path.join(pay, "root", "root", n)
+                deadline = time.time() + 120
+                done = False
+                v6_seen = False
+                while time.time() < deadline:
+                    if not v6_seen:
+                        for line in self._conns_panel(app).splitlines():
+                            if ":*:" in line and f"/{seed_port}" in line:
+                                v6_seen = True
+                                break
+                    if all(_disk_file(env.save_dir, n) and
+                           open(_disk_file(env.save_dir, n), "rb").read() ==
+                           open(src(n), "rb").read() for n in FILES):
+                        done = True
+                        break
+                    app.pump(0.5)
+                assert done, "peers6 IPv6 链路应完成下载且产物逐字节一致"
+                assert v6_seen, "下载期间并发面板应出现 IPv6 地址行（:*: 缩写形态）"
+            finally:
+                self._quit(app)
+                if seeder:
+                    seeder.shutdown()
+                tr.stop()
+                if tr6:
+                    tr6.stop()
+
+    def _wait_conns_v6(self, port: int, timeout: float) -> bool:
+        """等并发明细出现 IPv6 地址行（mask_ip 对 v6 = :*: 缩写）。"""
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            app = self._cur_app
+            if app is not None:
+                app.pump(0.4)
+                conns = self._conns_panel(app)
+                for line in conns.splitlines():
+                    if ":*:" in line and f"/{port}" in line:
+                        return True
+            time.sleep(0.1)
+        return False
+
+    def _wait_flags_row(self, port: int, predicate, timeout: float) -> "str | None":
+        """轮询并发明细：地址含 port 的行上 flags 断言成立即返回该 flags。"""
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            app = self._cur_app
+            if app is not None:
+                app.pump(0.3)
+                flags = self._flags_of(app, port)
+                if flags is not None and predicate(flags):
+                    return flags
+            time.sleep(0.1)
+        return None
+
+    def _flags_of(self, app: EzrApp, port: int) -> "str | None":
+        """读并发明细中地址含 <port> 的行的标志列（首个合法旗标 token）。"""
+        for line in self._conns_panel(app).splitlines():
+            if f"/{port}" not in line:
+                continue
+            after = re.sub(r"[\u2500-\u257f]", " ",
+                           line.split(f"/{port}", 1)[1])
+            tok = after.strip().split()
+            if tok and re.fullmatch(r"[DdUuOI?K-]+", tok[0]):
+                return tok[0]
+        return None
+
+    def _all_flags(self, app: EzrApp) -> "list[str]":
+        out = []
+        for line in self._conns_panel(app).splitlines():
+            for tok in re.sub(r"[\u2500-\u257f]", " ", line).split():
+                if re.fullmatch(r"[DdUuOI?K-]+", tok) and tok != "-":
+                    out.append(tok)
+        return out
+
+    def _bt_sidecar_path(self, env: Env) -> "str | None":
+        for base, _dirs, fnames in os.walk(env.save_dir):
+            for fn in fnames:
+                if fn.endswith(".ezr"):
+                    return os.path.join(base, fn)
+        return None
+
+    def _sidecar_blocks(self, sc: dict) -> dict:
+        """sidecar → {(piece,begin): (length, b64)}（done piece 记 length=-1）。"""
+        out: dict = {}
+        for p in sc.get("done_pieces", []) or []:
+            out[(p, -1)] = (-1, "")
+        for entry in sc.get("partial_pieces", []) or []:
+            for b in entry.get("blocks", []):
+                data = base64.b64decode(b.get("data_b64", "")) if b.get(
+                    "data_b64") else b""
+                out[(entry["piece"], b["begin"])] = (len(data), b.get("data_b64", ""))
+        return out
+
+    def _block_recorded(self, recorded: dict, piece: int, begin: int,
+                        length: int) -> bool:
+        if (piece, -1) in recorded:
+            return True
+        hit = recorded.get((piece, begin))
+        return hit is not None and hit[0] == length
+
+    def _block_bytes(self, recorded: dict, piece: int, begin: int, length: int,
+                     data: bytes) -> bool:
+        hit = recorded.get((piece, begin))
+        if hit is None or hit[0] != length:
+            return (piece, -1) in recorded
+        return base64.b64decode(hit[1]) == data
+
+    def _write_partial_state(self, env: Env, meta: dict, payload, spec: dict,
+                             version: int) -> None:
+        """合成 partial 现场：盘上前缀字节 + sidecar（done + partial + 篡改臂）。"""
+        plen = meta["piece_len"]
+        blob = payload._data()
+        done = spec["done"]
+        written_end = (max(done) + 1) * plen if done else 0
+        partial_pieces = spec["extra"]
+        for entry in partial_pieces:
+            if entry["piece"] < meta["pieces_count"]:
+                for b in entry["blocks"]:
+                    try:
+                        data = base64.b64decode(b["data_b64"]) \
+                            if b.get("data_b64") else b""
+                    except Exception:
+                        continue
+                    off = entry["piece"] * plen + b["begin"]
+                    written_end = max(written_end, min(off + len(data),
+                                                       len(blob)))
+        off = 0
+        for rel, length in meta["files"]:
+            target = os.path.join(env.save_dir, meta["name"], rel)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            take = max(0, min(written_end - off, length))
+            with open(target, "wb") as f:
+                if take:
+                    f.write(blob[off:off + take])
+            off += length
+        stale_dir = os.path.join(env.save_dir, meta["name"])
+        if os.path.isdir(stale_dir):
+            for fn in os.listdir(stale_dir):
+                fp = os.path.join(stale_dir, fn)
+                if os.path.isfile(fp) and fn.endswith(".bin") and                         os.path.getsize(fp) not in (0, length_ok(fp)):
+                    pass
+        del_ok = None
+        sc = {"version": version, "done_pieces": done,
+              "partial_pieces": partial_pieces}
+        sidecar = self._bt_sidecar_path(env)
+        if sidecar is None:
+            sidecar = os.path.join(env.save_dir, "root.ezr")
+        with open(sidecar, "w", encoding="utf-8") as f:
+            json.dump(sc, f)
+
+    def _delete_task_and_files(self, app: EzrApp, env: Env) -> None:
+        """切已完成页签选中任务 → D → tab（删除任务和文件）→ enter，等任务消失。"""
+        if app.exit_code is not None:
+            return
+        app.pump(0.5)
+        app.send("home")
+        app.pump(0.3)
+        app.send("]")
+        app.pump(0.4)
+        app.send("home")
+        app.pump(0.3)
+        app.send("D")
+        assert app.wait_for("删除任务", 5), "D 应打开删除对话框"
+        app.send("tab")
+        app.send("enter")
+        assert app.wait_for("正在停止引擎并清理本地文件", 8), "应触发删除任务和文件"
+        assert app.wait_for("已完成 (0)", 12), "删除后任务应消失"
+        assert rawswarm.wait_until(
+            lambda: registry_tasks(env.home) == [], 15, 0.3), \
+            "删除后注册表应清空（判重键持久证据）"
 
     def _case_5(self):
         """QA-BE-05 三来源合并去重（T 弹窗行数）。"""
@@ -682,12 +916,94 @@ class BtEngineSuite(Suite):
                     seeder.shutdown()
                 tr.stop()
 
+    def _pump_during(self, app: EzrApp, fn, timeout: float) -> None:
+        """线程执行 fn 期间持续泵 PTY（QA 纪律：不泵则引擎 evt 通道阻塞停摆）。"""
+        import threading as _th
+        err: list = []
+
+        def run():
+            try:
+                fn()
+            except Exception as e:  # noqa: BLE001
+                err.append(e)
+
+        th = _th.Thread(target=run, daemon=True)
+        th.start()
+        deadline = time.time() + timeout
+        while th.is_alive():
+            app.pump(0.3)
+            if time.time() > deadline and th.is_alive():
+                th.join(timeout=2)
+                raise AssertionError(f"fixture 会话超时未完成（{timeout}s）")
+        if err:
+            raise err[0]
+
     def _case_7(self):
-        """QA-BE-07（S）BEP9 做种侧元数据响应：拉取侧观察点缺失。"""
-        self.skip("QA-BE-07", "harness 无 BEP9 ut_metadata 拉取侧观察点（分片拼接 "
-                              "SHA-1=infohash 的 fixture 对账不可实现：LtPeer 磁力"
-                              "拉取侧无分片日志）；失效条件 = fixture 增配 ut_metadata "
-                              "观察通道")
+        """QA-BE-07 BEP9 做种侧元数据响应（扩展握手/data/reject/SHA-1 对账）。"""
+        @self.case("QA-BE-07")
+        def go(env: Env):
+            tr = MiniTracker(self._next_port(),
+                             os.path.join(env.fixture_root, "tr.jsonl"))
+            seeder = None
+            app = None
+            try:
+                assert tr.wait_ready()
+                pay = _make_payload(env.fixture_root)
+                torrent = _make_torrent(pay, f"http://127.0.0.1:{tr.port}/announce")
+                listen_port = self._next_port() + 10
+                seeder = LtPeer("seeder", self._next_port(), torrent, pay)
+                assert seeder.wait_total_done(4 * FSIZE, 25)
+                _driver_config(env, tr.port, listen_port)
+                app = EzrApp(env.home, save_dir=env.save_dir, rows=44)
+                self._cur_app = app
+                self._add_bt_task(app, torrent)
+                src = lambda n: os.path.join(pay, "root", "root", n)
+                deadline = time.time() + 120
+                done = False
+                while time.time() < deadline:
+                    if all(_disk_file(env.save_dir, n) and
+                           open(_disk_file(env.save_dir, n), "rb").read() ==
+                           open(src(n), "rb").read() for n in FILES):
+                        done = True
+                        break
+                    app.pump(0.5)
+                assert done, "下载应完成转做种"
+                assert self._cycle_to_visible(app, "做种中", 60), \
+                    "任务完成应转做种（做种侧元数据响应前提）"
+                meta = rawswarm.decode_torrent(torrent)
+                total = len(meta["info_bytes"])
+                npieces = (total + rawswarm.META_PIECE - 1) // rawswarm.META_PIECE
+                puller = rawswarm.MetaPuller(
+                    "127.0.0.1", listen_port, meta["infohash"],
+                    b"-RD0000-metapull0001")
+                self._pump_during(
+                    app, lambda: puller.pull(list(range(npieces)), timeout=45), 90)
+                assert puller.error is None, \
+                    f"拉取失败: {puller.error} events={puller.events[:8]}"
+                ext = next(e for e in puller.events if e["ev"] == "ext-handshake")
+                assert isinstance(ext["ut_metadata"], int), \
+                    f"本端应回扩展握手并带 m.ut_metadata id: {ext}"
+                assert ext["metadata_size"] == total, \
+                    f"扩展握手 metadata_size 应与 info 字典一致: {ext} vs {total}"
+                data0 = next(e for e in puller.events
+                             if e["ev"] == "data" and e["piece"] == 0)
+                assert data0["total_size"] == total, "首片 data 应带 total_size"
+                assert puller.assembled_sha1() == meta["infohash"], \
+                    "拼接 SHA-1 应等于 infohash"
+                assert puller.metadata == meta["info_bytes"], \
+                    "拼接 info 字典应逐字节一致"
+                bad = rawswarm.MetaPuller(
+                    "127.0.0.1", listen_port, meta["infohash"],
+                    b"-RD0000-metapull0002")
+                self._pump_during(
+                    app, lambda: bad.pull([npieces + 5, npieces + 6], timeout=45), 90)
+                assert any(e["ev"] == "reject" for e in bad.events), \
+                    f"越界分片应回 reject: {bad.events[:8]}"
+            finally:
+                self._quit(app)
+                if seeder:
+                    seeder.shutdown()
+                tr.stop()
 
     def _case_8(self):
         """QA-BE-08 引擎面：子集下载落盘字节 + 未选路径不存在。"""
@@ -1290,34 +1606,877 @@ class BtEngineSuite(Suite):
                 tr.stop()
 
     def _case_17(self):
-        """QA-BE-17（S）partial 持久化零重请求：seeder request 日志缺失。"""
-        self.skip("QA-BE-17", "LtPeer 无 per-(piece,offset) request 日志，"
-                              "「已收块零重请求」对账不可观察；失效条件 = fixture "
-                              "seeder 具备请求区间日志")
+        """QA-BE-17 partial 持久化零重请求 + 篡改自愈 + 重校验窗记录臂。"""
+        @self.case("QA-BE-17")
+        def go(env: Env):
+            tr = MiniTracker(self._next_port(),
+                             os.path.join(env.fixture_root, "tr.jsonl"))
+            seeder = None
+            try:
+                assert tr.wait_ready()
+                pay = _make_payload(env.fixture_root)
+                torrent = _make_torrent(pay, f"http://127.0.0.1:{tr.port}/announce")
+                meta = rawswarm.decode_torrent(torrent)
+                payload = rawswarm.PayloadMap(meta, os.path.join(pay, "root"))
+                seeder_port = self._next_port()
+                seeder = rawswarm.ListenerPeer(
+                    seeder_port, meta["infohash"], b"-RD0000-serve-seed01",
+                    payload=payload)
+                tr.stop()
+                tr = MiniTracker(
+                    self._next_port(), os.path.join(env.fixture_root, "tr2.jsonl"),
+                    static=[f"127.0.0.1:{seeder_port}"], only_static=True)
+                assert tr.wait_ready()
+                listen_port = self._next_port() + 10
+                probe_path = "/home/z/my-project/swarm-ezr2/.work/tmp/qaprobe-be18.log"
+                budget = 40
+                seeder.serve_budget = budget
+
+                def drive_download(app, timeout=150):
+                    src = lambda n: os.path.join(pay, "root", "root", n)
+                    deadline = time.time() + timeout
+                    done = False
+                    while time.time() < deadline:
+                        if all(_disk_file(env.save_dir, n) and
+                               open(_disk_file(env.save_dir, n), "rb").read() ==
+                               open(src(n), "rb").read() for n in FILES):
+                            done = True
+                            break
+                        app.pump(0.5)
+                    return done
+
+                # -- ① 预算门控 → partial → 空格暂停 → 退出重启 → 空格恢复 --
+                _driver_config(env, tr.port, listen_port)
+                app = EzrApp(env.home, save_dir=env.save_dir, rows=44)
+                self._cur_app = app
+                self._add_bt_task(app, torrent)
+                assert rawswarm.wait_until(
+                    lambda: len(seeder.snapshot()[1]) >= budget, 60, 0.2), \
+                    "预算块应全部送达（fixture 供块日志）"
+                time.sleep(1.5)
+                req_a, sent_a = seeder.snapshot()
+                app.send("space")
+                assert app.wait_for("已暂停", 12), "空格应暂停任务"
+                app.graceful_quit()
+                app = None
+                sidecar = self._bt_sidecar_path(env)
+                assert sidecar is not None, "暂停后应落 BT sidecar（*.ezr）"
+                sc = json.load(open(sidecar, encoding="utf-8"))
+                recorded = self._sidecar_blocks(sc)
+                for blk in sent_a:
+                    piece, begin, length = blk
+                    assert self._block_recorded(recorded, piece, begin, length), \
+                        f"已收块应全部落 sidecar：{blk}（done={sc.get('done_pieces')}）"
+                    data = payload.read_block(piece, begin, length)
+                    assert self._block_bytes(recorded, piece, begin, length, data), \
+                        f"sidecar 块字节应与供块数据一致：{blk}"
+                n_req_pause = len(req_a)
+                app = EzrApp(env.home, save_dir=env.save_dir, rows=44)
+                self._cur_app = app
+                app.pump(0.6)
+                app.send("space")
+                seeder.serve_budget = None
+                assert drive_download(app), "恢复后应完成下载"
+                req_b, sent_all = seeder.snapshot()
+                late_req = req_b[n_req_pause:]
+                sent_a_set = set(sent_a)
+                dup = [b for b in late_req if b in sent_a_set]
+                assert not dup, \
+                    f"恢复后已收 (piece,begin) 区间应零重请求：{dup[:6]}"
+                all_sent = [b for b in sent_all]
+                assert len(set(all_sent)) == len(all_sent), "供块应无同区间重复"
+                self._delete_task_and_files(app, env)
+                self._quit(app)
+                app = None
+
+                # -- ② 篡改自愈四臂（合成 partial 现场 + 重启恢复） --
+                plen = meta["piece_len"]
+                pay_blob = payload._data()
+                done_prefix = 2 * plen
+                valid = [
+                    {"begin": i * rawswarm.BLOCK,
+                     "data_b64": base64.b64encode(
+                         pay_blob[done_prefix + i * rawswarm.BLOCK:
+                                  done_prefix + (i + 1) * rawswarm.BLOCK]).decode()}
+                    for i in range(8)
+                ]
+                version = sc.get("version", 1)
+                arms = {
+                    "out-of-range": {"done": [0, 1], "extra": [
+                        {"piece": meta["pieces_count"], "blocks": valid}]},
+                    "overlap": {"done": [0, 1], "extra": [
+                        {"piece": 2, "blocks": [valid[0],
+                                                dict(valid[0], begin=rawswarm.BLOCK // 2)]}]},
+                    "bad-b64": {"done": [0, 1], "extra": [
+                        {"piece": 2, "blocks": [dict(valid[0], data_b64="!!!not-b64!!!")]
+                         + valid[1:8]}]},
+                    "done-piece": {"done": [0, 1], "extra": [
+                        {"piece": 0, "blocks": valid[:4]},
+                        {"piece": 2, "blocks": valid[:8]}]},
+                }
+                for arm, spec in arms.items():
+                    self._write_partial_state(env, meta, payload, spec, version)
+                    app = EzrApp(env.home, save_dir=env.save_dir, rows=44,
+                                 env_extra={"EZR_QAPROBE": probe_path})
+                    self._cur_app = app
+                    n_req0 = len(seeder.snapshot()[0])
+                    self._add_bt_task(app, torrent)
+                    app.pump(0.5)
+                    _pp = os.path.join(env.fixture_root, "qaprobe.log")
+                    _pl = open(_pp).read() if os.path.exists(_pp) else "NONE"
+                    print(f"  [BE-17 dbg] opens={[_l for _l in _pl.splitlines() if _l.startswith('open')]}")
+                    if not drive_download(app, 150):
+                        diffs = []
+                        for n in FILES:
+                            f = _disk_file(env.save_dir, n)
+                            s = os.path.join(pay, "root", "root", n)
+                            if f is None:
+                                diffs.append(f"{n}: MISSING")
+                                continue
+                            a = open(f, "rb").read()
+                            b = open(s, "rb").read()
+                            if a != b:
+                                off = next((i for i, (x, y) in
+                                            enumerate(zip(a, b)) if x != y), -1)
+                                diffs.append(f"{n}: len {len(a)} vs {len(b)} "
+                                             f"first-diff at {off}")
+                        raise AssertionError(
+                            f"[{arm}] 篡改后应自愈完成 diffs={diffs} "
+                            f"reqs={len(seeder.snapshot()[0])} sent={len(seeder.snapshot()[1])}")
+                    reqs, _sent = seeder.snapshot()
+                    arm_req = reqs[n_req0:]
+                    assert set(arm_req), f"[{arm}] 应有重下请求（该部分重下）"
+                    if arm == "out-of-range":
+                        beyond = [b for b in arm_req
+                                  if b[0] >= meta["pieces_count"]]
+                        assert not beyond, f"[{arm}] 越界 piece 不应被请求: {beyond[:4]}"
+                    elif arm == "overlap":
+                        assert any(b[0] == 2 and b[1] == rawswarm.BLOCK
+                                   for b in arm_req), \
+                            f"[{arm}] 重叠块覆盖区应重下: {arm_req[:8]}"
+                        assert not any(b[0] == 2 and b[1] == 0 for b in arm_req), \
+                            f"[{arm}] 合法块 (2,0) 应保留不重下: {arm_req[:8]}"
+                    elif arm == "bad-b64":
+                        assert any(b[0] == 2 and b[1] == 0 for b in arm_req), \
+                            f"[{arm}] 坏 b64 块应重下: {arm_req[:8]}"
+                        assert not any(b[0] == 2 and 0 < b[1] < 8 * rawswarm.BLOCK
+                                       for b in arm_req), \
+                            f"[{arm}] 其余合法块应保留不重下: {arm_req[:8]}"
+                    elif arm == "done-piece":
+                        assert not any(b[0] == 0 for b in arm_req), \
+                            f"[{arm}] 已完成 piece 0 不应重下: {arm_req[:8]}"
+                    self._delete_task_and_files(app, env)
+                    self._quit(app)
+                    app = None
+
+                # -- ③ 重校验窗内立即再暂停（记录实测口径，不判 F） --
+                self._write_partial_state(
+                    env, meta, payload,
+                    {"done": [0, 1], "extra": [{"piece": 2, "blocks": valid[:8]}]},
+                    version)
+                app = EzrApp(env.home, save_dir=env.save_dir, rows=44,
+                             env_extra={"EZR_QAPROBE": probe_path})
+                self._cur_app = app
+                n_req0 = len(seeder.snapshot()[0])
+                self._add_bt_task(app, torrent)
+                app.send("space")
+                app.pump(2.0)
+                app.send("space")
+                assert drive_download(app, 150), "重校验窗探测后应完成"
+                reqs, _sent = seeder.snapshot()
+                arm_req = reqs[n_req0:]
+                re_requested = any(b[0] == 2 and b[1] == 0 for b in arm_req)
+                print(f"  [QA-BE-17] ③重校验窗实测：立即再暂停后 partial 块"
+                      f"{'被丢弃重下' if re_requested else '保留（窗口未命中）'}，"
+                      f"重下请求 {len(arm_req)} 笔")
+                self._quit(app)
+            finally:
+                if seeder:
+                    seeder.stop()
+                tr.stop()
 
     def _case_18(self):
-        """QA-BE-18（S）并发行标志判定表：choke/interest 不可编程驱动。"""
-        self.skip("QA-BE-18", "libtorrent 不提供按需 choke/interest/乐观槽轮换的"
-                              "编程驱动（判定表 D/d/U/u/O/I 臂不可 fixture 驱动）；"
-                              "失效条件 = 原始 peer-wire 恶意 fixture（10 规程同源）")
+        """QA-BE-18 并发行标志判定表（可编程驱动 + 翻转 + 做种行）。"""
+        @self.case("QA-BE-18")
+        def go(env: Env):
+            tr = MiniTracker(self._next_port(),
+                             os.path.join(env.fixture_root, "tr.jsonl"))
+            listeners = []
+            dialers = []
+            app = None
+
+            def cleanup():
+                self._quit(app)
+                for l in listeners:
+                    l.stop()
+                for d in dialers:
+                    d.stop()
+                tr.stop()
+
+            try:
+                assert tr.wait_ready()
+                pay = _make_payload(env.fixture_root)
+                torrent = _make_torrent(pay, f"http://127.0.0.1:{tr.port}/announce")
+                meta = rawswarm.decode_torrent(torrent)
+                payload = rawswarm.PayloadMap(meta, os.path.join(pay, "root"))
+                ports = {k: self._next_port()
+                         for k in ("serve", "choke", "dual", "fresh")}
+                s_serve = rawswarm.ListenerPeer(
+                    ports["serve"], meta["infohash"], b"-RD0000-flag-serve01",
+                    payload=payload)
+                s_choke = rawswarm.ListenerPeer(
+                    ports["choke"], meta["infohash"], b"-RD0000-flag-choke01",
+                    payload=payload, start_choked=True)
+                s_dual = rawswarm.ListenerPeer(
+                    ports["dual"], meta["infohash"], b"-RD0000-flag-dual001",
+                    payload=payload)
+                s_fresh = rawswarm.ListenerPeer(
+                    ports["fresh"], meta["infohash"], b"-RD0000-flag-fresh01",
+                    payload=None, bitfield_all=False, start_choked=True)
+                listeners = [s_serve, s_choke, s_dual, s_fresh]
+                tr.stop()
+                tr = MiniTracker(
+                    self._next_port(), os.path.join(env.fixture_root, "tr2.jsonl"),
+                    static=[f"127.0.0.1:{p}" for p in ports.values()],
+                    only_static=True)
+                assert tr.wait_ready()
+                listen_port = self._next_port() + 10
+                env.write_config(
+                    "[common]\n"
+                    f'download_dir = "{env.save_dir}"\n'
+                    "task_max_download_speed = 24576\n"
+                    "\n[bt]\n"
+                    f'trackers = ["http://127.0.0.1:{tr.port}/announce"]\n'
+                    f"listen_port = {listen_port}\n"
+                    "rechoke_interval_secs = 2\n"
+                    "optimistic_interval_secs = 2\n"
+                    "upload_slots = 2\n")
+                probe_path = "/home/z/my-project/swarm-ezr2/.work/tmp/qaprobe-be18.log"
+                app = EzrApp(env.home, save_dir=env.save_dir, rows=44,
+                             env_extra={"EZR_QAPROBE": probe_path})
+                self._cur_app = app
+                self._add_bt_task(app, torrent)
+                ls = []
+                for i in range(3):
+                    d = rawswarm.DialerPeer(
+                        "127.0.0.1", listen_port, meta["infohash"],
+                        b"-RD0000-lee%09d" % i)
+                    dialers.append(d)
+                    ls.append(d)
+                assert rawswarm.wait_until(
+                    lambda: all(d.src_port is not None and d.sess is not None
+                                for d in dialers), 40, 0.2), \
+                    "入连 dialer 应全部连上"
+                for d in ls:
+                    d.interested()
+                s_dual.send_to_first(2)
+                # -- ① 判定表臂逐项 --
+                f = self._wait_flags_row(ports["serve"],
+                                         lambda x: "D" in x and "d" not in x, 40)
+                assert f, "供块 seeder 行应 = D"
+                f = self._wait_flags_row(ports["choke"],
+                                         lambda x: "d" in x, 40)
+                assert f, "被 choke 的 seeder 行应 = d"
+                s_dual.send_to_first(2)
+                f = self._wait_flags_row(ports["dual"],
+                                         lambda x: "D" in x and "U" in x, 40)
+                if not f:
+                    print(f"  [BE-18 dbg2] dual_flags={self._flags_of(self._cur_app, ports['dual'])!r}\n"
+                          f"  [BE-18 dbg2] panel={self._conns_panel(self._cur_app)!r}\n"
+                          f"  [BE-18 dbg2] dual_log={s_dual.session_log()[-4:]}")
+                assert f, "供块 + 对方 interested 行应 = DU"
+                f = self._wait_flags_row(ports["fresh"],
+                                         lambda x: x == "-", 40)
+                assert f, "刚建立无 interest 连接行应 = -"
+                if not rawswarm.wait_until(
+                        lambda: any("U" in x and "I" in x
+                                    for x in self._all_flags(self._cur_app)),
+                        60, 0.3):
+                    _pp = probe_path
+                    _pl = open(_pp).read() if os.path.exists(_pp) else "NONE"
+                    print(f"  [BE-18 dbg3] tick={[_l for _l in _pl.splitlines() if _l.startswith('tick')][-3:]} "
+                          f"choker={[_l for _l in _pl.splitlines() if _l.startswith('choker')][-4:]} "
+                          f"n={len(_pl.splitlines())}")
+                assert any("U" in x and "I" in x
+                           for x in self._all_flags(self._cur_app)), \
+                    "我方未 choke 的 interested 入连 leecher 行应含 UI"
+                assert rawswarm.wait_until(
+                    lambda: any("u" in x for x in self._all_flags(self._cur_app)),
+                    60, 0.3), "超出槽位的 interested leecher 行应含 u"
+                assert rawswarm.wait_until(
+                    lambda: any("O" in x for x in self._all_flags(self._cur_app)),
+                    60, 0.3), "乐观槽连接行应含 O"
+                assert self._wait_flags_row(ls[1].src_port,
+                                            lambda x: "I" in x, 40), \
+                    "入连行应含 I"
+                # -- ② wire 驱动翻转 --
+                s_choke.send_to_first(1)
+                assert self._wait_flags_row(
+                    ports["choke"], lambda x: "D" in x and "d" not in x, 40), \
+                    "unchoke 后 d→D 翻转可见"
+                s_choke.send_to_first(0)
+                assert self._wait_flags_row(
+                    ports["choke"], lambda x: "d" in x, 40), \
+                    "再 choke 后 D→d 翻转可见"
+                assert self._wait_flags_row(ls[1].src_port,
+                                            lambda x: "U" in x, 40), \
+                    "interested leecher U 出现"
+                ls[1].not_interested()
+                assert self._wait_flags_row(
+                    ls[1].src_port, lambda x: "U" not in x, 40), \
+                    "not-interested 后 U 消失可见"
+                ls[1].interested()
+                assert self._wait_flags_row(
+                    ls[1].src_port, lambda x: "U" in x, 60), \
+                    "再 interested 后 U 恢复"
+                seen_o = self._all_flags(self._cur_app)
+                rotated = False
+                deadline = time.time() + 30
+                while time.time() < deadline:
+                    app.pump(0.5)
+                    cur = self._all_flags(self._cur_app)
+                    if any("O" in x for x in cur):
+                        if cur != seen_o:
+                            rotated = True
+                            break
+                        seen_o = cur
+                assert rotated, "乐观槽 O 应在重choke周期轮换换位（不同帧旗标面变化）"
+                # -- 下载完成转做种 --
+                src = lambda n: os.path.join(pay, "root", "root", n)
+                deadline = time.time() + 180
+                done = False
+                while time.time() < deadline:
+                    if all(_disk_file(env.save_dir, n) and
+                           open(_disk_file(env.save_dir, n), "rb").read() ==
+                           open(src(n), "rb").read() for n in FILES):
+                        done = True
+                        break
+                    app.pump(0.5)
+                assert done, "限速窗口内应完成下载转做种"
+                # -- ③ 做种行臂 --
+                kd = rawswarm.DialerPeer(
+                    "127.0.0.1", listen_port, meta["infohash"],
+                    b"-RD0000-flag-idle001")
+                dialers.append(kd)
+                assert rawswarm.wait_until(
+                    lambda: kd.sess is not None, 40, 0.2), "kd 应连上"
+                kd.unchoke()
+                assert rawswarm.wait_until(
+                    lambda: (app.send("]"), app.pump(0.3), app.send("home"),
+                             app.pump(0.3),
+                             any("K" in x for x in self._all_flags(self._cur_app)))[4],
+                    60, 0.3), "做种行：无需求且对方未 choke 应含 K"
+                assert rawswarm.wait_until(
+                    lambda: (app.send("]"), app.pump(0.3), app.send("home"),
+                             app.pump(0.3),
+                             any("U" in x for x in self._all_flags(self._cur_app)))[4],
+                    40, 0.3), "做种行：interested leecher 应含 U"
+                forbidden = [x for x in self._all_flags(self._cur_app)
+                             if re.search(r"[PSEe]", x)]
+                assert not forbidden, f"P/S/E/e 旗标不应出现（phase-04 能力）: {forbidden}"
+            finally:
+                cleanup()
+
+    def _make_ws_tracker(self, env: Env, ws_port: int, wss_port: int):
+        log_path = os.path.join(env.fixture_root, "ws-tracker.log")
+        proc = subprocess.Popen(
+            [sys.executable, WS_TRACKER, "--ws-port", str(ws_port),
+             "--wss-port", str(wss_port), "--cert-dir",
+             os.path.join(env.fixture_root, "ws-certs")],
+            stdout=open(log_path, "w"), stderr=subprocess.STDOUT)
+        deadline = time.time() + 15
+        while time.time() < deadline:
+            if proc.poll() is not None:
+                raise RuntimeError("mini_ws_tracker 提前退出")
+            try:
+                with open(log_path, encoding="utf-8") as f:
+                    if "ready" in f.read():
+                        return proc
+            except OSError:
+                pass
+            time.sleep(0.2)
+        proc.terminate()
+        raise RuntimeError("mini_ws_tracker 就绪超时")
+
+    def _seed_ready_app(self, home: str, env: Env, pay: str, torrent: str) -> EzrApp:
+        """payload 落位 + 暂停退出写全量 sidecar + 重启恢复 → 做种中实例。"""
+        meta = rawswarm.decode_torrent(torrent)
+        blob_dir = os.path.join(pay, "root")
+        off = 0
+        plen = meta["piece_len"]
+        for rel, length in meta["files"]:
+            target = os.path.join(env.save_dir, meta["name"], rel)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            src_blob = open(os.path.join(blob_dir, rel), "rb").read()
+            with open(target, "wb") as f:
+                f.write(src_blob)
+            off += length
+        app = EzrApp(home, save_dir=env.save_dir, rows=44, cols=190,
+                     env_extra={"EZR_HOME": os.path.join(home, ".ezr"),
+                                "EZR_QAPROBE": "/home/z/my-project/swarm-ezr2/.work/tmp/qaprobe-be20.log"})
+        self._cur_app = app
+        self._add_bt_task(app, torrent)
+        app.pump(1.2)
+        app.send("space")
+        assert app.wait_for("已暂停", 12), "seeder 准备：应暂停"
+        app.graceful_quit()
+        app = None
+        deadline = time.time() + 10
+        while time.time() < deadline:
+            sc_path = os.path.join(env.save_dir, f"{meta['name']}.ezr")
+            if os.path.exists(sc_path):
+                break
+            time.sleep(0.2)
+        time.sleep(1.0)
+        import glob as _glob
+        _hits = _glob.glob(os.path.join(home, ".ezr", "**", "*.json"), recursive=True)
+        print(f"  [BE-20 dbg] state jsons={[_h.replace(home, '') for _h in _hits]}")
+        for _h in _hits:
+            if "registry" in _h:
+                print(f"  [BE-20 dbg] registry head={open(_h).read()[:200]!r}")
+        _cfg = os.path.join(home, ".ezr", "config.toml")
+        sc_path = os.path.join(env.save_dir, f"{meta['name']}.ezr")
+        with open(sc_path, "w", encoding="utf-8") as f:
+            json.dump({"version": 1,
+                       "done_pieces": list(range(meta["pieces_count"])),
+                       "partial_pieces": []}, f)
+        import json as _json
+        _reg = _json.load(open(os.path.join(home, ".ezr", "state", "registry.json"),
+                               encoding="utf-8"))
+        _rb = _json.load(open(sc_path, encoding="utf-8"))
+        assert _rb.get("done_pieces") == list(range(meta["pieces_count"])), \
+            f"seeder sidecar 写后读回不符: {_rb}"
+        app = EzrApp(home, save_dir=env.save_dir, rows=44,
+                     env_extra={"EZR_HOME": os.path.join(home, ".ezr"),
+                                "EZR_QAPROBE": "/home/z/my-project/swarm-ezr2/.work/tmp/qaprobe-seed.log"})
+        self._cur_app = app
+        _seen = app.wait_for("已暂停", 15)
+        if not _seen:
+            app.send("]")
+            app.pump(0.5)
+            print(f"  [BE-20 dbg] other-tab text={app.text()[:500]!r}")
+        assert _seen, "重启恢复前任务应处已暂停"
+        app.send("space")
+        return app
+
+    def _ws_app_pair(self, env: Env, tracker_url: str, transport,
+                     pay: str, torrent: str, leecher_home: str,
+                     add_leecher: bool = True,
+                     seed_home: "str | None" = None,
+                     rate: int = 262144,
+                     seed_transport: "list[str] | None" = None) -> "tuple[EzrApp, EzrApp]":
+        """第二产品实例做 WebRTC 数据面 seeder：返回 (seeder, leecher)。
+
+        seed_home 缺省 = env.home（单 torrent 用例）；同 torrent 多臂用例
+        （如 QA-BE-19）必须逐臂传独立 seed_home：任务唯一性按 infohash
+        全局判重（bt_dialog「该链接的任务已存在」），复用同一 home 会在
+        第二臂起撞重复拦截。
+        rate 为 leecher 下载限速：混跑臂降低速率拉长下载窗，保证较慢的
+        WebRTC 握手在下载完成前入列可观测。
+        seed_transport 缺省 = transport（两端同配置）；混跑臂传独立值实现
+        peer 能力分化（规格 ③「两值均可按 peer 能力出现」）：A 只 ["tcp"]、
+        B 只 ["webrtc"]，leecher 全开——两行分属不同 peer_id，不受
+        PeerIn::Connected 同 peer_id 单连接去重竞争影响。"""
+        leecher_cfg = os.path.join(leecher_home, ".ezr")
+        os.makedirs(leecher_cfg, exist_ok=True)
+        leecher_save = os.path.join(leecher_home, "dl")
+        os.makedirs(leecher_save, exist_ok=True)
+        with open(os.path.join(leecher_cfg, "config.toml"), "w",
+                  encoding="utf-8") as f:
+            f.write(self._ws_pair_config(env, tracker_url, transport,
+                                         leecher_save, rate=rate))
+        seed_cfg_body = self._ws_pair_config(env, tracker_url,
+                                             seed_transport or transport,
+                                             env.save_dir, ul_rate=262144)
+        if seed_home is None:
+            env.write_config(seed_cfg_body)
+        else:
+            os.makedirs(os.path.join(seed_home, ".ezr"), exist_ok=True)
+            with open(os.path.join(seed_home, ".ezr", "config.toml"), "w",
+                      encoding="utf-8") as f:
+                f.write(seed_cfg_body)
+        seeder = self._seed_ready_app(seed_home or env.home, env, pay, torrent)
+        self._cur_app = seeder
+        assert self._cycle_to_visible(seeder, "做种中", 90), \
+            "payload 在场 seeder 实例应转做种"
+        leecher = None
+        if add_leecher:
+            leecher = EzrApp(leecher_home, save_dir=leecher_save, rows=44,
+                             cols=190,
+                             env_extra={"EZR_HOME": os.path.join(leecher_home, ".ezr"),
+                               "EZR_QAPROBE": "/home/z/my-project/swarm-ezr2/.work/tmp/qaprobe-be20.log"})
+            self._cur_app = leecher
+            self._add_bt_task(leecher, torrent)
+            print(f"  [BE-20 dbg] leecher cfg head="
+                  f"{open(os.path.join(leecher_home, '.ezr', 'config.toml')).read()[:220]!r}")
+        return seeder, leecher
+
+    def _ws_pair_config(self, env: Env, tracker_url: str, transport,
+                        save_dir: str, rate: "int | None" = None,
+                        ul_rate: "int | None" = None) -> str:
+        return ("[common]\n"
+                f'download_dir = "{save_dir}"\n'
+                + (f"task_max_download_speed = {rate}\n" if rate else "")
+                + (f"task_max_upload_speed = {ul_rate}\n" if ul_rate else "")
+                + "\n[bt]\n"
+                f'trackers = ["{tracker_url}"]\n'
+                "peer_connection_protocol = [" + ", ".join(
+                    f'"{t}"' for t in transport) + "]\n"
+                f"listen_port = {self._next_port()}\n")
+
+    def _wait_webrtc_download(self, app: EzrApp, env: Env, pay: str,
+                              timeout: float, dl_dir: "str | None" = None,
+                              peer_app: "EzrApp | None" = None,
+                              files: "list[str] | None" = None) -> "tuple[bool, list[str]]":
+        """下载完成轮询；期间持续采集双端并发面板传输形态（地址形态判据）。
+
+        判据（D71⑤ 口径，无需水平滚动即可观测）：
+        - WebRTC 行地址 = 对端 peer_id 前 5 字节 hex_lower（10 个十六进制字符）+ 旗标；
+        - TCP 行地址 = seeder/leecher 均在 127.0.0.1 → mask_ip 后为 "127.*.1"；
+        协议列文字（如视口恰好容纳）仍作旁证一并采集。"""
+        base = dl_dir or env.save_dir
+        names = files or list(FILES)
+        src = lambda n: os.path.join(pay, "root", "root", n)
+        deadline = time.time() + timeout
+        done = False
+        seen: set[str] = set()
+        while time.time() < deadline:
+            app.pump(0.4)
+            for panel_app in (app, peer_app):
+                if panel_app is None:
+                    continue
+                _panel = self._conns_panel(panel_app)
+                if "未选中" in _panel or "无并发" in _panel:
+                    if panel_app is peer_app:
+                        panel_app.send("]")
+                        panel_app.pump(0.3)
+                        panel_app.send("home")
+                        panel_app.pump(0.2)
+                        _panel = self._conns_panel(panel_app)
+                for tok in re.sub(r"[\u2500-\u257f]", " ", _panel).split():
+                    if tok in ("TCP", "WebRTC"):
+                        seen.add(tok)
+                for line in _panel.splitlines():
+                    plain = re.sub(r"[\u2500-\u257f]", " ", line)
+                    if re.search(r"[0-9a-f]{10}\s+[DdUuOI?K-]", plain):
+                        seen.add("WebRTC")
+                    if re.search(r"127\.\*\.1(/\d{4,5})?\s", plain):
+                        seen.add("TCP")
+            if all(_disk_file(base, n) and
+                   open(_disk_file(base, n), "rb").read() ==
+                   open(src(n), "rb").read() for n in names):
+                done = True
+                import time as _t
+                _mt = [(os.path.basename(_disk_file(base, n)),
+                        round(_t.time() - os.path.getmtime(_disk_file(base, n)), 1))
+                       for n in names]
+                print(f"  [BE-20 dbg] done at t+{timeout - (deadline - time.time()):.0f}s "
+                      f"file-age={_mt} base={base!r} "
+                      f"sidecar_removed="
+                      f"{not os.path.exists(os.path.join(base, 'root.ezr'))}")
+                break
+        return done, sorted(seen)
 
     def _case_19(self):
-        """QA-BE-19（S）WebRTC 传输臂：harness 无 WebRTC 数据面 seeder。"""
-        self.skip("QA-BE-19", "harness 无 WebRTC 数据面 seeder fixture（需第二产品"
-                              "实例或 webtorrent-cli 外部部署）；peer_connection_protocol "
-                              "四臂的传输面不可观察；失效条件 = fixture 提供 webrtc 控制端")
+        """QA-BE-19 peer_connection_protocol 四臂（第二产品实例做 webrtc seeder）。"""
+        @self.case("QA-BE-19")
+        def go(env: Env):
+            ws_port = self._next_port()
+            wss_port = self._next_port()
+            ws_proc = self._make_ws_tracker(env, ws_port, wss_port)
+            seeder = leecher = lt_seed = seed_rtc = None
+            ws_url = f"ws://127.0.0.1:{ws_port}/announce"
+
+            def both_quit():
+                self._quit(leecher)
+                self._quit(seeder)
+                self._quit(seed_rtc)
+
+            try:
+                ws_files = [f"w{i:02d}.bin" for i in range(4)]
+                pay = _make_payload_n(env.fixture_root, ws_files)
+                torrent = _make_torrent_n(
+                    pay, ws_url, os.path.join(env.fixture_root, "m-ws19.torrent"),
+                    ws_files)
+                meta = rawswarm.decode_torrent(torrent)
+                lt_port = self._next_port()
+                lt_seed = LtPeer("ltseed", lt_port, torrent, pay)
+                assert lt_seed.wait_total_done(4 * FSIZE, 40)
+                # -- ② ["tcp"] 基线（ws tracker 下纯 TCP 传输） --
+                leecher_save = os.path.join(env.fixture_root, "leecher-tcp", "dl")
+                seeder, leecher = self._ws_app_pair(
+                    env, ws_url, ["tcp"], pay, torrent,
+                    os.path.join(env.fixture_root, "leecher-tcp"),
+                    seed_home=os.path.join(env.fixture_root, "seed-tcp"))
+                done, protos = self._wait_webrtc_download(leecher, env, pay, dl_dir=leecher_save, timeout=120, peer_app=seeder,
+                                  files=ws_files)
+                assert done, "tcp 臂应完成下载（两产品实例 TCP 数据面）"
+                assert "TCP" in protos and "WebRTC" not in protos, \
+                    f"tcp 臂协议列应全 TCP: {protos}"
+                both_quit()
+                seeder = leecher = None
+                # -- ① ["webrtc"] 纯臂：全 webrtc 零 TCP --
+                leecher_save = os.path.join(env.fixture_root, "leecher-webrtc", "dl")
+                seeder, leecher = self._ws_app_pair(
+                    env, ws_url, ["webrtc"], pay, torrent,
+                    os.path.join(env.fixture_root, "leecher-webrtc"),
+                    seed_home=os.path.join(env.fixture_root, "seed-webrtc"))
+                done, protos = self._wait_webrtc_download(leecher, env, pay, dl_dir=leecher_save, timeout=240, peer_app=seeder,
+                                  files=ws_files)
+                assert done, "webrtc 臂应经 DataChannel 完成下载"
+                assert "WebRTC" in protos and "TCP" not in protos, \
+                    f"webrtc 臂协议列应全 WebRTC: {protos}"
+                both_quit()
+                seeder = leecher = None
+                # -- ③ ["tcp","webrtc"] 混跑 + 断开重拨 --
+                # 能力分化双 seeder：A 只 ["tcp"]、B 只 ["webrtc"]，leecher 全开
+                # ["tcp","webrtc"]。规格 ③ 判据「两值均可按 peer 能力出现」：
+                # 对 A 的连接行显 TCP、对 B 的连接行显 WebRTC（不同 peer_id，
+                # 不受 PeerIn::Connected 同 peer_id 单连接去重竞争影响）。
+                # 断开重拨：退出 B → WebRTC 行消失且 TCP 行持续（无跨协议
+                # 回退）；重拉 B（同 ["webrtc"] 配置注册表恢复做种）→
+                # 同传输退避重拨复出。
+                leecher_save = os.path.join(env.fixture_root, "leecher-mixed", "dl")
+                seed_tcp_m = os.path.join(env.fixture_root, "seed-mixed-tcp")
+                seed_rtc_m = os.path.join(env.fixture_root, "seed-mixed-webrtc")
+                seeder, leecher = self._ws_app_pair(
+                    env, ws_url, ["tcp", "webrtc"], pay, torrent,
+                    os.path.join(env.fixture_root, "leecher-mixed"),
+                    seed_home=seed_tcp_m, rate=10240, seed_transport=["tcp"])
+                seed_rtc, _ = self._ws_app_pair(
+                    env, ws_url, ["tcp", "webrtc"], pay, torrent,
+                    os.path.join(env.fixture_root, "leecher-mixed"),
+                    add_leecher=False, seed_home=seed_rtc_m,
+                    seed_transport=["webrtc"])
+                self._cur_app = leecher
+
+                def leecher_plain() -> str:
+                    leecher.pump(0.3)
+                    return re.sub(r"[\u2500-\u257f]", " ",
+                                  self._conns_panel(leecher))
+
+                # 断开重拨必须在下载进行中执行：下载完成后引擎收口 shed
+                # 连接，断开窗不可观测。10KiB/s 限速拉长下载窗至 ~200s；
+                # B 进程退出无 SCTP SHUTDOWN，对端死连行经空闲驱逐
+                # （idle_eviction_secs 默认 60s）才消失，等待窗给 120s。
+                assert rawswarm.wait_until(
+                    lambda: re.search(r"[0-9a-f]{10}\s+[DdUuOI?K-]",
+                                      leecher_plain()) is not None,
+                    60, 0.5), "混跑臂 WebRTC 行应先入列（B 连接建立）"
+                # 人为断开 WebRTC 连接（下载中退出 webrtc-only seeder B）
+                self._quit(seed_rtc)
+                seed_rtc = None
+                assert rawswarm.wait_until(
+                    lambda: "WebRTC" not in leecher_plain()
+                            and not re.search(r"[0-9a-f]{10}\s+[DdUuOI?K-]",
+                                              leecher_plain()),
+                    120, 0.5), "断开后 WebRTC 行应消失"
+                assert rawswarm.wait_until(
+                    lambda: re.search(r"127\.\*\.1(/\d{4,5})?\s",
+                                      leecher_plain()) is not None,
+                    10, 0.5), "断开窗内 TCP 行应持续（无跨协议回退连带断开）"
+                # 重拉起 webrtc-only seeder（注册表恢复做种）→ 同传输退避重拨
+                seed_rtc = EzrApp(seed_rtc_m, save_dir=env.save_dir, rows=44,
+                                  env_extra={"EZR_HOME": os.path.join(seed_rtc_m, ".ezr")})
+                self._cur_app = leecher
+                assert rawswarm.wait_until(
+                    lambda: re.search(r"[0-9a-f]{10}\s+[DdUuOI?K-]",
+                                      leecher_plain()) is not None,
+                    90, 0.5), "seeder 重拉后应同传输退避重拨出 WebRTC 行"
+                # 断开重拨完成，下载继续至完成（双传输行持续采集）
+                done, protos = self._wait_webrtc_download(leecher, env, pay, dl_dir=leecher_save, timeout=150, peer_app=seeder,
+                                  files=ws_files)
+                assert done, "混跑臂应完成下载"
+                assert "TCP" in protos and "WebRTC" in protos, \
+                    f"混跑臂应按 peer 能力双传输出现: {protos}"
+                both_quit()
+                seeder = leecher = seed_rtc = None
+                # -- ④ ["WEBRTC","Tcp"] 大小写归一等价 --
+                both_quit()
+                seeder = leecher = seed_rtc = None
+                leecher_save = os.path.join(env.fixture_root, "leecher-upper", "dl")
+                seeder, leecher = self._ws_app_pair(
+                    env, ws_url, ["WEBRTC", "Tcp"], pay, torrent,
+                    os.path.join(env.fixture_root, "leecher-upper"),
+                    seed_home=os.path.join(env.fixture_root, "seed-upper"))
+                done, _protos = self._wait_webrtc_download(leecher, env, pay, dl_dir=leecher_save, timeout=150, peer_app=seeder,
+                                  files=ws_files)
+                assert done, "大小写混合臂应等价小写并完成下载"
+            finally:
+                both_quit()
+                if lt_seed:
+                    lt_seed.shutdown()
+                ws_proc.terminate()
+                try:
+                    ws_proc.wait(timeout=3)
+                except Exception:
+                    ws_proc.kill()
 
     def _case_20(self):
-        """QA-BE-20（S）ws(s) tracker + WebRTC e2e：数据面 seeder 缺失。"""
-        self.skip("QA-BE-20", "mini_ws_tracker.py 在位（announce 面），但 WebRTC "
-                              "DataChannel 传输臂需 webrtc seeder（同 BE-19）；"
-                              "失效条件 = fixture 提供 webrtc 控制端 seeder")
+        """QA-BE-20 ws(s) tracker + WebRTC e2e + 非法 peer_connection_protocol。"""
+        @self.case("QA-BE-20")
+        def go(env: Env):
+            ws_port = self._next_port()
+            wss_port = self._next_port()
+            ws_proc = self._make_ws_tracker(env, ws_port, wss_port)
+            seeder = leecher = None
+            try:
+                ws_files = [f"w{i:02d}.bin" for i in range(4)]
+                pay = _make_payload_n(env.fixture_root, ws_files)
+                torrent = _make_torrent_n(
+                    pay, f"ws://127.0.0.1:{ws_port}/announce",
+                    os.path.join(env.fixture_root, "m-ws.torrent"), ws_files)
+                # -- ② ws + webrtc 全链路 --
+                leecher_home = os.path.join(env.fixture_root, "leecher-home")
+                leecher_save = os.path.join(leecher_home, "dl")
+                seeder, leecher = self._ws_app_pair(
+                    env, f"ws://127.0.0.1:{ws_port}/announce",
+                    ["webrtc"], pay, torrent, leecher_home)
+                done, protos = self._wait_webrtc_download(leecher, env, pay, dl_dir=leecher_save, timeout=240, peer_app=seeder,
+                                  files=ws_files)
+                assert done, "ws + webrtc 数据面应完成下载"
+                assert "WebRTC" in protos and "TCP" not in protos, \
+                    f"并发行协议列应 = WebRTC: {protos}"
+                self._quit(leecher)
+                leecher = None
+                self._quit(seeder)
+                seeder = None
+                # -- ③ wss 臂同口径 --
+                # 独立 seed_home：env.home 已注册臂 ② 任务，重启后 space
+                # 恢复的是首行任务，wss 任务会恒暂停不做种（同 BE-19 判重/
+                # 多任务隔离口径）。
+                leecher_home2 = os.path.join(env.fixture_root, "leecher-home2")
+                leecher_save = os.path.join(leecher_home2, "dl")
+                torrent2 = _make_torrent_n(
+                    pay, f"wss://127.0.0.1:{wss_port}/announce",
+                    os.path.join(env.fixture_root, "m-wss.torrent"), ws_files)
+                seeder, leecher = self._ws_app_pair(
+                    env, f"wss://127.0.0.1:{wss_port}/announce",
+                    ["webrtc"], pay, torrent2, leecher_home2,
+                    seed_home=os.path.join(env.fixture_root, "seed-wss"))
+                done, protos = self._wait_webrtc_download(leecher, env, pay, dl_dir=leecher_save, timeout=240, peer_app=seeder,
+                                  files=ws_files)
+                assert done, "wss + webrtc 数据面应完成下载（harness 自签信任口径）"
+                assert "WebRTC" in protos and "TCP" not in protos, \
+                    f"wss 臂协议列应全 WebRTC: {protos}"
+                self._quit(leecher)
+                leecher = None
+                self._quit(seeder)
+                seeder = None
+                # -- ④ 重复项 / 未知值启动失败 --
+                for bad, frag in ((["tcp", "tcp"], "重复"),
+                                  (["quic"], "未知")):
+                    env.write_config(
+                        "[common]\n"
+                        f'download_dir = "{env.save_dir}"\n'
+                        "\n[bt]\n"
+                        f'trackers = ["ws://127.0.0.1:{ws_port}/announce"]\n'
+                        "peer_connection_protocol = [" + ", ".join(
+                            f'"{t}"' for t in bad) + "]\n"
+                        f"listen_port = {self._next_port()}\n")
+                    app = EzrApp(env.home, save_dir=env.save_dir, rows=44)
+                    deadline = time.time() + 12
+                    while time.time() < deadline and app.exit_code is None:
+                        app.pump(0.2)
+                    assert app.exit_code not in (None, 0), \
+                        f"[{frag}] 非法 peer_connection_protocol 应拒绝启动"
+                    assert os.path.basename(env.home) in app.raw_text() or \
+                        "config" in app.raw_text() or "拒绝启动" in app.raw_text(), \
+                        f"[{frag}] 报错应含配置路径/键点说明: {app.raw_text()[:200]!r}"
+                    app.close()
+            finally:
+                self._quit(leecher)
+                self._quit(seeder)
+                ws_proc.terminate()
+                try:
+                    ws_proc.wait(timeout=3)
+                except Exception:
+                    ws_proc.kill()
+
+    def _seq_checkbox_focus(self, app: EzrApp, max_tabs: int = 12) -> None:
+        """Tab 巡航至「按顺序下载」复选项并按 Space 勾选（焦点 = 标签 ACCENT 前景）。"""
+        for _ in range(max_tabs):
+            row = app.find_row("按顺序下载")
+            if row is not None:
+                seg = [app.screen.buffer[row][x] for
+                       x in range(app.screen.columns)]
+                fgs = {c.fg for c in seg}
+                if "00cdcd" in fgs:
+                    app.send("space")
+                    app.pump(0.25)
+                    assert "☑" in app.text(), "Space 应勾选顺序下载复选项"
+                    return
+            app.send("tab")
+            app.pump(0.2)
+        raise AssertionError("未能聚焦按顺序下载复选项")
 
     def _case_24(self):
-        """QA-BE-24（S）顺序下载 piece 请求序：seeder request 序日志缺失。"""
-        self.skip("QA-BE-24", "piece 请求顺序需 seeder 侧 request 序日志（LtPeer 不"
-                              "产出）；对话框面 = QA-AB-12 实跑承载；失效条件 = "
-                              "fixture seeder 记录 request 序")
+        """QA-BE-24 顺序下载引擎语义（seeder request 序日志对账）。"""
+        @self.case("QA-BE-24")
+        def go(env: Env):
+            tr = MiniTracker(self._next_port(),
+                             os.path.join(env.fixture_root, "tr.jsonl"))
+            seeder = None
+            app = None
+            try:
+                assert tr.wait_ready()
+                pay = _make_payload(env.fixture_root)
+                torrent = _make_torrent(pay, f"http://127.0.0.1:{tr.port}/announce")
+                meta = rawswarm.decode_torrent(torrent)
+                payload = rawswarm.PayloadMap(meta, os.path.join(pay, "root"))
+                seeder_port = self._next_port()
+                seeder = rawswarm.ListenerPeer(
+                    seeder_port, meta["infohash"], b"-RD0000-seq-serve001",
+                    payload=payload)
+                tr.stop()
+                tr = MiniTracker(
+                    self._next_port(), os.path.join(env.fixture_root, "tr2.jsonl"),
+                    static=[f"127.0.0.1:{seeder_port}"], only_static=True)
+                assert tr.wait_ready()
+                listen_port = self._next_port() + 10
+                _driver_config(env, tr.port, listen_port)
+                app = EzrApp(env.home, save_dir=env.save_dir, rows=44)
+                self._cur_app = app
+                assert app.wait_for("下载槽位", 12), "应用应启动就绪"
+                app.send("a")
+                assert app.wait_for("请输入命令或链接", 5)
+                app.type_text(torrent)
+                app.send("enter")
+                assert app.wait_for("添加任务：BT", 6)
+                self._seq_checkbox_focus(app)
+                _tab_to_button(app, "立即下载")
+                app.send("enter")
+                assert app.wait_for("已添加任务", 6)
+                src = lambda n: os.path.join(pay, "root", "root", n)
+                deadline = time.time() + 150
+                done = False
+                while time.time() < deadline:
+                    if all(_disk_file(env.save_dir, n) and
+                           open(_disk_file(env.save_dir, n), "rb").read() ==
+                           open(src(n), "rb").read() for n in FILES):
+                        done = True
+                        break
+                    app.pump(0.5)
+                reqs_dbg, sent_dbg = seeder.snapshot()
+                print(f"  [BE-24 dbg] seeder reqs={len(reqs_dbg)} sent={len(sent_dbg)} "
+                      f"log={seeder.session_log()[:6]}")
+                assert done, "顺序下载任务应完成且字节一致"
+                reqs, _sent = seeder.snapshot()
+                assert reqs, "seeder 应记录到 request 序日志"
+                first_of_piece: dict[int, int] = {}
+                for i, (piece, _begin, _length) in enumerate(reqs):
+                    if piece not in first_of_piece:
+                        first_of_piece[piece] = i
+                order = [p for p, _ in
+                         sorted(first_of_piece.items(), key=lambda kv: kv[1])]
+                assert order == sorted(order), \
+                    f"piece 首请求序应单调不减（顺序下载）: {order}"
+                assert order[0] == 0, f"顺序下载应从 piece 0 起: {order[:8]}"
+            finally:
+                self._quit(app)
+                if seeder:
+                    seeder.stop()
+                tr.stop()
 
 
 def main() -> int:

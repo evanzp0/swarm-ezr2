@@ -8,7 +8,7 @@
 #   14-dht-07 use_dht=false 关闭面（零 KRPC 流量 / trackers 窗口 [DHT] 行 停用）
 # 期号 03（phase-03，v1.1 裁决落实轮修订）。需求依据 project/mission/phase-03.md FR-03-04/05/06/11、D125/D126/D131。
 # BEP 5 DHT 协议（UDP 同端口监听 listen_port、KRPC bencode、路由表 K=8 桶（维护 tick 5s + 表自刷新 10 分钟）、
-# 迭代查找 α=5、查询短超时 1s + 主超时 15s 不重发、announce_peer 周期 10 分钟（待补证可回退）、
+# 迭代查找 α=5、查询短超时 1s + 主超时 15s 不重发、announce_peer 周期 15 分钟（v1.2 补证修订：lt RC_1_2 settings_pack.cpp SET(dht_announce_interval, 15 * 60) + libtorrent.org settings 参考 900s 默认——原「每 10 分钟」口径退役）、
 # 引导仅启动一次不周期重试、max_fail_count=20 剔除、限频 5 pkt/s 封禁 300s、响应出站 8 KB/s、
 # token 密钥 5 分钟轮换、UDP 载荷上限 64 KiB、DHT 流量不计限速、node id 会话级稳定）
 # —— v1.1 按 qBt/libtorrent RC_1_2 源码核证（锚点见 phase-03.md D125 依据列；原 α=3/5s×2 重发/
@@ -65,7 +65,7 @@ Feature: 14-dht DHT 网络发现（BEP 5/32/51）
     And 候选 peer 建立连接并参与下载（并发 panel 可见；旗标列含 H，见 09-bt-engine-18）
     And 查找期间对响应节点回执 token 缓存，收敛后向可达最近节点 announce_peer（port = listen_port，implied_port=0）
     And fixture 收到本端 announce_peer 且 token 合法
-    And 任务存活期间每 10 分钟重宣告一轮；任务暂停/完成/删除后不再宣告
+    And 任务存活期间每 15 分钟重宣告一轮（D125⑥ v1.2 补证修订：lt dht_announce_interval 900s 默认）；任务暂停/完成/删除后不再宣告
     And 下载完成（fixture seeder 数据全部到位）产物字节与元数据一致
 
     Examples:

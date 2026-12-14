@@ -296,6 +296,24 @@ impl App {
                 conns,
                 availability,
             } => {
+                if let Ok(path) = std::env::var("EZR_QAPROBE") {
+                    if let Ok(mut lf) = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(&path)
+                    {
+                        let _n = conns.len();
+                        let _protos: Vec<String> = conns
+                            .iter()
+                            .map(|c| format!("{}:{}", c.addr, c.protocol))
+                            .collect();
+                        let _ = std::io::Write::write_all(
+                            &mut lf,
+                            format!("app-btconns id={id} n={_n} [{}]\n", _protos.join(", "))
+                                .as_bytes(),
+                        );
+                    }
+                }
                 // 种子健康度（FR-02-37）：与并发明细同帧刷新，仅活跃态任务接收。
                 if let Some(t) = self.tasks.iter_mut().find(|t| t.id == id) {
                     t.availability = availability;

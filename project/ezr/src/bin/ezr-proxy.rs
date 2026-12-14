@@ -533,7 +533,12 @@ fn main() {
 
 #[cfg(test)]
 mod proxy_tests {
+    use std::io;
     use std::io::{Read, Write};
+    use std::pin::Pin;
+    use std::task::{Context, Poll};
+
+    use tokio::io::ReadBuf;
 
     use super::*;
 
@@ -1185,6 +1190,121 @@ mod proxy_tests {
                     .await
                     .expect("请求截断臂必须在 EOF 即返（atyp={atyp}）")
                     .expect("任务不应 panic");
+            }
+        });
+    }
+
+    type WriteLog = Arc<std::sync::Mutex<Vec<Vec<u8>>>>;
+
+    struct ScriptedPeer {
+        script: Vec<u8>,
+        pos: usize,
+        fail_write_from: usize,
+        issued: usize,
+        writes: WriteLog,
+    }
+
+    impl AsyncRead for ScriptedPeer {
+        fn poll_read(
+            mut self: Pin<&mut Self>,
+            _cx: &mut Context<'_>,
+            buf: &mut ReadBuf<'_>,
+        ) -> Poll<io::Result<()>> {
+            let rem = self.script.len() - self.pos;
+            let n = rem.min(buf.remaining());
+            let start = self.pos;
+            let chunk = self.script[start..start + n].to_vec();
+            buf.put_slice(&chunk);
+            self.pos += n;
+            Poll::Ready(Ok(()))
+        }
+    }
+
+    impl AsyncWrite for ScriptedPeer {
+        fn poll_write(
+            mut self: Pin<&mut Self>,
+            _cx: &mut Context<'_>,
+            data: &[u8],
+        ) -> Poll<io::Result<usize>> {
+            if self.issued >= self.fail_write_from {
+                return Poll::Ready(Err(io::Error::other("scripted write failure")));
+            }
+            self.issued += 1;
+            self.writes.lock().unwrap().push(data.to_vec());
+            Poll::Ready(Ok(data.len()))
+        }
+
+        fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+            Poll::Ready(Ok(()))
+        }
+
+        fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+            Poll::Ready(Ok(()))
+        }
+    }
+
+    fn scripted_peer(script: Vec<u8>, fail_write_from: usize) -> (ScriptedPeer, WriteLog) {
+        let writes = Arc::new(std::sync::Mutex::new(Vec::new()));
+        (
+            ScriptedPeer {
+                script,
+                pos: 0,
+                fail_write_from,
+                issued: 0,
+                writes: Arc::clone(&writes),
+            },
+            writes,
+        )
+    }
+
+    #[test]
+    fn socks5_method_reply_write_failure_terminates_with_no_successful_write() {
+        block_on(async {
+            let (peer, writes) = scripted_peer(vec![5, 1, 0x02], 0);
+            handle_socks5(peer, "u5", "p5", log_quiet()).await;
+            assert!(
+                writes.lock().unwrap().is_empty(),
+                "方法选择回包写误臂应终止且无任何成功写出"
+            );
+        });
+    }
+
+    #[test]
+    fn socks5_auth_reply_write_failure_terminates_after_method_reply() {
+        block_on(async {
+            let mut script = vec![5, 1, 0x02];
+            script.extend_from_slice(&[1, 2, b'u', b'5', 2, b'p', b'5']);
+            let (peer, writes) = scripted_peer(script, 1);
+            handle_socks5(peer, "u5", "p5", log_quiet()).await;
+            let got = writes.lock().unwrap().clone();
+            assert_eq!(
+                got,
+                vec![vec![5, 0x02]],
+                "方法选择包应成功发出、认证回包写误臂应终止"
+            );
+        });
+    }
+
+    #[test]
+    fn socks5_eof_before_request_stages_terminates_at_each_read() {
+        block_on(async {
+            let stages: Vec<Vec<u8>> = vec![
+                Vec::new(),
+                vec![5, 1, 0x01],
+                vec![5, 1, 0x01, 0x01, 127, 0, 0, 1],
+            ];
+            for tail in stages {
+                let mut script = vec![5, 1, 0x02];
+                script.extend_from_slice(&[1, 2, b'u', b'5', 2, b'p', b'5']);
+                script.extend_from_slice(&tail);
+                let (peer, writes) = scripted_peer(script, usize::MAX);
+                handle_socks5(peer, "u5", "p5", log_quiet()).await;
+                let got = writes.lock().unwrap().clone();
+                assert_eq!(
+                    got,
+                    vec![vec![5, 0x02], vec![1, 0x00]],
+                    "认证两包应发出、请求阶段 EOF 读误臂应终止（tail={tail:?}）"
+                );
             }
         });
     }

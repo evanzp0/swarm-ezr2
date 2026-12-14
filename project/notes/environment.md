@@ -1018,3 +1018,9 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - **钉版语境警示（重测可比性）**：`project/ezr/rust-toolchain.toml` channel=`nightly` 无日期——新沙箱任何 project/ezr 内 cargo 命令自动装**当期最新 nightly**而非基线的 nightly-2026-12-07；按「对照基线与实验同语境」条款，字节零改动的产品面重测（CRAP/覆盖率）产出的数字与基线不可比，**字节恒等证据（git diff）优先于重测**；确需重测时先按 notes/environment.md 尾部口径重建钉版工具链。
 - cargo registry 沿 rsproxy sparse 口径（只保留 `[source.crates-io] replace-with` + `[source.rsproxy-sparse]` 两节，无 `[registry]` 节，沿 20261213 条款）；PMD 7.30.0 直连 github release 连接超时（129s 无连接），ghfast.top 本轮 85MB/240s 超窗后 `curl -C -` 断点续传补完——镜像速度按当期实测第三证。
 - QA runners 引用 ezr-demo 仅为文档性提及（suite_ui_conns.py docstring），无功能依赖——demo 侧清理对 e2e 电池零影响面。
+
+## QA 操作者遗留清理轮（20261214-2）环境追加
+- **插桩直采的磁盘纪律（9.9G 盘实测）**：cov_target 全量插桩产物 ≈2.3GB（deps rlibs + 211MB 测试二进制）；profraw 重定向 `LLVM_PROFILE_FILE=/dev/null` 可只验时序不要覆盖率（省 100-400MB）；cargo test 第二次调用**漏带 RUSTFLAGS → 指纹变化全量重编**（磁盘当场爆尽 "No space left on device"）——同链路命令的 env 必须逐字一致；`~/.cargo/registry/src`（666MB）可删，cache .crate（55MB）按需重抽取；run #2 编译中断不污染 run #1 已链接的二进制（deps 编译期产物独立，out/ 下测试二进制自包含）——**直跑测试二进制**（debug/build/ezr/*/out/ezr-<hash>）是磁盘紧张时的零 cargo 通路。
+- **磁盘 98% 满的批量测试假红指纹**：/tmp/ezr-* 测试残留 1.4 万目录（422s bin 全量 + 287s g_live 等多轮累积）+ 盘余 273MB → g_live supervisor 家族 6+ 用例批量 FAILED、单跑全部 0.11s 绿——资源性失败先查 df/再单跑归因，不得当回归修。bin 全量（422s）+ g_live（287s）每轮产生数千 uniq_tmp_dir，长会话必清。
+- **插桩二进制的重建增量**：deps 指纹完好时仅 ezr 本体重编 + 链接 ≈2.5min（非全量 10min+）；源码注释/常量级改动不触发 deps 重编。
+- **web 取证限额实操**：本会话 Web 工具 15 次/轮硬顶（连续大文件 WebFetch 很快耗尽）；raw.githubusercontent.com 大文件截断 ~1000 行——torrent.cpp（9838 行）只能看到头部，settings_pack.cpp 全量可见；小文件（torrent.hpp/settings_pack.cpp/test_fast_extension.cpp）一次抓全。libtorrent 官方单页参考（libtorrent.org）可替代源码抓取补默认值锚点。

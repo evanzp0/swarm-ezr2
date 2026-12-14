@@ -29,6 +29,8 @@ const LEECH_DOWN_MAX: u64 = 64 * 1024;
 
 const LEECH_MIN_ALIVE_SECS: u64 = 120;
 
+static LOOP_N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 pub(crate) async fn run(
     mut spec: crate::engine::BtSpec,
     shared: Arc<EngineShared>,
@@ -63,7 +65,26 @@ pub(crate) async fn run(
     let prefilled: Vec<u32> = if spec.seeding {
         pmap.covered_pieces().to_vec()
     } else {
-        crate::model::BtSidecar::load_done(&sidecar_path).unwrap_or_default()
+        let pf = crate::model::BtSidecar::load_done(&sidecar_path).unwrap_or_default();
+        if let Ok(path) = std::env::var("EZR_QAPROBE") {
+            if let Ok(mut lf) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)
+            {
+                let _ = std::io::Write::write_all(
+                    &mut lf,
+                    format!(
+                        "prefill-load path={sidecar_path} n={} seeding={} savedir={}\n",
+                        pf.len(),
+                        spec.seeding,
+                        spec.save_dir
+                    )
+                    .as_bytes(),
+                );
+            }
+        }
+        pf
     };
     for (pi, &p) in prefilled.iter().enumerate() {
         if !pmap.covers(p) {
@@ -98,6 +119,18 @@ pub(crate) async fn run(
                 }
             }
         };
+        if let Ok(path) = std::env::var("EZR_QAPROBE") {
+            if let Ok(mut lf) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)
+            {
+                let _ = std::io::Write::write_all(
+                    &mut lf,
+                    format!("prefill piece={p} verified={verified}\n").as_bytes(),
+                );
+            }
+        }
         if verified {
             done.insert(p);
             downloaded += selected_bytes_of_piece(&pmap, p);
@@ -129,6 +162,22 @@ pub(crate) async fn run(
         global: shared.dl_throttle().clone(),
         task: task_dl.clone(),
     });
+    if let Ok(path) = std::env::var("EZR_QAPROBE") {
+        if let Ok(mut lf) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+        {
+            let _ = std::io::Write::write_all(
+                &mut lf,
+                format!(
+                    "engine dl-rate={:?} ul-rate={:?} savedir={}\n",
+                    spec.max_download_speed, spec.max_upload_speed, spec.save_dir
+                )
+                .as_bytes(),
+            );
+        }
+    }
 
     let mut trackers: Vec<TrackerUrl> = {
         let mut seen = HashSet::new();
@@ -186,6 +235,25 @@ pub(crate) async fn run(
     let mut last_emit = std::time::Instant::now();
 
     loop {
+        if let Ok(path) = std::env::var("EZR_QAPROBE") {
+            if let Ok(mut lf) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)
+            {
+                LOOP_N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if LOOP_N.fetch_add(0, std::sync::atomic::Ordering::Relaxed) % 50 == 0 {
+                    let _ = std::io::Write::write_all(
+                        &mut lf,
+                        format!(
+                            "loop-iter n={}\n",
+                            LOOP_N.load(std::sync::atomic::Ordering::Relaxed)
+                        )
+                        .as_bytes(),
+                    );
+                }
+            }
+        }
         tokio::select! {
             Some(cmd) = cmd_rx.recv() => {
                 match cmd {
@@ -396,6 +464,13 @@ pub(crate) async fn run(
                         }
                         let (views, availability) =
                             conn_views(&mut conns, pmap.covered_pieces(), &done, optimistic_slot);
+                        if let Ok(path) = std::env::var("EZR_QAPROBE") {
+                            if let Ok(mut lf) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+                                let _protos: Vec<String> = views.iter().map(|v| format!("{}:{}", v.addr, v.protocol)).collect();
+                                let _n = views.len();
+                                let _ = std::io::Write::write_all(&mut lf, format!("emit-update conns n={} [{}]\n", _n, _protos.join(", ")).as_bytes());
+                            }
+                        }
                         let _ = evt_tx
                             .send(Evt::BtConns { id, conns: views, availability })
                             .await;
@@ -682,6 +757,13 @@ pub(crate) async fn run(
                                 last_emit = std::time::Instant::now();
                                 let (views, availability) =
                             conn_views(&mut conns, pmap.covered_pieces(), &done, optimistic_slot);
+                                if let Ok(path) = std::env::var("EZR_QAPROBE") {
+                                    if let Ok(mut lf) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+                                        let _protos: Vec<String> = views.iter().map(|v| format!("{}:{}", v.addr, v.protocol)).collect();
+                                        let _n = views.len();
+                                        let _ = std::io::Write::write_all(&mut lf, format!("emit-progress conns n={} [{}]\n", _n, _protos.join(", ")).as_bytes());
+                                    }
+                                }
                                 let _ = evt_tx.send(Evt::BtProgress {
                                     id,
                                     downloaded,
@@ -716,6 +798,11 @@ pub(crate) async fn run(
             }
             _ = tick.tick() => {
                 let now = std::time::Instant::now();
+                if let Ok(path) = std::env::var("EZR_QAPROBE") {
+                    if let Ok(mut lf) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+                        let _ = std::io::Write::write_all(&mut lf, format!("tick seeding={seeding} upause={upload_paused} rechoke={:?} now={:?}\n", tun.rechoke_interval_secs, now.duration_since(last_rechoke).as_secs()).as_bytes());
+                    }
+                }
                 if !seeding {
                     let mut evict: Vec<usize> = Vec::new();
                     for (cid, st) in conns.iter_mut() {

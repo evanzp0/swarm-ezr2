@@ -52,6 +52,14 @@ def compact_peers(peers: list[dict]) -> bytes:
     return b"".join(socket.inet_aton(p["ip"]) + p["port"].to_bytes(2, "big") for p in peers)
 
 
+def compact_peers6(peers: list[dict]) -> bytes:
+    return b"".join(
+        socket.inet_pton(socket.AF_INET6, p["ip"].strip("[]"))
+        + p["port"].to_bytes(2, "big")
+        for p in peers
+    )
+
+
 class AnnounceHandler(BaseHTTPRequestHandler):
     tracker_log = None
     interval = DEFAULT_INTERVAL
@@ -131,7 +139,11 @@ class AnnounceHandler(BaseHTTPRequestHandler):
             b"incomplete": incomplete,
         }
         if compact:
-            body_dict[b"peers"] = compact_peers(reply_peers)
+            v4p = [p for p in reply_peers if ":" not in p["ip"]]
+            v6p = [p for p in reply_peers if ":" in p["ip"]]
+            body_dict[b"peers"] = compact_peers(v4p)
+            if v6p:
+                body_dict[b"peers6"] = compact_peers6(v6p)
         else:
             reply_ids = [pid for pid, p in peers_by_id.items() if p in reply_peers]
             body_dict[b"peers"] = [
@@ -175,11 +187,15 @@ def main() -> int:
     ap.add_argument("--interval", type=int, default=DEFAULT_INTERVAL)
     ap.add_argument("--log", default=None, help="JSONL announce log path")
     ap.add_argument("--static-peer", action="append", default=[], metavar="IP:PORT")
+    ap.add_argument("--static-peer6", action="append", default=[], metavar="[IP6]:PORT")
     ap.add_argument("--only-static-peers", action="store_true")
     args = ap.parse_args()
 
     AnnounceHandler.interval = args.interval
     for spec in args.static_peer:
+        host, _, sport = spec.rpartition(":")
+        AnnounceHandler.static_peers.append({"ip": host, "port": int(sport)})
+    for spec in args.static_peer6:
         host, _, sport = spec.rpartition(":")
         AnnounceHandler.static_peers.append({"ip": host, "port": int(sport)})
     AnnounceHandler.only_static = args.only_static_peers

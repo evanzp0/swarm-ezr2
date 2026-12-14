@@ -11,8 +11,7 @@
 # BEP 6 Fast Extension：reserved[7] & 0x04 双端协商；五消息 Suggest Piece(0x0D)/Have All(0x0E)/
 # Have None(0x0F)/Reject Request(0x10)/Allowed Fast(0x11)；choke 不隐式拒绝——逐 reject 在飞
 # （allowed fast 除外）；request 必应答（piece 或 reject）；未请求 piece 断连；reject 未请求
-# 忽略+警告（宽容裁定 D130④ 维持——v1.1 二轮裁决改按 qBt/lt 源码核证，peer_connection.cpp
-# 源码级核证本轮未完成（web 取证配额耗尽），登记可回退待补证）；allowed fast k=10（BEP 6 算法，仅 IPv4）；
+# 忽略+警告（宽容裁定 D130④ 维持——v1.2 补证（源码测试级）：lt RC_1_2 test_fast_extension.cpp reject_fast/reject_suggest REJECT 交换后连接存活 + request_dropped_alert 信息性语义；cpp 行级锚点配额受限未采得，宽容裁定（忽略 + 警告）维持，判据面不变）；allowed fast k=10（BEP 6 算法，仅 IPv4）；
 # HAVE_ALL/HAVE_NONE 替代 bitfield 仅恰全有/恰全无两态；非 fast 对端全关闭。
 # fixture：本地扩展握手对端（可编程 reserved 位与消息序列，行为规格见 qa/16-bep10-fast-qa.md）。
 Feature: 16-bep10-fast BEP 10 完整扩展框架与 Fast Extension
@@ -73,7 +72,7 @@ Feature: 16-bep10-fast BEP 10 完整扩展框架与 Fast Extension
     When 对端发送本端从未 request 的 piece（fast 对端间）
     Then 连接断开（BEP 6 强制；并发 panel 连接移除、候选按退避重拨口径）
     When 对端 reject 一个本端从未发出的 request
-    Then 忽略 + 警告（宽容裁定 D130④ 维持——lt peer_connection.cpp 补证 pending 登记可回退，phase-03.md D130④；连接不断）
+    Then 忽略 + 警告（宽容裁定 D130④ 维持——v1.2 补证（源码测试级）：lt RC_1_2 test_fast_extension.cpp reject_fast/reject_suggest REJECT 交换后连接存活 + request_dropped_alert 信息性语义；cpp 行级锚点配额受限未采得，宽容裁定（忽略 + 警告）维持，判据面不变；连接不断）
 
     Examples:
       | inflight |

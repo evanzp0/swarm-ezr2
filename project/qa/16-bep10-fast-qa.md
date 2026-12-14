@@ -2,8 +2,7 @@
 
 > 对应规格：`project/features/16-bep10-fast.feature`（5 场景）。
 > 需求依据：`project/mission/phase-03.md` FR-03-09/10、D129/D130（BEP 10/6 原文核证；
-> FR-02-18 最小子集升级承接；v1.1 二轮裁决 D130④ 改按 qBt/lt 源码核证——peer_connection.cpp
-> 源码级核证本轮未完成（web 取证配额耗尽），宽容裁定维持并登记可回退待补证）。
+> FR-02-18 最小子集升级承接；v1.1 二轮裁决 D130④ 改按 qBt/lt 源码核证——v1.2 补证（源码测试级）：lt RC_1_2 test_fast_extension.cpp reject_fast/reject_suggest REJECT 交换后连接存活 + request_dropped_alert 信息性语义；cpp 行级锚点配额受限未采得，宽容裁定（忽略 + 警告）维持，判据面不变。
 > 行为口径：extended handshake（ext id 0）补全 m={ut_metadata,ut_pex}/p（listen_port）/v=`ezr 2.0`/
 > reqq=5/metadata_size（yourip/e 裁剪不上报）；per-peer m 映射、未知扩展名忽略、重复握手增量
 > 更新（id 置 0 停用）、未注册/未声明 ext 消息忽略不断连；Fast Extension：reserved[7]&0x04 双端

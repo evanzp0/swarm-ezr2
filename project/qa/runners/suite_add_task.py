@@ -83,17 +83,29 @@ class AddTaskSuite(Suite):
             good_ck = hashlib.sha256(data).hexdigest()
             app = EzrApp(env.home, save_dir=env.save_dir)
             try:
+                # ?speed=100000：fixture 限速为每连接口径——harness 门控设计
+                # 「?speed 使任务停在确定状态供稳定观察窗」。5MiB/4 chunk 下
+                # 首代 4 worker 并发窗 = 首块传输时长：700000 ≈1.4s、200000
+                # ≈1.7s，均窄于 add 对话框流（~6.5s）后的观测延迟，三连复跑
+                # 暴露假红；100000 拉长至 ~10s。ten-m.bin 不可用（引擎对
+                # 10 chunk 开 8 连接，头部恒不显「并发 4」，实测探针序列
+                # 8→2→1→0）。
                 add_task_via_dialog(
-                    app, env, env.fixture.url("five-m.bin?speed=700000"),
+                    app, env, env.fixture.url("five-m.bin?speed=100000"),
                     ck_value=good_ck)
-                assert app.wait_for("已添加任务", 6), "应 toast 已添加"
+                # 规程判据 = 「任务出现在列表（等待中/下载中）」，规程无 toast
+                # 判据：「已添加任务」toast 为 3s 瞬态，PTY 批量排水/插桩长
+                # tick 下会漏采造成假红，不作断言（遗留清理轮 20261214-2 ①）。
+                assert app.wait_for("five-m.bin", 8), "任务应出现在列表"
+                # 头部「并发 4」= 活跃连接数（04-ui-conns-16），是本用例唯一
+                # 时敏断言：紧随列表断言执行，静态详情断言后置。
+                assert app.wait_for("并发 4", 15), "头部并发 4（配置默认生效）"
                 text = app.text()
                 assert_in("five-m.bin", text, "任务应出现在列表")
                 d = detail_text(app)
                 assert_in("HTTP", d, "类型徽标 HTTP")
                 # v1.14/FR-01-100：详情类型行无并发数，并发信息由头部数据面
                 # 字段承载（04-ui-conns-16）——门控下 4 worker 活跃即可观测
-                assert app.wait_for("并发 4", 15), "头部并发 4（配置默认生效）"
                 assert_in("SHA-256", d, "校验算法 SHA-256")
                 target = os.path.join(env.save_dir, "five-m.bin")
                 wait_file_size(target, QA_FILE_SIZES["five-m.bin"], 90, app=app)

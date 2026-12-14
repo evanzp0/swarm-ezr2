@@ -352,7 +352,11 @@ mod tick_tests {
                         }
                         let _ = c.flush();
                         sent += n as u64;
-                        std::thread::sleep(std::time::Duration::from_millis(5));
+                        // 25ms/4KiB = 每连 160KiB/s：4 连 8MiB 全程 ~12.5s，
+                        // 观测窗（0 < dl < total）~12s —— 插桩/批次负载下的
+                        // tick 观测延迟（受控复现：0ms 桩即时完成 → 首段 🟦
+                        // 观测必失败）不再可能吞窗。5ms 旧值窗仅 ~2.5s。
+                        std::thread::sleep(std::time::Duration::from_millis(25));
                     }
                 });
             }

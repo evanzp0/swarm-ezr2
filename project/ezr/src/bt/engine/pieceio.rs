@@ -26,6 +26,16 @@ pub(super) async fn write_piece_to_files(
     index: u32,
     buf: &[u8],
 ) -> bool {
+    if let Ok(path) = std::env::var("EZR_QAPROBE") {
+        if let Ok(mut lf) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+        {
+            let _ =
+                std::io::Write::write_all(&mut lf, format!("write-piece {}\n", index).as_bytes());
+        }
+    }
     use tokio::io::{AsyncSeekExt, SeekFrom};
     for (fi, off_in_file, off_in_piece, len) in pmap.write_plan(index) {
         if let Some(fh) = files.get_mut(&fi) {
@@ -280,6 +290,18 @@ pub(super) async fn open_selected_file_handle(
         .open(&abs)
         .await
         .map_err(|e| e.to_string())?;
+    if let Ok(path) = std::env::var("EZR_QAPROBE") {
+        if let Ok(mut lf) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+        {
+            let _ = std::io::Write::write_all(
+                &mut lf,
+                format!("open {} size={}\n", abs, f.size).as_bytes(),
+            );
+        }
+    }
     if f.size > 0 {
         let _ = fh.set_len(f.size).await;
     }
@@ -360,6 +382,27 @@ pub(super) async fn apply_choker(
     optimistic_cursor: &mut usize,
 ) -> Option<usize> {
     let now = std::time::Instant::now();
+    if let Ok(path) = std::env::var("EZR_QAPROBE") {
+        if let Ok(mut lf) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+        {
+            let interested: Vec<usize> = conns
+                .iter()
+                .filter(|(_, st)| st.peer_interested)
+                .map(|(cid, _)| *cid)
+                .collect();
+            let _ = std::io::Write::write_all(
+                &mut lf,
+                format!(
+                    "choker seeding={seeding} conns={} interested={interested:?} slots={upload_slots}\n",
+                    conns.len()
+                )
+                .as_bytes(),
+            );
+        }
+    }
     if seeding {
         for st in conns.values_mut() {
             if st.am_choking {

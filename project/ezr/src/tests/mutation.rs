@@ -340,10 +340,19 @@ async fn mut_m103_confirm_name_dedup_resolves_second_conflict() {
 }
 
 fn no_range_stub_addr(total: u64) -> std::net::SocketAddr {
+    // 门控桩（先 200 后 stall，采样后放行）：首个请求立即回 200 头，触发
+    // learn_ranges(NO) → 「不支持断点续传」toast；随后体静默 6s——静默窗内
+    // toast 是引擎唯一事件，负载下慢 tick 批量排水时不可能被后续 toast
+    // 顶替（假红根因），App 侧泵在窗内必然完成 flag 采样；6s 后 2ms/8KiB
+    // 快速放行（~1s），全程 ~7-8s，25s 泵窗在 4× 批次负载裕度内。仅首连
+    // 门控：若走单流重启兜底路径（探测流不可保），第二连立即快速供体，
+    // 总时长不翻倍。
+    let first = Arc::new(AtomicBool::new(true));
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
     std::thread::spawn(move || {
         for conn in listener.incoming().flatten() {
+            let first = first.clone();
             let mut w = match conn.try_clone() {
                 Ok(w) => w,
                 Err(_) => continue,
@@ -368,12 +377,15 @@ fn no_range_stub_addr(total: u64) -> std::net::SocketAddr {
             if w.write_all(head.as_bytes()).is_err() {
                 continue;
             }
+            if first.swap(false, Ordering::Relaxed) {
+                std::thread::sleep(std::time::Duration::from_secs(6));
+            }
             for chunk in body.chunks(8192) {
                 if w.write_all(chunk).is_err() {
                     break;
                 }
                 let _ = w.flush();
-                std::thread::sleep(std::time::Duration::from_millis(8));
+                std::thread::sleep(std::time::Duration::from_millis(2));
             }
         }
     });

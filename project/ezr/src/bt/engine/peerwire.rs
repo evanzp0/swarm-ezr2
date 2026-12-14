@@ -112,6 +112,23 @@ pub(super) async fn peer_pump<S>(
             match peer::read_msg(&mut rd).await {
                 Ok(m) => {
                     if let peer::PeerMsg::Block { data, .. } = &m {
+                        if let Ok(path) = std::env::var("EZR_QAPROBE") {
+                            if let Ok(mut lf) = std::fs::OpenOptions::new()
+                                .create(true)
+                                .append(true)
+                                .open(&path)
+                            {
+                                let _ = std::io::Write::write_all(
+                                    &mut lf,
+                                    format!(
+                                        "block-recv len={}
+",
+                                        data.len()
+                                    )
+                                    .as_bytes(),
+                                );
+                            }
+                        }
                         dl_flow.global.acquire(data.len() as u64).await;
                         dl_flow.task.acquire(data.len() as u64).await;
                     }
