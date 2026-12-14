@@ -46,6 +46,22 @@
 # 12 → 1024（注释行「# 动态分段调度切分下限（KiB）」与取值范围注释行不变；行数 195/键数 37
 # 不变，仅一处键值行修订）。钦定原文 v1.67 版（195 行）与产品生成的 config.toml 模板
 # 逐字节一致（产品端实现归下一 coder 轮，本注先行对齐规格面）。
+# 期号 03 修订注（specifier 20261214，phase-03 v1.0，FR-03-11/D131；Inversion 受限退化沿
+#   v1.45–v1.67 先例，操作者指令文本即阶段 1 答案）：模板 37 键 → 41 键——[bt] 表新增发现
+#   四键（各三行式，插于 [bt] 表声明行之后、trackers 键之前）：
+#   ① `# 是否使用 DHT 网络（磁力与无 tracker 任务的 peer 发现）` + `# 取值范围：true / false` +
+#      `use_dht = true`；
+#   ② `# 是否使用 PeX（经扩展协议与已连接 peer 交换 peer 列表）` + `# 取值范围：true / false` +
+#      `use_pex = true`；
+#   ③ `# 是否使用 LSD（本地服务发现，同局域网 peer 多播宣告）` + `# 取值范围：true / false` +
+#      `use_lsd = true`；
+#   ④ `# DHT 引导节点（host:port 列表；空数组 = 仅监听被动接入）` +
+#      `# 取值范围：元素 = host:port（port 1–65535）；非法元素拒绝启动` +
+#      `dht_entries = ["router.bittorrent.com:6881", "router.utorrent.com:6881", "dht.transmissionbt.com:6881"]`。
+#   严格校验（FR-02-35 族）：bool 值非 true/false → 启动失败；dht_entries 非字符串元素/空 host/
+#   无端口/端口越界/重复条目 → 启动失败；空数组 [] 合法（D126）。钦定原文整体替换为期号 03 版
+#   （195 → 约 207 行，行集结构不变、仅 [bt] 表增四键三行式；行数以实测为准——v1.66 先例）。
+#   场景 01 键数断言与取值范围表同步（37 → 41）。
 Feature: 01-config-template 配置模板自动生成
 
   期号 01。依据 project/mission/phase-01.md FR-01-85（v1.4 操作者指令）与 D17：
@@ -154,7 +170,7 @@ Feature: 01-config-template 配置模板自动生成
     Given 不存在配置文件 <config_path>
     When 启动 ezr 并正常使用
     Then 配置文件 <config_path> 已生成
-    And 3 个表声明行（[common]/[http]/[bt]）与 37 个键值行为活跃 TOML（v1.13 取消注释：无 # 前缀；v1.14：36 → 40 键；v1.17：seed_duration_secs → default_seed_duration_m 键数不变；v1.51：40 → 42 键，新增 scheduler/min_split_kib；v1.63/族A：42 → 41 键，scheduler 键随 blocks 引擎退役移除，D91；v1.65：41 → 37 键，block_size_http/throttle_burst_secs/throttle_sleep_ms/dns_race_grace_ms 四键随 MDM 完全移植退役移除，D97①）且其余行（用途/取值范围注释、3 条分隔头注释、proxy 一句头注释、双示例块、[bt.seed_exit_rule] 做种退出条件子表注释块——含子表声明行整块 # 注释）保持 # 注释
+    And 3 个表声明行（[common]/[http]/[bt]）与 41 个键值行为活跃 TOML（v1.13 取消注释：无 # 前缀；v1.14：36 → 40 键；v1.17：seed_duration_secs → default_seed_duration_m 键数不变；v1.51：40 → 42 键，新增 scheduler/min_split_kib；v1.63/族A：42 → 41 键，scheduler 键随 blocks 引擎退役移除，D91；v1.65：41 → 37 键，block_size_http/throttle_burst_secs/throttle_sleep_ms/dns_race_grace_ms 四键随 MDM 完全移植退役移除，D97①；期号 03：37 → 41 键，[bt] 表新增 use_dht/use_pex/use_lsd/dht_entries 四键，FR-03-11/D131）且其余行（用途/取值范围注释、3 条分隔头注释、proxy 一句头注释、双示例块、[bt.seed_exit_rule] 做种退出条件子表注释块——含子表声明行整块 # 注释）保持 # 注释
     And 生成的文件可解析且解析结果与文件缺失一致（示例值 = 代码常量默认逐键一致，全部默认值生效；活跃模板不改变默认行为）
     And 模板内容与操作者钦定文本逐字节一致（钦定原文行集内嵌于本场景下方注释块：标题行、3 组「分隔头注释 + 空行 + 表声明行（活跃）」、37 键三行式（首行注释无键名前缀、键值行活跃；v1.51：40 → 42 键；v1.63/族A：42 → 41 键；v1.65：41 → 37 键，四退役键移除，D97①）、[[common.proxy]] 一句头注释 + 双示例块、空行位置与行序、EOF 单换行收尾全部一致，v1.13）
     And 键 "<key>" 以注释形式给出默认值 "<default_line>"
@@ -202,9 +218,13 @@ Feature: 01-config-template 配置模板自动生成
       | default_seed_duration_m      | default_seed_duration_m = 30            | 默认做种时长（分钟；[bt.seed_exit_rule] 任一键配置时失效） | 正整数（≥1）；0/负/非整数拒绝启动；未配置默认 30（v1.17，FR-02-40） |
       | [bt.seed_exit_rule]（注释块） | # [bt.seed_exit_rule] + 三注释键         | 做种退出条件（全部已配置条件 AND 满足 → 停止做种；未配置项不参与） | share_ratio_gt = 正浮点（保留 1 位小数，1.5 = 150%——v1.18/D79① 细化）；seeders_count_gt / seed_duration_m = 正整数（按实际连接种子数 x1 / 累计做种时长计）；任一键配置 → default_seed_duration_m 失效；0/负/非整数拒绝启动（v1.17，FR-02-40） |
       | listen_port                  | listen_port = 0                         | BT 监听端口（0 = 随机绑定）                      | 0 = 随机；1–65535 = 指定（占用回退随机+警告）；负/非法回退随机 |
+      | use_dht                      | use_dht = true                          | 是否使用 DHT 网络（期号 03 新增，FR-03-11/D131） | true / false；非法值拒绝启动；false = 零 KRPC 流量 |
+      | use_pex                      | use_pex = true                          | 是否使用 PeX（期号 03 新增）                     | true / false；非法值拒绝启动；false = 握手不上报 ut_pex |
+      | use_lsd                      | use_lsd = true                          | 是否使用 LSD（期号 03 新增）                     | true / false；非法值拒绝启动；false = 不加入多播组 |
+      | dht_entries                  | dht_entries = ["router.bittorrent.com:6881", "router.utorrent.com:6881", "dht.transmissionbt.com:6881"] | DHT 引导节点（期号 03 新增，操作者钦定默认值）   | 元素 = host:port（port 1–65535）；非字符串/空 host/无端口/端口越界/重复拒绝启动；空数组 = 仅监听被动接入 |
 
   （v1.13 操作者钦定模板原文——default_template() 输出与其逐字节一致，coder 不得增删改
-  任何字符/空行；钦定原文共 165 行 = 标题行 + 3 组「分隔头注释 + 空行 + 表声明行（活跃）」+（v1.51：174 → 180 行，新增 scheduler/min_split_kib 两键×3 行；v1.63/族A：180 → 177 行，scheduler 键三行式退役移除，D91；v1.65：177 → 165 行，block_size_http/throttle_burst_secs/throttle_sleep_ms/dns_race_grace_ms 四键三行式退役移除，D97①）
+  任何字符/空行；钦定原文共 165 行 = 标题行 + 3 组「分隔头注释 + 空行 + 表声明行（活跃）」+（v1.51：174 → 180 行，新增 scheduler/min_split_kib 两键×3 行；v1.63/族A：180 → 177 行，scheduler 键三行式退役移除，D91；v1.65：177 → 165 行，block_size_http/throttle_burst_secs/throttle_sleep_ms/dns_race_grace_ms 四键三行式退役移除，D97①；期号 03：165 → 约 207 行，[bt] 表新增 use_dht/use_pex/use_lsd/dht_entries 四键×3 行——插于 [bt] 表声明行之后 trackers 键之前，行数以实测为准）
   37 键×3 行三行式（首行注释无键名前缀、键值行活跃；v1.51：40 → 42 键；v1.63：42 → 41 键；v1.65：41 → 37 键）+ [[common.proxy]] 一句头注释 +
   双示例块（各 7 行 = 1 表头行 + 6 字段行）+ 空行分隔（空行总数以内嵌原文实测为准），
   EOF 以一个换行符收尾。下为权威原文逐字节内嵌（空行即真实空行；示例值与代码常量

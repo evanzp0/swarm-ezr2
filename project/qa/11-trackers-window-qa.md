@@ -1,5 +1,10 @@
 # QA 套件 · 11-trackers-window trackers 弹窗（期号 02，v1.9 新建 / v1.10 改版同步 / v1.11 六项反馈同步 / v1.12 几何修订同步）
 
+> **期号 03 同步（specifier 20261214，phase-03 v1.0/FR-03-12/D132）**：trackers 窗口列表头部新增
+> sticky 三行 `** [DHT] ** / ** [PeX] ** / ** [LSD] **`（qBt tracker panel 同源：状态三态 + 来源连接
+> 计数）；QA-TW-02/03 判据补 sticky 行；sticky 全部新增判据承载于新建套件 qa/18-trackers-discovery-qa.md
+> （QA-DW-01/02/03），本套件既有几何/形态判据零改动。
+
 > 对应规格：`project/features/11-trackers-window.feature`（6 场景）。
 > **v1.12 同步（bug24 归档轮，D67⑤ v1.11 修订）**：窗口 90×22 → 94×22（内框 92×20、
 > 内容区宽 88；列起点不变），末列「消息」预算 8 → 12 列——QA-TW-02/03 判据修订：
@@ -30,8 +35,8 @@
 | 用例 | 场景 | 操作 | 通过判据 |
 |---|---|---|---|
 | QA-TW-01 | 11-trackers-window-01 | ①未选中按 t；②选中 HTTP 任务按 t；③选中 BT 任务（下载中/做种中/暂停各一轮）按 t | ①toast `未选中任务，无法查看 trackers`；②toast `该任务没有 trackers（仅 BT 任务支持）`；③三种任务状态均正常开窗（弹窗不打开臂无窗口渲染） |
-| QA-TW-02 | 11-trackers-window-02 | BT 任务（tracker 池 3 条 = config + announce-list + 手输合并去重，含 ≥1 条超 44 列宽 URL）按 t 开窗 | **94×22**（v1.12：D67⑤ 修订，90×22 退役）圆角模态居中、标题 ` Trackers `、[✗]；布局 = 任务名行/表头（#/URL/状态/Peers/Seeds/消息）/tracker 显示行；**底部无提示行**（v1.11）、**内容区左右 padding 对称各 2 列**；相邻明细行间 **─ 通栏细线分隔**（首条前/末条后不画、同条折行续行间不画）；行 = 右对齐 # + URL（**44 列宽**列内自动换行、续行仅回填 URL 列、**续行与首行同色同 FG**）+ 状态 + Peers/Seeds（右对齐；— = 无）+ 消息；**末列「消息」预算 12 列（起点 76，内容区宽 88 − 76，v1.12）**；http(s)/www 行渲染层含 VS15 反终端自动链接注入（udp 行无）；3 条 tracker 折行后不超屏无滚动条 |
-| QA-TW-03 | 11-trackers-window-03 | 运行中任务（HTTP tracker 正常 / UDP 正常 / 停服退避中 / 暂停任务）分别开窗读状态/Peers/Seeds/消息列；**含 ≥3 位秒数用例（下轮倒计时 ≥100s 与重试退避 ≥100s 各一轮）** | 正常 = `工作中`（Peers/Seeds 计数与 fixture peers 响应对账、消息 = `下轮 <s>s` = interval 倒计时）；退避 = `失败`（Peers/Seeds = —、消息 = `重试 <s>s`）；暂停任务 = `待 announce`（三列均 —）；**3–6 位秒数在 12 列预算内完整显示无 '…' 截断（v1.12，bug24 验收判据：120s/3600s 级全可见）**；数据与 fixture announce 日志交叉一致 |
+| QA-TW-02 | 11-trackers-window-02 | BT 任务（tracker 池 3 条 = config + announce-list + 手输合并去重，含 ≥1 条超 44 列宽 URL）按 t 开窗 | **94×22**（v1.12：D67⑤ 修订，90×22 退役）圆角模态居中、标题 ` Trackers `、[✗]；布局 = 任务名行/表头（#/URL/状态/Peers/Seeds/消息）/tracker 显示行；**底部无提示行**（v1.11）、**内容区左右 padding 对称各 2 列**；相邻明细行间 **─ 通栏细线分隔**（首条前/末条后不画、同条折行续行间不画）；行 = 右对齐 # + URL（**44 列宽**列内自动换行、续行仅回填 URL 列、**续行与首行同色同 FG**）+ 状态 + Peers/Seeds（右对齐；— = 无）+ 消息；**末列「消息」预算 12 列（起点 76，内容区宽 88 − 76，v1.12）**；http(s)/www 行渲染层含 VS15 反终端自动链接注入（udp 行无）；3 条 tracker 折行后不超屏无滚动条；**期号 03：列表头部 sticky 三行 `** [DHT] ** / ** [PeX] ** / ** [LSD] **`**（灰显 DIM、# 留空、三行间无分隔线、组末与首条 tracker 行之间一条 ─ 分隔线；判据详 QA-DW-01，D132） |
+| QA-TW-03 | 11-trackers-window-03 | 运行中任务（HTTP tracker 正常 / UDP 正常 / 停服退避中 / 暂停任务）分别开窗读状态/Peers/Seeds/消息列；**含 ≥3 位秒数用例（下轮倒计时 ≥100s 与重试退避 ≥100s 各一轮）** | 正常 = `工作中`（Peers/Seeds 计数与 fixture peers 响应对账、消息 = `下轮 <s>s` = interval 倒计时）；退避 = `失败`（Peers/Seeds = —、消息 = `重试 <s>s`）；暂停任务 = `待 announce`（三列均 —）；**3–6 位秒数在 12 列预算内完整显示无 '…' 截断（v1.12，bug24 验收判据：120s/3600s 级全可见）**；数据与 fixture announce 日志交叉一致；**期号 03：sticky 三行状态/消息/计数按 QA-DW-02/03 判据**（工作中/停用/不适用·私有种子 + 来源连接计数） |
 | QA-TW-04 | 11-trackers-window-04 | 12 条 tracker 任务（含长 URL 折行）开窗；↑↓/PgUp·PgDn/Home/End/滚轮滚动；拖拽移动；点击外部 | 右缘滚动条出现（FR-01-109：↑│║↓ 恒绿滑块；按折行后显示行计数，**分隔细线同为滚动单位**）；视口滚动首尾钳制（续行与首行同为滚动单位，折行行不被拆断）；拖拽移动钳制终端内、关闭不保留；点击外部 = 无任何操作 |
 | QA-TW-05 | 11-trackers-window-05 | 开窗后依次按 t/T/Esc/q/Q（每次重开）；开窗时按 Ctrl+C；开窗时按 A/D/M | 五通道均关闭且不退出（q/Q 先关窗）；Ctrl+C 退出程序；模态期间 A/D/M 等被窗口消费（不开对话框）；开窗时底层面板降级暗框 |
 | QA-TW-06 | 11-trackers-window-06 | ①主界面按 t/T 观察；②任务 tracker 含 `wss://tracker.example/ws`（config trackers 键 / announce-list / 手输三来源分别注入）后开窗；③来源含 `ftp://tracker.example/ann` 按三来源分别注入 | ①不再切换过滤页签（页签仅 ]/[ 可切；帮助【页签】组无 T 条目、【任务列表】组有 T 条目、【trackers 弹窗（T）】组含列口径与滚动条目）；②ws(s) 行同权入池照常显示（v1.13 反转：原「拒绝入池」臂退役；Peers/Seeds/消息与非 ws 行同口径）；③白名单外 scheme 三来源分流：config trackers 键来源 = 启动失败并报错（FR-02-35）；announce-list 来源 = 该行忽略 + 警告（窗口与任务 tracker 列表均不出现）；对话框手输来源 = toast `⚠ 不支持的 tracker 协议（仅 http(s)/ws(s)/udp）：…`、焦点回 trackers、不落库 |

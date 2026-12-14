@@ -483,6 +483,11 @@ ws/webrtc 轮复测（2026-11-09）：沙箱重置后全新环境——64KB 单�
 ## v1.55 PEERS/SEEDS 核证修订轮（2026-11-14，specifier）追加
 - rustup 镜像探针（清单文件计速）：TUNA 0.20s/2.4MB/s 与 SJTU 并列最快、USTC/NJU 0.34-0.37s、官方 8s 超时——前台装 stable 1.100.0 默认 + nightly 1.102.0-nightly (8eb778d04 2026-11-12) 双工具链。
 - 取源路径：raw.githubusercontent.com 不可达 → codeload.github.com tarball 可达（APS/qBt 实证）；codeload 分支名先查 default_branch（qBt master 404、APS main 有效——404 响应体不报 curl 错，须 file/解压探针核证）。
+
+## phase-03 裁决落实轮（2026-12-14，specifier）追加
+- web 取证通道分层（本轮实测，与上轮 curl 口径并读）：沙箱内 curl/python 直连全部被拦（curl exit 35 SSL 握手失败 / urllib Connection reset）——直连不可用是常态；WebFetch 可达 raw.githubusercontent.com（上轮「不可达」系 curl 通道结论，WebFetch 通道不适用）。WebFetch 三约束：①单条用户消息 ~15 次调用配额（耗尽后同消息轮内 sleep 不恢复，答复中如实报告缺口）；②响应读取截断 ~30KB（>30KB 源文件只能看到头部——torrent.cpp/peer_connection.cpp 级大文件取中间函数不可行，须换 grep.app/sourcegraph 片段通道或 codeload tarball 全量）；③r.jina.ai 代理未及验证。
+- 代码搜索替代通道实测：grep.app 被 Vercel Security Checkpoint 拦（JS 验证页）、部分查询返回空 hits（索引覆盖不全）；sourcegraph .api/search/stream 返回 {"message":"no query found"}（公开无鉴权调用被拒）。结论：大文件定位优先 codeload tarball 拉全量后本地检索（历轮口径），grep.app/sourcegraph 仅作尽力而为的补充，不作依赖路径。
+- APS 调用约定（复证）：须 `(cd .tools/Acceptance-Pipeline-Specification && bb gherkin-parser <绝对路径>.feature <绝对路径>.json)`——在 swarm 根直接 `bb .tools/.../gherkin-parser` 全部 exit 1 无诊断输出；dry-checker 同理；findings 只为建议类（possible-synonym/near-duplicate/placeholder-variant）即与既有语料同水平。
 - GitHub release 大资产直连 180s 仅 4.2MB → ghfast.top 前缀 + `curl -C -` 断点续传补齐 bb 28.8MB；babashka v1.13.229 资产 = tar.gz（历轮口径复证，勿按 tar.xz 下载）。
 - 全新沙箱 ~/.cargo/config.toml 随重置消失 → rsproxy sparse 重建（demo 依赖 ratatui/crossterm/tokio/arboard 一次拉齐）。
 - stable 1.100 clippy 对 demo 既有代码报 manual_is_multiple_of 3 处（dialogs.rs L63/66/69）——lint 集随工具链版本漂移实录：stable 报 is_multiple_of、nightly 1.102 报 needless_mut（ui/mod.rs 五测试 let mut app），同代码两工具链两组不同告警。

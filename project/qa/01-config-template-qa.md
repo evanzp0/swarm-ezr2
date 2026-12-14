@@ -1,6 +1,11 @@
 # QA 套件 · 01-config-template 配置模板自动生成（期号 01 · v1.4/FR-01-85）
 
 > 对应规格：`project/features/01-config-template.feature`（5 场景）。
+> **期号 03 同步（specifier 20261214，phase-03 v1.0/FR-03-11/D131）**：模板 37 → 41 键——[bt] 表
+> 新增发现四键 use_dht/use_pex/use_lsd（默认 true）+ dht_entries（默认 ["router.bittorrent.com:6881",
+> "router.utorrent.com:6881","dht.transmissionbt.com:6881"]，操作者钦定；v0.1 草稿 dht_entry 双条目口径
+> 退役）；QA-CT-01 判据同步（37 → 41 键、四新键三行式/默认值/取值范围注释逐键断言、严格校验面
+> 归 QA-PC-04/15）；runner 键集补齐归下一 coder/QA 轮。
 > **v1.66 同步（QA runner 同步轮 20261201，coder；了结 v1.63/v1.64 登记的「runner 解析锚
 > 归 QA 轮」待办 + v1.65 同步面）**：MDM 完全移植四键退役（D97①）同步落地——钦定原文
 > v1.66 版实测 195 行（v1.65 注「165 行」为估计值，实测为准；37 键 + 3 表声明 + 40 取值

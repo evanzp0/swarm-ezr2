@@ -28,6 +28,10 @@
 #   09-bt-engine-22 并发 panel 相关度列数据语义（v1.47 新增，FR-02-36/D74：qBt calcRelevance 口径——对端有∧本端缺 ÷ 本端缺）
 #   09-bt-engine-23 [bt.seed_exit_rule] 做种退出规则（v1.51 新增，v1.52 share_ratio_gt 保留 1 位小数细化，FR-02-40/D79：三键 AND 满足停止做种 / 未配置项不参与 / default_seed_duration_m 生效关系 / 非法值拒绝启动）
 #   09-bt-engine-24 BT 顺序下载引擎语义（v1.51 新增，FR-02-39/D76：piece 索引升序线性领用 / 取消恢复 rarest-first / 随任务持久化）
+# 期号 03 修订注（specifier 20261214，phase-03 v1.0，FR-03-13/D133）：场景 18 旗标集扩充——
+#   qBt 图例 ezr 可产生子集 {D,d,U,u,O,I,K,?} 扩为 {D,d,U,u,O,I,K,?,X,H,L}（X = 候选经 ut_pex、
+#   H = 经 DHT、L = 经 LSD；判定 = 连接候选来源集，多源连写；D69④ 顺序扩展）；P/S/E/e 仍不出现
+#   （phase-04）；D69 预留项就此落地。
 # 期号 02（phase-02）。需求依据 project/mission/phase-02.md FR-02-06…23、D45/D46/D51/D52/D54/D57/D58。
 # 协议基线 = 操作者钦定 BEP 3/15/23/7/12/9/20；tokio 异步（FR-02-10）。
 # BEP 9 做种侧响应（D53/D45——磁力拉取 phase-03）；上传真实统计（D58）；
@@ -391,7 +395,7 @@ Feature: 09-bt-engine BT 下载与做种引擎（tracker / peer / 上传 / 文�
   # 无需求」= 本端未对该 peer 声明 interested（无未完成 piece 需求，既有 Bitfield/Have want
   # 判定同口径可复算）。实现映射方式（新增 am_interested 跟踪或按 has∩缺口复算）属实现细节，
   # 规格只锁可观察判定。
-  Scenario: 09-bt-engine-18 并发 panel 标志列数据语义（v1.40，FR-02-33/D69）
+  Scenario: 09-bt-engine-18 并发 panel 标志列数据语义（v1.40，FR-02-33/D69；期号 03 扩充 X/H/L，FR-03-13/D133）
     Given BT 任务下载中或做种中且并发明细存在至少一条已建立连接（fixture seeder/leecher 可观察）
     Then 每条并发行标志按下列判定表逐连接独立计算（每 tick 随 BtConns 事件同帧刷新，与速度列同节拍）：
       | 标志 | 判定（qBt 官方 FAQ 图例语义）                                | 引擎状态源 |
@@ -403,14 +407,19 @@ Feature: 09-bt-engine BT 下载与做种引擎（tracker / peer / 上传 / 文�
       | I    | 对方主动拨入、本端 accept（incoming connection）              | 入连方向标记（listen accept） |
       | K    | 对方未 choke 我方且我方对其无需求（qBt K 图例）               | !peer_choking ∧ 我方无未完成需求 |
       | ?    | 我方未 choke 对方且对方对我方无兴趣（qBt ? 图例）             | !am_choking ∧ !peer_interested |
-    And 多标志按 qBt 图例序 D d U u O I K ? 无空格连写（如下载互惠连接 = DU、被 choke 的候选源 = d、
-      乐观槽互惠连接 = DUO、做种入连上传中 = UI）；无任何标志（如刚建立双方均 choke 且无 interest 的新连接）显示 `-`
+      | X    | 候选经 ut_pex added 报告（Peer from PEX，期号 03 新增）        | 连接候选来源集含 PeX（FR-03-07 来源标记） |
+      | H    | 候选经 DHT get_peers/announce_peer 报告（Peer from DHT，期号 03 新增） | 连接候选来源集含 DHT（FR-03-04 来源标记） |
+      | L    | 候选经 BT-SEARCH/BT-MSG 报告（Peer from local discovery，期号 03 新增） | 连接候选来源集含 LSD（FR-03-08 来源标记） |
+    And 多标志按 qBt 图例序 D d U u O I K ? X H L 无空格连写（如下载互惠连接 = DU、被 choke 的候选源 = d、
+      乐观槽互惠连接 = DUO、做种入连上传中 = UI、DHT 候选下载中 = DH、PeX+DHT 多源候选 = XH、
+      LSD 入连上传中 = UIL）；无任何标志（如刚建立双方均 choke 且无 interest 的新连接）显示 `-`
     And 标志随状态变化实时翻转：被对方 choke（Choke 消息）D→d、解除 choke（Unchoke 消息）d→D、
       对方 interested（Interested 消息）出现 U/u、我方 choke（choker 轮换）U→u、乐观槽轮换 O 换位、
-      下一明细帧可见（fixture 侧发送对应 wire 消息驱动，可观察判定）
-    And 仅 BT 任务并发行显示标志（HTTP 三列形态不变）；握手未完成连接不显示（既有 peer_id=None 过滤口径）
-    And qBt 图例其余旗标 P/S/X/H/E/e/L 不出现（μTP/snubbed/PEX/DHT/协议加密/本地发现为 phase-02 未实现能力，
-      phase-03/04 落地时再评估扩充；fixture 侧无法触发即 QA 无判据，不作为缺陷）
+      来源旗标随候选来源集建立时出现（连接保持期不增不减）、下一明细帧可见（fixture 侧发送对应 wire 消息驱动，可观察判定）
+    And 仅 BT 任务并发行显示标志（HTTP 四列形态不变）；握手未完成连接不显示（既有 peer_id=None 过滤口径）
+    And qBt 图例其余旗标 P/S/E/e 不出现（μTP/snubbed/协议加密为 phase-04 未实现能力，phase-04 落地时再评估扩充；
+      fixture 侧无法触发即 QA 无判据，不作为缺陷）；X/H/L 为期号 03 新增旗标（D69 预留项落地，
+      判定与计数与 18-trackers-discovery-03 三行计数对账恒等）
 
 
   # v1.41 新增（操作者修订轮指令：BT 任务支持 WebRTC——WebRTC DataChannel 承载 peer 数据传输；

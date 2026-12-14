@@ -20,6 +20,15 @@
 #   01-persistence-config-12 旧格式顶层键与旧 [[proxies]] 表按未知键忽略（v1.17：config 三大标准表重构，操作者钦定不兼容旧格式；v1.21/v1.24：退役键 http_trackers/udp_trackers/seed_duration_secs 同口径静默忽略，FR-02-35/FR-02-40②；v1.25：默认行为描述「max_speed 不限」改「不限速」，退役键名标签清理）
 #   01-persistence-config-13 全量配置键合法值生效冒烟（v1.18：bug13 轮操作者指令「所有 config.toml 中的配置项的都要测试验证是否可用」；v1.26：BT 判据 trackers 单键口径改标 + default_seed_duration_m 写入值口径，退役键名残留清理）
 #   01-persistence-config-14 活跃模板起步改值生效链（v1.19 新增，D63②：操作者 bug14 复现路径回归——清单补登，specifier 同步轮 20261116）
+#   01-persistence-config-15 发现四键严格校验与生效（期号 03 新增，FR-03-11/D131：bool 非法值/
+#     dht_entries 元素非法拒绝启动 + 合法值生效 + use_* 关闭面 + C 类需重启语义）
+# 期号 03 修订注（specifier 20261214，phase-03 v1.0，FR-03-11/D131；Inversion 受限退化沿
+#   v1.45–v1.66 先例，操作者指令文本即阶段 1 答案）：①场景 04 拒绝集新增发现四键行——
+#   [bt] use_dht/use_pex/use_lsd 非法值（非 true/false）拒绝启动；dht_entries 元素非法
+#   （空 host/无端口/端口 0 或 >65535/重复条目）拒绝启动（FR-02-35 族，config 来源 fail-fast）；
+#   ②场景 13 全量键合法值生效冒烟 37 → 41 键（+use_dht/use_pex/use_lsd/dht_entries）；
+#   ③新增场景 15（发现四键生效与关闭面，详见场景体）；④空数组 [] 合法（仅监听被动接入，D126）；
+#   运行时域名解析失败条目跳过 + 启动警告非 fail-fast（D126 运行时不可达非配置非法）。
 Feature: 01-persistence-config 持久化 · 配置 · 单实例与退出语义
 
   期号 01。依据 project/mission/phase-01.md FR-01-70~73、FR-01-84 与本会话澄清决定
@@ -268,3 +277,17 @@ Feature: 01-persistence-config 持久化 · 配置 · 单实例与退出语义
     And 打开「添加任务：BT」对话框：并发字段预填 = 10（bt_concurrency 生效，修 bug：改值后仍显示默认 20）
     And 打开「添加任务：HTTP(S)」对话框：并发字段 = 3（http_concurrency 生效）、保存目录预填 = <tmp_dl>（download_dir 生效）
     And 操作者复现口径（v1.13 模板 + bt_concurrency = 10）全链路有证据：模板字节级 → 改值落盘 → 重启解析 → 对话框预填逐环可验
+
+  Scenario: 01-persistence-config-15 发现四键严格校验与生效（期号 03 新增，FR-03-11/D131）
+    Given 配置文件设 [bt] 发现四键组合 "<case>"
+    When 启动 ezr 并正常使用
+    Then <expect>
+    And 重复项去重按字符串精确去重（与 tracker 池同构）；空数组 [] = 仅监听被动接入无警告
+    And Ctrl+R 热加载：四键变更 = C 类需重启语义（新进程生效，运行中不热切换，D81③ 口径）
+
+    Examples:
+      | case                                                          | expect                                   |
+      | use_dht/use_pex/use_lsd 全缺省（未配置）                        | 默认 true 全生效（D131，与模板缺省一致）   |
+      | 三 bool 全 false + dht_entries 缺省                            | 启动成功，发现面全停（零 KRPC/零 ut_pex/零多播） |
+      | dht_entries = ["127.0.0.1:16999", "127.0.0.1:16999"]          | 启动成功，去重后单条目引导                 |
+      | dht_entries = []                                              | 启动成功，仅监听被动接入                  |

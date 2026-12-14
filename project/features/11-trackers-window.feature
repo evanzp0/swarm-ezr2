@@ -52,6 +52,11 @@
 #   对话框手输来源 = 确认时 toast "⚠ 不支持的 tracker 协议（仅 http(s)/ws(s)/udp）：
 #   <url 截尾>"（截尾 = 首 44 显示字符硬截尾）、焦点回 trackers、不落库。
 #   旧口径「引擎按非法 URL 忽略 + 启动警告」仅对 announce-list 来源保留。
+#   （期号 03 修订注 specifier 20261214，phase-03 v1.0，FR-03-12/D132；操作者钦定 tracker 窗口显示
+#    DHT/PeX/LSD 获取相关内容参考 qBt tracker panel）：窗口列表头部新增 sticky 三行
+#    `** [DHT] ** / ** [PeX] ** / ** [LSD] **`（灰显、# 留空、状态三态 工作中/停用/不适用·私有种子、
+#    Peers/Seeds = 来源连接计数）；本文件场景 02/03 各增一条判据行指向 18-trackers-discovery
+#    （期号 03 新建 feature 承载全部 sticky 判据）；其余窗口形态/几何/列宽判据零改动。
 Feature: 11-trackers-window trackers 弹窗（t）
 
   期号 02。任务列表选中任务按 t 弹出与该任务关联的 trackers 窗口：只读查看
@@ -83,6 +88,8 @@ Feature: 11-trackers-window trackers 弹窗（t）
     And 末列「消息」预算 12 列（起点 76，内容区宽 88 − 76，v1.12）：「下轮 <s>s」与「重试 <s>s」3–6 位秒数完整显示，无 '…' 截断（bug24）
     And http(s)/www 形态 URL 渲染层注入 VS15（U+FE0E 零宽）+ 相邻 span ±1 微差色交替——反终端 hover 自动下划线识别（udp 行不注入；显示文本、列宽/滚动/换行计算不变）
     And 显示行数（含折行续行与分隔细线）> 可视行数时右缘滚动条（FR-01-109 通用滚动条口径，滑块恒绿）
+    And 列表头部 sticky 三行 `** [DHT] **` / `** [PeX] **` / `** [LSD] **`（期号 03/FR-03-12/D132：灰显、# 留空、
+      三行间无分隔线、组末与首条 tracker 行之间一条分隔线；判据详 18-trackers-discovery-01）
 
     Examples:
       | n  |
@@ -93,6 +100,7 @@ Feature: 11-trackers-window trackers 弹窗（t）
     When 按 t 打开 trackers 窗口
     Then 该行显示 状态 "<status>"（数据源 = 引擎 tracker 池真实状态，非伪造）
     And 消息列倒计时秒数（含 3 位及以上，如 120s / 3600s）在 12 列预算内完整显示无 '…' 截断（v1.12，bug24）
+    And sticky 三行状态/消息/计数按 18-trackers-discovery-02/03 判据（期号 03：工作中/停用/不适用·私有种子 + 来源连接计数）
 
     Examples:
       | kind   | status                                        |
