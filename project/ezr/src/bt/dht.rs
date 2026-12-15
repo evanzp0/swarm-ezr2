@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::net::{SocketAddr, ToSocketAddrs, UdpSocket as StdUdp};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -12,6 +12,7 @@ pub const K_BUCKET_SIZE: usize = 8;
 pub const ALPHA: usize = 5;
 pub const MAX_FAIL_COUNT: u32 = 20;
 pub const MAIN_TIMEOUT_SECS: u64 = 15;
+pub const SHORT_TIMEOUT_SECS: u64 = 2;
 pub const TICK_SECS: u64 = 5;
 pub const TABLE_REFRESH_SECS: u64 = 600;
 pub const TOKEN_ROTATE_SECS: u64 = 300;
@@ -23,6 +24,7 @@ pub const RESPONSE_RATE_LIMIT_BPS: u64 = 8000;
 pub const MAX_DATAGRAM: usize = 64 * 1024;
 pub const RETRY_QUERY_SECS: u64 = 30;
 pub const BOOTSTRAP_RETRY_SECS: u64 = 15;
+pub const TRAVERSAL_MAX_RESULTS: usize = 100;
 
 pub type Tid = u16;
 pub type PeerStoreMap = HashMap<[u8; 20], HashMap<(std::net::IpAddr, u16), Instant>>;
@@ -496,19 +498,203 @@ impl RoutingTable {
     }
 }
 
-struct LookupState {
-    queried: HashSet<[u8; 20]>,
-    pending_count: usize,
-    candidates: Vec<NodeInfo>,
+const FLAG_INITIAL: u8 = 0x01;
+const FLAG_QUERIED: u8 = 0x02;
+const FLAG_ALIVE: u8 = 0x04;
+const FLAG_FAILED: u8 = 0x08;
+const FLAG_SHORT_TIMEOUT: u8 = 0x10;
+const FLAG_DONE: u8 = 0x20;
+const FLAG_NO_ID: u8 = 0x40;
+
+#[derive(Clone)]
+struct TraversalNode {
+    info: NodeInfo,
+    flags: u8,
+    sent_at: Option<Instant>,
+}
+
+struct TraversalLookup {
+    target: [u8; 20],
+    results: Vec<TraversalNode>,
+    invoke_count: usize,
+    branch_factor: usize,
+    base_branch_factor: usize,
+    responses: usize,
+    timeouts: usize,
+    done: bool,
+    announce: bool,
     tokens: HashMap<SocketAddr, Vec<u8>>,
     values: Vec<PeerAddr>,
-    done: bool,
+    last_activity: Instant,
+}
+
+impl TraversalLookup {
+    fn new(target: [u8; 20], announce: bool) -> Self {
+        TraversalLookup {
+            target,
+            results: Vec::new(),
+            invoke_count: 0,
+            branch_factor: ALPHA,
+            base_branch_factor: ALPHA,
+            responses: 0,
+            timeouts: 0,
+            done: false,
+            announce,
+            tokens: HashMap::new(),
+            values: Vec::new(),
+            last_activity: Instant::now(),
+        }
+    }
+
+    fn add_entry(&mut self, info: NodeInfo, initial: bool) {
+        if self.done {
+            return;
+        }
+        if info.id == [0u8; 20] {
+            self.results.push(TraversalNode {
+                info,
+                flags: FLAG_NO_ID | if initial { FLAG_INITIAL } else { 0 },
+                sent_at: None,
+            });
+            return;
+        }
+        let pos = self.results.partition_point(|n| {
+            xor_distance(&n.info.id, &self.target) <= xor_distance(&info.id, &self.target)
+        });
+        if self.results.iter().take(pos).any(|n| n.info.id == info.id) {
+            return;
+        }
+        if pos >= self.results.len() || self.results[pos].info.id != info.id {
+            let mut flags = 0u8;
+            if initial {
+                flags |= FLAG_INITIAL;
+            }
+            self.results.insert(
+                pos,
+                TraversalNode {
+                    info,
+                    flags,
+                    sent_at: None,
+                },
+            );
+        }
+        if self.results.len() > TRAVERSAL_MAX_RESULTS {
+            self.results.truncate(TRAVERSAL_MAX_RESULTS);
+        }
+    }
+
+    fn pick_requests(&mut self) -> Vec<usize> {
+        let mut picks: Vec<usize> = Vec::new();
+        let mut results_target = K_BUCKET_SIZE;
+        let mut outstanding = 0usize;
+        for i in 0..self.results.len() {
+            if results_target == 0 {
+                break;
+            }
+            let f = self.results[i].flags;
+            if f & FLAG_ALIVE != 0 {
+                results_target -= 1;
+                continue;
+            }
+            if f & FLAG_QUERIED != 0 {
+                if f & FLAG_FAILED == 0 {
+                    outstanding += 1;
+                }
+                continue;
+            }
+            if outstanding >= self.branch_factor {
+                break;
+            }
+            picks.push(i);
+            outstanding += 1;
+            if outstanding >= self.branch_factor {
+                break;
+            }
+        }
+        picks
+    }
+
+    fn is_complete(&self) -> bool {
+        if self.done {
+            return true;
+        }
+        if self.invoke_count > 0 {
+            return false;
+        }
+        let mut results_target = K_BUCKET_SIZE;
+        for n in &self.results {
+            if results_target == 0 {
+                break;
+            }
+            if n.flags & FLAG_ALIVE != 0 {
+                results_target -= 1;
+                continue;
+            }
+            if n.flags & FLAG_QUERIED != 0 {
+                continue;
+            }
+            return false;
+        }
+        true
+    }
+
+    fn mark_alive(&mut self, node_id: &[u8; 20]) {
+        if let Some(n) = self.results.iter_mut().find(|n| &n.info.id == node_id) {
+            n.flags |= FLAG_ALIVE;
+        }
+        self.responses += 1;
+        self.last_activity = Instant::now();
+    }
+
+    fn mark_failed(&mut self, node_id: &[u8; 20], short: bool) {
+        if let Some(n) = self.results.iter_mut().find(|n| &n.info.id == node_id) {
+            if short {
+                if n.flags & FLAG_SHORT_TIMEOUT == 0 {
+                    n.flags |= FLAG_SHORT_TIMEOUT;
+                    if self.branch_factor < usize::MAX {
+                        self.branch_factor += 1;
+                    }
+                }
+            } else {
+                if n.flags & FLAG_SHORT_TIMEOUT != 0 && self.branch_factor > 1 {
+                    self.branch_factor -= 1;
+                }
+                n.flags |= FLAG_FAILED;
+                self.timeouts += 1;
+            }
+        }
+        self.last_activity = Instant::now();
+    }
+
+    fn complete_and_announce(&mut self, _local_port: u16) -> Vec<(SocketAddr, Vec<u8>)> {
+        if self.done {
+            return Vec::new();
+        }
+        self.done = true;
+        for n in self.results.iter_mut() {
+            if n.flags & FLAG_QUERIED != 0 && n.flags & (FLAG_ALIVE | FLAG_FAILED) == 0 {
+                n.flags |= FLAG_DONE;
+            }
+        }
+        if !self.announce {
+            return Vec::new();
+        }
+        let mut out: Vec<(SocketAddr, Vec<u8>)> = Vec::new();
+        for n in self.results.iter().take(K_BUCKET_SIZE) {
+            if n.flags & FLAG_ALIVE != 0 {
+                if let Some(tok) = self.tokens.get(&n.info.addr) {
+                    out.push((n.info.addr, tok.clone()));
+                }
+            }
+        }
+        out
+    }
 }
 
 struct Subscription {
     announce: bool,
     hint_tx: std::sync::mpsc::Sender<Vec<PeerAddr>>,
-    lookup: Option<LookupState>,
+    lookup: Option<TraversalLookup>,
     last_lookup: Option<Instant>,
     last_announce: Option<Instant>,
 }
@@ -524,7 +710,10 @@ struct PendingQuery {
     kind: PendingKind,
     infohash: [u8; 20],
     target: [u8; 20],
+    node_id: [u8; 20],
+    addr: SocketAddr,
     sent_at: Instant,
+    short_timed_out: bool,
 }
 
 struct TokenRing {
@@ -869,7 +1058,7 @@ impl DhtService {
         q: &KrpcQuery,
         kind: PendingKind,
         infohash: [u8; 20],
-        target: [u8; 20],
+        node_id: [u8; 20],
     ) -> bool {
         let tid = self.alloc_tid();
         let pkt = encode_query(tid, q, &self.self_id);
@@ -879,12 +1068,15 @@ impl DhtService {
                 PendingQuery {
                     kind,
                     infohash,
-                    target,
+                    target: node_id,
+                    node_id,
+                    addr,
                     sent_at: Instant::now(),
+                    short_timed_out: false,
                 },
             );
             self.table
-                .mark_queried(&self.self_id, &target, Instant::now());
+                .mark_queried(&self.self_id, &node_id, Instant::now());
             if let Ok(mut st) = self.stats.lock() {
                 st.queries_out += 1;
             }
@@ -920,36 +1112,58 @@ impl DhtService {
         if self.table.len() == 0 && !self.entries.is_empty() {
             self.bootstrap();
         }
-        let announce = self
-            .subscriptions
-            .get(&infohash)
-            .map(|s| s.announce)
-            .unwrap_or(false);
-        if !self
-            .subscriptions
-            .get(&infohash)
-            .map(|s| s.lookup.is_none())
-            .unwrap_or(false)
-        {
+        let Some(sub) = self.subscriptions.get(&infohash) else {
+            return;
+        };
+        if sub.lookup.is_some() && !sub.lookup.as_ref().unwrap().done {
             return;
         }
-        let seed = self.table.closest(&infohash, ALPHA);
+        let announce = sub.announce;
+        let seed = self.table.closest(&infohash, K_BUCKET_SIZE);
         if let Some(sub) = self.subscriptions.get_mut(&infohash) {
-            sub.lookup = Some(LookupState {
-                queried: HashSet::new(),
-                pending_count: 0,
-                candidates: seed,
-                tokens: HashMap::new(),
-                values: Vec::new(),
-                done: false,
-            });
+            let mut lu = TraversalLookup::new(infohash, announce);
+            for n in seed {
+                lu.add_entry(n, true);
+            }
+            if lu.results.len() < ALPHA && !self.entries.is_empty() {
+                for e in self.entries.clone() {
+                    if let Some((host, port_raw)) = e.rsplit_once(':') {
+                        if let Ok(port) = port_raw.parse::<u16>() {
+                            if let Ok(addrs) = format!("{host}:{port}").to_socket_addrs() {
+                                for a in addrs {
+                                    lu.add_entry(
+                                        NodeInfo {
+                                            id: [0u8; 20],
+                                            addr: a,
+                                        },
+                                        true,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            lu.last_activity = Instant::now();
             sub.last_lookup = Some(Instant::now());
+            sub.lookup = Some(lu);
         }
-        let _ = announce;
-        self.drive_lookup(infohash);
+        self.traversal_add_requests(infohash);
     }
 
-    fn drive_lookup(&mut self, infohash: [u8; 20]) {
+    fn traversal_add_requests(&mut self, infohash: [u8; 20]) {
+        let picks: Vec<usize> = {
+            let Some(sub) = self.subscriptions.get_mut(&infohash) else {
+                return;
+            };
+            let Some(lu) = sub.lookup.as_mut() else {
+                return;
+            };
+            if lu.done {
+                return;
+            }
+            lu.pick_requests()
+        };
         let targets: Vec<NodeInfo> = {
             let Some(sub) = self.subscriptions.get_mut(&infohash) else {
                 return;
@@ -957,17 +1171,14 @@ impl DhtService {
             let Some(lu) = sub.lookup.as_mut() else {
                 return;
             };
-            let mut out = Vec::new();
-            let mut i = 0;
-            while out.len() < ALPHA && i < lu.candidates.len() {
-                let c = lu.candidates[i];
-                if !lu.queried.contains(&c.id) {
-                    lu.queried.insert(c.id);
-                    out.push(c);
-                }
-                i += 1;
-            }
-            out
+            picks
+                .into_iter()
+                .map(|i| {
+                    lu.results[i].flags |= FLAG_QUERIED;
+                    lu.results[i].sent_at = Some(Instant::now());
+                    lu.results[i].info
+                })
+                .collect()
         };
         for t in targets {
             let sent = self.send_query(
@@ -977,10 +1188,14 @@ impl DhtService {
                 infohash,
                 t.id,
             );
-            if sent {
-                if let Some(sub) = self.subscriptions.get_mut(&infohash) {
-                    if let Some(lu) = sub.lookup.as_mut() {
-                        lu.pending_count += 1;
+            if let Some(sub) = self.subscriptions.get_mut(&infohash) {
+                if let Some(lu) = sub.lookup.as_mut() {
+                    if sent {
+                        lu.invoke_count += 1;
+                    } else {
+                        if let Some(n) = lu.results.iter_mut().find(|n| n.info.id == t.id) {
+                            n.flags |= FLAG_FAILED;
+                        }
                     }
                 }
             }
@@ -990,11 +1205,12 @@ impl DhtService {
     fn on_tick(&mut self) {
         let now = Instant::now();
         self.tokens.maybe_rotate();
-        let mut timed_out: Vec<(Tid, PendingQuery)> = Vec::new();
+        let mut short_timeouts: Vec<Tid> = Vec::new();
+        let mut main_timeouts: Vec<(Tid, PendingQuery)> = Vec::new();
         self.pending.retain(|tid, pq| {
             let el = now.duration_since(pq.sent_at);
             if el >= Duration::from_secs(MAIN_TIMEOUT_SECS) {
-                timed_out.push((
+                main_timeouts.push((
                     *tid,
                     PendingQuery {
                         kind: match pq.kind {
@@ -1004,26 +1220,50 @@ impl DhtService {
                             PendingKind::Sample => PendingKind::Sample,
                         },
                         infohash: pq.infohash,
-                        target: pq.target,
+                        target: pq.node_id,
+                        node_id: pq.node_id,
+                        addr: pq.addr,
                         sent_at: pq.sent_at,
+                        short_timed_out: pq.short_timed_out,
                     },
                 ));
                 false
+            } else if el >= Duration::from_secs(SHORT_TIMEOUT_SECS) && !pq.short_timed_out {
+                short_timeouts.push(*tid);
+                true
             } else {
                 true
             }
         });
-        for (_tid, pq) in timed_out {
-            self.table.mark_fail(&self.self_id, &pq.target);
+        for tid in short_timeouts {
+            let Some(pq) = self.pending.get_mut(&tid) else {
+                continue;
+            };
+            pq.short_timed_out = true;
+            let nid = pq.node_id;
+            let ih = pq.infohash;
+            let is_lookup = matches!(pq.kind, PendingKind::Lookup);
+            if is_lookup {
+                if let Some(sub) = self.subscriptions.get_mut(&ih) {
+                    if let Some(lu) = sub.lookup.as_mut() {
+                        lu.mark_failed(&nid, true);
+                    }
+                }
+            }
+        }
+        let mut restart_lookups: Vec<[u8; 20]> = Vec::new();
+        for (_tid, pq) in main_timeouts {
+            self.table.mark_fail(&self.self_id, &pq.node_id);
             if matches!(pq.kind, PendingKind::Lookup) {
                 if let Some(sub) = self.subscriptions.get_mut(&pq.infohash) {
                     if let Some(lu) = sub.lookup.as_mut() {
-                        lu.pending_count = lu.pending_count.saturating_sub(1);
-                        if lu.pending_count == 0 {
-                            lu.done = true;
+                        lu.mark_failed(&pq.node_id, false);
+                        if lu.invoke_count > 0 {
+                            lu.invoke_count -= 1;
                         }
                     }
                 }
+                restart_lookups.push(pq.infohash);
             }
         }
         if let Ok(mut st) = self.stats.lock() {
@@ -1071,71 +1311,70 @@ impl DhtService {
                 );
             }
         }
+        for ih in restart_lookups {
+            self.traversal_add_requests(ih);
+        }
         for ih in self.subscriptions.keys().copied().collect::<Vec<_>>() {
-            let (converged, _values, tokens) = {
+            let converged = {
                 let Some(sub) = self.subscriptions.get(&ih) else {
                     continue;
                 };
                 match sub.lookup.as_ref() {
-                    Some(lu) => {
-                        let conv = lu.done
-                            || (lu.pending_count == 0
-                                && sub
-                                    .last_lookup
-                                    .map(|t| {
-                                        now.duration_since(t)
-                                            >= Duration::from_secs(RETRY_QUERY_SECS)
-                                    })
-                                    .unwrap_or(true));
-                        (conv, lu.values.clone(), lu.tokens.clone())
-                    }
-                    None => (true, Vec::new(), HashMap::new()),
+                    Some(lu) => lu.is_complete(),
+                    None => true,
                 }
             };
-            let announce_due = self
-                .subscriptions
-                .get(&ih)
-                .and_then(|s| s.last_announce)
-                .map(|t| now.duration_since(t) >= Duration::from_secs(ANNOUNCE_INTERVAL_SECS))
-                .unwrap_or(true);
-            let wants_announce = self
-                .subscriptions
-                .get(&ih)
-                .map(|s| s.announce)
-                .unwrap_or(false);
-            if converged {
-                if wants_announce && announce_due && !tokens.is_empty() {
-                    let port = self.local_port();
-                    for (addr, token) in tokens.into_iter().take(8) {
-                        self.send_query(
-                            addr,
-                            &KrpcQuery::AnnouncePeer {
-                                info_hash: ih,
-                                port,
-                                token,
-                                implied_port: 0,
-                            },
-                            PendingKind::Lookup,
-                            ih,
-                            [0u8; 20],
-                        );
-                    }
-                    if let Some(sub) = self.subscriptions.get_mut(&ih) {
-                        sub.last_announce = Some(now);
-                    }
-                }
-                let restart = self
-                    .subscriptions
-                    .get(&ih)
-                    .and_then(|s| s.last_lookup)
-                    .map(|t| now.duration_since(t) >= Duration::from_secs(RETRY_QUERY_SECS))
+            if !converged {
+                continue;
+            }
+            let port = self.local_port();
+            let announce_targets: Vec<(SocketAddr, Vec<u8>)> = {
+                let Some(sub) = self.subscriptions.get_mut(&ih) else {
+                    continue;
+                };
+                let Some(lu) = sub.lookup.as_mut() else {
+                    continue;
+                };
+                let now_inst = now;
+                let announce_due = sub
+                    .last_announce
+                    .map(|t| {
+                        now_inst.duration_since(t) >= Duration::from_secs(ANNOUNCE_INTERVAL_SECS)
+                    })
                     .unwrap_or(true);
-                if let Some(sub) = self.subscriptions.get_mut(&ih) {
-                    sub.lookup = None;
+                if announce_due {
+                    lu.complete_and_announce(port)
+                } else {
+                    lu.done = true;
+                    Vec::new()
                 }
-                if restart {
-                    self.start_lookup(ih);
-                }
+            };
+            for (addr, token) in announce_targets {
+                self.send_query(
+                    addr,
+                    &KrpcQuery::AnnouncePeer {
+                        info_hash: ih,
+                        port,
+                        token,
+                        implied_port: 0,
+                    },
+                    PendingKind::Lookup,
+                    ih,
+                    [0u8; 20],
+                );
+            }
+            if let Some(sub) = self.subscriptions.get_mut(&ih) {
+                sub.last_announce = Some(now);
+                sub.lookup = None;
+            }
+            let elapsed = self
+                .subscriptions
+                .get(&ih)
+                .and_then(|s| s.last_lookup)
+                .map(|t| now.duration_since(t) >= Duration::from_secs(RETRY_QUERY_SECS))
+                .unwrap_or(true);
+            if elapsed {
+                self.start_lookup(ih);
             }
         }
     }
@@ -1385,37 +1624,44 @@ impl DhtService {
                     .chain(resp.values6.iter())
                     .copied()
                     .collect();
-                let mut want_more = false;
+                let mut fresh_nodes: Vec<NodeInfo> = Vec::new();
+                let had_short_timeout = pq.short_timed_out;
                 if let Some(sub) = self.subscriptions.get_mut(&ih) {
                     if let Some(lu) = sub.lookup.as_mut() {
-                        if let Some(token) = resp.token {
-                            lu.tokens.insert(src, token);
-                        }
-                        for p in peers {
-                            if !lu.values.contains(&p) {
-                                lu.values.push(p);
+                        if !lu.done {
+                            if let Some(token) = resp.token.clone() {
+                                lu.tokens.insert(src, token);
+                            }
+                            for p in &peers {
+                                if !lu.values.contains(p) {
+                                    lu.values.push(*p);
+                                }
+                            }
+                            for n in resp.nodes.iter().chain(resp.nodes6.iter()) {
+                                if n.id != sender_id && n.id != [0u8; 20] {
+                                    fresh_nodes.push(*n);
+                                }
+                            }
+                            if had_short_timeout && lu.branch_factor > lu.base_branch_factor {
+                                lu.branch_factor -= 1;
+                            }
+                            if let Some(n) = lu.results.iter_mut().find(|n| n.info.id == sender_id)
+                            {
+                                n.flags &= !FLAG_SHORT_TIMEOUT;
+                            }
+                            lu.mark_alive(&sender_id);
+                            if lu.invoke_count > 0 {
+                                lu.invoke_count -= 1;
+                            }
+                            for n in &fresh_nodes {
+                                lu.add_entry(*n, false);
                             }
                         }
-                        lu.pending_count = lu.pending_count.saturating_sub(1);
-                        let mut fresh = Vec::new();
-                        for n in resp.nodes.iter().chain(resp.nodes6.iter()) {
-                            if !lu.queried.contains(&n.id) && n.id != sender_id {
-                                fresh.push(*n);
-                            }
-                        }
-                        if fresh.is_empty() && lu.pending_count == 0 {
-                            lu.done = true;
-                        } else {
-                            lu.candidates.extend(fresh);
-                            want_more = true;
-                        }
-                        let vals = lu.values.clone();
-                        let _ = sub.hint_tx.send(vals);
+                        let all_vals = lu.values.clone();
+                        let _ = sub.hint_tx.send(all_vals);
                     }
                 }
-                if want_more {
-                    self.drive_lookup(ih);
-                }
+                self.traversal_add_requests(ih);
             }
             PendingKind::Sample => {
                 if let Some(iv) = resp.interval {
@@ -1889,5 +2135,167 @@ mod tests {
             );
         }
         let _ = drain.join();
+    }
+
+    fn mk_node(seed: u8, port: u16) -> NodeInfo {
+        NodeInfo {
+            id: nid(seed),
+            addr: SocketAddr::from(([10, 0, 0, seed], port)),
+        }
+    }
+
+    #[test]
+    fn traversal_results_kept_sorted_by_xor_distance_to_target() {
+        let target = nid(0x05);
+        let mut lu = TraversalLookup::new(target, false);
+        lu.add_entry(mk_node(0xF0, 1), true);
+        lu.add_entry(mk_node(0x06, 2), true);
+        lu.add_entry(mk_node(0xAA, 3), true);
+        lu.add_entry(mk_node(0x05, 4), true);
+        let dists: Vec<[u8; 20]> = lu
+            .results
+            .iter()
+            .map(|n| xor_distance(&n.info.id, &target))
+            .collect();
+        let mut sorted = dists.clone();
+        sorted.sort();
+        assert_eq!(dists, sorted, "results 必须按 XOR 距离升序");
+        assert_eq!(lu.results[0].info.id, nid(0x05), "最近者在首");
+        assert_eq!(lu.results[1].info.id, nid(0x06));
+    }
+
+    #[test]
+    fn traversal_add_entry_dedups_by_node_id() {
+        let target = nid(0x00);
+        let mut lu = TraversalLookup::new(target, false);
+        let n = mk_node(0x42, 6881);
+        lu.add_entry(n, true);
+        lu.add_entry(n, false);
+        lu.add_entry(
+            NodeInfo {
+                id: nid(0x42),
+                addr: SocketAddr::from(([10, 9, 9, 9], 9999)),
+            },
+            false,
+        );
+        assert_eq!(lu.results.len(), 1, "同 id 去重");
+        assert_eq!(lu.results[0].info.addr.port(), 6881, "首插入保留");
+    }
+
+    #[test]
+    fn traversal_pick_requests_queries_closest_unqueried_up_to_alpha() {
+        let target = nid(0x00);
+        let mut lu = TraversalLookup::new(target, false);
+        for i in 1..=10u8 {
+            lu.add_entry(mk_node(i, 6800 + i as u16), true);
+        }
+        let picks = lu.pick_requests();
+        assert_eq!(picks.len(), ALPHA, "首批查询数 = ALPHA");
+        for (idx, &i) in picks.iter().enumerate() {
+            assert_eq!(
+                lu.results[i].flags & FLAG_QUERIED,
+                0,
+                "picked 尚未标记 queried"
+            );
+            let _ = idx;
+        }
+        assert_eq!(picks[0], 0, "最近者优先");
+        assert_eq!(picks[1], 1);
+        assert_eq!(picks[2], 2);
+    }
+
+    #[test]
+    fn traversal_convergence_when_k_alive_at_top_no_outstanding() {
+        let target = nid(0x00);
+        let mut lu = TraversalLookup::new(target, false);
+        let total: u8 = (K_BUCKET_SIZE as u8) + 2;
+        for i in 1..=total {
+            lu.add_entry(mk_node(i, 6800 + i as u16), true);
+        }
+        assert!(!lu.is_complete(), "全未查不应完成");
+        let picks = lu.pick_requests();
+        for &i in &picks {
+            lu.results[i].flags |= FLAG_QUERIED;
+            lu.results[i].flags |= FLAG_ALIVE;
+            lu.invoke_count += 1;
+        }
+        assert!(!lu.is_complete(), "仅 ALPHA alive 不足 K");
+        for n in lu.results.iter_mut().take(K_BUCKET_SIZE).skip(picks.len()) {
+            n.flags |= FLAG_QUERIED;
+            n.flags |= FLAG_ALIVE;
+        }
+        lu.invoke_count = 0;
+        assert!(lu.is_complete(), "K 个 alive 在顶部且无 outstanding → 完成");
+        lu.results[0].flags &= !FLAG_ALIVE;
+        lu.results[0].flags |= FLAG_FAILED;
+        lu.results[K_BUCKET_SIZE].flags |= FLAG_QUERIED;
+        lu.results[K_BUCKET_SIZE].flags |= FLAG_ALIVE;
+        assert!(lu.is_complete(), "failed 让位后下一 alive 补位仍完成");
+    }
+
+    #[test]
+    fn traversal_short_timeout_opens_slot_main_timeout_fails() {
+        let target = nid(0x00);
+        let mut lu = TraversalLookup::new(target, false);
+        let n = mk_node(0x10, 6881);
+        lu.add_entry(n, true);
+        lu.results[0].flags |= FLAG_QUERIED;
+        lu.invoke_count = 1;
+        let base = lu.branch_factor;
+        lu.mark_failed(&n.id, true);
+        assert_eq!(lu.branch_factor, base + 1, "short_timeout 开槽 +1");
+        assert_eq!(lu.results[0].flags & FLAG_SHORT_TIMEOUT, FLAG_SHORT_TIMEOUT);
+        assert_eq!(lu.results[0].flags & FLAG_FAILED, 0, "short 不标 FAILED");
+        assert_eq!(lu.invoke_count, 1, "short 不减 invoke_count");
+        lu.mark_failed(&n.id, false);
+        assert_eq!(lu.branch_factor, base, "main_timeout 回补开槽");
+        assert_eq!(lu.results[0].flags & FLAG_FAILED, FLAG_FAILED);
+        assert_eq!(lu.timeouts, 1);
+    }
+
+    #[test]
+    fn traversal_new_closer_nodes_inserted_and_queried_next_round() {
+        let target = nid(0x05);
+        let mut lu = TraversalLookup::new(target, false);
+        lu.add_entry(mk_node(0xF0, 1), true);
+        lu.add_entry(mk_node(0xE0, 2), true);
+        let picks1 = lu.pick_requests();
+        for &i in &picks1 {
+            lu.results[i].flags |= FLAG_QUERIED;
+        }
+        let closer = mk_node(0x06, 3);
+        lu.add_entry(closer, false);
+        assert_eq!(lu.results[0].info.id, nid(0x06), "新更近节点插入到首");
+        let picks2 = lu.pick_requests();
+        assert!(picks2.contains(&0), "新更近未查节点必被选中");
+        assert_eq!(lu.results[0].flags & FLAG_QUERIED, 0);
+    }
+
+    #[test]
+    fn traversal_complete_and_announce_collects_tokens_from_top_k_alive() {
+        let target = nid(0x00);
+        let mut lu = TraversalLookup::new(target, true);
+        let total: u8 = (K_BUCKET_SIZE as u8) + 1;
+        for i in 1..=total {
+            lu.add_entry(mk_node(i, 6800 + i as u16), true);
+        }
+        for k in 0..K_BUCKET_SIZE {
+            lu.results[k].flags |= FLAG_QUERIED | FLAG_ALIVE;
+            lu.tokens
+                .insert(lu.results[k].info.addr, vec![(k as u8) + 1]);
+        }
+        lu.results[K_BUCKET_SIZE].flags |= FLAG_QUERIED | FLAG_ALIVE;
+        let port = 6881u16;
+        let targets = lu.complete_and_announce(port);
+        assert!(lu.done);
+        assert_eq!(targets.len(), K_BUCKET_SIZE, "announce 取顶部 K alive");
+        assert!(targets.iter().all(|(_, t)| !t.is_empty()));
+    }
+
+    #[test]
+    fn short_timeout_secs_is_two_and_main_is_fifteen() {
+        assert_eq!(SHORT_TIMEOUT_SECS, 2, "libtorrent short_timeout 双超时口径");
+        const _: () = assert!(SHORT_TIMEOUT_SECS < MAIN_TIMEOUT_SECS);
+        assert_eq!(MAIN_TIMEOUT_SECS, 15, "D125④ 主超时 15s 不重发");
     }
 }
