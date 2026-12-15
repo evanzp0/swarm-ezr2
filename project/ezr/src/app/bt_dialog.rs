@@ -1,4 +1,5 @@
 use super::dialog_keys::CAP_TEXT;
+use super::meta::MagnetDialogState;
 use super::{App, Dialog, DialogKind};
 use crate::bt::metainfo::TorrentMeta;
 use crate::engine::Cmd;
@@ -9,6 +10,16 @@ fn trackers_buf(text: &str) -> crate::multiline::MultiLineBuf {
     let mut tr = crate::multiline::MultiLineBuf::new();
     tr.set_text(text);
     tr
+}
+
+fn magnet_same_target(ms: &MagnetDialogState, raw: &str) -> bool {
+    if ms.link.raw == raw {
+        return true;
+    }
+    match crate::bt::magnet::parse(raw) {
+        crate::bt::magnet::MagnetParse::Valid(l) => l.btih_hex == ms.link.btih_hex,
+        crate::bt::magnet::MagnetParse::Invalid => false,
+    }
 }
 
 impl Dialog {
@@ -462,15 +473,31 @@ impl App {
         let Some(d) = self.dialog.as_ref() else {
             return;
         };
-        let source = d.torrent.value.trim().to_string();
-        if source.is_empty() {
+        let raw_input = d.torrent.value.trim().to_string();
+        if raw_input.is_empty() {
             self.set_toast("⚠ 请输入种子文件路径");
             if let Some(d) = self.dialog.as_mut() {
                 d.focus_field(0);
             }
             return;
         }
-        let source = crate::model::config::normalize_save_dir(&source);
+        let magnet_state = d
+            .bt_magnet
+            .as_ref()
+            .filter(|ms| magnet_same_target(ms, &raw_input))
+            .cloned();
+        if magnet_state.is_none() && raw_input.to_ascii_lowercase().starts_with("magnet:?") {
+            self.set_toast("⚠ 请输入种子文件路径");
+            if let Some(d) = self.dialog.as_mut() {
+                d.focus_field(0);
+            }
+            return;
+        }
+        let source = if magnet_state.is_some() {
+            raw_input.clone()
+        } else {
+            crate::model::config::normalize_save_dir(&raw_input)
+        };
         let (sel_cnt, total_files) = d.bt_counts();
         if sel_cnt == 0 {
             self.set_toast("⚠ 请至少选择一个要下载的文件（空格勾选）");
@@ -489,16 +516,6 @@ impl App {
 
         if self.url_task_exists(&source) {
             self.open_error_window("该链接的任务已存在");
-            return;
-        }
-
-        let magnet_state = d
-            .bt_magnet
-            .as_ref()
-            .filter(|m| m.link.raw == source)
-            .cloned();
-        if magnet_state.is_none() && source.starts_with("magnet:?") {
-            self.set_toast("⚠ 请输入种子文件路径");
             return;
         }
 
@@ -941,6 +958,138 @@ mod tests {
             (app.err_open, app.err_msg)
         );
         assert_eq!(app.tasks.len(), 1, "未重复建任务");
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn magnet_confirm_creates_task_directly_without_torrent_file() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-mgc");
+        let path = write_multi_torrent(&dir, "m.torrent");
+        let meta = parse_at(&path);
+        let btih = crate::bt::tracker::hex_lower(&meta.infohash);
+        let raw = format!("magnet:?xt=urn:btih:{btih}&dn=m");
+        let mut app = make_app("mgc");
+        app.open_magnet_confirm_dialog(&raw, &meta);
+        assert!(
+            app.dialog.as_ref().unwrap().bt_magnet.is_some(),
+            "前置：磁力确认窗口携带内存元数据"
+        );
+        app.dlg_confirm_add_bt(false);
+        assert!(
+            app.dialog.is_none(),
+            "立即下载 = 磁力确认直接建任务关窗（qBt 口径：元数据来自内存，不校验种子文件路径）: toast={:?}",
+            app.toast
+        );
+        let t = app
+            .tasks
+            .iter()
+            .find(|t| t.protocol.is_bt())
+            .expect("磁力任务已创建");
+        assert_eq!(
+            t.url, raw,
+            "任务来源 = 磁力链原样（不做路径 normalize，不被 cwd 拼接）"
+        );
+        let bt = t.bt.as_ref().expect("BT 数据已挂载");
+        assert_eq!(bt.btih_hex.as_deref(), Some(btih.as_str()), "btih 落库");
+        assert_eq!(bt.magnet.as_deref(), Some(raw.as_str()), "磁力链落库");
+        use base64::Engine as _;
+        let info = base64::engine::general_purpose::STANDARD
+            .decode(bt.info_bytes_b64.as_deref().unwrap_or_default())
+            .expect("info_bytes_b64 可解码");
+        assert_eq!(info, meta.info_bytes, "窗口内存元数据原样随任务落库");
+        assert!(
+            !app.toast.as_deref().is_some_and(|m| m.contains("种子文件")),
+            "确认链零路径类 toast: {:?}",
+            app.toast
+        );
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn magnet_confirm_add_only_keeps_paused() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-mgp");
+        let path = write_multi_torrent(&dir, "m.torrent");
+        let meta = parse_at(&path);
+        let btih = crate::bt::tracker::hex_lower(&meta.infohash);
+        let raw = format!("magnet:?xt=urn:btih:{btih}&dn=m");
+        let mut app = make_app("mgp");
+        app.open_magnet_confirm_dialog(&raw, &meta);
+        app.dlg_confirm_add_bt(true);
+        assert!(
+            app.dialog.is_none(),
+            "仅添加 = 建任务关窗: toast={:?}",
+            app.toast
+        );
+        let t = app
+            .tasks
+            .iter()
+            .find(|t| t.protocol.is_bt())
+            .expect("磁力任务已创建");
+        assert_eq!(t.state, TaskState::Paused, "仅添加 = 已暂停（不占槽位）");
+        assert_eq!(t.url, raw, "任务来源 = 磁力链原样");
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn magnet_confirm_matches_by_btih_when_field_differs() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-mgb");
+        let path = write_multi_torrent(&dir, "m.torrent");
+        let meta = parse_at(&path);
+        let btih = crate::bt::tracker::hex_lower(&meta.infohash);
+        let raw = format!("magnet:?xt=urn:btih:{btih}&dn=m");
+        let mut app = make_app("mgb");
+        app.open_magnet_confirm_dialog(&raw, &meta);
+        let raw2 = format!("magnet:?xt=urn:btih:{btih}&dn=renamed&tr=udp%3A%2F%2Ft1%2Fann");
+        app.dialog.as_mut().unwrap().torrent.set(raw2.clone());
+        app.dlg_confirm_add_bt(false);
+        assert!(
+            app.dialog.is_none(),
+            "btih 等价输入复用窗口内存元数据建任务: toast={:?}",
+            app.toast
+        );
+        let t = app
+            .tasks
+            .iter()
+            .find(|t| t.protocol.is_bt())
+            .expect("磁力任务已创建");
+        assert_eq!(t.url, raw2, "任务来源 = 输入框当前磁力链");
+        let bt = t.bt.as_ref().unwrap();
+        assert_eq!(bt.btih_hex.as_deref(), Some(btih.as_str()), "btih 同链落库");
+        assert_eq!(
+            bt.magnet.as_deref(),
+            Some(raw.as_str()),
+            "元数据锚点 = 窗口打开时的链"
+        );
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn magnet_input_without_dialog_metadata_still_rejected() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-mgx");
+        let path = write_multi_torrent(&dir, "m.torrent");
+        let meta = parse_at(&path);
+        let btih = crate::bt::tracker::hex_lower(&meta.infohash);
+        let raw = format!("magnet:?xt=urn:btih:{btih}&dn=m");
+        let mut app = make_app("mgx");
+        app.open_add_bt_dialog_with(&raw, &meta);
+        assert!(
+            app.dialog.as_ref().unwrap().bt_magnet.is_none(),
+            "前置：无内存元数据"
+        );
+        app.dlg_confirm_add_bt(false);
+        assert!(
+            app.tasks.is_empty(),
+            "无内存元数据的磁力不建任务（引擎磁力启动须携带元数据）"
+        );
+        assert_eq!(
+            app.toast.as_deref(),
+            Some("⚠ 请输入种子文件路径"),
+            "磁力链接拦截文案对齐窗口入口语义（元数据窗口获取后再建任务）"
+        );
         app.shutdown().await;
         std::fs::remove_dir_all(&dir).ok();
     }
