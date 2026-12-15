@@ -455,6 +455,10 @@ mod tests {
             }],
             upload_paused: false,
             sequential: false,
+            magnet: None,
+            btih_hex: None,
+            info_bytes_b64: None,
+            private: false,
         });
         app.tasks.push(t);
         app.selected = 0;
@@ -516,6 +520,10 @@ mod tests {
             }],
             upload_paused: false,
             sequential: false,
+            magnet: None,
+            btih_hex: None,
+            info_bytes_b64: None,
+            private: false,
         });
         app.tasks.push(t);
         app.bt_conns.insert(

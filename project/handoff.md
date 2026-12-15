@@ -1,81 +1,82 @@
 # 交接（handoff）
 
-> 流程：six-pack　当前节点：**six-pack/QA（20261214-2 操作者遗留清理轮）——socks5 覆盖地板清零 + QA-BE 族 7 项 S 清零 + 两处已知 flake 加固 + mut_norange 假红门控 + D125⑥/D130④ 补证（09-bt-engine 24P/0F + rust 全量恒等基线 + 插桩全量 1619P/466s）**
-> 路径：specifier（20261210 遗留清理轮）✓ → coder ✓ → cleaner ✓ → architect ✓ → hardender ×3 ✓ → QA ×2 ✓（20261213-2 六角色链收官）→ specifier（20261214 phase-03 建档 v1.0）✓ → specifier（v1.1 裁决落实）✓ → coder（20261214 phase-03 demo 同构）✓ → coder（20261214-2 操作者 bug 轮）✓ → **QA（本轮，20261214-2 遗留清理轮）**
-> 会话：qa-20261214-legacy-round（上游交接 = handoff.md 历史总账 + 操作者遗留清理指令五项：①socks5 覆盖率地板 0.962 消除；②QA-BE 族 7 项 S 可执行化（BE-04/07/17/18/19/20/24）；③flake 修复① QA-01-01 假红对齐规程；④flake 修复② resume_download_shows_active_blocks_and_four_states 插桩负载 flake；⑤假红修复③ mut_norange_first_range_200 门控桩；⑥D125⑥/D130④ 规格补证（操作者显式授权修订）；约束 = 不要并发执行、不要后台执行；完成后 bin/swarm complete + 产物复制 download/）
-> 环境：stable 1.100.1 + nightly-2026-11-24（llvm-tools-preview，覆盖率直采；rustup 1.29.3，rsproxy.cn 镜像；cargo 经 $HOME/.cargo/bin）；pyte 0.8.2 + bencodepy + libtorrent 2.1.3 + websockets（QA-BE 族依赖，仅官方 PyPI 可装）；磁盘 9.9G（峰值 98% 满，插桩产物清理后 73%）。
+> 流程：six-pack　当前节点：**six-pack/coder（20261215 三轮 phase-03 磁力实网缺陷修复）——三根因实网复现-修复-实网验证闭环（元数据获取）+ 退出不回终端三层修复 + 元数据窗口加宽 5 字符；全量 1669P/0F + fmt CLEAN + clippy --all-targets 0 警告**
+> 路径：specifier（20261210 遗留清理轮）✓ → coder ✓ → cleaner ✓ → architect ✓ → hardender ×3 ✓ → QA ×2 ✓（20261213-2 六包链收官）→ specifier（20261214 phase-03 建档 v1.0/v1.1/v1.2）✓ → coder（20261214 FR-03-14 demo 同构 + bug 轮）✓ → QA（20261214-2 遗留清理轮）✓ → coder（20261215 一轮 phase-03 产品端 FR-03-01–13 全量）✓ → coder（20261215 二轮 磁力缺陷四根因+窗口同构）✓ → **coder（本轮，20261215 三轮，实网复现-修复-验证 + 退出修复 + 加宽）**
+> 会话：coder-20261215-phase03-magnet-fix-r3（上游交接 = handoff.md 历史总账 + 操作者三轮缺陷报告：①磁力 `92438BE30C6E30CA22084F8394852BCAAE05D2AE` 实网仍无动静（qBt 秒得）；②获取元数据窗口宽度 +5 字符；③q 退出后进程不返回终端。修复中；不要并发、不要后台；遗留待办在 CHAT 详述）
+> 环境：nightly 1.102.0-nightly（rustup TUNA dist + rsproxy sparse，本沙箱重装）；cargo 经 `$HOME/.cargo/bin`；沙箱可出网且 UDP DHT 可达（dht.transmissionbt.com 双 A 记录可用，router.bittorrent.com/router.utorrent.com 首 A 记录不可达）——本轮 live 测试三件套在该沙箱实测通过。
 
 ## 一、产物历史完成情况
 
 ### 项目与需求
-- ezr：Rust TUI 下载器（HTTP 动态分段引擎 MDM 移植 + BT 引擎 + TUI）。需求权威 = `mission.md`（**v1.76**）+ `mission/phase-01.md` + `phase-02.md` + **`phase-03.md`（v1.2 裁决落实定稿 + D125⑥/D130④ 补证轮修订）** + `phase-04.md` + `phase-05.md`；ezr 不做旧版本兼容（操作者钦定沿袭）。
-- ezr-demo：仓内 TUI 界面演示原型（镜像参照物）。20261213「demo 永久豁免」裁决由操作者 20261214 显式指令对指定面解除，其余 demo 面豁免维持；本轮 demo 面零改动。
-- 前轮链条：specifier → coder → cleaner → architect → hardender（20261209）→ QA 全绿（20261210）→ 20261210-11 遗留清理轮五连 → hardender（20261211/12/12-2）→ QA（20261213 终验 + 20261213-2 demo 清理裁决）→ 链收官 → specifier（20261214 phase-03 建档 v1.0 + v1.1）→ coder（20261214 FR-03-14 demo 同构 + 20261214-2 操作者 bug 轮）。
+- ezr：Rust TUI 下载器（HTTP 动态分段引擎 MDM 移植 + BT 引擎 + TUI）。需求权威 = `mission.md`（**v1.76**）+ `mission/phase-01.md` + `phase-02.md` + **`phase-03.md`（v1.2）** + `phase-04.md` + `phase-05.md`；ezr 不做旧版本兼容（操作者钦定沿袭）。
+- ezr-demo：仓内 TUI 界面演示原型（镜像参照物）。FR-03-14 demo 六面同构已由 20261214 coder 轮交付（守卫 123P/0F）；获取元数据窗口为操作者解除豁免的同步面（本轮宽度随产品同步 64→69）。
+- 前轮链条：specifier → coder → cleaner → architect → hardender（20261209）→ QA 全绿（20261210）→ 遗留清理轮五连 → hardender（20261211/12/12-2）→ QA（20261213 终验 + 20261213-2 demo 清理裁决）→ 链收官 → specifier（20261214 phase-03 v1.0–v1.2）→ coder（demo 同构 + bug 轮）→ QA（20261214-2 五项遗留全清）→ coder（20261215 一轮 FR-03-01–13 全量 1660P/0F）→ coder（20261215 二轮 磁力会话四根因 + 窗口 demo 同构 1665P/0F）。
 
 ### 产物总账
 | 节点 | 产物 | 完成情况 | 验证状态 |
 |---|---|---|---|
-| （历轮至 20261214-2 coder） | phase-01/02/05 规格三层 + 产品端全量实现 + MDM 引擎移植 + 加固测试族 + FR-03-14 demo 六面同构 + bug 轮三面修复 | 已交付（历轮 handoff 归档） | demo 124P/0F + clippy 0 + fmt 干净（历轮归档） |
-| specifier（20261214 v1.0 + v1.1） | phase-03 v1.1（FR-03-01–14 + D120–D134）+ mission.md v1.75 + features 五新建八修订 | 已交付（历轮 handoff 归档） | APS 13/13 + 5/5 退出码 0 |
-| **QA（本轮，20261214-2）** | **五项遗留全清**：①**socks5 覆盖地板 0.962 清零**（ezr-proxy handle_socks5 增 ScriptedPeer mock 流三测：方法回包写误/认证回包写误/请求三段 EOF，区域 109/109 DA cov=1.0000，llvm-cov 直采 nightly-2026-11-24）；②**QA-BE 族 7 项 S 清零**（BE-04 IPv6 peers6 e2e / BE-07 BEP9 做种侧 / BE-17 partial 零重请求+四篡改臂 / BE-18 旗标判定表 / BE-19 四臂+断开重拨 / BE-20 ws+wss e2e+非法值 / BE-24 顺序请求序——harness 增 rawswarm.py（PayloadMap/ListenerPeer/DialerPeer/MetaPuller/原始 peer-wire 会话）+ mini_http_tracker peers6 + mini_ws_tracker 复用；BE-19 混跑臂按规格③重设计 = 能力分化双 seeder）；③**QA-01-01 加固**（规程无 toast 判据——toast 断言删除 + 头部「并发 4」观测窗公式化 speed=100000，三连绿）；④**flake② 加固**（stub_206_range_trickle 5ms→25ms 滴流 = 观测窗 ~12s，受控复现 0ms 桩确定性红证明竞态，插桩全量复跑绿）；⑤**假红③ 门控桩**（mut_norange 桩改「先 200 后 stall 采样后放行」：200 头即回触发 toast → 体静默 6s 使 toast 为窗内唯一事件 → 2ms/8KiB 快速放行，仅首连门控）；⑥**D125⑥ 补证修订 + D130④ 补证**（lt RC_1_2 dht_announce_interval=15*60 默认——announce 周期 10 分钟口径退役修正 15 分钟；test_fast_extension reject 测试级锚点 + 双 alert 语义，cpp 行级锚点缺口如实登记） | 已交付 | 09-bt-engine 全套 **24P/0F/0S**；01-add-task 全套 **24P/0F**；rust 全量 **bin 1619P/0F(422s) + g_live 1183P/0F(287s) + g_main 2P + g_proxy 1P + proxy 24P + mktorrent 9P**（与 handoff 基线精确恒等）；fmt 干净 + clippy 0 警告（上会话探针钩子遗留 diff/借用一并收官）；插桩全量 **1619P/466s**（加固后复跑）；QA-01-01 三连绿 |
+| （历轮至 20261215 二轮） | phase-01/02/05 规格三层 + 产品端全量实现 + MDM 引擎移植 + 加固测试族 + FR-03-14 demo 六面同构 + QA 遗留全清 + phase-03 产品端 FR-03-01–13 全量 + 磁力会话四根因修复 + 元数据窗口 demo 同构 | 已交付（历轮 handoff 归档） | 全量 1665P/0F 基线（历轮归档） |
+| **coder（本轮，20261215 三轮）** | **①磁力实网无动静·三根因复现-修复-实网验证闭环**（a. **KRPC pending 1s~15s 丢弃窗口**：retain 区间直删 → 迟到响应 on_response 早退整体丢弃 + timed_out 永不触发 + pending_count 只增不减 → lookup 永不收敛/重启 → DHT 停摆；修复 = retain 仅按 MAIN_TIMEOUT_SECS 清理 + send_query 返回 bool 且 drive_lookup 仅对实际发出的查询计数；实网复现：修复前 90s nodes 卡 10 零 peer 提示 → 修复后 79 节点、15773 查询/8663 响应、**646 万条 peer 提示**；b. **bencode 强制字典序**：Transmission 2.21 真机扩展握手 m 字典（ut_pex 先于 ut_metadata，hex 实证）被「字典键未按字典序」拒收 → 从不发 ut_metadata 请求 → peer 断线；修复 = 任意键序合法 + 同键后者覆盖（libtorrent bdecoder 口径）；c. **BEP9 等 metadata_size 不探 piece0**：真机扩展握手常无 metadata_size（诊断实拍 None）→ 永不发请求 → 槽位挂满 45s；修复 = ut_id 已知即探 Request(piece 0)、total_size 随首片 Data 帧回填（FR-03-03③ 规格口径）、Reject 快速换 peer；d. 伴随：bootstrap 改 find_node（ping 不回 nodes）+ 逐 A 记录尝试 + 连接超时与握手超时分离（CONNECT_TIMEOUT_SECS=5）。**实网端到端验证：真实磁力 → 真实 peer 元数据 READY（总长 21894B、5 文件、SHA-1 对账通过、48.8s，沙箱劣化网络）**）+ **②q 退出不回终端·三层修复**（a. 元数据窗口内 q/Q 被 on_meta_key 吞掉 → 现按 FR-03-03⑦「会话期间 Q 优雅退出」设 quit 旗标（Esc 仍关窗）；b. App::shutdown 先 close_magnet_meta（abort+unsubscribe）终止磁力会话——否则 session_loop 任务永久持 DhtHandle → DhtService 永不退 → spawn_blocking recv 桥卡死 → tokio Runtime drop 死锁；DHT/LSD 桥改 recv_timeout(200ms)+abort 旗标双路退出；c. main 用 rt.shutdown_timeout(5s) 兜底，任何残余阻塞 5s 后进程必退；PTY 实测四场景（无磁力 q / Esc+q / 窗口内 q / 窗口内 Ctrl+C）全部 ≤1s 干净退出）+ **③元数据窗口宽度 64→69**（操作者钦定 +5；产品 draw_magnet_meta META_W 与 ezr-demo src/ui/meta.rs META_W 同步，同构几何/按钮居中/进度条测试常量随动）+ 新增回归测试 4（dht 迟到响应必处理 / metasession 无 metadata_size 探针就绪 / keys 元数据窗口 q 退出 + Esc 关窗 / shutdown 终止活跃磁力会话）+ live 实网测试三件套（#[ignore]：dht peer 发现 / metasession 全链路 READY / peer 线路逐帧诊断） | 已交付 | 见下验证证据 |
 
 ### 遗留受限项（当前有效）
-- **本轮清零（自沿袭登记移除）**：ezr-proxy handle_socks5 cov 地板 0.962（→ cov=1.0000）；QA-BE 族 7 项 S（→ 全部 P）；QA-01-01 偶发时序 flake（→ 观测窗公式化，三连+全量绿）；`resume_download_shows_active_blocks_and_four_states` 插桩负载 flake（→ 25ms 滴流加固 + 受控复现红证 + 插桩全量绿）；`mutation::mut_norange...` 负载假红（→ 门控桩 + 三连绿）；D125⑥ announce 周期（→ 补证完成，口径修订 15 分钟）。
-- **收窄登记**：D130④ 宽容裁定获源码测试级锚点（test_fast_extension.cpp reject_fast/reject_suggest 连接存活 + request_dropped_alert/unwanted_block_alert 信息性语义），**peer_connection.cpp reject 处理函数行级锚点因 web 取证配额受限未采得**——判据面（忽略+警告、连接不断）不变，缺口如实登记（phase-03 v1.2 D130④ 行）。
-- **沿袭登记（非待办、非本轮域）**：PTY verify 家族环境沿袭失败（verify_ezr 19 项/trackers T0+T3/phase2_ui C1×2/v172 A3/A4/B3/size_move A/B×3/check_popup 2 项/scrollbar TypeError——20261110「不修」沿袭，收敛需操作者专项裁决）。
-- pyte/bencodepy/libtorrent/websockets 依赖脚本需 pip install（本沙箱已装）；cargo 不在默认 PATH，经 `$HOME/.cargo/bin` 调用；`project/ezr/rust-toolchain.toml` channel=nightly 无日期——重测可比性沿 notes/environment.md 钉版条款。
+- **规格面同步待 specifier 轮**：D123②/FR-03-14④ 仍载「模态 64×9」，操作者 20261215 指令宽度 +5 → 现行实现 69×9（产品+demo 同步）。操作者指令优先；`mission/phase-03.md` 与 `features/17-magnet-task.feature` 的 64×9 文案需下轮 specifier 同步（coder 不得改 mission 面，特此登记）。
+- **LSD 多播端到端沙箱受限**（沿袭）：多播组回环无路由，纯函数级覆盖；多播端到端验收归 QA harness（15-pex-lsd-qa 场景 04）。
+- **磁力会话 tracker 通道暂未接代理**（沿袭）：MetaSessionSpec 无 proxy_endpoint，tracker 直连；QA fixture 走本地 tracker 不受影响。
+- **沿袭登记（非本轮域）**：PTY verify 家族环境沿袭失败（verify_ezr 19 项/trackers T0+T3/phase2_ui C1×2/v172 A3/A4/B3/size_move A/B×3/check_popup 2 项/scrollbar TypeError——20261110「不修」沿袭）。
+- pyte/bencodepy/libtorrent/websockets 依赖脚本需 pip install；cargo 不在默认 PATH，经 `$HOME/.cargo/bin` 调用；`project/ezr/rust-toolchain.toml` channel=nightly 无日期。
+- **QA 四新 fixture 仍未开工**（suite_dht/suite_pex_lsd/suite_bep10_fast/suite_magnet_task 对应 14/15/16/17-qa.md）——归 QA 轮可执行化。
 - 本轮无 blocked 事项。
 
 ### 实现定义值登记（累计覆盖为最新全量）
-- **产品侧 D44–D134 沿袭全部有效**（全表见 `mission/phase-03.md` v1.2 §3）；**本轮修订**：D125⑥ announce_peer 周期 = 每 15 分钟（v1.2 补证修订，原 10 分钟退役）；D130④ 宽容裁定维持（补证登记更新）。
-- **QA harness 侧本轮新增实现定义值**：①mini_http_tracker compact_peers6/peers6 回复 + `--static-peer6/--only-static-peers` + 地址族分流（v4p/v6p 分列，IPv6 紧凑 peer 18 字节）；②rawswarm.py 五件套（PayloadMap 全局偏移读块/ListenerPeer 供块 seeder 带 per-(piece,begin) request 序日志/DialerPeer 拨入驱动/MetaPuller BEP9 拉取侧/_Session 缓冲帧解析）；③BE-19 能力分化双 seeder（A 只 ["tcp"]、B 只 ["webrtc"]，leecher 全开；断开重拨 = 下载中退出 B → 死连行经 idle_eviction 60s 消失（等待窗 120s）→ 重拉同传输重拨）；④`_ws_app_pair` 三新参（seed_home 逐臂隔离/seed_transport 能力分化/rate 观测窗限速）；⑤并发面板地址形态判据（WebRTC 行 = peer_id 前 5 字节 hex_lower 10 hex + 旗标、TCP 行 = mask_ip `127.*.1/port`——无需水平滚动）；⑥stub_206_range_trickle 滴流 25ms/4KiB（每连 160KiB/s）；⑦no_range 门控桩（首连 200 头 + 体静默 6s + 2ms/8KiB 放行，AtomicBool 仅首连）。
-- **QA-01-01 观测窗公式**：头部「并发 N」= 活跃连接数非配置值；5MiB/1MiB×4 chunk 首代 4-worker 窗 = 首块传输时长（每连接限速口径：700000→1.4s/200000→1.7s/100000→≈10s）；ten-m.bin 引擎开 8 连接（实测序列 8→2→1→0）恒不显「并发 4」。
+- **产品侧 D44–D134 沿袭全部有效**（全表见 `mission/phase-03.md` v1.2 §3）；20261215 一/二轮 coder 实现定义值沿袭有效（进度 400ms/tracker 30s/握手超时复用/DHT 静默跳过/空闲自适应/LSD 端口语义/PeX TCP 口径/判重三级/来源位值/契约承重 #[allow(dead_code)] 9 处；单 pull 45s/每 peer 重试 3/DHT 表空再引导 15s/进度条整除/种子行截断）。
+- **本轮 coder 实现定义值新增/修订（规格未锁定的实现裁量，登记供 QA/复审对账）**：
+  1. **SHORT_TIMEOUT_MS 常量退役**（1s 短超时丢弃窗口随本轮根因修复删除；pending 唯一期限 = MAIN_TIMEOUT_SECS=15s，D125 五文件锚点中「短超时 1s 不重发」口径随之失效——实网停摆实证优先于旧核证锚点）；
+  2. **bootstrap 事务 = find_node(self_id) 而非 ping**（ping 响应无 nodes，引导表无法即时回填；libtorrent bootstrap 口径）+ 每条目解析全部 A 记录；
+  3. **CONNECT_TIMEOUT_SECS = 5**（磁力会话拨号连接段独立 5s 期限，握手段仍 tun.handshake_timeout_secs=10）；
+  4. **BEP9 探针**：peer m 声明 ut_metadata 即发 Request(piece 0)，metadata_size 缺省时从首片 Data.total_size 学得；
+  5. **bencode 解码宽容序**：任意键序 + 同键后者覆盖（libtorrent bdecoder 口径；encode 侧仍恒有序）；
+  6. **退出兜底 rt.shutdown_timeout(5s)**（main）；磁力会话桥 recv_timeout(200ms)+abort 旗标；
+  7. **元数据窗口 69×9**（操作者钦定 +5；见遗留受限项第一节的规格同步登记）。
 
 ## 二、当前产出情况
 
-### 本会话产物清单（git 增量变更面 = project/ezr 产品+测试面、harness、qa、mission/features/qa 文档、notes、handoff）
-1. `project/ezr/src/bin/ezr-proxy.rs`：ScriptedPeer mock 流 + handle_socks5 三测（写误臂 ×2 + EOF 臂）——socks5 覆盖地板清零，proxy 24P/0F。
-2. `project/harness/tracker/mini_http_tracker.py`：compact_peers6()/peers6 回复/`--static-peer6`/`--only-static-peers`/地址族分流（v4p/v6p 分列防 inet_aton 崩溃）。
-3. `project/qa/runners/rawswarm.py`（新建）：原始 peer-wire fixture 五件套（PayloadMap/ListenerPeer/DialerPeer/MetaPuller/_Session）——承载 BE-07/17/18/19/20/24。
-4. `project/qa/runners/suite_bt_engine.py`：BE-04/07/17/18/19/20/24 七用例可执行化改写 + 约 15 助手；BE-19 混跑臂能力分化重设计 + `_wait_webrtc_download` 地址形态判据（滚动路径退役）+ `_ws_app_pair` seed_home/seed_transport/rate 三参 + BE-20 wss 臂 seed-wss 隔离。
-5. `project/qa/runners/suite_add_task.py`：QA-01-01 对齐规程判据（toast 断言删除 + speed=100000 观测窗 + ten-m 不可用实测登记）。
-6. `project/ezr/src/app/engine/mod.rs`：stub_206_range_trickle 滴流 5ms→25ms（观测窗加固 + 受控复现注记）。
-7. `project/ezr/src/tests/mutation.rs`：no_range_stub_addr 门控桩改造（先 200 后 stall 采样后放行，仅首连门控）。
-8. `project/ezr/src/bt/engine/pieceio.rs`：EZR_QAPROBE 探针借用修复（`&abs`→`abs`，clippy useless_borrows_in_formatting）——上会话遗留钩子的 fmt/clippy 收官（evt.rs/bt-engine mod.rs 由 cargo fmt 归位）。
-9. `project/mission/phase-03.md`（**v1.2**）+ `project/mission.md`（**v1.76**）+ `project/features/14-dht.feature` + `project/qa/14-dht-qa.md` + `project/features/16-bep10-fast.feature` + `project/qa/16-bep10-fast-qa.md`：D125⑥ announce 周期 15 分钟修订（五处同步）+ D130④ 补证登记（四处同步）。
-10. `project/notes/testing.md`（本轮 12 条）+ `project/notes/environment.md`（本轮 4 条）+ `project/notes/INDEX.md`（本轮登记）。
-11. `project/handoff.md`：本文件（整理重写）。
+### 本会话产物清单（git 变更面 = project/ezr 产品+测试面、ezr-demo/src/ui/meta.rs、notes、handoff）
+1. `project/ezr/src/bt/dht.rs`：pending.retain 单期限化（删 SHORT_TIMEOUT_MS）+ send_query→bool + drive_lookup 发送成功才计数 + bootstrap find_node/全 A 记录 + 新测试 late_response_within_main_timeout_is_processed + live_real_network_dht_peer_discovery（#[ignore]）。
+2. `project/ezr/src/bt/bencode.rs`：字典解码宽容键序/同键覆盖 + decode_dict_sorted_keys 改写为 decode_dict_arbitrary_key_order_accepted（含 Transmission 真机形态样例）。
+3. `project/ezr/src/bt/metasession.rs`：BEP9 piece0 探针（无 metadata_size 先请求、Data 回填 total_size）+ CONNECT_TIMEOUT_SECS=5 + 新测试 metadata_pull_probes_piece0_when_peer_omits_metadata_size + run_local_seeder_mode(advertise_meta_size) + live_real_network_magnet_metadata_session / live_peer_wire_diagnostic（#[ignore]）。
+4. `project/ezr/src/app/keys/mod.rs`：on_meta_key q/Q = quit（Esc 关窗不变）+ 测试 meta_window_q_quits_app_and_esc_closes_window、shutdown_aborts_active_magnet_meta_session。
+5. `project/ezr/src/app/engine/mod.rs`：App::shutdown 先 close_magnet_meta。
+6. `project/ezr/src/main.rs`：rt.shutdown_timeout(5s) 兜底。
+7. `project/ezr/src/ui/popups.rs`：META_W 64→69 + 同构几何/进度条测试常量随动（69×9、inner 67、内容 63）。
+8. `ezr-demo/src/ui/meta.rs`：META_W 64→69（demo 同构同步，FR-03-14 解除豁免面）。
+9. `project/notes/architecture.md`（本轮 6 条）+ `project/notes/INDEX.md`（本轮登记）。
+10. `project/handoff.md`：本文件。
 
 ### 验证证据
-| 验证项 | 结果 | 命令（cwd = swarm 根，可复现） |
+| 验证项 | 结果 | 命令（cwd = project/ezr，可复现） |
 |---|---|---|
-| socks5 覆盖 | handle_socks5 区域 109/109 DA **cov=1.0000**（地板 0.962 清除）；proxy 24P/0F | `RUSTFLAGS="-C instrument-coverage" cargo +nightly-2026-11-24 test --bin ezr-proxy proxy_tests` + llvm-cov 直采（口径见 notes） |
-| QA-BE 族 | BE-04 39s / BE-07 9s / BE-17 59s / BE-18 97s / BE-19 334s / BE-20 127s / BE-24 8s 全 P | `cd project/qa/runners && QA_ONLY=QA-BE-19 python3 suite_bt_engine.py`（逐例口径） |
-| 09-bt-engine 全套 | **24P / 0F / 0S**（17 快速 + 4 中速 + 3 重型分三块跑，单命令 10 分钟窗约束） | `QA_ONLY=QA-BE-01,...,QA-BE-23 python3 suite_bt_engine.py` 三块 |
-| 01-add-task 全套 | **24P / 0F**（QA-01-01 在全量上下文绿） | `python3 suite_add_task.py` |
-| rust 全量 | bin **1619P/0F**(422s) + g_live **1183P/0F**(287s) + g_main 2P + g_proxy 1P + proxy 24P + mktorrent 9P——与基线精确恒等（时长 +10s = 两处加固桩预期放缓） | `cargo test --bin ezr` 等 |
-| fmt / clippy | --check 干净；--all-targets **0 警告**（探针钩子遗留 diff/借用一并收官） | `cargo fmt --check && cargo clippy --all-targets` |
-| flake② 受控复现 | 0ms 桩 → 「首段下载应出现 🟦」确定性红（60.06s deadline 耗尽）→ 25ms 加固 → 三连绿（18.4s/18.4s）+ 姊妹两用例绿 | `cargo test --bin ezr resume_download_shows_active_blocks` |
-| flake②/假红③ 插桩复跑 | 插桩全量 **1619P/466s**（加固后 nightly 直采管线，直跑测试二进制 + LLVM_PROFILE_FILE=/dev/null） | `RUSTFLAGS="-C instrument-coverage" cargo +nightly-2026-11-24 test --bin ezr --no-run` → 直跑 out/ezr-<hash> |
-| QA-01-01 三连 | 3×P（隔离）+ 全量上下文 P | `QA_ONLY=QA-01-01 python3 suite_add_task.py` ×3 |
-| 假红③ 三连 | mut_norange 3×P（7.6s，门控桩 6s+1s 口径） | `cargo test --bin ezr mut_norange` ×3 |
-| CRAP/DRY | 口径核对 = 恒等论证：本轮 Rust 改动为注释/时序常量/桩（无产品分支新增——CRAP ACTIONABLE 恒等 103）；Python 侧为参数化重构（seed_home/seed_transport 参数化消除多臂克隆）无 ≥75-token 新克隆（CPD 261 恒等）；插桩重测因磁盘预算未执行（cov_target 已清，重建口径见 notes/environment.md） | 论证性核对（notes/testing.md 本轮条目） |
-| 工作区边界 | git 变更全部位于 project/**（ezr 产品+测试/harness/qa/mission/features/notes/handoff） | `git status --short` |
+| 全量单测 | **1669P / 0F**（基线 1665P 精确 +4：dht +1、metasession +1、app/keys +2；bencode 测试替换计数守恒；live 三件套 #[ignore] 不计入） | `cargo test --bin ezr`（424s） |
+| 实网 DHT 复现对照 | 修复前：nodes=10 卡死、90s 零 peer 提示、q_out 每 5s 仅 +1（tick ping）；修复后：79 节点、q_out=15773、r_in=8663、646 万 peer 提示 | `cargo test --bin ezr live_real_network_dht_peer_discovery -- --ignored --nocapture` |
+| 实网元数据端到端 | 真实磁力（92438BE3…）→ DHT → 真实 peer → ut_metadata 全分片 → SHA-1==btih → **READY（21894B、5 文件、48.8s）** | `cargo test --bin ezr live_real_network_magnet_metadata_session -- --ignored --nocapture` |
+| 真机扩展握手解析 | Transmission 2.21 报文 `d1:md6:ut_pexi1e11:ut_metadatai2ee1:pi31884ee` 解析成功（m={ut_metadata:2,ut_pex:1}） | `cargo test --bin ezr live_peer_wire_diagnostic -- --ignored --nocapture` |
+| DHT 迟到响应回归 | 1.2s 延迟应答（旧 1s 窗口必丢）被处理、表增长 | `cargo test --bin ezr bt::dht` |
+| 无 metadata_size 探针回归 | seeder 不宣告 metadata_size → 探 piece0 → READY | `cargo test --bin ezr bt::metasession` |
+| 退出四场景 PTY 实测 | 无磁力 q 0.44s / Esc+q / 窗口内 q / 窗口内 Ctrl+C 全部 ≤1s 干净退出并还原终端 | `.work/tmp/pty_quit_probe.py`、`pty_magnet_quit_dump.py`（python3 pty 驱动） |
+| fmt / clippy | --check 干净；--all-targets 0 警告（基线 0 恒等） | `cargo fmt --check`；`cargo clippy --all-targets` |
+| 工作区边界 | 本轮改动全部位于 project/** 与 ezr-demo/src/ui/meta.rs | `git status --short` |
 
 ### 对账口径
-- **QA-BE 计数链**：7 项 S → 7 项 P；09-bt-engine 全套 17P（上轮）→ **24P/0F/0S**（+7，零跳删零转跳）。
-- **socks5 覆盖链**：handle_socks5 0.962 → **1.0000**（+4 行 DA 全覆盖，三测 4 命中写误/EOF 臂）。
-- **flake 账**：QA-01-01（规程无 toast 判据 + 观测窗公式化）三连绿 + 全量绿；resume_download（25ms 窗）受控红→绿 + 插桩全量绿；mut_norange（门控桩）三连绿——三处自沿袭登记移除。
-- **规格修订账**：D125⑥ 10 分钟 → 15 分钟（lt settings_pack.cpp SET(dht_announce_interval, 15*60) + libtorrent.org settings 参考 + issue #6638 三锚点）；D130④ 维持 + 测试级锚点登记 + cpp 行级缺口如实登记——phase-03 v1.2 / mission.md v1.76 / features/14-dht / qa/14-dht / features/16-bep10-fast / qa/16-bep10-fast 六文件同步，无孤儿登记。
-- **退役清单**：`_conns_panel_tail` 滚动路径（Tab+60×right，地址形态判据替代）；QA-01-01 toast 断言「已添加任务」；BE-19 混跑臂「同 seeder 并发双行」错误预期（同 peer_id 单连接去重）；QA-BE 族 S 状态。
-- **测试时长链**：resume_download 4.9s → 18.4s（25ms 窗，预期）；mut_norange 4.7s → 7.6s（6s 门控，预期）；bin 全量 412s → 422s（+10s = 两桩放缓合计）。
+- **测试计数链**：基线 1665P（20261215 二轮 handoff）→ 本轮 1669P（+4：dht 16→17、metasession 5→6、app/keys +2）——零删除零跳过（bencode sorted→arbitrary 为改写非删除；live 三件套 #[ignore] 不计入 passed）。
+- **磁力无动静根因闭环（对照 qBt/libtorrent 行为）**：三根因均先实网复现取证（live 测试 + 逐帧诊断 + 真机报文 hex）再修复，与 qBt「秒得」行为对齐点 = ①迟到响应正常处理（libtorrent 事务超时 15s 级）②解码宽容（libtorrent bdecoder 不校验序）③探针先行、能力参数从响应学得（libtorrent set_metadata_size 随 data 帧）。
+- **退出根因闭环**：q 吞键（直接体感）+ Runtime drop 死锁（Ctrl+C 场景潜伏）双机制分别修复，PTY 四场景实测背书。
+- **UI 差异闭环**：宽度操作者钦定 +5，产品/demo 同步，几何测试常量随动。
 
 ### 待办与待批（未决项）
-- 无 blocked、无待批。五项操作者遗留全部收口；D130④ cpp 行级锚点缺口为 web 配额受限的如实登记（非实现阻塞，判据面不变）。
-- 提示（非本轮域）：phase-03 产品端实现（FR-03-01–13，project/ezr/**）与四个新 QA fixture 仍未开工——归后续 coder 轮全量实现；PTY verify 家族沿袭失败清单收敛属操作者裁决域（20261110「不修」沿袭）。
+- 无 blocked。操作者三项指令均已完成并验证。
+- 提示（非本轮域）：①规格面 64×9 → 69×9 文案同步归 specifier 轮（见遗留受限项第一节）；②实网真机复测建议操作者在自己网络环境跑同一磁力（沙箱已验证但网络条件不同）；③QA 四新 fixture（14/15/16/17）可执行化归 QA 轮；④实网 live 三件套为 #[ignore]，QA/操作者复测时用 `-- --ignored --nocapture` 运行（可出网环境才有效）。
 
 ### 移交建议
-- 本轮为 QA 收官轮（六包 QA 内五项遗留全清），链上建议操作者直接指定后续轮次：**产品端 phase-03 实现**（规格依据 = `mission/phase-03.md` v1.2 + features/17 七场景 + 14/16/06/07 修订面；建议顺序沿 specifier 轮移交建议 FR-03-01/02 → FR-03-09 → FR-03-03 → FR-03-04/05/06 → FR-03-07/08 → FR-03-10 → FR-03-11/12/13），或 cleaner/architect 常规链。
-- 若续跑 QA：BE-19 全套单块跑超 10 分钟命令窗，沿用三块分跑口径（17 快速 / 4 中速 / 3 重型）；插桩直采沿 notes/environment.md 磁盘纪律（cov_target 2.3GB、/tmp/ezr-* 万级残留、RUSTFLAGS 逐字一致）。
+- 缺陷修复轮建议操作者：实网复测磁力（同一 92438BE3… 链接）与 q 退出后确认修复，确认后可选择 **six-pack/QA**（phase-03 全量验收：磁力端到端 fixture 参考 bt::metasession 本地 seeder 模式 + 09-bt-engine-qa 四件套口径）或 specifier（69×9 规格面同步）或 cleaner/architect/hardender 常规加固链。
+- 本轮改动集中在 bt::{dht,bencode,metasession} + app 退出链 + ui/popups + ezr-demo meta 窗口宽，FR-03 行为契约不变（均为缺陷修正/操作者钦定形态/规格既定口径的落地）。
 
-By QA.
+By coder.

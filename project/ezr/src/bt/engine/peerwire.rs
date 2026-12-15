@@ -47,6 +47,7 @@ pub(super) async fn run_peer_loop<S>(
         infohash,
         peer_id,
         initiator,
+        true,
         handshake_timeout_secs,
     )
     .await;
@@ -66,6 +67,7 @@ pub(super) async fn run_peer_loop<S>(
             }
             let client = crate::bt::peer_id::client_display(None, &ok.peer_id);
             let ext_metadata = ok.reserved[5] & 0x10 != 0;
+            let fast = ok.reserved[7] & 0x04 != 0;
             if tx
                 .send((
                     conn_id,
@@ -74,6 +76,7 @@ pub(super) async fn run_peer_loop<S>(
                         peer_id: ok.peer_id,
                         out: out_tx,
                         ext_metadata,
+                        fast,
                     },
                 ))
                 .await
@@ -233,6 +236,11 @@ pub(super) async fn graceful_close<W>(
     let _ = tokio::time::timeout(grace, &mut reader).await;
     reader.abort();
 }
+pub(super) struct PeerMsgOutcome {
+    pub(super) ban: Option<BanKind>,
+    pub(super) pex: Option<peer::PexState>,
+}
+
 pub(super) async fn handle_peer_msg(
     conn_id: usize,
     msg: peer::PeerMsg,
@@ -249,8 +257,14 @@ pub(super) async fn handle_peer_msg(
     partial: &mut PartialPieces,
     order: &mut PieceOrderCache,
     upload_paused: bool,
-) -> Option<BanKind> {
-    let st = conns.get_mut(&conn_id)?;
+) -> PeerMsgOutcome {
+    let mut out = PeerMsgOutcome {
+        ban: None,
+        pex: None,
+    };
+    let Some(st) = conns.get_mut(&conn_id) else {
+        return out;
+    };
     match msg {
         peer::PeerMsg::Bitfield(bits) => {
             for (i, b) in bits.iter().enumerate() {
@@ -295,21 +309,46 @@ pub(super) async fn handle_peer_msg(
         }
         peer::PeerMsg::Choke => {
             st.peer_choking = true;
-            st.inflight.clear();
+            if st.fast {
+                let allowed = &st.allowed_fast;
+                let to_reject: Vec<(u32, u32, u32)> = st
+                    .inflight
+                    .iter()
+                    .filter(|((p, _), _)| !allowed.contains(p))
+                    .map(|((p, b), (len, _))| (*p, *b, *len))
+                    .collect();
+                st.inflight.clear();
+                for (index, begin, length) in to_reject {
+                    send(
+                        conn_id,
+                        st,
+                        peer::PeerMsg::RejectRequest {
+                            index,
+                            begin,
+                            length,
+                        },
+                    )
+                    .await;
+                }
+            } else {
+                st.inflight.clear();
+            }
         }
         peer::PeerMsg::Block { index, begin, data } => {
-            return on_block(
+            out.ban = on_block(
                 conn_id, index, begin, data, conns, pmap, spec, done, downloaded, files, partial,
                 order,
             )
             .await;
+            return out;
         }
         peer::PeerMsg::Request {
             index,
             begin,
             length,
         } => {
-            let allowed = !st.am_choking && !upload_paused;
+            let mut allowed = !st.am_choking || (st.fast && st.allowed_fast.contains(&index));
+            allowed = allowed && !upload_paused;
             let have = done.contains(&index);
             let valid_len = length > 0 && length as usize <= UPLOAD_BLOCK * 2;
             if allowed && have && valid_len {
@@ -333,11 +372,46 @@ pub(super) async fn handle_peer_msg(
                                 .await;
                         }
                     });
+                } else if st.fast {
+                    send(
+                        conn_id,
+                        st,
+                        peer::PeerMsg::RejectRequest {
+                            index,
+                            begin,
+                            length,
+                        },
+                    )
+                    .await;
                 } else {
-                    return count_invalid_request(st);
+                    out.ban = count_invalid_request(st);
                 }
             } else if allowed && (!have || !valid_len) {
-                return count_invalid_request(st);
+                if st.fast {
+                    send(
+                        conn_id,
+                        st,
+                        peer::PeerMsg::RejectRequest {
+                            index,
+                            begin,
+                            length,
+                        },
+                    )
+                    .await;
+                } else {
+                    out.ban = count_invalid_request(st);
+                }
+            } else if st.fast && have && valid_len {
+                send(
+                    conn_id,
+                    st,
+                    peer::PeerMsg::RejectRequest {
+                        index,
+                        begin,
+                        length,
+                    },
+                )
+                .await;
             }
         }
         peer::PeerMsg::Cancel { .. } => {}
@@ -348,14 +422,88 @@ pub(super) async fn handle_peer_msg(
             st.peer_interested = false;
             if !st.am_choking {
                 st.am_choking = true;
+                if st.fast {
+                    let allowed = &st.allowed_fast;
+                    let to_reject: Vec<(u32, u32, u32)> = st
+                        .inflight
+                        .iter()
+                        .filter(|((p, _), _)| !allowed.contains(p))
+                        .map(|((p, b), (len, _))| (*p, *b, *len))
+                        .collect();
+                    st.inflight.clear();
+                    for (index, begin, length) in to_reject {
+                        send(
+                            conn_id,
+                            st,
+                            peer::PeerMsg::RejectRequest {
+                                index,
+                                begin,
+                                length,
+                            },
+                        )
+                        .await;
+                    }
+                } else {
+                    st.inflight.clear();
+                }
                 send(conn_id, st, peer::PeerMsg::Choke).await;
             }
         }
-        peer::PeerMsg::KeepAlive | peer::PeerMsg::Port(_) => {}
+        peer::PeerMsg::KeepAlive | peer::PeerMsg::Port(_) | peer::PeerMsg::Suggest(_) => {}
+
+        peer::PeerMsg::HaveAll => {
+            if st.fast {
+                for &p in pmap.covered_pieces() {
+                    if st.has.insert(p) {
+                        order.peer_gained(p);
+                    }
+                }
+                let want = pmap
+                    .covered_pieces()
+                    .iter()
+                    .any(|&p| !done.contains(&p) && pmap.covers(p));
+                if want {
+                    send(conn_id, st, peer::PeerMsg::Interested).await;
+                }
+            }
+        }
+        peer::PeerMsg::HaveNone => {
+            if st.fast {
+                for &p in st.has.iter() {
+                    if pmap.covers(p) {
+                        order.peer_lost(p);
+                    }
+                }
+                st.has.clear();
+            }
+        }
+        peer::PeerMsg::AllowedFast(p) => {
+            if st.fast && st.allowed_fast.insert(p) && !done.contains(&p) && pmap.covers(p) {
+                send(conn_id, st, peer::PeerMsg::Interested).await;
+            }
+        }
+        peer::PeerMsg::RejectRequest {
+            index,
+            begin,
+            length,
+        } => {
+            if st.fast {
+                let key = (index, begin);
+                let _ = length;
+                let _ = st.inflight.remove(&key);
+            }
+        }
 
         peer::PeerMsg::Extended { ext_id, payload } => {
             if ext_id == 0 {
                 if let Some(eh) = peer::parse_ext_handshake(&payload) {
+                    for (name, id) in eh.m {
+                        if id == 0 {
+                            st.ext_map.remove(&name);
+                        } else {
+                            st.ext_map.insert(name, id);
+                        }
+                    }
                     if let Some(v) = eh.v {
                         let disp = crate::bt::peer_id::client_display(
                             Some(&v),
@@ -408,11 +556,17 @@ pub(super) async fn handle_peer_msg(
                         peer::UtMetadata::Data { .. } | peer::UtMetadata::Reject(_) => {}
                     }
                 }
+            } else if ext_id == st.ext_map.get("ut_pex").copied().unwrap_or(0) {
+                if let Some(ps) = peer::parse_ut_pex(&payload) {
+                    out.pex = Some(ps);
+                }
             }
         }
-        peer::PeerMsg::Unknown(..) => return Some(BanKind::Protocol),
+        peer::PeerMsg::Unknown(..) => {
+            out.ban = Some(BanKind::Protocol);
+        }
     }
-    None
+    out
 }
 
 pub(super) fn count_invalid_request(st: &mut ConnStat) -> Option<BanKind> {
@@ -1051,7 +1205,8 @@ mod tests {
             &mut order,
             false,
         )
-        .await;
+        .await
+        .ban;
         assert_eq!(verdict, None);
         assert!(conns[&3].has.contains(&0), "Have 后 has 登记 piece 0");
         let got = tokio::time::timeout(Duration::from_secs(2), rx.recv())
@@ -1109,7 +1264,8 @@ mod tests {
             &mut order,
             false,
         )
-        .await;
+        .await
+        .ban;
         assert_eq!(verdict, None);
         assert!(conns[&4].peer_interested, "Interested 臂置位");
         let verdict = handle_peer_msg(
@@ -1129,7 +1285,8 @@ mod tests {
             &mut order,
             false,
         )
-        .await;
+        .await
+        .ban;
         assert_eq!(verdict, None);
         assert!(conns[&4].peer_choking, "Choke 臂置位");
         assert!(conns[&4].inflight.is_empty(), "Choke 臂清空在途请求");
@@ -1150,7 +1307,8 @@ mod tests {
             &mut order,
             false,
         )
-        .await;
+        .await
+        .ban;
         assert_eq!(verdict, None);
         assert!(!conns[&4].peer_interested, "NotInterested 臂复位");
         assert!(
@@ -1206,7 +1364,8 @@ mod tests {
             &mut order,
             false,
         )
-        .await;
+        .await
+        .ban;
         assert_eq!(verdict, None);
         assert!(conns[&5].has.contains(&0), "字节 0 位 0 → piece 0");
         assert!(conns[&5].has.contains(&2), "字节 0 位 2 → piece 2");
@@ -1270,7 +1429,8 @@ mod tests {
             &mut order,
             false,
         )
-        .await;
+        .await
+        .ban;
         assert_eq!(verdict, None);
         assert!(conns[&6].has.contains(&9), "piece 9 已登记");
         let got = tokio::time::timeout(Duration::from_millis(600), rx.recv()).await;
@@ -1319,7 +1479,8 @@ mod tests {
             &mut order,
             false,
         )
-        .await;
+        .await
+        .ban;
         assert_eq!(verdict, None);
         assert!(
             conns[&11].has.contains(&9),
@@ -1346,7 +1507,8 @@ mod tests {
             &mut order,
             false,
         )
-        .await;
+        .await
+        .ban;
         assert_eq!(verdict, None);
         let got = tokio::time::timeout(Duration::from_millis(600), rx.recv()).await;
         assert!(got.is_err(), "已完成 piece 不触发 Interested");
@@ -1403,7 +1565,8 @@ mod tests {
             &mut order,
             false,
         )
-        .await;
+        .await
+        .ban;
         assert_eq!(serve, None);
         let got = tokio::time::timeout(Duration::from_secs(2), rx.recv())
             .await
@@ -1433,7 +1596,8 @@ mod tests {
             &mut order,
             false,
         )
-        .await;
+        .await
+        .ban;
         let quiet = tokio::time::timeout(Duration::from_millis(500), rx.recv()).await;
         assert!(quiet.is_err(), "choke 下不得服务 request");
         assert_eq!(conns[&7].invalid_requests, 0, "choke 静默不计违规");
@@ -1454,7 +1618,8 @@ mod tests {
             &mut order,
             false,
         )
-        .await;
+        .await
+        .ban;
         assert_eq!(
             conns[&7].invalid_requests, 0,
             "choke 态下非法 request 也不计违规（allowed 短路）"
@@ -1513,7 +1678,8 @@ mod tests {
             &mut order,
             false,
         )
-        .await;
+        .await
+        .ban;
         assert_eq!(verdict, None);
         assert_eq!(conns[&8].invalid_requests, 1, "零长度 request 计违规");
 
@@ -1538,7 +1704,8 @@ mod tests {
             &mut order,
             false,
         )
-        .await;
+        .await
+        .ban;
         assert_eq!(verdict, None);
         assert_eq!(conns[&8].invalid_requests, 2, "超上限 request 计违规");
 
@@ -1563,7 +1730,8 @@ mod tests {
             &mut order,
             false,
         )
-        .await;
+        .await
+        .ban;
         assert_eq!(verdict, None);
         let got = tokio::time::timeout(Duration::from_secs(2), rx.recv())
             .await
@@ -1594,7 +1762,8 @@ mod tests {
             &mut order,
             false,
         )
-        .await;
+        .await
+        .ban;
         assert_eq!(verdict, Some(BanKind::Protocol), "第三次违规达封禁阈值");
         assert_eq!(
             conns[&8].invalid_requests, 3,
@@ -1647,7 +1816,8 @@ mod tests {
             &mut order,
             false,
         )
-        .await;
+        .await
+        .ban;
         assert_eq!(verdict, None);
         assert!(
             !conns[&9].client.is_empty(),
@@ -1735,7 +1905,8 @@ mod tests {
             &mut order,
             false,
         )
-        .await;
+        .await
+        .ban;
         assert_eq!(verdict, None);
         let got = tokio::time::timeout(Duration::from_secs(2), rx.recv())
             .await
@@ -1776,7 +1947,8 @@ mod tests {
             &mut order,
             false,
         )
-        .await;
+        .await
+        .ban;
         assert_eq!(verdict, None);
         let got = tokio::time::timeout(Duration::from_secs(2), rx.recv())
             .await
@@ -1815,7 +1987,8 @@ mod tests {
             &mut order,
             false,
         )
-        .await;
+        .await
+        .ban;
         assert_eq!(verdict, None);
         let got = tokio::time::timeout(Duration::from_secs(2), rx.recv())
             .await

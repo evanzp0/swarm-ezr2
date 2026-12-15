@@ -18,6 +18,14 @@ pub struct BtTaskData {
     pub upload_paused: bool,
     #[serde(default)]
     pub sequential: bool,
+    #[serde(default)]
+    pub magnet: Option<String>,
+    #[serde(default)]
+    pub btih_hex: Option<String>,
+    #[serde(default)]
+    pub info_bytes_b64: Option<String>,
+    #[serde(default)]
+    pub private: bool,
 }
 
 fn push_ancestor_dirs(
@@ -490,6 +498,10 @@ mod tests {
             files,
             upload_paused: false,
             sequential: false,
+            magnet: None,
+            btih_hex: None,
+            info_bytes_b64: None,
+            private: false,
         }
     }
 

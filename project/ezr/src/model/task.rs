@@ -698,6 +698,10 @@ mod tests {
             }],
             upload_paused: false,
             sequential: false,
+            magnet: None,
+            btih_hex: None,
+            info_bytes_b64: None,
+            private: false,
         });
         t
     }
@@ -794,6 +798,10 @@ mod tests {
             ],
             upload_paused: false,
             sequential: false,
+            magnet: None,
+            btih_hex: None,
+            info_bytes_b64: None,
+            private: false,
         });
         t.done_blocks = vec![0, 1, 3];
         assert_eq!(

@@ -60,7 +60,7 @@ fn help_lines() -> Vec<Line<'static>> {
         kd("SR", "分享率（Share Ratio）：累计上传 ÷ 累计下载（BT 任务做种/下载明细行缩写）"),
         kd("LT", "剩余时间（Left Time）：BT/HTTP 下载完成预计还需时长（明细行缩写）"),
         sec("命令窗口（A）"),
-        kd("输入内容", "http(s) URL / 本地 .torrent 路径"),
+        kd("输入内容", "http(s) URL / 本地 .torrent 路径 / 磁力链接（含 40 位 infohash）"),
         kd("Enter", "确认分流（= 触发 [确定] 按钮 click；Ctrl+Enter / Ctrl+J 同效）"),
         kd("Shift+Enter", "文本框内换行（需终端支持 kitty 键盘协议；普通终端用 Alt+Enter）"),
         kd("Tab", "文本框 ⇄ [确定] 切换焦点（按钮焦点下 Enter = 确认）"),
@@ -97,6 +97,7 @@ fn help_lines() -> Vec<Line<'static>> {
         kd("标志 O / I", "O=乐观免 choke · I=入连（对方拨入）"),
         kd("标志 K", "K=对方未 choke 我方，且我方对其无需求"),
         kd("标志 ?", "?=我方未 choke 对方，且对方对我方无兴趣"),
+        kd("标志 X / H / L", "X=来自 PeX 交换的 peer · H=来自 DHT 网络的 peer · L=来自本地发现的 peer"),
         sec("滚动条（通用组件）"),
         kd(
             "拖拽滑块 ═║",
@@ -119,6 +120,10 @@ fn help_lines() -> Vec<Line<'static>> {
         kd("T / Esc / q", "关闭弹窗（右上角 [✗] 可点击，悬停高亮）"),
         kd("鼠标拖拽 / 滚轮", "按住窗口空白处拖动移动·滚轮滚动列表（每滚 2 行）"),
         kd("列（qBt 口径）", "# · URL（自动换行）· 状态 · Peers · Seeds · 消息"),
+        kd(
+            "发现三行",
+            "头部恒显 ** [DHT] ** / ** [PeX] ** / ** [LSD] **（状态三态：工作中/停用/不适用；来源连接计数）",
+        ),
     ]
 }
 
@@ -269,8 +274,8 @@ mod tests {
         term2.draw(|f| crate::ui::draw(f, &mut app)).unwrap();
         let s2 = term2.backend().to_string();
         assert_eq!(
-            app.help_scroll, 63,
-            "End 钳制 = 83 − 20（末页视窗 63..82；v1.54 全局节新增 Ctrl+R 条目 81→83）"
+            app.help_scroll, 65,
+            "End 钳制 = 85 − 20（末页视窗 65..84；phase-03 并发 X/H/L 条目 + trackers 发现三行条目 83→85）"
         );
         for sec in [
             "【滚动条（通用组件）】",
@@ -314,8 +319,8 @@ mod tests {
         let mut app = testfx::make_app_in("ezr-help", "scroll");
         let total = super::help_lines_len();
         assert_eq!(
-            total, 83,
-            "phase-02 内容 83 行（十二组；v1.44 标志缩写 5 条目 + v1.51 SR/LT 两条目，FR-02-33/38/D77；v1.54 全局节新增 Ctrl+R 条目 FR-01-119）"
+            total, 85,
+            "phase-03 内容 85 行（十二组；v1.44 标志缩写 5→8 条目 + trackers 发现三行条目 + phase-03 命令窗口磁力文案）"
         );
         app.help_scroll = usize::MAX;
         let term = render_help(&mut app, 120, 40);

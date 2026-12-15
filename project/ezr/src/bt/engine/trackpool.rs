@@ -745,7 +745,7 @@ mod tests {
 
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    use super::super::conn::{new_conn_stat, ConnStat, PeerCandidate};
+    use super::super::conn::{new_conn_stat, ConnStat, PeerCandidate, PeerSources};
     use super::super::pieceio::fill_peer_slots;
     use super::super::tests::*;
     use super::*;
@@ -903,6 +903,7 @@ mod tests {
             PeerCandidate {
                 fails: 5,
                 last_try: Some(std::time::Instant::now() - Duration::from_millis(1100)),
+                sources: PeerSources::TRACKER,
             },
         );
         let mut next_conn = 0usize;
@@ -942,6 +943,7 @@ mod tests {
             PeerCandidate {
                 fails: 5,
                 last_try: Some(std::time::Instant::now()),
+                sources: PeerSources::TRACKER,
             },
         );
         let mut next_conn = 0usize;
@@ -981,6 +983,7 @@ mod tests {
             PeerCandidate {
                 fails: 0,
                 last_try: None,
+                sources: PeerSources::TRACKER,
             },
         );
         let mut next_conn = 0usize;
@@ -1020,6 +1023,7 @@ mod tests {
             PeerCandidate {
                 fails: 0,
                 last_try: None,
+                sources: PeerSources::TRACKER,
             },
         );
         let mut next_conn = 0usize;

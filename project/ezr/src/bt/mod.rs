@@ -1,6 +1,10 @@
 pub mod bencode;
+pub mod dht;
 pub mod engine;
+pub mod lsd;
+pub mod magnet;
 pub mod metainfo;
+pub mod metasession;
 pub mod peer;
 pub mod peer_id;
 pub mod pieces;

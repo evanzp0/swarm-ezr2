@@ -231,6 +231,8 @@ pub(crate) struct EngineShared {
     upload_read_permits: Arc<tokio::sync::Semaphore>,
     bt_listener_std: std::net::TcpListener,
     bt_listener: std::sync::OnceLock<Arc<tokio::net::TcpListener>>,
+    pub(crate) dht: Option<crate::bt::dht::DhtHandle>,
+    pub(crate) lsd: Option<crate::bt::lsd::LsdHandle>,
 }
 
 impl EngineShared {
@@ -324,6 +326,8 @@ impl EngineShared {
             )),
             bt_listener_std: std::net::TcpListener::bind("127.0.0.1:0").unwrap(),
             bt_listener: std::sync::OnceLock::new(),
+            dht: None,
+            lsd: None,
         }
     }
 }
@@ -335,6 +339,43 @@ fn proxy_fingerprint(ep: &crate::model::ProxyEndpoint) -> String {
         ep.username.as_deref().unwrap_or(""),
         ep.password.as_deref().unwrap_or("")
     )
+}
+
+pub(crate) fn tunables_from_config(
+    cfg: &crate::model::config::Config,
+) -> crate::engine::supervisor::BtTunables {
+    use crate::model::bt::PeerTransport;
+    let tcp = cfg
+        .peer_connection_protocol
+        .iter()
+        .any(|s| PeerTransport::parse(s) == Some(PeerTransport::Tcp));
+    let webrtc = cfg
+        .peer_connection_protocol
+        .iter()
+        .any(|s| PeerTransport::parse(s) == Some(PeerTransport::WebRtc));
+    crate::engine::supervisor::BtTunables {
+        peer_pipeline: cfg.peer_pipeline,
+        upload_slots: cfg.upload_slots,
+        idle_eviction_secs: cfg.idle_eviction_secs,
+        connect_timeout_secs: cfg.connect_timeout_secs,
+        handshake_timeout_secs: cfg.handshake_timeout_secs,
+        request_timeout_secs: cfg.request_timeout_secs,
+        requests_per_piece: cfg.requests_per_piece,
+        rechoke_interval_secs: cfg.rechoke_interval_secs,
+        optimistic_interval_secs: cfg.optimistic_interval_secs,
+        progress_emit_min_interval_ms: cfg.progress_emit_min_interval_ms,
+        tracker_numwant: cfg.tracker_numwant,
+        peer_retry_base_secs: cfg.peer_retry_base_secs,
+        peer_retry_cap_secs: cfg.peer_retry_cap_secs,
+        tracker_backoff_start_secs: cfg.tracker_backoff_start_secs,
+        tracker_backoff_cap_secs: cfg.tracker_backoff_cap_secs,
+        udp_base_timeout_secs: cfg.udp_base_timeout_secs,
+        udp_retries: cfg.udp_retries,
+        transports: crate::model::bt::PeerTransports { tcp, webrtc },
+        use_dht: cfg.bt_use_dht,
+        use_pex: cfg.bt_use_pex,
+        use_lsd: cfg.bt_use_lsd,
+    }
 }
 
 pub(crate) fn endpoint_valid(ep: &crate::model::ProxyEndpoint) -> bool {
@@ -395,14 +436,26 @@ pub(crate) fn base_client_builder() -> reqwest::ClientBuilder {
 #[derive(Clone)]
 pub struct EngineHandle {
     cmd_tx: mpsc::Sender<Cmd>,
+    shared: Option<Arc<EngineShared>>,
 }
 
 impl EngineHandle {
     pub fn start(cfg: &crate::model::config::Config, evt_tx: mpsc::Sender<Evt>) -> EngineHandle {
         let client = base_client_builder().build().expect("HTTP 客户端构建失败");
         let (listener, mut startup_warnings) = bind_bt_listener(cfg.bt_listen_port);
+        let actual_port = listener.local_addr().map(|a| a.port()).unwrap_or(0);
         let (seed, mut blacklist_warnings) = load_blacklist_seed();
         startup_warnings.append(&mut blacklist_warnings);
+        let (dht, mut dht_warnings) = if cfg.bt_use_dht {
+            crate::bt::dht::DhtHandle::start(cfg.dht_entries.clone(), actual_port)
+        } else {
+            (None, Vec::new())
+        };
+        startup_warnings.append(&mut dht_warnings);
+        let lsd = cfg
+            .bt_use_lsd
+            .then(|| crate::bt::lsd::LsdHandle::start(actual_port))
+            .flatten();
         let shared = Arc::new(EngineShared {
             client,
             clients: std::sync::Mutex::new(HashMap::new()),
@@ -417,7 +470,10 @@ impl EngineHandle {
             upload_read_permits: Arc::new(tokio::sync::Semaphore::new(cfg.upload_read_concurrency)),
             bt_listener_std: listener,
             bt_listener: std::sync::OnceLock::new(),
+            dht,
+            lsd,
         });
+        let handle_shared = Arc::clone(&shared);
         let (cmd_tx, cmd_rx) = mpsc::channel::<Cmd>(64);
         tokio::spawn(main_loop(shared, cmd_rx, evt_tx.clone()));
         if !startup_warnings.is_empty() {
@@ -426,7 +482,10 @@ impl EngineHandle {
                 let _ = evt_tx.send(Evt::Toast(format!("⚠ {msg}"))).await;
             });
         }
-        EngineHandle { cmd_tx }
+        EngineHandle {
+            cmd_tx,
+            shared: Some(handle_shared),
+        }
     }
 
     pub async fn send(&self, cmd: Cmd) {
@@ -435,7 +494,25 @@ impl EngineHandle {
 
     #[cfg(test)]
     pub(crate) fn from_sender(cmd_tx: mpsc::Sender<Cmd>) -> EngineHandle {
-        EngineHandle { cmd_tx }
+        EngineHandle {
+            cmd_tx,
+            shared: None,
+        }
+    }
+
+    pub fn listen_port(&self) -> u16 {
+        self.shared
+            .as_ref()
+            .map(|s| s.bt_listener().local_addr().map(|a| a.port()).unwrap_or(0))
+            .unwrap_or(0)
+    }
+
+    pub(crate) fn dht(&self) -> Option<crate::bt::dht::DhtHandle> {
+        self.shared.as_ref().and_then(|s| s.dht.clone())
+    }
+
+    pub(crate) fn lsd(&self) -> Option<crate::bt::lsd::LsdHandle> {
+        self.shared.as_ref().and_then(|s| s.lsd.clone())
     }
 }
 
@@ -753,6 +830,8 @@ pub(crate) fn shared_for_tests() -> Arc<EngineShared> {
         )),
         bt_listener_std: test_listener(),
         bt_listener: std::sync::OnceLock::new(),
+        dht: None,
+        lsd: None,
     })
 }
 
@@ -816,6 +895,8 @@ mod main_loop_tests {
             )),
             bt_listener_std: test_listener(),
             bt_listener: std::sync::OnceLock::new(),
+            dht: None,
+            lsd: None,
         }
     }
 

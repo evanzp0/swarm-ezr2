@@ -267,6 +267,9 @@ pub fn text_backspace(kind: DialogKind, d: &mut Dialog, focus: usize) -> bool {
             true
         }
         (DialogKind::AddBt, 0) => {
+            if d.bt_magnet.is_some() {
+                return false;
+            }
             d.torrent.backspace();
             true
         }

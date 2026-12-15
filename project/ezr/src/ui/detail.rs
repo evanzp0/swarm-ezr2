@@ -307,6 +307,10 @@ mod bt_detail_tests {
             }],
             upload_paused: false,
             sequential: false,
+            magnet: None,
+            btih_hex: None,
+            info_bytes_b64: None,
+            private: false,
         });
         t.checksum = Some(Checksum {
             algo: "SHA-256",

@@ -29,6 +29,11 @@ pub const DEFAULT_UDP_BASE_TIMEOUT_SECS: u64 = 15;
 pub const DEFAULT_UDP_RETRIES: u32 = 3;
 pub const DEFAULT_SEED_DURATION_M: u64 = 30;
 pub const DEFAULT_PEER_CONNECTION_PROTOCOL: [&str; 2] = ["tcp", "webrtc"];
+pub const DEFAULT_DHT_ENTRIES: [&str; 3] = [
+    "router.bittorrent.com:6881",
+    "router.utorrent.com:6881",
+    "dht.transmissionbt.com:6881",
+];
 pub const DEFAULT_MIN_SPLIT_KIB: u64 = 1024;
 
 const RETIRED_HTTP_KEYS: [&str; 4] = [
@@ -162,6 +167,10 @@ pub struct Config {
     pub udp_retries: u32,
     pub default_seed_duration_m: u64,
     pub seed_exit_rule: Option<SeedExitRule>,
+    pub bt_use_dht: bool,
+    pub bt_use_pex: bool,
+    pub bt_use_lsd: bool,
+    pub dht_entries: Vec<String>,
     pub bt_listen_port: u16,
     pub min_split_kib: u64,
     pub warnings: Vec<String>,
@@ -210,6 +219,13 @@ impl Default for Config {
             udp_retries: DEFAULT_UDP_RETRIES,
             default_seed_duration_m: DEFAULT_SEED_DURATION_M,
             seed_exit_rule: None,
+            bt_use_dht: true,
+            bt_use_pex: true,
+            bt_use_lsd: true,
+            dht_entries: DEFAULT_DHT_ENTRIES
+                .iter()
+                .map(|s| (*s).to_string())
+                .collect(),
             bt_listen_port: 0,
             min_split_kib: DEFAULT_MIN_SPLIT_KIB,
             warnings: Vec::new(),
@@ -283,6 +299,10 @@ impl HttpRaw {
 struct BtRaw {
     trackers: Option<toml::Value>,
     peer_connection_protocol: Option<toml::Value>,
+    use_dht: Option<toml::Value>,
+    use_pex: Option<toml::Value>,
+    use_lsd: Option<toml::Value>,
+    dht_entries: Option<toml::Value>,
     bt_concurrency: Option<toml::Value>,
     peer_pipeline: Option<toml::Value>,
     upload_slots: Option<toml::Value>,
@@ -464,6 +484,41 @@ fn trackers_val(raw: Option<&toml::Value>, key: &str) -> Result<Vec<String>, Str
         if !seen.insert(norm) {
             return Err(format!("键 {key}：{t:?}（重复项，拒绝启动）"));
         }
+        out.push(t.to_string());
+    }
+    Ok(out)
+}
+
+fn dht_entries_val(raw: Option<&toml::Value>, key: &str) -> Result<Vec<String>, String> {
+    let Some(entries) = str_list_val(raw, key)? else {
+        return Ok(DEFAULT_DHT_ENTRIES
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect());
+    };
+    let mut out: Vec<String> = Vec::with_capacity(entries.len());
+    let mut seen: HashSet<String> = HashSet::new();
+    for e in &entries {
+        let t = e.trim();
+        let Some((host, port_raw)) = t.rsplit_once(':') else {
+            return Err(format!("键 {key}：{t:?}（应为 host:port，拒绝启动）"));
+        };
+        let host = host.trim();
+        if host.is_empty() {
+            return Err(format!("键 {key}：{t:?}（host 为空，拒绝启动）"));
+        }
+        let port: u16 = match port_raw.trim().parse::<u16>() {
+            Ok(p) if p > 0 => p,
+            _ => {
+                return Err(format!(
+                    "键 {key}：{t:?}（port 越界，应为 1–65535，拒绝启动）"
+                ))
+            }
+        };
+        if !seen.insert(t.to_string()) {
+            return Err(format!("键 {key}：{t:?}（重复项，拒绝启动）"));
+        }
+        let _ = port;
         out.push(t.to_string());
     }
     Ok(out)
@@ -663,6 +718,10 @@ impl Config {
             d.min_split_kib,
         )?;
         let trackers = trackers_val(bt.trackers.as_ref(), "bt.trackers")?;
+        let bt_use_dht = bool_val(bt.use_dht.as_ref(), "bt.use_dht", true)?;
+        let bt_use_pex = bool_val(bt.use_pex.as_ref(), "bt.use_pex", true)?;
+        let bt_use_lsd = bool_val(bt.use_lsd.as_ref(), "bt.use_lsd", true)?;
+        let dht_entries = dht_entries_val(bt.dht_entries.as_ref(), "bt.dht_entries")?;
         let peer_connection_protocol = peer_connection_protocol_val(
             bt.peer_connection_protocol.as_ref(),
             "bt.peer_connection_protocol",
@@ -845,6 +904,10 @@ impl Config {
             udp_retries,
             default_seed_duration_m,
             seed_exit_rule,
+            bt_use_dht,
+            bt_use_pex,
+            bt_use_lsd,
+            dht_entries,
             bt_listen_port,
             min_split_kib,
             warnings,
@@ -1118,6 +1181,22 @@ sidecar_flush_secs = 2
 # tracker 列表（BT 任务默认 tracker 池来源之一，三来源合并入池）
 # 取值范围：字符串数组，每项为 http(s)://、ws(s):// 或 udp:// 开头的 tracker announce URL（scheme 大小写不敏感）；未知 scheme 或重复项拒绝启动
 trackers = []
+
+# 是否使用 DHT（BEP 5 分布式哈希表发现）
+# 取值范围：true / false；非法值拒绝启动
+use_dht = true
+
+# 是否使用 PeX（BEP 11 peer 交换）
+# 取值范围：true / false；非法值拒绝启动
+use_pex = true
+
+# 是否使用 LSD（BEP 14 本地服务发现）
+# 取值范围：true / false；非法值拒绝启动
+use_lsd = true
+
+# DHT 引导入口（host:port 列表；空数组 = 合法，仅监听被动接入）
+# 取值范围：字符串数组，每项为 host:port（host 非空、port 1–65535）；非法元素或重复项拒绝启动
+dht_entries = ["router.bittorrent.com:6881", "router.utorrent.com:6881", "dht.transmissionbt.com:6881"]
 
 # BT peer 连接与数据传输的传输协议全局开关（无序数组；无跨协议回退）
 # 取值范围：无序字符串数组，元素限 tcp / webrtc（大小写不敏感、去重）；未知值或重复项拒绝启动
@@ -1421,8 +1500,8 @@ mod tests {
         );
         assert_eq!(
             t.matches("拒绝启动").count(),
-            33,
-            "翻转后的拒绝启动注释计数（v1.65/D97①：四键退役出模板）"
+            37,
+            "翻转后的拒绝启动注释计数（v1.65/D97① + phase-03 发现四键各含一处）"
         );
         assert!(
             t.contains("占用时回退随机 + 启动警告"),
@@ -1517,6 +1596,66 @@ mod tests {
             assert!(err.contains("common.global_max_download_speed"), "{err}");
             assert!(err.contains("拒绝启动"), "{err}");
         }
+    }
+
+    #[test]
+    fn discovery_four_keys_default_true_and_entries() {
+        let c = Config::from_toml("");
+        assert!(c.bt_use_dht);
+        assert!(c.bt_use_pex);
+        assert!(c.bt_use_lsd);
+        assert_eq!(
+            c.dht_entries,
+            vec![
+                "router.bittorrent.com:6881",
+                "router.utorrent.com:6881",
+                "dht.transmissionbt.com:6881"
+            ]
+        );
+        let c = Config::from_toml(
+            "[bt]\nuse_dht = false\nuse_pex = false\nuse_lsd = false\ndht_entries = []\n",
+        );
+        assert!(!c.bt_use_dht);
+        assert!(!c.bt_use_pex);
+        assert!(!c.bt_use_lsd);
+        assert!(c.dht_entries.is_empty(), "空数组合法（D126）");
+    }
+
+    #[test]
+    fn discovery_bool_keys_strict_true_false_only() {
+        for k in ["use_dht", "use_pex", "use_lsd"] {
+            for v in ["\"True\"", "\"1\"", "\"yes\"", "1"] {
+                let err = Config::try_from_toml(&format!("[bt]\n{k} = {v}\n"))
+                    .expect_err(&format!("bt.{k}={v} 应拒绝启动（FR-03-11⑤）"));
+                assert!(err.contains(&format!("bt.{k}")), "{err}");
+                assert!(err.contains("拒绝启动"), "{err}");
+            }
+        }
+    }
+
+    #[test]
+    fn dht_entries_strict_validation() {
+        let err = Config::try_from_toml("[bt]\ndht_entries = [\"router.bittorrent.com\"]\n")
+            .expect_err("无 :port 拒绝启动");
+        assert!(err.contains("bt.dht_entries"), "{err}");
+        let err = Config::try_from_toml("[bt]\ndht_entries = [\":6881\"]\n")
+            .expect_err("空 host 拒绝启动");
+        assert!(err.contains("bt.dht_entries"), "{err}");
+        let err = Config::try_from_toml("[bt]\ndht_entries = [\"host.example:0\"]\n")
+            .expect_err("port=0 拒绝启动");
+        assert!(err.contains("bt.dht_entries"), "{err}");
+        let err = Config::try_from_toml("[bt]\ndht_entries = [\"host.example:70000\"]\n")
+            .expect_err("port 越界拒绝启动");
+        assert!(err.contains("bt.dht_entries"), "{err}");
+        let err =
+            Config::try_from_toml("[bt]\ndht_entries = [\"a.example:6881\", \"a.example:6881\"]\n")
+                .expect_err("重复条目拒绝启动");
+        assert!(err.contains("重复"), "{err}");
+        let err = Config::try_from_toml("[bt]\ndht_entries = [\"a.example:6881\", 42]\n")
+            .expect_err("非字符串元素拒绝启动");
+        assert!(err.contains("bt.dht_entries"), "{err}");
+        let c = Config::from_toml("[bt]\ndht_entries = [\"10.0.0.1:6881\", \"[::1]:6882\"]\n");
+        assert_eq!(c.dht_entries, vec!["10.0.0.1:6881", "[::1]:6882"]);
     }
 
     #[test]
@@ -2051,8 +2190,8 @@ mod tests {
     fn template_line_count_is_212() {
         assert_eq!(
             Config::default_template().lines().count(),
-            195,
-            "钦定模板 v1.65 = 196 行（D97① 四键退役；split 计数；lines 计数 195）"
+            211,
+            "钦定模板 v1.65+phase-03 四键 = 211 行（37+4 键；lines 计数 211）"
         );
         assert!(Config::default_template().ends_with('\n'));
         assert!(
@@ -2093,8 +2232,8 @@ mod tests {
         assert!(t.contains("# 取值范围"), "用途/取值范围注释保持");
         assert_eq!(
             t.matches("取值范围").count(),
-            40,
-            "37 键 + [bt.seed_exit_rule] 注释块三键（v1.65/D97①：四键退役）"
+            44,
+            "41 键 + [bt.seed_exit_rule] 注释块三键（phase-03 发现四键入模板）"
         );
         let active: Vec<&str> = t
             .lines()
@@ -2102,8 +2241,8 @@ mod tests {
             .collect();
         assert_eq!(
             active.len(),
-            40,
-            "活跃行 = 37 键值行 + 3 表声明行，实际 {active:?}"
+            44,
+            "活跃行 = 41 键值行 + 3 表声明行，实际 {active:?}"
         );
     }
 
@@ -2148,8 +2287,12 @@ mod tests {
             "udp_retries",
             "default_seed_duration_m",
             "listen_port",
+            "use_dht",
+            "use_pex",
+            "use_lsd",
+            "dht_entries",
         ];
-        assert_eq!(keys.len(), 37);
+        assert_eq!(keys.len(), 41);
         for k in keys {
             assert!(
                 t.contains(&format!("\n{k} = ")),
@@ -2181,8 +2324,8 @@ mod tests {
         }
         assert_eq!(
             t.matches("取值范围").count(),
-            40,
-            "37 键 + [bt.seed_exit_rule] 注释块三键（v1.65/D97①：四键退役）"
+            44,
+            "41 键 + [bt.seed_exit_rule] 注释块三键（phase-03 发现四键入模板）"
         );
     }
 

@@ -19,6 +19,7 @@ pub struct TorrentMeta {
     pub files: Vec<TorrentFile>,
     pub announce: Option<String>,
     pub announce_list: Vec<String>,
+    pub private: bool,
 }
 
 impl TorrentMeta {
@@ -136,6 +137,98 @@ impl TorrentMeta {
             files,
             announce,
             announce_list,
+            private: info.get_int("private").is_some_and(|v| v == 1),
+        })
+    }
+
+    pub fn from_info_bytes(info_bytes: &[u8]) -> Result<TorrentMeta, BtError> {
+        let info = bencode::decode_all(info_bytes)?;
+        let mut hasher = Sha1::new();
+        hasher.update(info_bytes);
+        let infohash: [u8; 20] = hasher.finalize().into();
+
+        let name = info
+            .get_str("name")
+            .ok_or_else(|| BtError::Meta("info 缺 name".into()))?
+            .to_string();
+
+        let piece_length = info
+            .get_int("piece length")
+            .filter(|v| *v > 0)
+            .ok_or_else(|| BtError::Meta("info 缺合法 piece length".into()))?;
+        let piece_length =
+            u32::try_from(piece_length).map_err(|_| BtError::Meta("piece length 越界".into()))?;
+
+        let pieces_raw = info
+            .get("pieces")
+            .and_then(BValue::as_bytes)
+            .ok_or_else(|| BtError::Meta("info 缺 pieces".into()))?;
+        if pieces_raw.is_empty() || pieces_raw.len() % 20 != 0 {
+            return Err(BtError::Meta("pieces 长度非 20 的倍数".into()));
+        }
+        let pieces: Vec<[u8; 20]> = pieces_raw
+            .as_chunks::<20>()
+            .0
+            .iter()
+            .map(|c| {
+                let mut h = [0u8; 20];
+                h.copy_from_slice(c);
+                h
+            })
+            .collect();
+
+        let files = if let Some(len) = info.get_int("length") {
+            if len < 0 {
+                return Err(BtError::Meta("单文件 length 为负".into()));
+            }
+            vec![TorrentFile {
+                path: name.clone(),
+                length: len as u64,
+            }]
+        } else {
+            let fl = info
+                .get("files")
+                .and_then(BValue::as_list)
+                .ok_or_else(|| BtError::Meta("info 缺 length/files".into()))?;
+            let mut out = Vec::with_capacity(fl.len());
+            for f in fl {
+                let length = f
+                    .get_int("length")
+                    .filter(|v| *v >= 0)
+                    .ok_or_else(|| BtError::Meta("files 条目缺 length".into()))?;
+                let segs = f
+                    .get("path")
+                    .and_then(BValue::as_list)
+                    .ok_or_else(|| BtError::Meta("files 条目缺 path".into()))?;
+                let mut parts = vec![name.clone()];
+                for s in segs {
+                    parts.push(
+                        s.as_str()
+                            .ok_or_else(|| BtError::Meta("path 段非字节串".into()))?
+                            .to_string(),
+                    );
+                }
+                out.push(TorrentFile {
+                    path: parts.join("/"),
+                    length: length as u64,
+                });
+            }
+            if out.is_empty() {
+                return Err(BtError::Meta("files 为空".into()));
+            }
+            out
+        };
+
+        Ok(TorrentMeta {
+            info_bytes: info_bytes.to_vec(),
+            infohash,
+            name,
+            piece_length,
+            pieces,
+            files,
+            announce: None,
+            announce_list: Vec::new(),
+            private: info.get_int("private").is_some_and(|v| v == 1),
         })
     }
 

@@ -115,6 +115,22 @@ impl App {
                 },
                 Err(_) => self.open_error_window("无法读取种子文件"),
             }
+        } else if crate::bt::magnet::is_bare_40hex(&input) {
+            let prefill =
+                crate::bt::magnet::bare_infohash_prefill(&input).unwrap_or_else(|| input.clone());
+            match crate::bt::magnet::parse(&prefill) {
+                crate::bt::magnet::MagnetParse::Valid(link) => self.open_magnet_meta(&link),
+                crate::bt::magnet::MagnetParse::Invalid => {
+                    self.open_error_window("无效的磁力链");
+                }
+            }
+        } else if input.to_ascii_lowercase().starts_with("magnet:?") {
+            match crate::bt::magnet::parse(&input) {
+                crate::bt::magnet::MagnetParse::Valid(link) => self.open_magnet_meta(&link),
+                crate::bt::magnet::MagnetParse::Invalid => {
+                    self.open_error_window("无效的磁力链");
+                }
+            }
         } else {
             self.open_error_window("暂不支持该类型的链接");
         }
@@ -422,12 +438,7 @@ mod cmd_confirm_tests {
     #[tokio::test]
     async fn confirm_other_inputs_open_unsupported_error() {
         let mut app = make_app("other");
-        for input in [
-            "magnet:?xt=urn:btih:deadbeef",
-            "ftp://example.com/f.bin",
-            "随便写点什么",
-            "plain.torrent",
-        ] {
+        for input in ["ftp://example.com/f.bin", "随便写点什么", "plain.torrent"] {
             app.open_cmd_window();
             app.cmd.set_text(input);
             app.cmd_confirm();
@@ -440,13 +451,47 @@ mod cmd_confirm_tests {
     }
 
     #[tokio::test]
+    async fn confirm_magnet_invalid_arm_and_prefill() {
+        let mut app = make_app("other");
+        app.open_cmd_window();
+        app.cmd.set_text("magnet:?xt=urn:btih:deadbeef");
+        app.cmd_confirm();
+        assert!(app.err_open, "非法磁力 → 错误窗口（D56 第四臂）");
+        assert_eq!(app.err_msg, "无效的磁力链");
+        assert!(!app.meta_open, "错误臂不开元数据窗口");
+        app.close_error_window();
+
+        app.open_cmd_window();
+        app.cmd
+            .set_text("magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=x");
+        app.cmd_confirm();
+        assert!(app.meta_open, "合法磁力 → 元数据窗口（磁力臂）");
+        assert_eq!(
+            app.meta_magnet,
+            "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=x"
+        );
+        app.close_magnet_meta();
+
+        app.open_cmd_window();
+        app.cmd.set_text("08ADA5A7A6183AAE1E09D831DF6748D566095A10");
+        app.cmd_confirm();
+        assert!(app.meta_open, "裸 40hex → 补头臂");
+        assert_eq!(
+            app.meta_magnet,
+            "magnet:?xt=urn:btih:08ADA5A7A6183AAE1E09D831DF6748D566095A10"
+        );
+        app.close_magnet_meta();
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
     async fn confirm_multiline_takes_first_and_toasts_rest() {
         let mut app = make_app("multi");
         app.open_cmd_window();
         app.cmd.set_text("magnet:?x=1\nhttp://example.com/a.bin");
         app.cmd_confirm();
-        assert!(app.err_open, "第一行磁力链 → 错误窗口");
-        assert_eq!(app.err_msg, "暂不支持该类型的链接");
+        assert!(app.err_open, "第一行非法磁力 → 错误窗口（D56 第四臂）");
+        assert_eq!(app.err_msg, "无效的磁力链");
         app.close_error_window();
         assert_eq!(
             app.toast.as_deref(),

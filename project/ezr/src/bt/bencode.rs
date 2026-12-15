@@ -145,19 +145,12 @@ fn decode_inner_at(data: &[u8], pos: usize) -> Result<(BValue, usize), BencodeEr
         Some(b'd') => {
             let mut p = pos + 1;
             let mut map = BTreeMap::new();
-            let mut prev_key: Option<Vec<u8>> = None;
             while data.get(p) != Some(&b'e') {
                 let (k, kn) = decode_inner_at(data, p)?;
                 let kb = k
                     .as_bytes()
                     .ok_or_else(|| BencodeError("字典键非字节串".into()))?
                     .to_vec();
-                if let Some(pk) = &prev_key {
-                    if pk >= &kb {
-                        return Err(BencodeError("字典键未按字典序".into()));
-                    }
-                }
-                prev_key = Some(kb.clone());
                 p += kn;
                 let (v, vn) = decode_inner_at(data, p)?;
                 p += vn;
@@ -260,11 +253,23 @@ mod tests {
     }
 
     #[test]
-    fn decode_dict_sorted_keys() {
+    fn decode_dict_arbitrary_key_order_accepted() {
         let v = decode_all(b"d8:announce4:urls4:infoi1ee").unwrap();
         assert_eq!(v.get_str("announce"), Some("urls"));
         assert_eq!(v.get_int("info"), Some(1));
-        assert!(decode_all(b"d4:infoi1e8:announce4:urlse").is_err());
+        let v2 = decode_all(b"d4:infoi1e8:announce4:urlse").unwrap();
+        assert_eq!(v2.get_str("announce"), Some("urls"));
+        assert_eq!(
+            v2.get_int("info"),
+            Some(1),
+            "任意键序合法（实网互操作：Transmission 扩展握手键序非严格字节序）"
+        );
+        let v3 = decode_all(b"d1:ki1e1:ki2ee").unwrap();
+        assert_eq!(
+            v3.get_int("k"),
+            Some(2),
+            "同键后者覆盖（libtorrent bdecoder 口径）"
+        );
     }
 
     #[test]

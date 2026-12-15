@@ -20,6 +20,7 @@ mod dialog_keys;
 mod dialogs;
 mod engine;
 mod keys;
+mod meta;
 mod mouse;
 mod paste;
 mod pieces;
@@ -164,6 +165,7 @@ pub struct Dialog {
     pub bt_prog_files: Vec<BtFile>,
     pub trackers: crate::multiline::MultiLineBuf,
     pub cookies: crate::multiline::MultiLineBuf,
+    pub bt_magnet: Option<crate::app::meta::MagnetDialogState>,
 }
 
 impl Dialog {
@@ -190,6 +192,7 @@ impl Dialog {
             task_name: String::new(),
             task_id: None,
             torrent: TextInput::new(),
+            bt_magnet: None,
             bt_tree: Vec::new(),
             bt_cursor: 0,
             bt_scroll: 0,
@@ -351,6 +354,18 @@ pub struct App {
     /// 启动期 CLI `--max-speed` 覆盖值（FR-01-119⑥）：每次热加载后重应用，
     /// CLI > config 文件优先级贯穿运行期。
     pub(crate) cli_max_speed_override: Option<u64>,
+    pub meta_open: bool,
+    pub meta_magnet: String,
+    pub meta_btih: [u8; 20],
+    pub meta_conns: usize,
+    pub meta_pieces: usize,
+    pub meta_total: usize,
+    pub meta_pos: Option<(u16, u16)>,
+    pub meta_drag: Option<(u16, u16)>,
+    pub meta_area: Option<Rect>,
+    pub meta_btn_rect: Option<Rect>,
+    pub(crate) meta_session: Option<crate::bt::metasession::MetaSessionHandle>,
+    pub(crate) meta_evt_rx: tokio::sync::mpsc::Receiver<crate::bt::metasession::MetaEvent>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -390,6 +405,8 @@ impl App {
     #[must_use]
     pub fn new(cfg: Config, registry_path: String) -> App {
         let (evt_tx, evt_rx) = tokio::sync::mpsc::channel::<Evt>(256);
+        let (_meta_evt_tx, meta_evt_rx) =
+            tokio::sync::mpsc::channel::<crate::bt::metasession::MetaEvent>(64);
         let engine = EngineHandle::start(&cfg, evt_tx);
         let mut proxy_options = vec![crate::model::ProxyChoice::Direct];
         let mut proxy_labels = vec!["直连".to_string()];
@@ -560,6 +577,18 @@ impl App {
             bt_conn_stats: HashMap::new(),
             bt_stopping: HashMap::new(),
             cli_max_speed_override: None,
+            meta_open: false,
+            meta_magnet: String::new(),
+            meta_btih: [0u8; 20],
+            meta_conns: 0,
+            meta_pieces: 0,
+            meta_total: 0,
+            meta_pos: None,
+            meta_drag: None,
+            meta_area: None,
+            meta_btn_rect: None,
+            meta_session: None,
+            meta_evt_rx,
         };
         if !app.cfg.warnings.is_empty() {
             let msg = app.cfg.warnings.join("；");
@@ -769,6 +798,10 @@ mod tests {
             }],
             upload_paused: false,
             sequential: false,
+            magnet: None,
+            btih_hex: None,
+            info_bytes_b64: None,
+            private: false,
         });
         t
     }

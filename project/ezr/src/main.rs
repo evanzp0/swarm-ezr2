@@ -250,7 +250,9 @@ fn main() -> std::io::Result<()> {
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
-    rt.block_on(ezr_main())
+    let result = rt.block_on(ezr_main());
+    rt.shutdown_timeout(std::time::Duration::from_secs(5));
+    result
 }
 
 async fn ezr_main() -> std::io::Result<()> {

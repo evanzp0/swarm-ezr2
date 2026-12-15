@@ -433,6 +433,10 @@ mod tests {
             }],
             upload_paused: false,
             sequential: false,
+            magnet: None,
+            btih_hex: None,
+            info_bytes_b64: None,
+            private: false,
         });
         let reg = Registry::from_tasks(&[t]);
         let raw = serde_json::to_string(&reg).unwrap();

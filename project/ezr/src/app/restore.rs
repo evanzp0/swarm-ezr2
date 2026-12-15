@@ -149,6 +149,10 @@ mod hardening_restore {
             }],
             upload_paused: false,
             sequential: false,
+            magnet: None,
+            btih_hex: None,
+            info_bytes_b64: None,
+            private: false,
         });
         let reg_path = write_registry(&dir, &[t]);
         let _ = crate::model::BtSidecar::build([0, 1, 2])

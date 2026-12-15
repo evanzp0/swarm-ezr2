@@ -31,6 +31,10 @@ impl App {
             self.on_val_key(code);
             return;
         }
+        if self.meta_open {
+            self.on_meta_key(code);
+            return;
+        }
         if self.err_open {
             self.on_err_key(code);
             return;
@@ -1241,5 +1245,52 @@ mod keys_hardening {
         assert_eq!(app.selected, 2);
         assert_eq!(app.scroll, 1, "第二行选中越出 2 行视口 → 滚动恰随到 1");
         app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn meta_window_q_quits_app_and_esc_closes_window() {
+        let mut app = make_app("kmq");
+        app.meta_open = true;
+        app.meta_magnet = "magnet:?xt=urn:btih:92438be30c6e30ca22084f8394852bcaae05d2ae".into();
+        app.on_key(KeyCode::Char('q'), KeyModifiers::NONE);
+        assert!(
+            app.quit,
+            "元数据窗口内 q = 优雅退出应用（FR-03-03⑦ 进程退出同终止面）"
+        );
+        app.on_key(KeyCode::Esc, KeyModifiers::NONE);
+        assert!(!app.meta_open, "退出前 Esc 仍关窗终止会话");
+        assert!(app.quit, "关窗不改退出旗标");
+        app.shutdown().await;
+        let mut app2 = make_app("kmq2");
+        app2.meta_open = true;
+        app2.on_key(KeyCode::Char('Q'), KeyModifiers::NONE);
+        assert!(app2.quit, "Q 同口径");
+        app2.on_key(KeyCode::Esc, KeyModifiers::NONE);
+        assert!(!app2.meta_open && app2.quit);
+        app2.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn shutdown_aborts_active_magnet_meta_session() {
+        let mut app = make_app("kms");
+        let link = crate::bt::magnet::MagnetLink {
+            btih: [
+                0x92, 0x43, 0x8b, 0xe3, 0x0c, 0x6e, 0x30, 0xca, 0x22, 0x08, 0x4f, 0x83, 0x94, 0x85,
+                0x2b, 0xca, 0xae, 0x05, 0xd2, 0xae,
+            ],
+            btih_hex: "92438be30c6e30ca22084f8394852bcaae05d2ae".into(),
+            raw: "magnet:?xt=urn:btih:92438be30c6e30ca22084f8394852bcaae05d2ae".into(),
+            dn: None,
+            tr: vec![],
+        };
+        app.open_magnet_meta(&link);
+        assert!(app.meta_open, "前置：元数据窗口已开");
+        assert!(app.meta_session.is_some(), "前置：元数据会话已启动");
+        app.shutdown().await;
+        assert!(!app.meta_open, "shutdown 关闭元数据窗口");
+        assert!(
+            app.meta_session.is_none(),
+            "shutdown 终止元数据会话（进程退出同终止面，FR-03-03⑦）"
+        );
     }
 }

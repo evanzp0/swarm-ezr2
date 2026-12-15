@@ -58,6 +58,7 @@ pub(super) enum PeerIn {
         peer_id: [u8; 20],
         out: mpsc::Sender<PeerOut>,
         ext_metadata: bool,
+        fast: bool,
     },
     Msg(peer::PeerMsg),
     Closed {
@@ -84,6 +85,10 @@ pub(super) struct ConnStat {
     pub(super) am_choking: bool,
     pub(super) peer_interested: bool,
     pub(super) inbound: bool,
+    pub(super) fast: bool,
+    pub(super) ext_map: HashMap<String, u8>,
+    pub(super) allowed_fast: HashSet<u32>,
+    pub(super) sources: PeerSources,
     pub(super) tit_prev: (u64, std::time::Instant),
     pub(super) cum_down: u64,
     pub(super) cum_up: u64,
@@ -114,6 +119,30 @@ impl ConnStat {
 pub(super) struct PeerCandidate {
     pub(super) fails: u32,
     pub(super) last_try: Option<std::time::Instant>,
+    pub(super) sources: PeerSources,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct PeerSources(pub(super) u8);
+
+impl PeerSources {
+    pub(super) const TRACKER: PeerSources = PeerSources(1 << 0);
+    pub(super) const DHT: PeerSources = PeerSources(1 << 1);
+    pub(super) const PEX: PeerSources = PeerSources(1 << 2);
+    pub(super) const LSD: PeerSources = PeerSources(1 << 3);
+
+    pub(super) fn merge(&mut self, other: PeerSources) {
+        self.0 |= other.0;
+    }
+
+    pub(super) fn has(&self, other: PeerSources) -> bool {
+        self.0 & other.0 != 0
+    }
+
+    #[allow(dead_code)]
+    pub(super) fn is_empty(&self) -> bool {
+        self.0 == 0
+    }
 }
 
 /// 全引擎共享的选片缓存：增量维护「多少 peer 报有」并按稀有度缓存
@@ -264,6 +293,10 @@ pub(super) fn new_conn_stat_with(addr: String, protocol: PeerTransport) -> ConnS
         am_choking: true,
         peer_interested: false,
         inbound: false,
+        fast: false,
+        ext_map: HashMap::new(),
+        allowed_fast: HashSet::new(),
+        sources: PeerSources::default(),
         tit_prev: (0, std::time::Instant::now()),
         cum_down: 0,
         cum_up: 0,
@@ -317,6 +350,9 @@ pub(super) fn conn_flags(
         st.inbound.then_some('I'),
         idle,
         uninterested,
+        st.sources.has(PeerSources::PEX).then_some('X'),
+        st.sources.has(PeerSources::DHT).then_some('H'),
+        st.sources.has(PeerSources::LSD).then_some('L'),
     ]
     .into_iter()
     .flatten()

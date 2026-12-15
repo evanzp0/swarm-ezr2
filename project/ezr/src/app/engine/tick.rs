@@ -19,12 +19,40 @@ impl App {
         self.frame = self.frame.wrapping_add(1);
 
         self.tick_consume_events().await;
+        self.tick_consume_meta_events().await;
         self.tick_grant_and_start().await;
         self.tick_retry_countdown(dt).await;
         self.tick_seed_countdown(dt);
         self.tick_speed_and_session(now);
         self.tick_housekeeping(now);
         self.tick_clamp_selection(now);
+    }
+
+    async fn tick_consume_meta_events(&mut self) {
+        loop {
+            match self.meta_evt_rx.try_recv() {
+                Ok(crate::bt::metasession::MetaEvent::Progress {
+                    conns,
+                    pieces,
+                    total,
+                }) => {
+                    self.meta_conns = conns;
+                    self.meta_pieces = pieces;
+                    if total > 0 {
+                        self.meta_total = total;
+                    }
+                }
+                Ok(crate::bt::metasession::MetaEvent::Ready(meta)) => {
+                    let magnet = self.meta_magnet.clone();
+                    let btih_hex = crate::bt::tracker::hex_lower(&meta.infohash);
+                    self.close_magnet_meta();
+                    self.open_magnet_confirm_dialog(&magnet, &meta);
+                    let _ = btih_hex;
+                }
+                Err(tokio::sync::mpsc::error::TryRecvError::Empty) => break,
+                Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => break,
+            }
+        }
     }
 
     async fn tick_consume_events(&mut self) {
@@ -74,9 +102,21 @@ impl App {
             .as_ref()
             .map(|b| b.source.clone())
             .unwrap_or_else(|| self.tasks[idx].url.clone());
-        let meta = std::fs::read(crate::model::config::expand_tilde(&source))
-            .ok()
-            .and_then(|b| crate::bt::metainfo::TorrentMeta::parse(&b).ok());
+        let meta = if source.to_ascii_lowercase().starts_with("magnet:?") {
+            self.tasks[idx]
+                .bt
+                .as_ref()
+                .and_then(|b| b.info_bytes_b64.as_deref())
+                .and_then(|b64| {
+                    use base64::Engine as _;
+                    base64::engine::general_purpose::STANDARD.decode(b64).ok()
+                })
+                .and_then(|b| crate::bt::metainfo::TorrentMeta::from_info_bytes(&b).ok())
+        } else {
+            std::fs::read(crate::model::config::expand_tilde(&source))
+                .ok()
+                .and_then(|b| crate::bt::metainfo::TorrentMeta::parse(&b).ok())
+        };
         let Some(meta) = meta else {
             let t = &mut self.tasks[idx];
             t.state = TaskState::Failed;
@@ -435,6 +475,10 @@ mod bt_route_tests {
             }],
             upload_paused: false,
             sequential: false,
+            magnet: None,
+            btih_hex: None,
+            info_bytes_b64: None,
+            private: false,
         });
         t
     }

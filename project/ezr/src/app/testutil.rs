@@ -3,7 +3,12 @@ use super::{App, Dialog, DialogKind};
 pub(crate) fn make_app_in(prefix: &str, tag: &str) -> App {
     let dir = crate::model::testenv::uniq_tmp_dir(&format!("{prefix}-{tag}"));
     let reg = dir.join("registry.json").to_string_lossy().into_owned();
-    App::new(crate::model::config::Config::default(), reg)
+    let cfg = crate::model::config::Config {
+        bt_use_dht: false,
+        bt_use_lsd: false,
+        ..crate::model::config::Config::default()
+    };
+    App::new(cfg, reg)
 }
 
 pub(crate) fn uniq_home_dir(tag: &str) -> Option<std::path::PathBuf> {
@@ -130,6 +135,10 @@ pub(crate) fn bt_task(id: u32, state: crate::model::TaskState) -> crate::model::
         }],
         upload_paused: false,
         sequential: false,
+        magnet: None,
+        btih_hex: None,
+        info_bytes_b64: None,
+        private: false,
     });
     t
 }

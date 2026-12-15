@@ -243,6 +243,10 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         popups::draw_trackers(f, app, area);
     }
 
+    if app.meta_open {
+        popups::draw_magnet_meta(f, app, area);
+    }
+
     if app.help_open {
         draw_help(f, app, area);
     }

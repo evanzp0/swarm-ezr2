@@ -13,7 +13,7 @@ use super::{
 };
 use crate::app::{meta_session_progress, App};
 
-pub(crate) const META_W: u16 = 64;
+pub(crate) const META_W: u16 = 69;
 pub(crate) const META_H: u16 = 9;
 
 const META_SEED_ROWS: usize = 2;

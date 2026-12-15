@@ -1,9 +1,12 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::net::IpAddr;
 use std::time::Duration;
 
+use sha1::{Digest, Sha1};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 use super::bencode::{self, BValue};
+use super::tracker::PeerAddr;
 use super::{BtError, REQUEST_BLOCK_LEN};
 #[cfg(test)]
 use crate::model::config::DEFAULT_HANDSHAKE_TIMEOUT_SECS;
@@ -19,10 +22,13 @@ pub struct HandshakeOk {
 }
 
 #[must_use]
-pub const fn reserved_bits(ext_metadata: bool) -> [u8; 8] {
+pub const fn reserved_bits(ext_metadata: bool, fast: bool) -> [u8; 8] {
     let mut r = [0u8; 8];
     if ext_metadata {
         r[5] = 0x10;
+    }
+    if fast {
+        r[7] |= 0x04;
     }
     r
 }
@@ -32,12 +38,13 @@ pub async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
     infohash: &[u8; 20],
     peer_id: &[u8; 20],
     ext_metadata: bool,
+    fast: bool,
     timeout_secs: u64,
 ) -> Result<HandshakeOk, BtError> {
     let mut out = Vec::with_capacity(68);
     out.push(19);
     out.extend_from_slice(PSTR);
-    out.extend_from_slice(&reserved_bits(ext_metadata));
+    out.extend_from_slice(&reserved_bits(ext_metadata, fast));
     out.extend_from_slice(infohash);
     out.extend_from_slice(peer_id);
 
@@ -102,6 +109,15 @@ pub enum PeerMsg {
         length: u32,
     },
     Port(u16),
+    Suggest(u32),
+    HaveAll,
+    HaveNone,
+    RejectRequest {
+        index: u32,
+        begin: u32,
+        length: u32,
+    },
+    AllowedFast(u32),
     Extended {
         ext_id: u8,
         payload: Vec<u8>,
@@ -157,6 +173,15 @@ pub fn encode_msg(m: &PeerMsg) -> Vec<u8> {
             frame(7, &payload)
         }
         PeerMsg::Port(port) => frame(9, &port.to_be_bytes()),
+        PeerMsg::Suggest(index) => frame(13, &index.to_be_bytes()),
+        PeerMsg::HaveAll => frame(14, &[]),
+        PeerMsg::HaveNone => frame(15, &[]),
+        PeerMsg::RejectRequest {
+            index,
+            begin,
+            length,
+        } => frame(16, &triplet(*index, *begin, *length)),
+        PeerMsg::AllowedFast(index) => frame(17, &index.to_be_bytes()),
         PeerMsg::Extended { ext_id, payload } => {
             let mut buf = Vec::with_capacity(payload.len() + 1);
             buf.push(*ext_id);
@@ -242,6 +267,40 @@ pub fn decode_msg(buf: &[u8]) -> Result<PeerMsg, BtError> {
                 return Err(BtError::Peer("port 载荷应 2 字节".into()));
             }
             Ok(PeerMsg::Port(u16::from_be_bytes([payload[0], payload[1]])))
+        }
+        13 => {
+            if payload.len() != 4 {
+                return Err(BtError::Peer("suggest 载荷应 4 字节".into()));
+            }
+            Ok(PeerMsg::Suggest(be32(payload)))
+        }
+        14 => {
+            if !payload.is_empty() {
+                return Err(BtError::Peer("have_all 不应携带载荷".into()));
+            }
+            Ok(PeerMsg::HaveAll)
+        }
+        15 => {
+            if !payload.is_empty() {
+                return Err(BtError::Peer("have_none 不应携带载荷".into()));
+            }
+            Ok(PeerMsg::HaveNone)
+        }
+        16 => {
+            if payload.len() != 12 {
+                return Err(BtError::Peer("reject_request 载荷应 12 字节".into()));
+            }
+            Ok(PeerMsg::RejectRequest {
+                index: be32(&payload[0..4]),
+                begin: be32(&payload[4..8]),
+                length: be32(&payload[8..12]),
+            })
+        }
+        17 => {
+            if payload.len() != 4 {
+                return Err(BtError::Peer("allowed_fast 载荷应 4 字节".into()));
+            }
+            Ok(PeerMsg::AllowedFast(be32(payload)))
         }
         20 => {
             let ext_id = *payload
@@ -334,44 +393,251 @@ pub fn parse_ut_metadata(payload: &[u8]) -> Option<UtMetadata> {
 }
 
 #[must_use]
-pub fn ext_handshake_payload(ut_metadata_id: u8, metadata_size: u32) -> Vec<u8> {
+pub fn ext_handshake_payload(
+    ext_map: &BTreeMap<&str, u8>,
+    listen_port: u16,
+    reqq: u32,
+    metadata_size: Option<u32>,
+) -> Vec<u8> {
     let mut inner = BTreeMap::new();
-    inner.insert(
-        b"ut_metadata".to_vec(),
-        BValue::Int(i64::from(ut_metadata_id)),
-    );
+    for (k, id) in ext_map {
+        inner.insert(k.as_bytes().to_vec(), BValue::Int(i64::from(*id)));
+    }
     let mut outer = BTreeMap::new();
     outer.insert(b"m".to_vec(), BValue::Dict(inner));
-    outer.insert(
-        b"metadata_size".to_vec(),
-        BValue::Int(i64::from(metadata_size)),
-    );
+    outer.insert(b"p".to_vec(), BValue::Int(i64::from(listen_port)));
+    outer.insert(b"v".to_vec(), BValue::Bytes(b"ezr 2.0".to_vec()));
+    outer.insert(b"reqq".to_vec(), BValue::Int(i64::from(reqq)));
+    if let Some(sz) = metadata_size {
+        outer.insert(b"metadata_size".to_vec(), BValue::Int(i64::from(sz)));
+    }
     bencode::encode(&BValue::Dict(outer))
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ExtHandshake {
     pub ut_metadata: Option<u8>,
+    pub ut_pex: Option<u8>,
     pub metadata_size: Option<u32>,
     pub v: Option<String>,
+    pub p: Option<u16>,
+    pub reqq: Option<u32>,
+    pub m: HashMap<String, u8>,
 }
 
 #[must_use]
 pub fn parse_ext_handshake(payload: &[u8]) -> Option<ExtHandshake> {
     let v = bencode::decode_all(payload).ok()?;
+    let mut m: HashMap<String, u8> = HashMap::new();
+    if let Some(BValue::Dict(md)) = v.get("m") {
+        for (k, val) in md.iter() {
+            if let (Some(name), Some(id)) = (
+                std::str::from_utf8(k).ok(),
+                val.as_int().and_then(|i| u8::try_from(i).ok()),
+            ) {
+                m.insert(name.to_string(), id);
+            }
+        }
+    }
     let ut = v
         .get("m")
         .and_then(|m| m.get_int("ut_metadata"))
+        .and_then(|i| u8::try_from(i).ok());
+    let ut_pex = v
+        .get("m")
+        .and_then(|m| m.get_int("ut_pex"))
         .and_then(|i| u8::try_from(i).ok());
     let size = v
         .get_int("metadata_size")
         .and_then(|i| u32::try_from(i).ok());
     let client = v.get_str("v").map(str::to_string);
+    let p = v.get_int("p").and_then(|i| u16::try_from(i).ok());
+    let reqq = v.get_int("reqq").and_then(|i| u32::try_from(i).ok());
     Some(ExtHandshake {
         ut_metadata: ut,
+        ut_pex,
         metadata_size: size,
         v: client,
+        p,
+        reqq,
+        m,
     })
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PexState {
+    pub added: Vec<u8>,
+    pub added_f: Vec<u8>,
+    pub dropped: Vec<u8>,
+    pub added6: Vec<u8>,
+    pub added6_f: Vec<u8>,
+    pub dropped6: Vec<u8>,
+}
+
+impl PexState {
+    pub fn added_peers(&self) -> Vec<PeerAddr> {
+        compact_peers(&self.added)
+    }
+
+    pub fn dropped_peers(&self) -> Vec<PeerAddr> {
+        compact_peers(&self.dropped)
+    }
+
+    pub fn added6_peers(&self) -> Vec<PeerAddr> {
+        compact_peers_v6(&self.added6).unwrap_or_default()
+    }
+
+    pub fn dropped6_peers(&self) -> Vec<PeerAddr> {
+        compact_peers_v6(&self.dropped6).unwrap_or_default()
+    }
+
+    #[allow(dead_code)]
+    pub fn flags_of(&self, i: usize) -> u8 {
+        self.added_f.get(i).copied().unwrap_or(0)
+    }
+}
+
+fn compact_peers(raw: &[u8]) -> Vec<PeerAddr> {
+    compact_peers_v4(raw).unwrap_or_else(|| compact_peers_v6(raw).unwrap_or_default())
+}
+
+fn compact_peers_v4(raw: &[u8]) -> Option<Vec<PeerAddr>> {
+    if raw.is_empty() || raw.len() % 6 != 0 {
+        return None;
+    }
+    Some(
+        raw.as_chunks::<6>()
+            .0
+            .iter()
+            .map(|c| PeerAddr {
+                ip: IpAddr::V4(std::net::Ipv4Addr::new(c[0], c[1], c[2], c[3])),
+                port: u16::from_be_bytes([c[4], c[5]]),
+            })
+            .collect(),
+    )
+}
+
+fn compact_peers_v6(raw: &[u8]) -> Option<Vec<PeerAddr>> {
+    if raw.is_empty() || raw.len() % 18 != 0 {
+        return None;
+    }
+    Some(
+        raw.as_chunks::<18>()
+            .0
+            .iter()
+            .map(|c| PeerAddr {
+                ip: IpAddr::V6(std::net::Ipv6Addr::from([
+                    c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10], c[11],
+                    c[12], c[13], c[14], c[15],
+                ])),
+                port: u16::from_be_bytes([c[16], c[17]]),
+            })
+            .collect(),
+    )
+}
+
+#[must_use]
+pub fn encode_ut_pex(st: &PexState) -> Vec<u8> {
+    let mut outer = BTreeMap::new();
+    if !st.added.is_empty() {
+        outer.insert(b"added".to_vec(), BValue::Bytes(st.added.clone()));
+    }
+    if !st.added_f.is_empty() {
+        outer.insert(b"added.f".to_vec(), BValue::Bytes(st.added_f.clone()));
+    }
+    if !st.dropped.is_empty() {
+        outer.insert(b"dropped".to_vec(), BValue::Bytes(st.dropped.clone()));
+    }
+    if !st.added6.is_empty() {
+        outer.insert(b"added6".to_vec(), BValue::Bytes(st.added6.clone()));
+    }
+    if !st.added6_f.is_empty() {
+        outer.insert(b"added6.f".to_vec(), BValue::Bytes(st.added6_f.clone()));
+    }
+    if !st.dropped6.is_empty() {
+        outer.insert(b"dropped6".to_vec(), BValue::Bytes(st.dropped6.clone()));
+    }
+    bencode::encode(&BValue::Dict(outer))
+}
+
+#[must_use]
+pub fn parse_ut_pex(payload: &[u8]) -> Option<PexState> {
+    if payload.is_empty() {
+        return Some(PexState::default());
+    }
+    let v = bencode::decode_all(payload).ok()?;
+    let g = |k: &[u8]| {
+        let key = std::str::from_utf8(k).unwrap_or("");
+        v.get(key)
+            .and_then(BValue::as_bytes)
+            .map(|b| b.to_vec())
+            .unwrap_or_default()
+    };
+    Some(PexState {
+        added: g(b"added"),
+        added_f: g(b"added.f"),
+        dropped: g(b"dropped"),
+        added6: g(b"added6"),
+        added6_f: g(b"added6.f"),
+        dropped6: g(b"dropped6"),
+    })
+}
+
+pub fn compact_peer_bytes(ip: IpAddr, port: u16) -> Vec<u8> {
+    match ip {
+        IpAddr::V4(v4) => {
+            let o = v4.octets();
+            let be = port.to_be_bytes();
+            vec![o[0], o[1], o[2], o[3], be[0], be[1]]
+        }
+        IpAddr::V6(v6) => {
+            let mut out = Vec::with_capacity(18);
+            out.extend_from_slice(&v6.octets());
+            out.extend_from_slice(&port.to_be_bytes());
+            out
+        }
+    }
+}
+
+#[allow(dead_code)]
+pub fn compact_node_bytes(ip: IpAddr, port: u16, node_id: &[u8; 20]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(26);
+    out.extend_from_slice(node_id);
+    out.extend_from_slice(&compact_peer_bytes(ip, port));
+    out
+}
+
+#[must_use]
+pub fn allowed_fast_set(ip: IpAddr, infohash: &[u8; 20], num_pieces: u32, k: u32) -> Vec<u32> {
+    let v4 = match ip {
+        IpAddr::V4(v4) => v4,
+        IpAddr::V6(_) => return Vec::new(),
+    };
+    let o = v4.octets();
+    let x = u32::from_be_bytes([o[0], o[1], o[2], o[3]]) & 0xFFFFFF00;
+    let sz = num_pieces.max(1);
+    let cap = k.min(sz);
+    let mut out: Vec<u32> = Vec::new();
+    let mut buf: Vec<u8> = Vec::with_capacity(24);
+    buf.extend_from_slice(&x.to_be_bytes());
+    buf.extend_from_slice(infohash);
+    while out.len() < cap as usize {
+        let mut h = Sha1::new();
+        h.update(&buf);
+        let digest = h.finalize();
+        buf = digest.to_vec();
+        for chunk in digest.as_chunks::<4>().0 {
+            if out.len() >= cap as usize {
+                break;
+            }
+            let y = u32::from_be_bytes(*chunk);
+            let idx = y % sz;
+            if !out.contains(&idx) {
+                out.push(idx);
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -384,8 +650,9 @@ mod tests {
 
     #[test]
     fn reserved_bits_ext_metadata() {
-        assert_eq!(reserved_bits(true), [0, 0, 0, 0, 0, 0x10, 0, 0]);
-        assert_eq!(reserved_bits(false), [0u8; 8]);
+        assert_eq!(reserved_bits(true, false), [0, 0, 0, 0, 0, 0x10, 0, 0]);
+        assert_eq!(reserved_bits(true, true), [0, 0, 0, 0, 0, 0x10, 0, 0x04]);
+        assert_eq!(reserved_bits(false, false), [0u8; 8]);
     }
 
     #[test]
@@ -545,11 +812,12 @@ mod tests {
                 &ih,
                 &[4u8; 20],
                 true,
+                false,
                 DEFAULT_HANDSHAKE_TIMEOUT_SECS,
             )
             .await
         });
-        mock_peer_handshake(&mut b, reserved_bits(true), ih, server_pid)
+        mock_peer_handshake(&mut b, reserved_bits(true, false), ih, server_pid)
             .await
             .unwrap();
         let ok = tokio::time::timeout(DUR5, handle)
@@ -557,7 +825,11 @@ mod tests {
             .expect("握手应在超时保护内完成")
             .unwrap()
             .unwrap();
-        assert_eq!(ok.reserved, reserved_bits(true), "对端 reserved 原样回传");
+        assert_eq!(
+            ok.reserved,
+            reserved_bits(true, false),
+            "对端 reserved 原样回传"
+        );
         assert_eq!(ok.peer_id, server_pid, "对端 peer id 原样回传");
     }
 
@@ -570,11 +842,12 @@ mod tests {
                 &[5u8; 20],
                 &[6u8; 20],
                 true,
+                false,
                 DEFAULT_HANDSHAKE_TIMEOUT_SECS,
             )
             .await
         });
-        mock_peer_handshake(&mut b, reserved_bits(true), [7u8; 20], [8u8; 20])
+        mock_peer_handshake(&mut b, reserved_bits(true, false), [7u8; 20], [8u8; 20])
             .await
             .unwrap();
         let res = tokio::time::timeout(DUR5, handle).await.unwrap().unwrap();
@@ -593,6 +866,7 @@ mod tests {
                 &mut a,
                 &[1u8; 20],
                 &[2u8; 20],
+                false,
                 false,
                 DEFAULT_HANDSHAKE_TIMEOUT_SECS,
             )
@@ -623,6 +897,7 @@ mod tests {
                 &[1u8; 20],
                 &[2u8; 20],
                 false,
+                false,
                 DEFAULT_HANDSHAKE_TIMEOUT_SECS,
             )
             .await
@@ -648,6 +923,7 @@ mod tests {
             &[1u8; 20],
             &[2u8; 20],
             false,
+            false,
             DEFAULT_HANDSHAKE_TIMEOUT_SECS,
         )
         .await;
@@ -664,6 +940,7 @@ mod tests {
             &mut a,
             &[1u8; 20],
             &[2u8; 20],
+            false,
             false,
             DEFAULT_HANDSHAKE_TIMEOUT_SECS
         )
@@ -738,28 +1015,140 @@ mod tests {
     }
 
     #[test]
-    fn ext_handshake_round_trip() {
-        let payload = ext_handshake_payload(2, 54321);
+    fn ext_handshake_round_trip_full_fields() {
+        let mut em = BTreeMap::new();
+        em.insert("ut_metadata", 1u8);
+        em.insert("ut_pex", 2u8);
+        let payload = ext_handshake_payload(&em, 51413, 5, Some(54321));
+        let eh = parse_ext_handshake(&payload).expect("完整字段握手可解析");
+        assert_eq!(eh.ut_metadata, Some(1));
+        assert_eq!(eh.ut_pex, Some(2));
+        assert_eq!(eh.p, Some(51413));
+        assert_eq!(eh.reqq, Some(5));
+        assert_eq!(eh.metadata_size, Some(54321));
+        assert_eq!(eh.v.as_deref(), Some("ezr 2.0"));
         assert_eq!(
-            payload,
-            b"d1:md11:ut_metadatai2ee13:metadata_sizei54321ee".as_slice(),
-            "BEP 10 最小子集线格式金样"
+            eh.m.get("ut_metadata"),
+            Some(&1),
+            "per-peer m 映射含 ut_metadata"
         );
-        assert_eq!(
-            parse_ext_handshake(&payload),
-            Some(ExtHandshake {
-                ut_metadata: Some(2),
-                metadata_size: Some(54321),
-                v: None,
-            })
+        assert_eq!(eh.m.get("ut_pex"), Some(&2), "per-peer m 映射含 ut_pex");
+        assert!(
+            std::str::from_utf8(&payload).unwrap().contains("4:reqqi5e"),
+            "reqq 线格式含 reqq=5"
         );
+        let mut em2 = BTreeMap::new();
+        em2.insert("ut_metadata", 1u8);
+        let p2 = ext_handshake_payload(&em2, 0, 250, None);
+        let eh2 = parse_ext_handshake(&p2).expect("无 metadata_size 容忍");
+        assert_eq!(eh2.metadata_size, None);
+        assert_eq!(eh2.v.as_deref(), Some("ezr 2.0"));
+    }
+
+    #[test]
+    fn ext_handshake_unknown_ext_names_preserved() {
+        let mut m = BTreeMap::new();
+        let mut md = BTreeMap::new();
+        md.insert(b"ut_metadata".to_vec(), BValue::Int(3));
+        md.insert(b"ut_pex".to_vec(), BValue::Int(4));
+        md.insert(b"ut_holepunch".to_vec(), BValue::Int(9));
+        m.insert(b"m".to_vec(), BValue::Dict(md));
+        let payload = bencode::encode(&BValue::Dict(m));
+        let eh = parse_ext_handshake(&payload).expect("未知扩展名保留在 m 映射");
+        assert_eq!(eh.m.get("ut_holepunch"), Some(&9));
+        assert_eq!(eh.ut_pex, Some(4));
+    }
+
+    #[test]
+    fn ut_pex_round_trip_and_flags() {
+        let st = PexState {
+            added: compact_peer_bytes(
+                std::net::IpAddr::V4(std::net::Ipv4Addr::new(127, 0, 0, 1)),
+                6881,
+            ),
+            added_f: vec![0x02],
+            dropped: compact_peer_bytes(
+                std::net::IpAddr::V4(std::net::Ipv4Addr::new(10, 0, 0, 2)),
+                5000,
+            ),
+            added6: compact_peer_bytes(std::net::IpAddr::V6("fe80::1".parse().unwrap()), 7000),
+            dropped6: Vec::new(),
+            added6_f: Vec::new(),
+        };
+        let enc = encode_ut_pex(&st);
+        let back = parse_ut_pex(&enc).expect("ut_pex 往返");
+        assert_eq!(back.added, st.added);
+        assert_eq!(back.added_f, vec![0x02]);
+        assert_eq!(back.dropped, st.dropped);
+        assert_eq!(back.added6, st.added6);
+        assert_eq!(back.dropped6, Vec::<u8>::new());
+        let added = back.added_peers();
+        assert_eq!(added.len(), 1);
+        assert_eq!(added[0].port, 6881);
+        assert_eq!(added[0].ip.to_string(), "127.0.0.1");
+        assert_eq!(back.flags_of(0), 0x02, "added.f 旗标随索引取");
+        assert_eq!(back.flags_of(1), 0x00, "缺旗标位宽容为 0");
+        let d6 = back.dropped6_peers();
+        assert!(d6.is_empty());
+        let a6 = back.added6_peers();
+        assert_eq!(a6.len(), 1);
+        assert_eq!(a6[0].ip.to_string(), "fe80::1");
+        assert_eq!(a6[0].port, 7000);
+    }
+
+    #[test]
+    fn ut_pex_empty_state_encodes_minimal() {
+        let enc = encode_ut_pex(&PexState::default());
+        let back = parse_ut_pex(&enc).expect("空态可解析");
+        assert_eq!(back, PexState::default());
+        assert!(back.added_peers().is_empty());
+    }
+
+    #[test]
+    fn ut_pex_parse_tolerates_garbage_and_partial() {
+        assert!(parse_ut_pex(b"").is_some(), "空载荷 = 全空态（宽容）");
+        let mut m = BTreeMap::new();
+        m.insert(b"added".to_vec(), BValue::Bytes(vec![1, 2, 3]));
+        let enc = bencode::encode(&BValue::Dict(m));
+        let back = parse_ut_pex(&enc).expect("长度非 6 倍数容忍");
+        assert!(back.added_peers().is_empty(), "非法长度解析为空");
+    }
+
+    #[test]
+    fn allowed_fast_algorithm_known_vector() {
+        let ih = [
+            0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
+            0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
+        ];
+        let ip = std::net::IpAddr::V4(std::net::Ipv4Addr::new(80, 4, 4, 200));
+        let set = allowed_fast_set(ip, &ih, 1313, 7);
         assert_eq!(
-            parse_ext_handshake(&ext_handshake_payload(1, 484)),
-            Some(ExtHandshake {
-                ut_metadata: Some(1),
-                metadata_size: Some(484),
-                v: None,
-            })
+            set,
+            vec![1059, 431, 808, 1217, 287, 376, 1188],
+            "BEP 6 附录金样（ip=80.4.4.200 k=7 sz=1313）"
+        );
+        let set9 = allowed_fast_set(ip, &ih, 1313, 9);
+        assert_eq!(
+            set9,
+            vec![1059, 431, 808, 1217, 287, 376, 1188, 353, 508],
+            "BEP 6 附录金样 k=9 组前缀恒等"
+        );
+    }
+
+    #[test]
+    fn allowed_fast_dedup_and_cap_and_ipv6_empty() {
+        let ih = [0u8; 20];
+        let ip = std::net::IpAddr::V4(std::net::Ipv4Addr::new(10, 0, 0, 1));
+        let set = allowed_fast_set(ip, &ih, 5, 10);
+        assert!(set.len() <= 5, "k 超过 piece 数时封顶");
+        let mut sorted = set.clone();
+        sorted.sort();
+        sorted.dedup();
+        assert_eq!(set.len(), sorted.len(), "allowed fast 集无重复");
+        let v6 = std::net::IpAddr::V6("2001:db8::1".parse().unwrap());
+        assert!(
+            allowed_fast_set(v6, &ih, 100, 10).is_empty(),
+            "IPv6 对端不发送"
         );
     }
 

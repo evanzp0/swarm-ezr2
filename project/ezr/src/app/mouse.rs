@@ -31,6 +31,10 @@ impl App {
             self.on_mouse_trackers(m);
             return;
         }
+        if self.meta_open {
+            self.on_mouse_meta(m);
+            return;
+        }
         if self.err_open {
             self.on_mouse_err(m);
             return;
@@ -221,6 +225,48 @@ impl App {
                     }
                 }
                 self.sb_release();
+            }
+            _ => {}
+        }
+    }
+
+    fn on_mouse_meta(&mut self, m: MouseEvent) {
+        match m.kind {
+            MouseEventKind::Down(MouseButton::Left) => {
+                self.footer_press = None;
+                if pointer_in(&self.popup_close_rect, m.column, m.row) {
+                    self.x_press = true;
+                    return;
+                }
+                if pointer_in(&self.meta_btn_rect, m.column, m.row) {
+                    self.close_magnet_meta();
+                    return;
+                }
+                if pointer_in(&self.meta_area, m.column, m.row) {
+                    if let Some(r) = self.meta_area {
+                        self.meta_drag =
+                            Some((m.column.saturating_sub(r.x), m.row.saturating_sub(r.y)));
+                    }
+                }
+            }
+            MouseEventKind::Drag(MouseButton::Left) => {
+                if self.x_press {
+                    self.x_press = pointer_in(&self.popup_close_rect, m.column, m.row);
+                    return;
+                }
+                if let Some((dx, dy)) = self.meta_drag {
+                    self.meta_pos = Some((m.column.saturating_sub(dx), m.row.saturating_sub(dy)));
+                }
+            }
+            MouseEventKind::Up(MouseButton::Left) => {
+                self.meta_drag = None;
+                if self.x_press {
+                    let hit = pointer_in(&self.popup_close_rect, m.column, m.row);
+                    self.x_press = false;
+                    if hit {
+                        self.close_magnet_meta();
+                    }
+                }
             }
             _ => {}
         }

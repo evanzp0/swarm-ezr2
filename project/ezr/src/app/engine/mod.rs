@@ -160,6 +160,7 @@ impl App {
     }
 
     pub async fn shutdown(&mut self) {
+        self.close_magnet_meta();
         let downloading: Vec<u32> = self
             .tasks
             .iter()

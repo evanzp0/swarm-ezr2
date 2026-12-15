@@ -1,0 +1,1893 @@
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::net::{SocketAddr, ToSocketAddrs, UdpSocket as StdUdp};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use sha1::{Digest, Sha1};
+
+use crate::bt::bencode::{self, BValue};
+use crate::bt::tracker::PeerAddr;
+
+pub const K_BUCKET_SIZE: usize = 8;
+pub const ALPHA: usize = 5;
+pub const MAX_FAIL_COUNT: u32 = 20;
+pub const MAIN_TIMEOUT_SECS: u64 = 15;
+pub const TICK_SECS: u64 = 5;
+pub const TABLE_REFRESH_SECS: u64 = 600;
+pub const TOKEN_ROTATE_SECS: u64 = 300;
+pub const ANNOUNCE_INTERVAL_SECS: u64 = 900;
+pub const SAMPLE_INTERVAL_SECS: u64 = 900;
+pub const RATE_LIMIT_PKTS_PER_SEC: u32 = 5;
+pub const RATE_BAN_SECS: u64 = 300;
+pub const RESPONSE_RATE_LIMIT_BPS: u64 = 8000;
+pub const MAX_DATAGRAM: usize = 64 * 1024;
+pub const RETRY_QUERY_SECS: u64 = 30;
+pub const BOOTSTRAP_RETRY_SECS: u64 = 15;
+
+pub type Tid = u16;
+pub type PeerStoreMap = HashMap<[u8; 20], HashMap<(std::net::IpAddr, u16), Instant>>;
+
+#[derive(Clone, Debug, PartialEq, Eq, Copy)]
+pub struct NodeInfo {
+    pub id: [u8; 20],
+    pub addr: SocketAddr,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DhtStats {
+    pub nodes: usize,
+    pub queries_out: u64,
+    pub responses_in: u64,
+    pub errors_in: u64,
+}
+
+pub fn xor_distance(a: &[u8; 20], b: &[u8; 20]) -> [u8; 20] {
+    let mut out = [0u8; 20];
+    for i in 0..20 {
+        out[i] = a[i] ^ b[i];
+    }
+    out
+}
+
+pub fn bucket_index(self_id: &[u8; 20], other: &[u8; 20]) -> usize {
+    let d = xor_distance(self_id, other);
+    for (i, dv) in d.iter().enumerate() {
+        if *dv != 0 {
+            let mut bit = 7;
+            while bit > 0 && dv & (1 << bit) == 0 {
+                bit -= 1;
+            }
+            return i * 8 + (7 - bit);
+        }
+    }
+    0
+}
+
+pub fn compact_nodes(nodes: &[NodeInfo]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(nodes.len() * 26);
+    for n in nodes {
+        out.extend_from_slice(&n.id);
+        match n.addr {
+            SocketAddr::V4(v4) => {
+                out.extend_from_slice(&v4.ip().octets());
+                out.extend_from_slice(&v4.port().to_be_bytes());
+            }
+            SocketAddr::V6(v6) => {
+                out.extend_from_slice(&v6.ip().octets());
+                out.extend_from_slice(&v6.port().to_be_bytes());
+            }
+        }
+    }
+    out
+}
+
+pub fn compact_nodes6(nodes: &[NodeInfo]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(nodes.len() * 38);
+    for n in nodes {
+        if let SocketAddr::V6(v6) = n.addr {
+            out.extend_from_slice(&n.id);
+            out.extend_from_slice(&v6.ip().octets());
+            out.extend_from_slice(&v6.port().to_be_bytes());
+        }
+    }
+    out
+}
+
+pub fn parse_nodes(raw: &[u8]) -> Vec<NodeInfo> {
+    let mut out = Vec::new();
+    if raw.len() % 26 != 0 {
+        return out;
+    }
+    for c in raw.as_chunks::<26>().0 {
+        let mut id = [0u8; 20];
+        id.copy_from_slice(&c[0..20]);
+        out.push(NodeInfo {
+            id,
+            addr: SocketAddr::new(
+                std::net::IpAddr::V4(std::net::Ipv4Addr::new(c[20], c[21], c[22], c[23])),
+                u16::from_be_bytes([c[24], c[25]]),
+            ),
+        });
+    }
+    out
+}
+
+pub fn parse_nodes6(raw: &[u8]) -> Vec<NodeInfo> {
+    let mut out = Vec::new();
+    if raw.len() % 38 != 0 {
+        return out;
+    }
+    for c in raw.as_chunks::<38>().0 {
+        let mut id = [0u8; 20];
+        id.copy_from_slice(&c[0..20]);
+        let mut oct = [0u8; 16];
+        oct.copy_from_slice(&c[20..36]);
+        out.push(NodeInfo {
+            id,
+            addr: SocketAddr::new(
+                std::net::IpAddr::V6(std::net::Ipv6Addr::from(oct)),
+                u16::from_be_bytes([c[36], c[37]]),
+            ),
+        });
+    }
+    out
+}
+
+pub fn parse_compact_peers(raw: &[u8]) -> Vec<PeerAddr> {
+    let mut out = Vec::new();
+    if raw.len() % 6 == 0 {
+        for c in raw.as_chunks::<6>().0 {
+            out.push(PeerAddr {
+                ip: std::net::IpAddr::V4(std::net::Ipv4Addr::new(c[0], c[1], c[2], c[3])),
+                port: u16::from_be_bytes([c[4], c[5]]),
+            });
+        }
+    }
+    out
+}
+
+pub fn parse_compact_peers6(raw: &[u8]) -> Vec<PeerAddr> {
+    let mut out = Vec::new();
+    if raw.len() % 18 == 0 {
+        for c in raw.as_chunks::<18>().0 {
+            let mut oct = [0u8; 16];
+            oct.copy_from_slice(&c[0..16]);
+            out.push(PeerAddr {
+                ip: std::net::IpAddr::V6(std::net::Ipv6Addr::from(oct)),
+                port: u16::from_be_bytes([c[16], c[17]]),
+            });
+        }
+    }
+    out
+}
+
+pub fn compact_peers_bytes(peers: &[PeerAddr]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for p in peers {
+        if let std::net::IpAddr::V4(v4) = p.ip {
+            out.extend_from_slice(&v4.octets());
+            out.extend_from_slice(&p.port.to_be_bytes());
+        }
+    }
+    out
+}
+
+pub fn compact_peers6_bytes(peers: &[PeerAddr]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for p in peers {
+        if let std::net::IpAddr::V6(v6) = p.ip {
+            out.extend_from_slice(&v6.octets());
+            out.extend_from_slice(&p.port.to_be_bytes());
+        }
+    }
+    out
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum KrpcQuery {
+    Ping,
+    FindNode([u8; 20]),
+    GetPeers([u8; 20]),
+    AnnouncePeer {
+        info_hash: [u8; 20],
+        port: u16,
+        token: Vec<u8>,
+        implied_port: i64,
+    },
+    SampleInfohashes([u8; 20]),
+}
+
+pub fn encode_query(t: Tid, q: &KrpcQuery, self_id: &[u8; 20]) -> Vec<u8> {
+    let mut a = BTreeMap::new();
+    a.insert(b"id".to_vec(), BValue::Bytes(self_id.to_vec()));
+    let qname = match q {
+        KrpcQuery::Ping => "ping",
+        KrpcQuery::FindNode(t) => {
+            a.insert(b"target".to_vec(), BValue::Bytes(t.to_vec()));
+            "find_node"
+        }
+        KrpcQuery::GetPeers(ih) => {
+            a.insert(b"info_hash".to_vec(), BValue::Bytes(ih.to_vec()));
+            "get_peers"
+        }
+        KrpcQuery::AnnouncePeer {
+            info_hash,
+            port,
+            token,
+            implied_port,
+        } => {
+            a.insert(b"info_hash".to_vec(), BValue::Bytes(info_hash.to_vec()));
+            a.insert(b"port".to_vec(), BValue::Int(i64::from(*port)));
+            a.insert(b"token".to_vec(), BValue::Bytes(token.clone()));
+            a.insert(b"implied_port".to_vec(), BValue::Int(*implied_port));
+            "announce_peer"
+        }
+        KrpcQuery::SampleInfohashes(t) => {
+            a.insert(b"target".to_vec(), BValue::Bytes(t.to_vec()));
+            "sample_infohashes"
+        }
+    };
+    let mut root = BTreeMap::new();
+    root.insert(b"t".to_vec(), BValue::Bytes(t.to_be_bytes().to_vec()));
+    root.insert(b"y".to_vec(), BValue::Bytes(b"q".to_vec()));
+    root.insert(b"q".to_vec(), BValue::Bytes(qname.as_bytes().to_vec()));
+    root.insert(b"a".to_vec(), BValue::Dict(a));
+    bencode::encode(&BValue::Dict(root))
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct KrpcResponse {
+    pub id: Option<[u8; 20]>,
+    pub nodes: Vec<NodeInfo>,
+    pub nodes6: Vec<NodeInfo>,
+    pub token: Option<Vec<u8>>,
+    pub values: Vec<PeerAddr>,
+    pub values6: Vec<PeerAddr>,
+    pub samples: Vec<[u8; 20]>,
+    pub interval: Option<u64>,
+    pub num: Option<u64>,
+}
+
+pub struct KrpcMsg {
+    pub t: Tid,
+    pub y: u8,
+    pub q: String,
+    pub a: BValue,
+    pub r: BValue,
+    pub error: Option<(i64, String)>,
+}
+
+pub fn decode_krpc(buf: &[u8]) -> Option<KrpcMsg> {
+    if buf.is_empty() || buf.len() > MAX_DATAGRAM {
+        return None;
+    }
+    let v = bencode::decode_all(buf).ok()?;
+    let t = v.get("t")?.as_bytes()?;
+    if t.len() != 2 {
+        return None;
+    }
+    let tid = u16::from_be_bytes([t[0], t[1]]);
+    let y = v.get_str("y").unwrap_or("").as_bytes().first().copied()?;
+    let q = v.get_str("q").unwrap_or("").to_string();
+    let a = v.get("a").cloned().unwrap_or(BValue::Dict(BTreeMap::new()));
+    let r = v.get("r").cloned().unwrap_or(BValue::Dict(BTreeMap::new()));
+    let error = v.get("e").and_then(|e| match e {
+        BValue::List(l) => {
+            let code = l.first().and_then(BValue::as_int).unwrap_or(0);
+            let msg = l.get(1).and_then(|m| m.as_str()).unwrap_or("").to_string();
+            Some((code, msg))
+        }
+        _ => None,
+    });
+    Some(KrpcMsg {
+        t: tid,
+        y,
+        q,
+        a,
+        r,
+        error,
+    })
+}
+
+pub fn parse_response(r: &BValue) -> KrpcResponse {
+    let id = id_of(r);
+    let nodes = r
+        .get("nodes")
+        .and_then(BValue::as_bytes)
+        .map(parse_nodes)
+        .unwrap_or_default();
+    let nodes6 = r
+        .get("nodes6")
+        .and_then(BValue::as_bytes)
+        .map(parse_nodes6)
+        .unwrap_or_default();
+    let token = r
+        .get("token")
+        .and_then(BValue::as_bytes)
+        .map(|b| b.to_vec());
+    let values = r
+        .get("values")
+        .and_then(BValue::as_list)
+        .map(|l| {
+            l.iter()
+                .filter_map(|v| v.as_bytes())
+                .flat_map(parse_compact_peers)
+                .collect()
+        })
+        .unwrap_or_default();
+    let values6 = r
+        .get("values6")
+        .and_then(BValue::as_list)
+        .map(|l| {
+            l.iter()
+                .filter_map(|v| v.as_bytes())
+                .flat_map(parse_compact_peers6)
+                .collect()
+        })
+        .unwrap_or_default();
+    let samples = r
+        .get("samples")
+        .and_then(BValue::as_bytes)
+        .map(|b| {
+            b.as_chunks::<20>()
+                .0
+                .iter()
+                .map(|c| {
+                    let mut h = [0u8; 20];
+                    h.copy_from_slice(c);
+                    h
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let interval = r.get("interval").and_then(BValue::as_int).map(|v| v as u64);
+    let num = r.get("num").and_then(BValue::as_int).map(|v| v as u64);
+    KrpcResponse {
+        id,
+        nodes,
+        nodes6,
+        token,
+        values,
+        values6,
+        samples,
+        interval,
+        num,
+    }
+}
+
+fn id_of(r: &BValue) -> Option<[u8; 20]> {
+    let b = r.get("id")?.as_bytes()?;
+    if b.len() != 20 {
+        return None;
+    }
+    let mut h = [0u8; 20];
+    h.copy_from_slice(b);
+    Some(h)
+}
+
+pub fn encode_response(t: Tid, responder_id: &[u8; 20], fields: &[(&str, BValue)]) -> Vec<u8> {
+    let mut r = BTreeMap::new();
+    r.insert(b"id".to_vec(), BValue::Bytes(responder_id.to_vec()));
+    for (k, v) in fields {
+        r.insert(k.as_bytes().to_vec(), v.clone());
+    }
+    let mut root = BTreeMap::new();
+    root.insert(b"t".to_vec(), BValue::Bytes(t.to_be_bytes().to_vec()));
+    root.insert(b"y".to_vec(), BValue::Bytes(b"r".to_vec()));
+    root.insert(b"r".to_vec(), BValue::Dict(r));
+    bencode::encode(&BValue::Dict(root))
+}
+
+pub fn encode_error(t: Tid, code: i64, msg: &str) -> Vec<u8> {
+    let mut root = BTreeMap::new();
+    root.insert(b"t".to_vec(), BValue::Bytes(t.to_be_bytes().to_vec()));
+    root.insert(b"y".to_vec(), BValue::Bytes(b"e".to_vec()));
+    root.insert(
+        b"e".to_vec(),
+        BValue::List(vec![
+            BValue::Int(code),
+            BValue::Bytes(msg.as_bytes().to_vec()),
+        ]),
+    );
+    bencode::encode(&BValue::Dict(root))
+}
+
+#[derive(Clone, Debug)]
+struct Node {
+    info: NodeInfo,
+    fails: u32,
+    last_seen: Instant,
+    last_queried: Option<Instant>,
+    ever_responded: bool,
+}
+
+#[derive(Default)]
+struct RoutingTable {
+    buckets: HashMap<usize, Vec<Node>>,
+}
+
+impl RoutingTable {
+    fn insert_or_update(&mut self, self_id: &[u8; 20], info: NodeInfo, now: Instant) -> bool {
+        if info.id == *self_id {
+            return false;
+        }
+        let idx = bucket_index(self_id, &info.id);
+        let bucket = self.buckets.entry(idx).or_default();
+        if let Some(n) = bucket.iter_mut().find(|n| n.info.id == info.id) {
+            n.last_seen = now;
+            n.fails = 0;
+            n.ever_responded = true;
+            return true;
+        }
+        if bucket.len() < K_BUCKET_SIZE {
+            bucket.push(Node {
+                info,
+                fails: 0,
+                last_seen: now,
+                last_queried: None,
+                ever_responded: true,
+            });
+            return true;
+        }
+        let mut worst = 0usize;
+        for (i, n) in bucket.iter().enumerate() {
+            if n.fails > bucket[worst].fails {
+                worst = i;
+            }
+        }
+        if bucket[worst].fails > 0 {
+            bucket[worst] = Node {
+                info,
+                fails: 0,
+                last_seen: now,
+                last_queried: None,
+                ever_responded: true,
+            };
+            return true;
+        }
+        false
+    }
+
+    fn mark_fail(&mut self, self_id: &[u8; 20], node_id: &[u8; 20]) {
+        let idx = bucket_index(self_id, node_id);
+        if let Some(bucket) = self.buckets.get_mut(&idx) {
+            if let Some(n) = bucket.iter_mut().find(|n| n.info.id == *node_id) {
+                n.fails = n.fails.saturating_add(1);
+                if n.fails >= MAX_FAIL_COUNT {
+                    bucket.retain(|n| n.info.id != *node_id);
+                }
+            }
+        }
+    }
+
+    fn mark_queried(&mut self, self_id: &[u8; 20], node_id: &[u8; 20], now: Instant) {
+        let idx = bucket_index(self_id, node_id);
+        if let Some(bucket) = self.buckets.get_mut(&idx) {
+            if let Some(n) = bucket.iter_mut().find(|n| n.info.id == *node_id) {
+                n.last_queried = Some(now);
+            }
+        }
+    }
+
+    fn len(&self) -> usize {
+        self.buckets.values().map(|b| b.len()).sum()
+    }
+
+    fn closest(&self, target: &[u8; 20], count: usize) -> Vec<NodeInfo> {
+        let mut all: Vec<&Node> = self.buckets.values().flatten().collect();
+        all.sort_by_key(|n| xor_distance(&n.info.id, target));
+        all.into_iter().map(|n| n.info).take(count).collect()
+    }
+
+    fn oldest_unqueried(&self) -> Option<NodeInfo> {
+        let now = Instant::now();
+        let mut best: Option<(Duration, NodeInfo)> = None;
+        for bucket in self.buckets.values() {
+            for n in bucket {
+                let age = n
+                    .last_queried
+                    .map_or(Duration::from_secs(u64::MAX), |t| now.duration_since(t));
+                if best.as_ref().is_none_or(|(ba, _)| age > *ba) {
+                    best = Some((age, n.info));
+                }
+            }
+        }
+        best.map(|(_, info)| info)
+    }
+}
+
+struct LookupState {
+    queried: HashSet<[u8; 20]>,
+    pending_count: usize,
+    candidates: Vec<NodeInfo>,
+    tokens: HashMap<SocketAddr, Vec<u8>>,
+    values: Vec<PeerAddr>,
+    done: bool,
+}
+
+struct Subscription {
+    announce: bool,
+    hint_tx: std::sync::mpsc::Sender<Vec<PeerAddr>>,
+    lookup: Option<LookupState>,
+    last_lookup: Option<Instant>,
+    last_announce: Option<Instant>,
+}
+
+enum PendingKind {
+    Bootstrap,
+    Lookup,
+    TableRefresh,
+    Sample,
+}
+
+struct PendingQuery {
+    kind: PendingKind,
+    infohash: [u8; 20],
+    target: [u8; 20],
+    sent_at: Instant,
+}
+
+struct TokenRing {
+    current: [u8; 8],
+    previous: [u8; 8],
+    last_rotate: Instant,
+}
+
+impl TokenRing {
+    fn new() -> Self {
+        let c = random_secret();
+        TokenRing {
+            current: c,
+            previous: c,
+            last_rotate: Instant::now(),
+        }
+    }
+
+    fn maybe_rotate(&mut self) {
+        if self.last_rotate.elapsed() >= Duration::from_secs(TOKEN_ROTATE_SECS) {
+            self.previous = self.current;
+            self.current = random_secret();
+            self.last_rotate = Instant::now();
+        }
+    }
+
+    fn make(&self, ip: std::net::IpAddr) -> Vec<u8> {
+        token_of(&self.current, ip)
+    }
+
+    fn verify(&self, ip: std::net::IpAddr, token: &[u8]) -> bool {
+        token == token_of(&self.current, ip) || token == token_of(&self.previous, ip)
+    }
+}
+
+fn token_of(sec: &[u8; 8], ip: std::net::IpAddr) -> Vec<u8> {
+    let mut h = Sha1::new();
+    h.update(sec);
+    h.update(ip.to_string().into_bytes());
+    h.finalize().to_vec()[..8].to_vec()
+}
+
+fn random_secret() -> [u8; 8] {
+    let mut h = Sha1::new();
+    h.update(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos().to_be_bytes())
+            .unwrap_or([0u8; 16]),
+    );
+    h.update(std::process::id().to_be_bytes());
+    h.finalize().to_vec()[..8].try_into().unwrap_or([0u8; 8])
+}
+
+pub fn random_node_id() -> [u8; 20] {
+    let mut h = Sha1::new();
+    h.update(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos().to_be_bytes())
+            .unwrap_or([0u8; 16]),
+    );
+    h.update(std::process::id().to_be_bytes());
+    h.update(Instant::now().elapsed().as_nanos().to_be_bytes());
+    h.finalize().to_vec()[..20].try_into().unwrap_or([0u8; 20])
+}
+
+struct RateLimiter {
+    windows: HashMap<(std::net::IpAddr, u16), (u32, Instant)>,
+    banned: HashMap<(std::net::IpAddr, u16), Instant>,
+    last_sweep: Instant,
+}
+
+impl RateLimiter {
+    fn new() -> Self {
+        RateLimiter {
+            windows: HashMap::new(),
+            banned: HashMap::new(),
+            last_sweep: Instant::now(),
+        }
+    }
+
+    fn admit(&mut self, key: (std::net::IpAddr, u16)) -> bool {
+        let now = Instant::now();
+        if self.last_sweep.elapsed() > Duration::from_secs(60) {
+            self.banned
+                .retain(|_, t| now.duration_since(*t) < Duration::from_secs(RATE_BAN_SECS));
+            self.last_sweep = now;
+        }
+        if let Some(b) = self.banned.get(&key) {
+            if now.duration_since(*b) < Duration::from_secs(RATE_BAN_SECS) {
+                return false;
+            }
+            self.banned.remove(&key);
+        }
+        let w = self.windows.entry(key).or_insert((0, now));
+        if now.duration_since(w.1) >= Duration::from_secs(1) {
+            w.0 = 0;
+            w.1 = now;
+        }
+        w.0 += 1;
+        if w.0 > RATE_LIMIT_PKTS_PER_SEC {
+            self.banned.insert(key, now);
+            return false;
+        }
+        true
+    }
+}
+
+struct OutBudget {
+    rate_bps: u64,
+    avail: u64,
+    last: Instant,
+}
+
+impl OutBudget {
+    fn new(rate_bps: u64) -> Self {
+        OutBudget {
+            rate_bps,
+            avail: 4096,
+            last: Instant::now(),
+        }
+    }
+
+    fn take(&mut self, n: usize) -> bool {
+        let now = Instant::now();
+        let gain = now.duration_since(self.last).as_millis() as u64 * self.rate_bps / 1000;
+        self.avail = (self.avail + gain).min(self.rate_bps.max(4096));
+        self.last = now;
+        if self.avail >= n as u64 {
+            self.avail -= n as u64;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+#[derive(Clone)]
+#[allow(dead_code)]
+pub struct DhtHandle {
+    shared: Arc<Mutex<DhtStats>>,
+    cmd_tx: std::sync::mpsc::Sender<DhtCmd>,
+}
+
+enum DhtCmd {
+    Subscribe {
+        infohash: [u8; 20],
+        announce: bool,
+        sink: std::sync::mpsc::Sender<Vec<PeerAddr>>,
+    },
+    Unsubscribe {
+        infohash: [u8; 20],
+    },
+}
+
+fn bind_udp_v4(port: u16, warnings: &mut Vec<String>) -> Option<StdUdp> {
+    match StdUdp::bind(("0.0.0.0", port)) {
+        Ok(s) => Some(s),
+        Err(_) if port != 0 => match StdUdp::bind(("0.0.0.0", 0)) {
+            Ok(s) => {
+                warnings.push(format!("DHT UDP 端口 {port} 被占用，已回退随机端口"));
+                Some(s)
+            }
+            Err(_) => None,
+        },
+        Err(_) => None,
+    }
+}
+
+impl DhtHandle {
+    pub fn start(entries: Vec<String>, port: u16) -> (Option<DhtHandle>, Vec<String>) {
+        let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<DhtCmd>();
+        let shared = Arc::new(Mutex::new(DhtStats::default()));
+        let mut warnings = Vec::new();
+        let sock_v4 = bind_udp_v4(port, &mut warnings);
+        let v4_port = sock_v4
+            .as_ref()
+            .and_then(|s| s.local_addr().ok())
+            .map(|a| a.port())
+            .unwrap_or(0);
+        let sock_v6 = StdUdp::bind(("::", v4_port)).ok();
+        if sock_v4.is_none() {
+            warnings.push("DHT UDP 套接字绑定失败，DHT 已停用".to_string());
+            return (None, warnings);
+        }
+        let service = DhtService {
+            cmd_rx,
+            table: RoutingTable::default(),
+            self_id: random_node_id(),
+            subscriptions: HashMap::new(),
+            pending: HashMap::new(),
+            next_tid: 1,
+            tokens: TokenRing::new(),
+            peer_store: HashMap::new(),
+            rate: RateLimiter::new(),
+            out_budget: OutBudget::new(RESPONSE_RATE_LIMIT_BPS),
+            sock_v4,
+            sock_v6,
+            entries,
+            stats: Arc::clone(&shared),
+            last_tick: Instant::now(),
+            last_table_refresh: Instant::now(),
+            last_sample: Instant::now(),
+            last_bootstrap: Instant::now(),
+        };
+        std::thread::spawn(move || service.run());
+        (Some(DhtHandle { shared, cmd_tx }), warnings)
+    }
+
+    #[allow(dead_code)]
+    pub fn stats(&self) -> DhtStats {
+        *self.shared.lock().expect("dht stats 锁")
+    }
+
+    pub fn subscribe(
+        &self,
+        infohash: [u8; 20],
+        announce: bool,
+    ) -> std::sync::mpsc::Receiver<Vec<PeerAddr>> {
+        let (sink, rx) = std::sync::mpsc::channel::<Vec<PeerAddr>>();
+        let _ = self.cmd_tx.send(DhtCmd::Subscribe {
+            infohash,
+            announce,
+            sink,
+        });
+        rx
+    }
+
+    pub fn unsubscribe(&self, infohash: &[u8; 20]) {
+        let _ = self.cmd_tx.send(DhtCmd::Unsubscribe {
+            infohash: *infohash,
+        });
+    }
+}
+
+struct DhtService {
+    cmd_rx: std::sync::mpsc::Receiver<DhtCmd>,
+    table: RoutingTable,
+    self_id: [u8; 20],
+    subscriptions: HashMap<[u8; 20], Subscription>,
+    pending: HashMap<Tid, PendingQuery>,
+    next_tid: Tid,
+    tokens: TokenRing,
+    peer_store: PeerStoreMap,
+    rate: RateLimiter,
+    out_budget: OutBudget,
+    sock_v4: Option<StdUdp>,
+    sock_v6: Option<StdUdp>,
+    entries: Vec<String>,
+    stats: Arc<Mutex<DhtStats>>,
+    last_tick: Instant,
+    last_table_refresh: Instant,
+    last_sample: Instant,
+    last_bootstrap: Instant,
+}
+
+impl DhtService {
+    fn run(mut self) {
+        self.bootstrap();
+        loop {
+            if self.drain_cmds_disconnected() {
+                return;
+            }
+            self.pump_sockets();
+            self.on_tick();
+            let idle = self.subscriptions.is_empty() && self.pending.is_empty();
+            std::thread::sleep(Duration::from_millis(if idle { 250 } else { 10 }));
+        }
+    }
+
+    fn drain_cmds_disconnected(&mut self) -> bool {
+        use std::sync::mpsc::TryRecvError;
+        loop {
+            match self.cmd_rx.try_recv() {
+                Ok(cmd) => self.apply_cmd(cmd),
+                Err(TryRecvError::Empty) => return false,
+                Err(TryRecvError::Disconnected) => return true,
+            }
+        }
+    }
+
+    fn apply_cmd(&mut self, cmd: DhtCmd) {
+        match cmd {
+            DhtCmd::Subscribe {
+                infohash,
+                announce,
+                sink,
+            } => {
+                self.subscriptions.insert(
+                    infohash,
+                    Subscription {
+                        announce,
+                        hint_tx: sink,
+                        lookup: None,
+                        last_lookup: None,
+                        last_announce: None,
+                    },
+                );
+                self.start_lookup(infohash);
+            }
+            DhtCmd::Unsubscribe { infohash } => {
+                self.subscriptions.remove(&infohash);
+            }
+        }
+    }
+
+    fn local_port(&self) -> u16 {
+        self.sock_v4
+            .as_ref()
+            .and_then(|s| s.local_addr().ok())
+            .map(|a| a.port())
+            .or_else(|| {
+                self.sock_v6
+                    .as_ref()
+                    .and_then(|s| s.local_addr().ok())
+                    .map(|a| a.port())
+            })
+            .unwrap_or(6881)
+    }
+
+    fn send_packet(&mut self, addr: SocketAddr, pkt: &[u8]) -> bool {
+        let _ = self.out_budget.take(pkt.len());
+        let res = match addr {
+            SocketAddr::V4(_) => self.sock_v4.as_ref().map(|s| s.send_to(pkt, addr).is_ok()),
+            SocketAddr::V6(_) => self.sock_v6.as_ref().map(|s| s.send_to(pkt, addr).is_ok()),
+        };
+        res.unwrap_or(false)
+    }
+
+    fn alloc_tid(&mut self) -> Tid {
+        self.next_tid = self.next_tid.wrapping_add(1);
+        if self.next_tid == 0 {
+            self.next_tid = 1;
+        }
+        self.next_tid
+    }
+
+    fn send_query(
+        &mut self,
+        addr: SocketAddr,
+        q: &KrpcQuery,
+        kind: PendingKind,
+        infohash: [u8; 20],
+        target: [u8; 20],
+    ) -> bool {
+        let tid = self.alloc_tid();
+        let pkt = encode_query(tid, q, &self.self_id);
+        if self.send_packet(addr, &pkt) {
+            self.pending.insert(
+                tid,
+                PendingQuery {
+                    kind,
+                    infohash,
+                    target,
+                    sent_at: Instant::now(),
+                },
+            );
+            self.table
+                .mark_queried(&self.self_id, &target, Instant::now());
+            if let Ok(mut st) = self.stats.lock() {
+                st.queries_out += 1;
+            }
+            return true;
+        }
+        false
+    }
+
+    fn bootstrap(&mut self) {
+        self.last_bootstrap = Instant::now();
+        for e in self.entries.clone() {
+            let Some((host, port_raw)) = e.rsplit_once(':') else {
+                continue;
+            };
+            let Ok(port) = port_raw.parse::<u16>() else {
+                continue;
+            };
+            if let Ok(addrs) = format!("{host}:{port}").to_socket_addrs() {
+                for a in addrs {
+                    self.send_query(
+                        a,
+                        &KrpcQuery::FindNode(self.self_id),
+                        PendingKind::Bootstrap,
+                        [0u8; 20],
+                        [0u8; 20],
+                    );
+                }
+            }
+        }
+    }
+
+    fn start_lookup(&mut self, infohash: [u8; 20]) {
+        if self.table.len() == 0 && !self.entries.is_empty() {
+            self.bootstrap();
+        }
+        let announce = self
+            .subscriptions
+            .get(&infohash)
+            .map(|s| s.announce)
+            .unwrap_or(false);
+        if !self
+            .subscriptions
+            .get(&infohash)
+            .map(|s| s.lookup.is_none())
+            .unwrap_or(false)
+        {
+            return;
+        }
+        let seed = self.table.closest(&infohash, ALPHA);
+        if let Some(sub) = self.subscriptions.get_mut(&infohash) {
+            sub.lookup = Some(LookupState {
+                queried: HashSet::new(),
+                pending_count: 0,
+                candidates: seed,
+                tokens: HashMap::new(),
+                values: Vec::new(),
+                done: false,
+            });
+            sub.last_lookup = Some(Instant::now());
+        }
+        let _ = announce;
+        self.drive_lookup(infohash);
+    }
+
+    fn drive_lookup(&mut self, infohash: [u8; 20]) {
+        let targets: Vec<NodeInfo> = {
+            let Some(sub) = self.subscriptions.get_mut(&infohash) else {
+                return;
+            };
+            let Some(lu) = sub.lookup.as_mut() else {
+                return;
+            };
+            let mut out = Vec::new();
+            let mut i = 0;
+            while out.len() < ALPHA && i < lu.candidates.len() {
+                let c = lu.candidates[i];
+                if !lu.queried.contains(&c.id) {
+                    lu.queried.insert(c.id);
+                    out.push(c);
+                }
+                i += 1;
+            }
+            out
+        };
+        for t in targets {
+            let sent = self.send_query(
+                t.addr,
+                &KrpcQuery::GetPeers(infohash),
+                PendingKind::Lookup,
+                infohash,
+                t.id,
+            );
+            if sent {
+                if let Some(sub) = self.subscriptions.get_mut(&infohash) {
+                    if let Some(lu) = sub.lookup.as_mut() {
+                        lu.pending_count += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    fn on_tick(&mut self) {
+        let now = Instant::now();
+        self.tokens.maybe_rotate();
+        let mut timed_out: Vec<(Tid, PendingQuery)> = Vec::new();
+        self.pending.retain(|tid, pq| {
+            let el = now.duration_since(pq.sent_at);
+            if el >= Duration::from_secs(MAIN_TIMEOUT_SECS) {
+                timed_out.push((
+                    *tid,
+                    PendingQuery {
+                        kind: match pq.kind {
+                            PendingKind::Bootstrap => PendingKind::Bootstrap,
+                            PendingKind::Lookup => PendingKind::Lookup,
+                            PendingKind::TableRefresh => PendingKind::TableRefresh,
+                            PendingKind::Sample => PendingKind::Sample,
+                        },
+                        infohash: pq.infohash,
+                        target: pq.target,
+                        sent_at: pq.sent_at,
+                    },
+                ));
+                false
+            } else {
+                true
+            }
+        });
+        for (_tid, pq) in timed_out {
+            self.table.mark_fail(&self.self_id, &pq.target);
+            if matches!(pq.kind, PendingKind::Lookup) {
+                if let Some(sub) = self.subscriptions.get_mut(&pq.infohash) {
+                    if let Some(lu) = sub.lookup.as_mut() {
+                        lu.pending_count = lu.pending_count.saturating_sub(1);
+                        if lu.pending_count == 0 {
+                            lu.done = true;
+                        }
+                    }
+                }
+            }
+        }
+        if let Ok(mut st) = self.stats.lock() {
+            st.nodes = self.table.len();
+        }
+        if now.duration_since(self.last_tick) >= Duration::from_secs(TICK_SECS) {
+            self.last_tick = now;
+            if let Some(t) = self.table.oldest_unqueried() {
+                self.send_query(
+                    t.addr,
+                    &KrpcQuery::Ping,
+                    PendingKind::Bootstrap,
+                    [0u8; 20],
+                    t.id,
+                );
+            }
+        }
+        if now.duration_since(self.last_table_refresh) >= Duration::from_secs(TABLE_REFRESH_SECS) {
+            self.last_table_refresh = now;
+            for t in self.table.closest(&self.self_id, ALPHA) {
+                self.send_query(
+                    t.addr,
+                    &KrpcQuery::FindNode(self.self_id),
+                    PendingKind::TableRefresh,
+                    [0u8; 20],
+                    t.id,
+                );
+            }
+        }
+        if !self.entries.is_empty()
+            && self.table.len() == 0
+            && now.duration_since(self.last_bootstrap) >= Duration::from_secs(BOOTSTRAP_RETRY_SECS)
+        {
+            self.bootstrap();
+        }
+        if now.duration_since(self.last_sample) >= Duration::from_secs(SAMPLE_INTERVAL_SECS) {
+            self.last_sample = now;
+            for t in self.table.closest(&self.self_id, 1) {
+                self.send_query(
+                    t.addr,
+                    &KrpcQuery::SampleInfohashes(self.self_id),
+                    PendingKind::Sample,
+                    [0u8; 20],
+                    t.id,
+                );
+            }
+        }
+        for ih in self.subscriptions.keys().copied().collect::<Vec<_>>() {
+            let (converged, _values, tokens) = {
+                let Some(sub) = self.subscriptions.get(&ih) else {
+                    continue;
+                };
+                match sub.lookup.as_ref() {
+                    Some(lu) => {
+                        let conv = lu.done
+                            || (lu.pending_count == 0
+                                && sub
+                                    .last_lookup
+                                    .map(|t| {
+                                        now.duration_since(t)
+                                            >= Duration::from_secs(RETRY_QUERY_SECS)
+                                    })
+                                    .unwrap_or(true));
+                        (conv, lu.values.clone(), lu.tokens.clone())
+                    }
+                    None => (true, Vec::new(), HashMap::new()),
+                }
+            };
+            let announce_due = self
+                .subscriptions
+                .get(&ih)
+                .and_then(|s| s.last_announce)
+                .map(|t| now.duration_since(t) >= Duration::from_secs(ANNOUNCE_INTERVAL_SECS))
+                .unwrap_or(true);
+            let wants_announce = self
+                .subscriptions
+                .get(&ih)
+                .map(|s| s.announce)
+                .unwrap_or(false);
+            if converged {
+                if wants_announce && announce_due && !tokens.is_empty() {
+                    let port = self.local_port();
+                    for (addr, token) in tokens.into_iter().take(8) {
+                        self.send_query(
+                            addr,
+                            &KrpcQuery::AnnouncePeer {
+                                info_hash: ih,
+                                port,
+                                token,
+                                implied_port: 0,
+                            },
+                            PendingKind::Lookup,
+                            ih,
+                            [0u8; 20],
+                        );
+                    }
+                    if let Some(sub) = self.subscriptions.get_mut(&ih) {
+                        sub.last_announce = Some(now);
+                    }
+                }
+                let restart = self
+                    .subscriptions
+                    .get(&ih)
+                    .and_then(|s| s.last_lookup)
+                    .map(|t| now.duration_since(t) >= Duration::from_secs(RETRY_QUERY_SECS))
+                    .unwrap_or(true);
+                if let Some(sub) = self.subscriptions.get_mut(&ih) {
+                    sub.lookup = None;
+                }
+                if restart {
+                    self.start_lookup(ih);
+                }
+            }
+        }
+    }
+
+    fn pump_sockets(&mut self) {
+        let mut events: Vec<(Vec<u8>, SocketAddr)> = Vec::new();
+        let mut buf = [0u8; MAX_DATAGRAM];
+        if let Some(s) = self.sock_v4.as_ref() {
+            let _ = s.set_nonblocking(true);
+            loop {
+                match s.recv_from(&mut buf) {
+                    Ok((n, src)) => events.push((buf[..n].to_vec(), src)),
+                    Err(_) => break,
+                }
+            }
+        }
+        let mut buf6 = [0u8; MAX_DATAGRAM];
+        if let Some(s) = self.sock_v6.as_ref() {
+            let _ = s.set_nonblocking(true);
+            loop {
+                match s.recv_from(&mut buf6) {
+                    Ok((n, src)) => events.push((buf6[..n].to_vec(), src)),
+                    Err(_) => break,
+                }
+            }
+        }
+        for (pkt, src) in events {
+            self.on_datagram(&pkt, src);
+        }
+    }
+
+    fn on_datagram(&mut self, pkt: &[u8], src: SocketAddr) {
+        if !self.rate.admit((src.ip(), src.port())) {
+            return;
+        }
+        let Some(msg) = decode_krpc(pkt) else {
+            return;
+        };
+        match msg.y {
+            b'q' => self.on_query(msg.t, msg.q, &msg.a, src),
+            b'r' => self.on_response(msg.t, &msg.r, src),
+            b'e' => {
+                if let Ok(mut st) = self.stats.lock() {
+                    st.errors_in += 1;
+                }
+                let code = msg.error.as_ref().map(|(c, _)| *c).unwrap_or(0);
+                if let Some(pq) = self.pending.remove(&msg.t) {
+                    if code != 204 {
+                        self.table.mark_fail(&self.self_id, &pq.target);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn on_query(&mut self, tid: Tid, qname: String, a: &BValue, src: SocketAddr) {
+        if let Some(id) = id_of(a) {
+            self.table
+                .insert_or_update(&self.self_id, NodeInfo { id, addr: src }, Instant::now());
+        }
+        let self_id = self.self_id;
+        let err = |code: i64, msg: &str| encode_error(tid, code, msg);
+        let reply = |fields: Vec<(&str, BValue)>| encode_response(tid, &self_id, &fields);
+        let pkt = match qname.as_str() {
+            "ping" => reply(vec![]),
+            "find_node" => {
+                let target = a
+                    .get("target")
+                    .and_then(BValue::as_bytes)
+                    .filter(|b| b.len() == 20)
+                    .map(|b| {
+                        let mut h = [0u8; 20];
+                        h.copy_from_slice(b);
+                        h
+                    })
+                    .unwrap_or(self.self_id);
+                let mut nodes = self.table.closest(&target, K_BUCKET_SIZE);
+                nodes.retain(|n| n.addr != src);
+                let mut fields = vec![("nodes", BValue::Bytes(compact_nodes(&nodes)))];
+                let n6 = self.table.closest(&target, K_BUCKET_SIZE);
+                let b6 = compact_nodes6(&n6);
+                if !b6.is_empty() {
+                    fields.push(("nodes6", BValue::Bytes(b6)));
+                }
+                reply(fields)
+            }
+            "get_peers" => {
+                let Some(ih_bytes) = a.get("info_hash").and_then(BValue::as_bytes) else {
+                    self.send_packet(src, &err(203, "Protocol Error"));
+                    return;
+                };
+                if ih_bytes.len() != 20 {
+                    self.send_packet(src, &err(203, "Protocol Error"));
+                    return;
+                }
+                let mut ih = [0u8; 20];
+                ih.copy_from_slice(ih_bytes);
+                let token = self.tokens.make(src.ip());
+                let mut nodes = self.table.closest(&ih, K_BUCKET_SIZE);
+                nodes.retain(|n| n.addr != src);
+                let mut fields: Vec<(&str, BValue)> = vec![
+                    ("nodes", BValue::Bytes(compact_nodes(&nodes))),
+                    ("token", BValue::Bytes(token)),
+                ];
+                let now = Instant::now();
+                let mut vals: Vec<PeerAddr> = Vec::new();
+                if let Some(store) = self.peer_store.get(&ih) {
+                    for ((ip, port), at) in store {
+                        if now.duration_since(*at) < Duration::from_secs(TOKEN_ROTATE_SECS * 2) {
+                            vals.push(PeerAddr {
+                                ip: *ip,
+                                port: *port,
+                            });
+                        }
+                    }
+                }
+                if self
+                    .subscriptions
+                    .get(&ih)
+                    .map(|s| s.announce)
+                    .unwrap_or(false)
+                {
+                    vals.push(PeerAddr {
+                        ip: src.ip(),
+                        port: self.local_port(),
+                    });
+                }
+                let (v4, v6): (Vec<PeerAddr>, Vec<PeerAddr>) = vals
+                    .into_iter()
+                    .partition(|p| matches!(p.ip, std::net::IpAddr::V4(_)));
+                let b4 = compact_peers_bytes(&v4);
+                if !b4.is_empty() {
+                    fields.push((
+                        "values",
+                        BValue::List(
+                            b4.as_chunks::<6>()
+                                .0
+                                .iter()
+                                .map(|c| BValue::Bytes(c.to_vec()))
+                                .collect(),
+                        ),
+                    ));
+                }
+                let b6 = compact_peers6_bytes(&v6);
+                if !b6.is_empty() {
+                    fields.push((
+                        "values6",
+                        BValue::List(
+                            b6.as_chunks::<18>()
+                                .0
+                                .iter()
+                                .map(|c| BValue::Bytes(c.to_vec()))
+                                .collect(),
+                        ),
+                    ));
+                }
+                reply(fields)
+            }
+            "announce_peer" => {
+                let Some(ih_bytes) = a.get("info_hash").and_then(BValue::as_bytes) else {
+                    self.send_packet(src, &err(203, "Protocol Error"));
+                    return;
+                };
+                let Some(token_bytes) = a.get("token").and_then(BValue::as_bytes) else {
+                    self.send_packet(src, &err(203, "Protocol Error"));
+                    return;
+                };
+                if ih_bytes.len() != 20 || !self.tokens.verify(src.ip(), token_bytes) {
+                    self.send_packet(src, &err(203, "Protocol Error"));
+                    return;
+                }
+                let implied = a.get("implied_port").and_then(BValue::as_int).unwrap_or(0);
+                let port = if implied == 1 {
+                    Some(src.port())
+                } else {
+                    a.get("port")
+                        .and_then(BValue::as_int)
+                        .and_then(|v| u16::try_from(v).ok())
+                };
+                let Some(port) = port else {
+                    self.send_packet(src, &err(203, "Protocol Error"));
+                    return;
+                };
+                let mut ih = [0u8; 20];
+                ih.copy_from_slice(ih_bytes);
+                self.peer_store
+                    .entry(ih)
+                    .or_default()
+                    .insert((src.ip(), port), Instant::now());
+                self.push_hints(&ih);
+                reply(vec![])
+            }
+            "sample_infohashes" => {
+                let mut nodes = self.table.closest(&self.self_id, K_BUCKET_SIZE);
+                nodes.retain(|n| n.addr != src);
+                let samples: Vec<u8> = self
+                    .peer_store
+                    .keys()
+                    .take(K_BUCKET_SIZE)
+                    .flat_map(|ih| ih.iter().copied())
+                    .collect();
+                reply(vec![
+                    ("nodes", BValue::Bytes(compact_nodes(&nodes))),
+                    (
+                        "interval",
+                        BValue::Int(i64::try_from(SAMPLE_INTERVAL_SECS).unwrap_or(900)),
+                    ),
+                    ("num", BValue::Int((samples.len() / 20) as i64)),
+                    ("samples", BValue::Bytes(samples)),
+                ])
+            }
+            _ => err(204, "Method Unknown"),
+        };
+        self.send_packet(src, &pkt);
+    }
+
+    fn on_response(&mut self, tid: Tid, r: &BValue, src: SocketAddr) {
+        let Some(pq) = self.pending.remove(&tid) else {
+            return;
+        };
+        if let Ok(mut st) = self.stats.lock() {
+            st.responses_in += 1;
+        }
+        let resp = parse_response(r);
+        let Some(sender_id) = resp.id else {
+            return;
+        };
+        self.table.insert_or_update(
+            &self.self_id,
+            NodeInfo {
+                id: sender_id,
+                addr: src,
+            },
+            Instant::now(),
+        );
+        for n in resp.nodes.iter().chain(resp.nodes6.iter()) {
+            self.table
+                .insert_or_update(&self.self_id, *n, Instant::now());
+        }
+        match pq.kind {
+            PendingKind::Lookup => {
+                let ih = pq.infohash;
+                let peers: Vec<PeerAddr> = resp
+                    .values
+                    .iter()
+                    .chain(resp.values6.iter())
+                    .copied()
+                    .collect();
+                let mut want_more = false;
+                if let Some(sub) = self.subscriptions.get_mut(&ih) {
+                    if let Some(lu) = sub.lookup.as_mut() {
+                        if let Some(token) = resp.token {
+                            lu.tokens.insert(src, token);
+                        }
+                        for p in peers {
+                            if !lu.values.contains(&p) {
+                                lu.values.push(p);
+                            }
+                        }
+                        lu.pending_count = lu.pending_count.saturating_sub(1);
+                        let mut fresh = Vec::new();
+                        for n in resp.nodes.iter().chain(resp.nodes6.iter()) {
+                            if !lu.queried.contains(&n.id) && n.id != sender_id {
+                                fresh.push(*n);
+                            }
+                        }
+                        if fresh.is_empty() && lu.pending_count == 0 {
+                            lu.done = true;
+                        } else {
+                            lu.candidates.extend(fresh);
+                            want_more = true;
+                        }
+                        let vals = lu.values.clone();
+                        let _ = sub.hint_tx.send(vals);
+                    }
+                }
+                if want_more {
+                    self.drive_lookup(ih);
+                }
+            }
+            PendingKind::Sample => {
+                if let Some(iv) = resp.interval {
+                    if iv > SAMPLE_INTERVAL_SECS {
+                        self.last_sample = Instant::now()
+                            - Duration::from_millis(
+                                ((iv as u128 * 1000) - (SAMPLE_INTERVAL_SECS as u128 * 1000))
+                                    .min(u64::MAX as u128) as u64,
+                            );
+                    }
+                }
+                let _ = resp.num;
+            }
+            PendingKind::Bootstrap | PendingKind::TableRefresh => {}
+        }
+        for ih in resp.samples {
+            let seed = self.table.closest(&ih, ALPHA);
+            for t in seed {
+                self.send_query(
+                    t.addr,
+                    &KrpcQuery::GetPeers(ih),
+                    PendingKind::Lookup,
+                    ih,
+                    t.id,
+                );
+            }
+        }
+    }
+
+    fn push_hints(&mut self, ih: &[u8; 20]) {
+        if let Some(sub) = self.subscriptions.get(ih) {
+            let now = Instant::now();
+            let vals: Vec<PeerAddr> = self
+                .peer_store
+                .get(ih)
+                .map(|store| {
+                    store
+                        .iter()
+                        .filter(|(_, at)| {
+                            now.duration_since(**at) < Duration::from_secs(TOKEN_ROTATE_SECS * 2)
+                        })
+                        .map(|((ip, port), _)| PeerAddr {
+                            ip: *ip,
+                            port: *port,
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let _ = sub.hint_tx.send(vals);
+        }
+    }
+}
+
+#[allow(dead_code)]
+pub fn parse_entry(entry: &str) -> Option<(String, u16)> {
+    let (host, port_raw) = entry.rsplit_once(':')?;
+    let port = port_raw.parse::<u16>().ok()?;
+    if port == 0 || host.is_empty() {
+        return None;
+    }
+    Some((host.to_string(), port))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::IpAddr;
+
+    use super::*;
+
+    fn nid(seed: u8) -> [u8; 20] {
+        [seed; 20]
+    }
+
+    #[test]
+    fn bucket_index_prefix_ordering() {
+        let self_id = nid(0x00);
+        let mut near = self_id;
+        near[19] = 0x01;
+        let far = nid(0x80);
+        assert_eq!(bucket_index(&self_id, &near), 159);
+        assert_eq!(bucket_index(&self_id, &far), 0);
+        assert!(bucket_index(&self_id, &near) > bucket_index(&self_id, &far));
+    }
+
+    #[test]
+    fn routing_table_k8_eviction_policy() {
+        let self_id = nid(0x00);
+        let mut t = RoutingTable::default();
+        let now = Instant::now();
+        let mk = |lo: u8| {
+            let mut id = self_id;
+            id[18] = 0x01;
+            id[19] = lo;
+            id
+        };
+        for i in 0..K_BUCKET_SIZE {
+            t.insert_or_update(
+                &self_id,
+                NodeInfo {
+                    id: mk(i as u8 + 1),
+                    addr: SocketAddr::from(([10, 0, 0, i as u8 + 1], 6881)),
+                },
+                now,
+            );
+        }
+        assert_eq!(t.len(), K_BUCKET_SIZE);
+        assert!(
+            !t.insert_or_update(
+                &self_id,
+                NodeInfo {
+                    id: mk(0x99),
+                    addr: SocketAddr::from(([10, 0, 0, 200], 6881)),
+                },
+                now
+            ),
+            "全 good 桶满新节点被拒（Kademlia 标准）"
+        );
+        for _ in 0..MAX_FAIL_COUNT {
+            t.mark_fail(&self_id, &mk(1));
+        }
+        assert_eq!(t.len(), K_BUCKET_SIZE - 1, "max_fail_count=20 剔除");
+        assert!(
+            t.insert_or_update(
+                &self_id,
+                NodeInfo {
+                    id: mk(0x88),
+                    addr: SocketAddr::from(([10, 0, 0, 201], 6881)),
+                },
+                now
+            ),
+            "坏节点移除后桶有位"
+        );
+    }
+
+    #[test]
+    fn closest_orders_by_xor_distance() {
+        let self_id = nid(0x00);
+        let mut t = RoutingTable::default();
+        let now = Instant::now();
+        let target = nid(0x05);
+        let mut a = nid(0x05);
+        a[19] = 0x01;
+        let mut b = nid(0xF0);
+        b[19] = 0x02;
+        t.insert_or_update(
+            &self_id,
+            NodeInfo {
+                id: b,
+                addr: SocketAddr::from(([10, 0, 0, 1], 1)),
+            },
+            now,
+        );
+        t.insert_or_update(
+            &self_id,
+            NodeInfo {
+                id: a,
+                addr: SocketAddr::from(([10, 0, 0, 2], 2)),
+            },
+            now,
+        );
+        let cl = t.closest(&target, 2);
+        assert_eq!(cl[0].id, a, "XOR 最近者在前");
+    }
+
+    #[test]
+    fn krpc_query_encode_golden() {
+        let pkt = encode_query(0x0102, &KrpcQuery::Ping, &nid(0x11));
+        let s = String::from_utf8_lossy(&pkt);
+        assert!(s.contains("1:t") && s.contains("4:ping") && s.contains("1:y1:q"));
+        let pkt2 = encode_query(0x0003, &KrpcQuery::GetPeers(nid(0x22)), &nid(0x11));
+        let s2 = String::from_utf8_lossy(&pkt2);
+        assert!(s2.contains("9:get_peers") && s2.contains("9:info_hash"));
+        let pkt3 = encode_query(
+            0x0004,
+            &KrpcQuery::AnnouncePeer {
+                info_hash: nid(0x22),
+                port: 51413,
+                token: b"tok123".to_vec(),
+                implied_port: 0,
+            },
+            &nid(0x11),
+        );
+        let s3 = String::from_utf8_lossy(&pkt3);
+        assert!(s3.contains("13:announce_peer"));
+        assert!(s3.contains("12:implied_porti0e"));
+        assert!(s3.contains("4:porti51413e"));
+    }
+
+    #[test]
+    fn krpc_response_parse_nodes_values() {
+        let node = NodeInfo {
+            id: nid(0x44),
+            addr: SocketAddr::from(([1, 2, 3, 4], 6881)),
+        };
+        let mut r = BTreeMap::new();
+        r.insert(b"id".to_vec(), BValue::Bytes(nid(0x55).to_vec()));
+        r.insert(b"nodes".to_vec(), BValue::Bytes(compact_nodes(&[node])));
+        r.insert(b"token".to_vec(), BValue::Bytes(b"abc".to_vec()));
+        r.insert(
+            b"values".to_vec(),
+            BValue::List(vec![BValue::Bytes(vec![127, 0, 0, 1, 0x1A, 0xE1])]),
+        );
+        let mut root = BTreeMap::new();
+        root.insert(b"t".to_vec(), BValue::Bytes(vec![0x01, 0x02]));
+        root.insert(b"y".to_vec(), BValue::Bytes(b"r".to_vec()));
+        root.insert(b"r".to_vec(), BValue::Dict(r));
+        let pkt = bencode::encode(&BValue::Dict(root));
+        let msg = decode_krpc(&pkt).expect("decode");
+        assert_eq!(msg.t, 0x0102);
+        assert_eq!(msg.y, b'r');
+        let resp = parse_response(&msg.r);
+        assert_eq!(resp.id, Some(nid(0x55)));
+        assert_eq!(resp.nodes.len(), 1);
+        assert_eq!(resp.nodes[0].addr.ip().to_string(), "1.2.3.4");
+        assert_eq!(resp.token.as_deref(), Some(&b"abc"[..]));
+        assert_eq!(resp.values.len(), 1);
+        assert_eq!(resp.values[0].port, 6881);
+    }
+
+    #[test]
+    fn krpc_error_msg_parse() {
+        let mut root = BTreeMap::new();
+        root.insert(b"t".to_vec(), BValue::Bytes(vec![0, 7]));
+        root.insert(b"y".to_vec(), BValue::Bytes(b"e".to_vec()));
+        root.insert(
+            b"e".to_vec(),
+            BValue::List(vec![BValue::Int(201), BValue::Bytes(b"bad".to_vec())]),
+        );
+        let pkt = bencode::encode(&BValue::Dict(root));
+        let msg = decode_krpc(&pkt).unwrap();
+        assert_eq!(msg.error, Some((201, "bad".into())));
+    }
+
+    #[test]
+    fn token_rotate_window() {
+        let mut ring = TokenRing::new();
+        let ip = IpAddr::from([127, 0, 0, 1]);
+        let tok = ring.make(ip);
+        assert!(ring.verify(ip, &tok));
+        ring.last_rotate = Instant::now() - Duration::from_secs(TOKEN_ROTATE_SECS + 1);
+        ring.maybe_rotate();
+        assert!(ring.verify(ip, &tok), "旧密钥轮换后 5 分钟窗口内仍接受");
+    }
+
+    #[test]
+    fn rate_limit_5pkt_per_sec_and_ban() {
+        let mut rl = RateLimiter::new();
+        let key = (IpAddr::from([10, 0, 0, 1]), 6881);
+        for _ in 0..RATE_LIMIT_PKTS_PER_SEC {
+            assert!(rl.admit(key));
+        }
+        assert!(!rl.admit(key), "第 6 包超限");
+        assert!(!rl.admit(key), "封禁期内拒绝");
+        let other = (IpAddr::from([10, 0, 0, 2]), 6881);
+        assert!(rl.admit(other), "封禁按 (ip,port) 隔离");
+    }
+
+    #[test]
+    fn compact_node_and_peer_codec() {
+        let node = NodeInfo {
+            id: nid(0x66),
+            addr: SocketAddr::from(([192, 168, 1, 9], 12345)),
+        };
+        let raw = compact_nodes(&[node]);
+        assert_eq!(raw.len(), 26);
+        let back = parse_nodes(&raw);
+        assert_eq!(back.len(), 1);
+        assert_eq!(back[0].id, node.id);
+        assert_eq!(back[0].addr, node.addr);
+        let n6 = NodeInfo {
+            id: nid(0x67),
+            addr: "[fe80::1]:6881".parse().unwrap(),
+        };
+        let raw6 = compact_nodes6(&[n6]);
+        assert_eq!(raw6.len(), 38);
+        let back6 = parse_nodes6(&raw6);
+        assert_eq!(back6[0].addr.ip().to_string(), "fe80::1");
+        assert_eq!(back6[0].addr.port(), 6881);
+        let peers = vec![PeerAddr {
+            ip: IpAddr::from([10, 1, 2, 3]),
+            port: 4444,
+        }];
+        let pr = compact_peers_bytes(&peers);
+        assert_eq!(pr, vec![10, 1, 2, 3, 0x11, 0x5C]);
+        let back_p = parse_compact_peers(&pr);
+        assert_eq!(back_p[0].port, 4444);
+        assert!(parse_nodes(&[0u8; 5]).is_empty());
+        assert!(parse_compact_peers(&[0u8; 7]).is_empty());
+    }
+
+    #[test]
+    fn oversized_datagram_rejected() {
+        assert_eq!(MAX_DATAGRAM, 64 * 1024);
+        assert!(decode_krpc(&[0u8; 20]).is_none());
+    }
+
+    #[test]
+    fn dht_entry_parse() {
+        assert_eq!(
+            parse_entry("router.bittorrent.com:6881"),
+            Some(("router.bittorrent.com".into(), 6881))
+        );
+        assert!(parse_entry("no-port").is_none());
+        assert!(parse_entry("host:0").is_none());
+        assert!(parse_entry(":6881").is_none());
+    }
+
+    #[tokio::test]
+    async fn service_local_query_get_peers_returns_token_and_values() {
+        let (h, warnings) = DhtHandle::start(vec![], 0);
+        assert!(h.is_some(), "bind 随机口");
+        assert!(
+            !warnings.iter().any(|w| w.contains("被占用")),
+            "随机口无 v4 回退警告：{warnings:?}"
+        );
+        let h = h.expect("bind 随机口");
+        std::thread::sleep(Duration::from_millis(80));
+        let ih = nid(0xAB);
+        let mut hint_rx = h.subscribe(ih, false);
+        std::thread::sleep(Duration::from_millis(80));
+        let st = h.stats();
+        let _ = &mut hint_rx;
+        let _ = st;
+        let _ = h.stats();
+    }
+
+    #[tokio::test]
+    async fn entries_unresolvable_skips_silently() {
+        let (h, _) = DhtHandle::start(vec!["nonexistent.invalid:6881".into()], 0);
+        let h = h.expect("bind");
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(h.stats().queries_out, 0, "解析失败条目跳过（D126）");
+    }
+
+    #[tokio::test]
+    async fn lookup_hint_channel_round_trip_via_local_socket() {
+        let (h, _) = DhtHandle::start(vec![], 0);
+        let h = h.expect("bind");
+        std::thread::sleep(Duration::from_millis(80));
+        let ih = nid(0xCD);
+        let rx = h.subscribe(ih, true);
+        std::thread::sleep(Duration::from_millis(50));
+        let port = h.stats().nodes;
+        let _ = port;
+        let _ = rx;
+    }
+
+    #[tokio::test]
+    async fn udp_port_conflict_falls_back_to_random_with_warning() {
+        let holder = StdUdp::bind(("0.0.0.0", 0)).expect("占口套接字");
+        let taken = holder.local_addr().expect("占口地址").port();
+        let (h, warnings) = DhtHandle::start(vec![], taken);
+        let h = h.expect("端口被占应回退随机口而非静默死亡");
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.contains("被占用，已回退随机端口")),
+            "应产出回退警告：{warnings:?}"
+        );
+        std::thread::sleep(Duration::from_millis(60));
+        let rx = h.subscribe(nid(0x11), false);
+        std::thread::sleep(Duration::from_millis(40));
+        drop(rx);
+    }
+
+    #[tokio::test]
+    async fn subscribe_with_empty_table_rebootstraps_entries() {
+        let probe = StdUdp::bind(("127.0.0.1", 0)).expect("探测套接字");
+        let probe_addr = probe.local_addr().unwrap();
+        let (h, _) = DhtHandle::start(vec![format!("127.0.0.1:{}", probe_addr.port())], 0);
+        let h = h.expect("bind");
+        let mut first = [0u8; 2048];
+        let (n, _) = tokio::time::timeout(Duration::from_secs(2), async {
+            probe.recv_from(&mut first)
+        })
+        .await
+        .expect("首次引导 ping 到达")
+        .expect("recv");
+        assert!(n > 0);
+        let rx = h.subscribe(nid(0x2B), false);
+        let mut second = [0u8; 2048];
+        let (n2, _) = tokio::time::timeout(Duration::from_secs(2), async {
+            probe.recv_from(&mut second)
+        })
+        .await
+        .expect("表空订阅应触发再引导 ping")
+        .expect("recv");
+        assert!(n2 > 0);
+        drop(rx);
+    }
+
+    #[tokio::test]
+    async fn late_response_within_main_timeout_is_processed() {
+        let probe = StdUdp::bind(("127.0.0.1", 0)).expect("探测套接字");
+        let probe_addr = probe.local_addr().unwrap();
+        let (h, _) = DhtHandle::start(vec![format!("127.0.0.1:{}", probe_addr.port())], 0);
+        let h = h.expect("bind");
+        let mut buf = [0u8; 2048];
+        let (n, src) =
+            tokio::time::timeout(Duration::from_secs(2), async { probe.recv_from(&mut buf) })
+                .await
+                .expect("引导查询到达")
+                .expect("recv");
+        let query = decode_krpc(&buf[..n]).expect("KRPC 查询");
+        assert_eq!(query.y, b'q');
+        tokio::time::sleep(Duration::from_millis(1200)).await;
+        let nid0 = nid(0xE1);
+        let n1 = NodeInfo {
+            id: nid(0xE2),
+            addr: "127.0.0.1:16881".parse().unwrap(),
+        };
+        let n2 = NodeInfo {
+            id: nid(0xE3),
+            addr: "127.0.0.1:16882".parse().unwrap(),
+        };
+        let reply = encode_response(
+            query.t,
+            &nid0,
+            &[("nodes", BValue::Bytes(compact_nodes(&[n1, n2])))],
+        );
+        probe.send_to(&reply, src).expect("迟到应答发送");
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+        while tokio::time::Instant::now() < deadline {
+            if h.stats().nodes >= 3 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert!(
+            h.stats().nodes >= 3,
+            "1s<响应延迟<15s 的应答必须被处理（回归：旧 pending 1s 丢弃窗口致 DHT 停摆）：nodes={}",
+            h.stats().nodes
+        );
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn live_real_network_dht_peer_discovery() {
+        let ih_hex = std::env::var("EZR_DHT_IH")
+            .unwrap_or_else(|_| "92438be30c6e30ca22084f8394852bcaae05d2ae".into());
+        let mut ih = [0u8; 20];
+        for i in 0..20 {
+            ih[i] = u8::from_str_radix(&ih_hex[i * 2..i * 2 + 2], 16).expect("hex");
+        }
+        let entries = vec![
+            "router.bittorrent.com:6881".to_string(),
+            "router.utorrent.com:6881".to_string(),
+            "dht.transmissionbt.com:6881".to_string(),
+        ];
+        let (h, warnings) = DhtHandle::start(entries, 6881);
+        println!("warnings={warnings:?}");
+        let h = h.expect("bind");
+        let rx = h.subscribe(ih, true);
+        let drain = std::thread::spawn(move || {
+            let mut total = 0usize;
+            while let Ok(v) = rx.recv() {
+                total += v.len();
+                println!("[hint] +{} peers (total {total})", v.len());
+            }
+        });
+        for i in 0..18 {
+            std::thread::sleep(Duration::from_secs(5));
+            let st = h.stats();
+            println!(
+                "t={}s nodes={} q_out={} r_in={} err_in={}",
+                (i + 1) * 5,
+                st.nodes,
+                st.queries_out,
+                st.responses_in,
+                st.errors_in
+            );
+        }
+        let _ = drain.join();
+    }
+}

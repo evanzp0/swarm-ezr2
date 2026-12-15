@@ -209,6 +209,9 @@ impl App {
                 tracker_backoff_cap_secs: self.cfg.tracker_backoff_cap_secs,
                 udp_base_timeout_secs: self.cfg.udp_base_timeout_secs,
                 udp_retries: self.cfg.udp_retries,
+                use_dht: self.cfg.bt_use_dht,
+                use_pex: self.cfg.bt_use_pex,
+                use_lsd: self.cfg.bt_use_lsd,
                 transports: {
                     use crate::model::bt::PeerTransport;
                     let tcp = self
@@ -281,6 +284,9 @@ impl App {
                 let d = self.dialog.as_mut().unwrap();
                 match focus {
                     0 => {
+                        if d.bt_magnet.is_some() {
+                            return;
+                        }
                         d.torrent.insert(&c.to_string(), CAP_TEXT);
                     }
                     1 => {
@@ -374,7 +380,7 @@ impl App {
 }
 
 impl App {
-    fn merge_trackers(
+    pub(crate) fn merge_trackers(
         cfg: &[String],
         meta: &TorrentMeta,
         manual: &[String],
@@ -486,14 +492,40 @@ impl App {
             return;
         }
 
-        let Ok(bytes) = std::fs::read(&source) else {
-            self.set_toast("⚠ 无法读取种子文件");
+        let magnet_state = d
+            .bt_magnet
+            .as_ref()
+            .filter(|m| m.link.raw == source)
+            .cloned();
+        if magnet_state.is_none() && source.starts_with("magnet:?") {
+            self.set_toast("⚠ 请输入种子文件路径");
             return;
+        }
+
+        let meta = if let Some(ms) = magnet_state.as_ref() {
+            let Ok(m) = TorrentMeta::from_info_bytes(&ms.info_bytes) else {
+                self.set_toast("⚠ 无法读取种子文件");
+                return;
+            };
+            m
+        } else {
+            let Ok(bytes) = std::fs::read(&source) else {
+                self.set_toast("⚠ 无法读取种子文件");
+                return;
+            };
+            let Ok(m) = TorrentMeta::parse(&bytes) else {
+                self.set_toast("⚠ 无法读取种子文件");
+                return;
+            };
+            m
         };
-        let Ok(meta) = TorrentMeta::parse(&bytes) else {
-            self.set_toast("⚠ 无法读取种子文件");
-            return;
-        };
+
+        if let Some(ms) = magnet_state.as_ref() {
+            if self.btih_task_exists(&ms.link.btih_hex) {
+                self.open_error_window("该链接的任务已存在");
+                return;
+            }
+        }
 
         let base_name = meta.name.clone();
         let name = {
@@ -565,6 +597,13 @@ impl App {
             files,
             upload_paused: false,
             sequential: seq_flag,
+            magnet: magnet_state.as_ref().map(|ms| ms.link.raw.clone()),
+            btih_hex: magnet_state.as_ref().map(|ms| ms.link.btih_hex.clone()),
+            info_bytes_b64: magnet_state.as_ref().map(|ms| {
+                use base64::Engine as _;
+                base64::engine::general_purpose::STANDARD.encode(&ms.info_bytes)
+            }),
+            private: meta.private,
         });
         if paused {
             t.state = TaskState::Paused;

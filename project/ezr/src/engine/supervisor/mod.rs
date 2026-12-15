@@ -63,6 +63,9 @@ pub struct BtTunables {
     pub udp_base_timeout_secs: u64,
     pub udp_retries: u32,
     pub transports: crate::model::bt::PeerTransports,
+    pub use_dht: bool,
+    pub use_pex: bool,
+    pub use_lsd: bool,
 }
 
 impl Default for BtTunables {
@@ -87,6 +90,9 @@ impl Default for BtTunables {
             udp_base_timeout_secs: c::DEFAULT_UDP_BASE_TIMEOUT_SECS,
             udp_retries: c::DEFAULT_UDP_RETRIES,
             transports: crate::model::bt::PeerTransports::default(),
+            use_dht: true,
+            use_pex: true,
+            use_lsd: true,
         }
     }
 }
@@ -471,6 +477,8 @@ pub(super) mod tests {
             )),
             bt_listener_std: std::net::TcpListener::bind("127.0.0.1:0").unwrap(),
             bt_listener: std::sync::OnceLock::new(),
+            dht: None,
+            lsd: None,
         })
     }
 
