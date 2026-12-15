@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::IpAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -18,12 +18,26 @@ use crate::engine::BtTunables;
 use crate::model::bt::TrackerUrl;
 
 pub const METADATA_PIECE_LEN: usize = 16 * 1024;
+pub const LOCAL_UT_METADATA_ID: u8 = 1;
 pub const SESSION_CONCURRENCY: usize = 8;
 pub const PROGRESS_EMIT_MS: u64 = 400;
 pub const TRACKER_RETRY_SECS: u64 = 30;
 pub const PULL_DEADLINE_SECS: u64 = 45;
 pub const MAX_ATTEMPTS_PER_PEER: u32 = 3;
 pub const CONNECT_TIMEOUT_SECS: u64 = 5;
+/// 单条连接两次读之间允许的最大静默时长：peer 不回扩展握手/不回元数据时
+/// 提前释放并发槽位，避免 8 个槽位被哑 peer 占满（旧实现要等 45s 总期限）。
+pub const READ_IDLE_TIMEOUT_SECS: u64 = 10;
+/// 等待对端扩展握手的上限：对端只发 Bitfield/Have 而始终不发扩展握手时及时放弃。
+pub const EXT_HANDSHAKE_WAIT_SECS: u64 = 15;
+
+struct EstablishedGuard(Arc<AtomicUsize>);
+
+impl Drop for EstablishedGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
 
 #[derive(Default)]
 struct SessionCore {
@@ -36,7 +50,6 @@ struct SessionCore {
 struct ShardState {
     got: HashMap<u32, Vec<u8>>,
     total: Option<usize>,
-    failed_peer: bool,
     retriable: Vec<(IpAddr, u16)>,
 }
 
@@ -135,6 +148,9 @@ async fn session_loop(
         Arc::new(std::sync::Mutex::new(SessionCore::default()));
     let shard: Arc<std::sync::Mutex<ShardState>> =
         Arc::new(std::sync::Mutex::new(ShardState::default()));
+    // 已完成 BitTorrent 握手的连接数（UI「连接 peer N 个」口径）；
+    // 与 in_flight（含正在拨号的候选）区分，避免把拨号中的 socket 当成已连接。
+    let established: Arc<AtomicUsize> = Arc::new(AtomicUsize::new(0));
     let mut last_emit = tokio::time::Instant::now();
 
     let mut dht_rx: Option<mpsc::Receiver<Vec<PeerAddr>>> = None;
@@ -206,40 +222,25 @@ async fn session_loop(
         tick.tick().await;
 
         if let Some(rx) = dht_rx.as_mut() {
-            loop {
-                match rx.try_recv() {
-                    Ok(peers) => {
-                        let mut c = core.lock().expect("core 锁");
-                        for p in peers {
-                            c.candidates.entry((p.ip, p.port)).or_insert(0x02);
-                        }
-                    }
-                    Err(_) => break,
+            while let Ok(peers) = rx.try_recv() {
+                let mut c = core.lock().expect("core 锁");
+                for p in peers {
+                    c.candidates.entry((p.ip, p.port)).or_insert(0x02);
                 }
             }
         }
         if let Some(rx) = lsd_rx.as_mut() {
-            loop {
-                match rx.try_recv() {
-                    Ok(hint) => {
-                        let mut c = core.lock().expect("core 锁");
-                        c.candidates
-                            .entry((hint.peer.ip, hint.peer.port))
-                            .or_insert(0x08);
-                    }
-                    Err(_) => break,
-                }
+            while let Ok(hint) = rx.try_recv() {
+                let mut c = core.lock().expect("core 锁");
+                c.candidates
+                    .entry((hint.peer.ip, hint.peer.port))
+                    .or_insert(0x08);
             }
         }
-        loop {
-            match hint_rx.try_recv() {
-                Ok(peers) => {
-                    let mut c = core.lock().expect("core 锁");
-                    for p in peers {
-                        c.candidates.entry((p.ip, p.port)).or_insert(0x01);
-                    }
-                }
-                Err(_) => break,
+        while let Ok(peers) = hint_rx.try_recv() {
+            let mut c = core.lock().expect("core 锁");
+            for p in peers {
+                c.candidates.entry((p.ip, p.port)).or_insert(0x01);
             }
         }
 
@@ -272,6 +273,7 @@ async fn session_loop(
             }
             let core2 = Arc::clone(&core);
             let shard2 = Arc::clone(&shard);
+            let est2 = Arc::clone(&established);
             let evt2 = evt_tx.clone();
             let abort2 = Arc::clone(&abort);
             let ih = spec.btih;
@@ -281,7 +283,7 @@ async fn session_loop(
             tokio::spawn(async move {
                 let ok = tokio::time::timeout(
                     Duration::from_secs(PULL_DEADLINE_SECS),
-                    pull_from_peer(ip, port, ih, pid, hs_timeout, evt2, abort2, shard2),
+                    pull_from_peer(ip, port, ih, pid, hs_timeout, evt2, abort2, shard2, est2),
                 )
                 .await
                 .unwrap_or(false);
@@ -294,18 +296,11 @@ async fn session_loop(
             });
         }
 
-        let conns_now = core.lock().expect("core 锁").in_flight.len();
-        let (pieces, total_now, failed_peer, retriable) = {
+        let conns_now = established.load(Ordering::SeqCst);
+        let (pieces, total_now, retriable) = {
             let mut s = shard.lock().expect("shard 锁");
-            let pieces = s.got.len();
-            let total = s.total;
-            let failed = std::mem::take(&mut s.failed_peer);
-            if failed {
-                s.got.clear();
-                s.total = None;
-            }
             let retriable = std::mem::take(&mut s.retriable);
-            (pieces, total, failed, retriable)
+            (s.got.len(), s.total, retriable)
         };
         for k in retriable {
             let mut c = core.lock().expect("core 锁");
@@ -322,9 +317,6 @@ async fn session_loop(
                 .await;
         }
 
-        if failed_peer {
-            continue;
-        }
         let assembled_from = total_now.and_then(|t| {
             let s = shard.lock().expect("shard 锁");
             assemble(&s.got, t)
@@ -429,6 +421,7 @@ async fn pull_from_peer(
     evt: mpsc::Sender<MetaEvent>,
     abort: Arc<AtomicBool>,
     shard: Arc<std::sync::Mutex<ShardState>>,
+    established: Arc<AtomicUsize>,
 ) -> bool {
     let addr = std::net::SocketAddr::new(ip, port);
     let Ok(conn) = tokio::time::timeout(
@@ -442,6 +435,7 @@ async fn pull_from_peer(
     let Ok(mut sock) = conn else {
         return false;
     };
+    let _ = sock.set_nodelay(true);
     let hs = peer::handshake(
         &mut sock,
         &infohash,
@@ -455,8 +449,10 @@ async fn pull_from_peer(
         return false;
     };
     let _ = ok;
+    established.fetch_add(1, Ordering::SeqCst);
+    let _established_guard = EstablishedGuard(Arc::clone(&established));
     let mut em = BTreeMap::new();
-    em.insert("ut_metadata", 1u8);
+    em.insert("ut_metadata", LOCAL_UT_METADATA_ID);
     em.insert("ut_pex", 2u8);
     let listen_port = sock.local_addr().map(|a| a.port()).unwrap_or(0);
     let payload = peer::ext_handshake_payload(&em, listen_port, 5, None);
@@ -470,118 +466,147 @@ async fn pull_from_peer(
 
     let mut remote_m: HashMap<String, u8> = HashMap::new();
     let mut metadata_size: Option<u32> = None;
+    // 对端在扩展握手中声明的 ut_metadata id：向对端发请求必须用这个 id
+    // （BEP-10：扩展消息 id 是「向发送该握手的对端」发消息时使用的 id）。
     let mut peer_ut_metadata: Option<u8> = None;
-    let mut peer_ut_pex: Option<u8> = None;
     let mut requested: HashSet<u32> = HashSet::new();
     let mut next_piece: u32 = 0;
     let mut sent_all = false;
     let mut assembled: Option<TorrentMeta> = None;
+    let mut my_pieces: Vec<u32> = Vec::new();
+    let started = tokio::time::Instant::now();
 
     loop {
         if abort.load(Ordering::SeqCst) {
             return false;
         }
-        if !sent_all {
-            if let Some(ut_id) = peer_ut_metadata {
-                match metadata_size {
-                    Some(sz) => {
-                        let n = (sz as usize).div_ceil(METADATA_PIECE_LEN);
-                        while next_piece < n as u32 {
-                            if requested.insert(next_piece) {
-                                let req = peer::encode_msg(&peer::PeerMsg::Extended {
-                                    ext_id: ut_id,
-                                    payload: peer::encode_ut_metadata(&peer::UtMetadata::Request(
-                                        next_piece,
-                                    )),
-                                });
-                                let _ = sock.write_all(&req).await;
-                                let _ = sock.flush().await;
-                            }
-                            next_piece += 1;
-                        }
-                        sent_all = true;
-                    }
-                    None => {
-                        if requested.insert(0) {
+        if !sent_all && peer_ut_metadata.is_some() {
+            let ut_id = peer_ut_metadata.unwrap_or(LOCAL_UT_METADATA_ID);
+            match metadata_size {
+                Some(sz) => {
+                    let n = (sz as usize).div_ceil(METADATA_PIECE_LEN);
+                    while next_piece < n as u32 {
+                        if requested.insert(next_piece) {
                             let req = peer::encode_msg(&peer::PeerMsg::Extended {
                                 ext_id: ut_id,
-                                payload: peer::encode_ut_metadata(&peer::UtMetadata::Request(0)),
+                                payload: peer::encode_ut_metadata(&peer::UtMetadata::Request(
+                                    next_piece,
+                                )),
                             });
                             let _ = sock.write_all(&req).await;
                             let _ = sock.flush().await;
                         }
+                        next_piece += 1;
+                    }
+                    sent_all = true;
+                }
+                None => {
+                    if requested.insert(0) {
+                        let req = peer::encode_msg(&peer::PeerMsg::Extended {
+                            ext_id: ut_id,
+                            payload: peer::encode_ut_metadata(&peer::UtMetadata::Request(0)),
+                        });
+                        let _ = sock.write_all(&req).await;
+                        let _ = sock.flush().await;
                     }
                 }
             }
         }
-        match peer::read_msg(&mut sock).await {
-            Ok(m) => match m {
+        // 对端始终不发扩展握手（只发 Bitfield/Have 等）时放弃该连接，释放槽位。
+        if peer_ut_metadata.is_none()
+            && started.elapsed() >= Duration::from_secs(EXT_HANDSHAKE_WAIT_SECS)
+        {
+            break;
+        }
+        match tokio::time::timeout(
+            Duration::from_secs(READ_IDLE_TIMEOUT_SECS),
+            peer::read_msg(&mut sock),
+        )
+        .await
+        {
+            Ok(Ok(m)) => match m {
                 peer::PeerMsg::Extended { ext_id, payload } => {
                     if ext_id == 0 {
-                        if let Some(eh) = peer::parse_ext_handshake(&payload) {
-                            for (name, id) in eh.m {
-                                remote_m.insert(name, id);
-                            }
-                            peer_ut_metadata =
-                                eh.ut_metadata.or(remote_m.get("ut_metadata").copied());
-                            peer_ut_pex = eh.ut_pex.or(remote_m.get("ut_pex").copied());
-                            if eh.metadata_size.is_some() {
-                                metadata_size = eh.metadata_size;
-                            }
+                        let Some(eh) = peer::parse_ext_handshake(&payload) else {
+                            // 扩展握手不可解析：该 peer 无法完成 BEP-9，立即换下一个。
+                            break;
+                        };
+                        for (name, id) in eh.m {
+                            remote_m.insert(name, id);
                         }
-                    } else if Some(ext_id) == peer_ut_metadata {
-                        if let Some(um) = peer::parse_ut_metadata(&payload) {
-                            match um {
-                                peer::UtMetadata::Data {
-                                    piece,
-                                    total_size,
-                                    data,
-                                } => {
-                                    if metadata_size.is_none() {
-                                        metadata_size = Some(total_size);
-                                    }
-                                    let (pieces_now, total_now, bytes) = {
-                                        let mut s = shard.lock().expect("shard 锁");
-                                        s.got.entry(piece).or_insert_with(|| data.to_vec());
-                                        s.total = Some(total_size as usize);
-                                        let b = s.total.and_then(|t| assemble(&s.got, t));
-                                        (s.got.len(), s.total, b)
-                                    };
-                                    let _ = evt
-                                        .send(MetaEvent::Progress {
-                                            conns: 1,
-                                            pieces: pieces_now,
-                                            total: total_now.unwrap_or(0),
-                                        })
-                                        .await;
-                                    if let Some(bytes) = bytes {
-                                        let mut h = Sha1::new();
-                                        h.update(&bytes);
-                                        let digest: [u8; 20] = h.finalize().into();
-                                        if digest == infohash {
-                                            if let Ok(meta) = TorrentMeta::from_info_bytes(&bytes) {
-                                                assembled = Some(meta);
-                                            }
-                                            break;
-                                        }
-                                        shard.lock().expect("shard 锁").failed_peer = true;
-                                        return false;
-                                    }
+                        peer_ut_metadata = eh
+                            .ut_metadata
+                            .or(remote_m.get("ut_metadata").copied())
+                            .filter(|&id| id != 0);
+                        if let Some(sz) = eh.metadata_size.filter(|&sz| sz > 0) {
+                            metadata_size = Some(sz);
+                        }
+                        if peer_ut_metadata.is_none() {
+                            // 对端不支持 ut_metadata，继续等待只会白占槽位。
+                            break;
+                        }
+                    } else if let Some(um) = peer::parse_ut_metadata(&payload) {
+                        match um {
+                            peer::UtMetadata::Data {
+                                piece,
+                                total_size,
+                                data,
+                            } => {
+                                if metadata_size.is_none() {
+                                    metadata_size = Some(total_size);
                                 }
-                                peer::UtMetadata::Reject(_) => {
-                                    shard.lock().expect("shard 锁").retriable.push((ip, port));
+                                let (pieces_now, total_now, bytes) = {
+                                    let mut s = shard.lock().expect("shard 锁");
+                                    // 只记录本连接实际写入的分片：SHA-1 失配时只回滚
+                                    // 本 peer 提供的数据，不误删其他 peer 已交付的好分片。
+                                    if let std::collections::hash_map::Entry::Vacant(v) =
+                                        s.got.entry(piece)
+                                    {
+                                        v.insert(data.to_vec());
+                                        my_pieces.push(piece);
+                                    }
+                                    s.total = Some(total_size as usize);
+                                    let b = s.total.and_then(|t| assemble(&s.got, t));
+                                    (s.got.len(), s.total, b)
+                                };
+                                let _ = evt
+                                    .send(MetaEvent::Progress {
+                                        conns: established.load(Ordering::SeqCst),
+                                        pieces: pieces_now,
+                                        total: total_now.unwrap_or(0),
+                                    })
+                                    .await;
+                                if let Some(bytes) = bytes {
+                                    let mut h = Sha1::new();
+                                    h.update(&bytes);
+                                    let digest: [u8; 20] = h.finalize().into();
+                                    if digest == infohash {
+                                        if let Ok(meta) = TorrentMeta::from_info_bytes(&bytes) {
+                                            assembled = Some(meta);
+                                        }
+                                        break;
+                                    }
+                                    let mut s = shard.lock().expect("shard 锁");
+                                    for p in &my_pieces {
+                                        s.got.remove(p);
+                                    }
+                                    if s.got.is_empty() {
+                                        s.total = None;
+                                    }
                                     return false;
                                 }
-                                peer::UtMetadata::Request(_) => {}
                             }
+                            peer::UtMetadata::Reject(_) => {
+                                shard.lock().expect("shard 锁").retriable.push((ip, port));
+                                return false;
+                            }
+                            peer::UtMetadata::Request(_) => {}
                         }
-                    } else if Some(ext_id) == peer_ut_pex {
-                        if let Some(ps) = peer::parse_ut_pex(&payload) {
-                            let mut s = shard.lock().expect("shard 锁");
-                            for p in ps.added_peers().into_iter().chain(ps.added6_peers()) {
-                                if !s.retriable.contains(&(p.ip, p.port)) {
-                                    s.retriable.push((p.ip, p.port));
-                                }
+                    } else if let Some(ps) = peer::parse_ut_pex(&payload) {
+                        let mut s = shard.lock().expect("shard 锁");
+                        for p in ps.added_peers().into_iter().chain(ps.added6_peers()) {
+                            if !s.retriable.contains(&(p.ip, p.port)) {
+                                s.retriable.push((p.ip, p.port));
                             }
                         }
                     }
@@ -589,7 +614,8 @@ async fn pull_from_peer(
                 peer::PeerMsg::KeepAlive => {}
                 _ => {}
             },
-            Err(_) => break,
+            Ok(Err(_)) => break,
+            Err(_) => break, // 读空闲超时：哑 peer，释放槽位
         }
         if assembled.is_some() {
             break;
@@ -666,6 +692,11 @@ mod tests {
         crate::bt::bencode::encode(&BValue::Dict(inner))
     }
 
+    /// 本地 seeder 在扩展握手中声明的 ut_metadata id。故意与客户端声明值
+    /// （LOCAL_UT_METADATA_ID=1）不同，用于锁定「向对端发请求必须用对端声明 id」
+    /// 的 BEP-10 语义：镜像实现写法的 fixture 会把两侧口径错误同时掩盖。
+    const SEEDER_UT_METADATA_ID: u8 = 9;
+
     async fn run_local_seeder(listener: tokio::net::TcpListener, info_bytes: Vec<u8>) {
         run_local_seeder_mode(listener, info_bytes, true).await;
     }
@@ -683,6 +714,7 @@ mod tests {
             };
             let info_bytes = info_bytes.clone();
             tokio::spawn(async move {
+                let mut client_ut: Option<u8> = None;
                 let mut head = [0u8; 68];
                 if sock.read_exact(&mut head).await.is_err() {
                     return;
@@ -702,9 +734,18 @@ mod tests {
                         Err(_) => break,
                     };
                     match m {
-                        peer::PeerMsg::Extended { ext_id: 0, .. } => {
+                        peer::PeerMsg::Extended { ext_id: 0, payload } => {
+                            if client_ut.is_none() {
+                                if let Some(eh) = peer::parse_ext_handshake(&payload) {
+                                    client_ut =
+                                        eh.ut_metadata.or_else(|| eh.m.get("ut_metadata").copied());
+                                }
+                            }
                             let mut mm = BTreeMap::new();
-                            mm.insert(b"ut_metadata".to_vec(), BValue::Int(9));
+                            mm.insert(
+                                b"ut_metadata".to_vec(),
+                                BValue::Int(i64::from(SEEDER_UT_METADATA_ID)),
+                            );
                             let mut eh = BTreeMap::new();
                             eh.insert(b"m".to_vec(), BValue::Dict(mm));
                             if advertise_meta_size {
@@ -720,7 +761,9 @@ mod tests {
                                 }))
                                 .await;
                         }
-                        peer::PeerMsg::Extended { ext_id: 9, payload } => {
+                        peer::PeerMsg::Extended { ext_id, payload }
+                            if ext_id == SEEDER_UT_METADATA_ID && client_ut.is_some() =>
+                        {
                             if let Some(peer::UtMetadata::Request(piece)) =
                                 peer::parse_ut_metadata(&payload)
                             {
@@ -729,7 +772,7 @@ mod tests {
                                 let data = info_bytes[start..end].to_vec();
                                 let _ = sock
                                     .write_all(&peer::encode_msg(&peer::PeerMsg::Extended {
-                                        ext_id: 9,
+                                        ext_id: client_ut.unwrap_or(LOCAL_UT_METADATA_ID),
                                         payload: peer::encode_ut_metadata(
                                             &peer::UtMetadata::Data {
                                                 piece,
@@ -895,6 +938,74 @@ mod tests {
         seeder.abort();
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn silent_peer_releases_slot_on_read_idle_timeout() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        // 只完成 BitTorrent 握手、此后完全静默的 peer：旧实现会一直阻塞在
+        // read_msg 上，直到 45s 总期限才释放槽位；新实现应在读空闲超时后放弃。
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    break;
+                };
+                tokio::spawn(async move {
+                    let mut head = [0u8; 68];
+                    if sock.read_exact(&mut head).await.is_err() {
+                        return;
+                    }
+                    let mut reply = Vec::new();
+                    reply.push(19u8);
+                    reply.extend_from_slice(b"BitTorrent protocol");
+                    reply.extend_from_slice(&[0, 0, 0, 0, 0, 0x10, 0, 0x04]);
+                    reply.extend_from_slice(&head[28..48]);
+                    reply.extend_from_slice(b"-EZ2000-silentpeer0");
+                    if sock.write_all(&reply).await.is_err() {
+                        return;
+                    }
+                    let mut sink = [0u8; 1024];
+                    let _ = sock.read(&mut sink).await;
+                });
+            }
+        });
+
+        let shard = Arc::new(std::sync::Mutex::new(ShardState::default()));
+        let established = Arc::new(AtomicUsize::new(0));
+        let (evt_tx, _evt_rx) = mpsc::channel::<MetaEvent>(16);
+        let t0 = tokio::time::Instant::now();
+        let res = tokio::time::timeout(
+            Duration::from_secs(READ_IDLE_TIMEOUT_SECS + 5),
+            pull_from_peer(
+                std::net::IpAddr::from([127, 0, 0, 1]),
+                port,
+                [0u8; 20],
+                [0u8; 20],
+                5,
+                evt_tx,
+                Arc::new(AtomicBool::new(false)),
+                Arc::clone(&shard),
+                Arc::clone(&established),
+            ),
+        )
+        .await;
+        assert!(
+            matches!(res, Ok(false)),
+            "哑 peer 应在读空闲超时内被放弃并释放槽位，实际 {res:?}"
+        );
+        assert_eq!(
+            established.load(Ordering::SeqCst),
+            0,
+            "连接退出后已建立计数必须归零"
+        );
+        assert!(
+            t0.elapsed() < Duration::from_secs(READ_IDLE_TIMEOUT_SECS + 5),
+            "放弃耗时 {:?} 应在读空闲超时量级",
+            t0.elapsed()
+        );
+    }
+
     #[tokio::test]
     #[ignore]
     async fn live_real_network_magnet_metadata_session() {
@@ -905,9 +1016,9 @@ mod tests {
             btih[i] = u8::from_str_radix(&ih_hex[i * 2..i * 2 + 2], 16).expect("hex");
         }
         let entries = vec![
-            "router.bittorrent.com:6881".to_string(),
-            "router.utorrent.com:6881".to_string(),
+            "dht.libtorrent.org:25401".to_string(),
             "dht.transmissionbt.com:6881".to_string(),
+            "router.bt.ouinet.work:6881".to_string(),
         ];
         let (dht, warnings) = crate::bt::dht::DhtHandle::start(entries, 6881);
         println!("dht warnings={warnings:?}");
@@ -961,9 +1072,9 @@ mod tests {
             btih[i] = u8::from_str_radix(&ih_hex[i * 2..i * 2 + 2], 16).expect("hex");
         }
         let entries = vec![
-            "router.bittorrent.com:6881".to_string(),
-            "router.utorrent.com:6881".to_string(),
+            "dht.libtorrent.org:25401".to_string(),
             "dht.transmissionbt.com:6881".to_string(),
+            "router.bt.ouinet.work:6881".to_string(),
         ];
         let (dht, _) = crate::bt::dht::DhtHandle::start(entries, 6881);
         let dht = dht.expect("dht");
@@ -1103,7 +1214,7 @@ mod tests {
                                             .collect::<String>()
                                     );
                                 }
-                            } else if Some(ext_id) == remote_ut {
+                            } else if ext_id == LOCAL_UT_METADATA_ID || Some(ext_id) == remote_ut {
                                 if let Some(um) = peer::parse_ut_metadata(&payload) {
                                     match um {
                                         peer::UtMetadata::Data {

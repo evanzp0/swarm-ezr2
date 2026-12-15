@@ -97,7 +97,7 @@ pub fn compact_nodes6(nodes: &[NodeInfo]) -> Vec<u8> {
 
 pub fn parse_nodes(raw: &[u8]) -> Vec<NodeInfo> {
     let mut out = Vec::new();
-    if raw.len() % 26 != 0 {
+    if !raw.len().is_multiple_of(26) {
         return out;
     }
     for c in raw.as_chunks::<26>().0 {
@@ -116,7 +116,7 @@ pub fn parse_nodes(raw: &[u8]) -> Vec<NodeInfo> {
 
 pub fn parse_nodes6(raw: &[u8]) -> Vec<NodeInfo> {
     let mut out = Vec::new();
-    if raw.len() % 38 != 0 {
+    if !raw.len().is_multiple_of(38) {
         return out;
     }
     for c in raw.as_chunks::<38>().0 {
@@ -137,7 +137,7 @@ pub fn parse_nodes6(raw: &[u8]) -> Vec<NodeInfo> {
 
 pub fn parse_compact_peers(raw: &[u8]) -> Vec<PeerAddr> {
     let mut out = Vec::new();
-    if raw.len() % 6 == 0 {
+    if raw.len().is_multiple_of(6) {
         for c in raw.as_chunks::<6>().0 {
             out.push(PeerAddr {
                 ip: std::net::IpAddr::V4(std::net::Ipv4Addr::new(c[0], c[1], c[2], c[3])),
@@ -150,7 +150,7 @@ pub fn parse_compact_peers(raw: &[u8]) -> Vec<PeerAddr> {
 
 pub fn parse_compact_peers6(raw: &[u8]) -> Vec<PeerAddr> {
     let mut out = Vec::new();
-    if raw.len() % 18 == 0 {
+    if raw.len().is_multiple_of(18) {
         for c in raw.as_chunks::<18>().0 {
             let mut oct = [0u8; 16];
             oct.copy_from_slice(&c[0..16]);
@@ -611,6 +611,19 @@ impl TraversalLookup {
                 break;
             }
         }
+        for i in 0..self.results.len() {
+            if outstanding >= self.branch_factor {
+                break;
+            }
+            let f = self.results[i].flags;
+            if f & FLAG_NO_ID != 0
+                && f & (FLAG_QUERIED | FLAG_FAILED | FLAG_ALIVE) == 0
+                && !picks.contains(&i)
+            {
+                picks.push(i);
+                outstanding += 1;
+            }
+        }
         picks
     }
 
@@ -638,16 +651,18 @@ impl TraversalLookup {
         true
     }
 
-    fn mark_alive(&mut self, node_id: &[u8; 20]) {
-        if let Some(n) = self.results.iter_mut().find(|n| &n.info.id == node_id) {
+    fn mark_alive_by_addr(&mut self, addr: &SocketAddr, id: &[u8; 20]) {
+        if let Some(n) = self.results.iter_mut().find(|n| &n.info.addr == addr) {
             n.flags |= FLAG_ALIVE;
+            n.flags &= !FLAG_SHORT_TIMEOUT;
+            n.info.id = *id;
         }
         self.responses += 1;
         self.last_activity = Instant::now();
     }
 
-    fn mark_failed(&mut self, node_id: &[u8; 20], short: bool) {
-        if let Some(n) = self.results.iter_mut().find(|n| &n.info.id == node_id) {
+    fn mark_failed_by_addr(&mut self, addr: &SocketAddr, short: bool) {
+        if let Some(n) = self.results.iter_mut().find(|n| &n.info.addr == addr) {
             if short {
                 if n.flags & FLAG_SHORT_TIMEOUT == 0 {
                     n.flags |= FLAG_SHORT_TIMEOUT;
@@ -913,6 +928,7 @@ impl DhtHandle {
             out_budget: OutBudget::new(RESPONSE_RATE_LIMIT_BPS),
             sock_v4,
             sock_v6,
+            router_addrs: Vec::new(),
             entries,
             stats: Arc::clone(&shared),
             last_tick: Instant::now(),
@@ -964,6 +980,7 @@ struct DhtService {
     sock_v4: Option<StdUdp>,
     sock_v6: Option<StdUdp>,
     entries: Vec<String>,
+    router_addrs: Vec<SocketAddr>,
     stats: Arc<Mutex<DhtStats>>,
     last_tick: Instant,
     last_table_refresh: Instant,
@@ -1087,6 +1104,7 @@ impl DhtService {
 
     fn bootstrap(&mut self) {
         self.last_bootstrap = Instant::now();
+        let mut cached: Vec<SocketAddr> = Vec::new();
         for e in self.entries.clone() {
             let Some((host, port_raw)) = e.rsplit_once(':') else {
                 continue;
@@ -1096,6 +1114,9 @@ impl DhtService {
             };
             if let Ok(addrs) = format!("{host}:{port}").to_socket_addrs() {
                 for a in addrs {
+                    if !cached.contains(&a) {
+                        cached.push(a);
+                    }
                     self.send_query(
                         a,
                         &KrpcQuery::FindNode(self.self_id),
@@ -1106,12 +1127,10 @@ impl DhtService {
                 }
             }
         }
+        self.router_addrs = cached;
     }
 
     fn start_lookup(&mut self, infohash: [u8; 20]) {
-        if self.table.len() == 0 && !self.entries.is_empty() {
-            self.bootstrap();
-        }
         let Some(sub) = self.subscriptions.get(&infohash) else {
             return;
         };
@@ -1120,29 +1139,22 @@ impl DhtService {
         }
         let announce = sub.announce;
         let seed = self.table.closest(&infohash, K_BUCKET_SIZE);
+        let router_seeds: Vec<NodeInfo> = self
+            .router_addrs
+            .iter()
+            .filter(|a| !seed.iter().any(|s| s.addr == **a))
+            .map(|a| NodeInfo {
+                id: [0u8; 20],
+                addr: *a,
+            })
+            .collect();
         if let Some(sub) = self.subscriptions.get_mut(&infohash) {
             let mut lu = TraversalLookup::new(infohash, announce);
             for n in seed {
                 lu.add_entry(n, true);
             }
-            if lu.results.len() < ALPHA && !self.entries.is_empty() {
-                for e in self.entries.clone() {
-                    if let Some((host, port_raw)) = e.rsplit_once(':') {
-                        if let Ok(port) = port_raw.parse::<u16>() {
-                            if let Ok(addrs) = format!("{host}:{port}").to_socket_addrs() {
-                                for a in addrs {
-                                    lu.add_entry(
-                                        NodeInfo {
-                                            id: [0u8; 20],
-                                            addr: a,
-                                        },
-                                        true,
-                                    );
-                                }
-                            }
-                        }
-                    }
-                }
+            for n in router_seeds {
+                lu.add_entry(n, true);
             }
             lu.last_activity = Instant::now();
             sub.last_lookup = Some(Instant::now());
@@ -1192,10 +1204,8 @@ impl DhtService {
                 if let Some(lu) = sub.lookup.as_mut() {
                     if sent {
                         lu.invoke_count += 1;
-                    } else {
-                        if let Some(n) = lu.results.iter_mut().find(|n| n.info.id == t.id) {
-                            n.flags |= FLAG_FAILED;
-                        }
+                    } else if let Some(n) = lu.results.iter_mut().find(|n| n.info.addr == t.addr) {
+                        n.flags |= FLAG_FAILED;
                     }
                 }
             }
@@ -1240,13 +1250,13 @@ impl DhtService {
                 continue;
             };
             pq.short_timed_out = true;
-            let nid = pq.node_id;
             let ih = pq.infohash;
+            let pq_addr = pq.addr;
             let is_lookup = matches!(pq.kind, PendingKind::Lookup);
             if is_lookup {
                 if let Some(sub) = self.subscriptions.get_mut(&ih) {
                     if let Some(lu) = sub.lookup.as_mut() {
-                        lu.mark_failed(&nid, true);
+                        lu.mark_failed_by_addr(&pq_addr, true);
                     }
                 }
             }
@@ -1257,7 +1267,7 @@ impl DhtService {
             if matches!(pq.kind, PendingKind::Lookup) {
                 if let Some(sub) = self.subscriptions.get_mut(&pq.infohash) {
                     if let Some(lu) = sub.lookup.as_mut() {
-                        lu.mark_failed(&pq.node_id, false);
+                        lu.mark_failed_by_addr(&pq.addr, false);
                         if lu.invoke_count > 0 {
                             lu.invoke_count -= 1;
                         }
@@ -1283,10 +1293,11 @@ impl DhtService {
         }
         if now.duration_since(self.last_table_refresh) >= Duration::from_secs(TABLE_REFRESH_SECS) {
             self.last_table_refresh = now;
+            let refresh_target = random_node_id();
             for t in self.table.closest(&self.self_id, ALPHA) {
                 self.send_query(
                     t.addr,
-                    &KrpcQuery::FindNode(self.self_id),
+                    &KrpcQuery::FindNode(refresh_target),
                     PendingKind::TableRefresh,
                     [0u8; 20],
                     t.id,
@@ -1332,21 +1343,24 @@ impl DhtService {
                 let Some(sub) = self.subscriptions.get_mut(&ih) else {
                     continue;
                 };
-                let Some(lu) = sub.lookup.as_mut() else {
-                    continue;
-                };
-                let now_inst = now;
-                let announce_due = sub
-                    .last_announce
-                    .map(|t| {
-                        now_inst.duration_since(t) >= Duration::from_secs(ANNOUNCE_INTERVAL_SECS)
-                    })
-                    .unwrap_or(true);
-                if announce_due {
-                    lu.complete_and_announce(port)
-                } else {
-                    lu.done = true;
-                    Vec::new()
+                match sub.lookup.as_mut() {
+                    Some(lu) => {
+                        let now_inst = now;
+                        let announce_due = sub
+                            .last_announce
+                            .map(|t| {
+                                now_inst.duration_since(t)
+                                    >= Duration::from_secs(ANNOUNCE_INTERVAL_SECS)
+                            })
+                            .unwrap_or(true);
+                        if announce_due {
+                            lu.complete_and_announce(port)
+                        } else {
+                            lu.done = true;
+                            Vec::new()
+                        }
+                    }
+                    None => Vec::new(),
                 }
             };
             for (addr, token) in announce_targets {
@@ -1364,8 +1378,10 @@ impl DhtService {
                 );
             }
             if let Some(sub) = self.subscriptions.get_mut(&ih) {
-                sub.last_announce = Some(now);
-                sub.lookup = None;
+                if sub.lookup.is_some() {
+                    sub.last_announce = Some(now);
+                    sub.lookup = None;
+                }
             }
             let elapsed = self
                 .subscriptions
@@ -1384,21 +1400,15 @@ impl DhtService {
         let mut buf = [0u8; MAX_DATAGRAM];
         if let Some(s) = self.sock_v4.as_ref() {
             let _ = s.set_nonblocking(true);
-            loop {
-                match s.recv_from(&mut buf) {
-                    Ok((n, src)) => events.push((buf[..n].to_vec(), src)),
-                    Err(_) => break,
-                }
+            while let Ok((n, src)) = s.recv_from(&mut buf) {
+                events.push((buf[..n].to_vec(), src));
             }
         }
         let mut buf6 = [0u8; MAX_DATAGRAM];
         if let Some(s) = self.sock_v6.as_ref() {
             let _ = s.set_nonblocking(true);
-            loop {
-                match s.recv_from(&mut buf6) {
-                    Ok((n, src)) => events.push((buf6[..n].to_vec(), src)),
-                    Err(_) => break,
-                }
+            while let Ok((n, src)) = s.recv_from(&mut buf6) {
+                events.push((buf6[..n].to_vec(), src));
             }
         }
         for (pkt, src) in events {
@@ -1645,11 +1655,7 @@ impl DhtService {
                             if had_short_timeout && lu.branch_factor > lu.base_branch_factor {
                                 lu.branch_factor -= 1;
                             }
-                            if let Some(n) = lu.results.iter_mut().find(|n| n.info.id == sender_id)
-                            {
-                                n.flags &= !FLAG_SHORT_TIMEOUT;
-                            }
-                            lu.mark_alive(&sender_id);
+                            lu.mark_alive_by_addr(&src, &sender_id);
                             if lu.invoke_count > 0 {
                                 lu.invoke_count -= 1;
                             }
@@ -1733,6 +1739,113 @@ mod tests {
 
     fn nid(seed: u8) -> [u8; 20] {
         [seed; 20]
+    }
+
+    fn mk_service(entries: Vec<String>) -> DhtService {
+        let sock = StdUdp::bind(("127.0.0.1", 0)).expect("测试套接字");
+        DhtService {
+            cmd_rx: std::sync::mpsc::channel::<DhtCmd>().1,
+            table: RoutingTable::default(),
+            self_id: random_node_id(),
+            subscriptions: HashMap::new(),
+            pending: HashMap::new(),
+            next_tid: 1,
+            tokens: TokenRing::new(),
+            peer_store: HashMap::new(),
+            rate: RateLimiter::new(),
+            out_budget: OutBudget::new(RESPONSE_RATE_LIMIT_BPS),
+            sock_v4: Some(sock),
+            sock_v6: None,
+            entries: entries.clone(),
+            router_addrs: entries
+                .iter()
+                .filter_map(|e| e.parse::<SocketAddr>().ok())
+                .collect(),
+            stats: Arc::new(Mutex::new(DhtStats::default())),
+            last_tick: Instant::now(),
+            last_table_refresh: Instant::now(),
+            last_sample: Instant::now(),
+            last_bootstrap: Instant::now(),
+        }
+    }
+
+    #[test]
+    fn converged_lookup_restarts_after_retry_window() {
+        let mut svc = mk_service(Vec::new());
+        let ih = nid(0x77);
+        let (sink, _rx) = std::sync::mpsc::channel::<Vec<PeerAddr>>();
+        svc.subscriptions.insert(
+            ih,
+            Subscription {
+                announce: false,
+                hint_tx: sink,
+                lookup: None,
+                last_lookup: Some(Instant::now() - Duration::from_secs(RETRY_QUERY_SECS + 1)),
+                last_announce: Some(Instant::now()),
+            },
+        );
+        svc.on_tick();
+        let sub = svc.subscriptions.get(&ih).expect("订阅仍在");
+        assert!(
+            sub.lookup.is_some(),
+            "收敛后超过 RETRY_QUERY_SECS 必须重启查找（回归：lookup=None 分支 continue 跳过重启致 DHT 静默）"
+        );
+    }
+
+    #[test]
+    fn converged_lookup_holds_until_retry_window_elapses() {
+        let mut svc = mk_service(Vec::new());
+        let ih = nid(0x78);
+        let (sink, _rx) = std::sync::mpsc::channel::<Vec<PeerAddr>>();
+        svc.subscriptions.insert(
+            ih,
+            Subscription {
+                announce: false,
+                hint_tx: sink,
+                lookup: None,
+                last_lookup: Some(Instant::now()),
+                last_announce: Some(Instant::now()),
+            },
+        );
+        svc.on_tick();
+        let sub = svc.subscriptions.get(&ih).expect("订阅仍在");
+        assert!(sub.lookup.is_none(), "未到 RETRY_QUERY_SECS 不重启查找");
+    }
+
+    #[test]
+    fn table_refresh_uses_random_target_not_self_id() {
+        let probe = StdUdp::bind(("127.0.0.1", 0)).expect("探针套接字");
+        let probe_port = probe.local_addr().expect("端口").port();
+        let mut svc = mk_service(Vec::new());
+        let self_id = svc.self_id;
+        svc.table.insert_or_update(
+            &self_id,
+            NodeInfo {
+                id: nid(0x11),
+                addr: format!("127.0.0.1:{probe_port}").parse().unwrap(),
+            },
+            Instant::now(),
+        );
+        svc.last_table_refresh = Instant::now() - Duration::from_secs(TABLE_REFRESH_SECS + 1);
+        svc.on_tick();
+        probe
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .expect("读超时");
+        let mut buf = [0u8; 4096];
+        let (n, _) = probe.recv_from(&mut buf).expect("刷新查询应到达探针");
+        let q = decode_krpc(&buf[..n]).expect("KRPC 查询");
+        assert_eq!(q.y, b'q');
+        assert_eq!(q.q, "find_node");
+        let target =
+            q.a.get("target")
+                .and_then(BValue::as_bytes)
+                .expect("find_node target")
+                .to_vec();
+        assert_ne!(
+            target.as_slice(),
+            &self_id[..],
+            "表刷新必须用随机 target（回归：固定 self_id target 使节点返回重复列表、路由表不增长）"
+        );
     }
 
     #[test]
@@ -2107,9 +2220,9 @@ mod tests {
             ih[i] = u8::from_str_radix(&ih_hex[i * 2..i * 2 + 2], 16).expect("hex");
         }
         let entries = vec![
-            "router.bittorrent.com:6881".to_string(),
-            "router.utorrent.com:6881".to_string(),
+            "dht.libtorrent.org:25401".to_string(),
             "dht.transmissionbt.com:6881".to_string(),
+            "router.bt.ouinet.work:6881".to_string(),
         ];
         let (h, warnings) = DhtHandle::start(entries, 6881);
         println!("warnings={warnings:?}");
@@ -2242,12 +2355,12 @@ mod tests {
         lu.results[0].flags |= FLAG_QUERIED;
         lu.invoke_count = 1;
         let base = lu.branch_factor;
-        lu.mark_failed(&n.id, true);
+        lu.mark_failed_by_addr(&n.addr, true);
         assert_eq!(lu.branch_factor, base + 1, "short_timeout 开槽 +1");
         assert_eq!(lu.results[0].flags & FLAG_SHORT_TIMEOUT, FLAG_SHORT_TIMEOUT);
         assert_eq!(lu.results[0].flags & FLAG_FAILED, 0, "short 不标 FAILED");
         assert_eq!(lu.invoke_count, 1, "short 不减 invoke_count");
-        lu.mark_failed(&n.id, false);
+        lu.mark_failed_by_addr(&n.addr, false);
         assert_eq!(lu.branch_factor, base, "main_timeout 回补开槽");
         assert_eq!(lu.results[0].flags & FLAG_FAILED, FLAG_FAILED);
         assert_eq!(lu.timeouts, 1);
@@ -2297,5 +2410,246 @@ mod tests {
         assert_eq!(SHORT_TIMEOUT_SECS, 2, "libtorrent short_timeout 双超时口径");
         const _: () = assert!(SHORT_TIMEOUT_SECS < MAIN_TIMEOUT_SECS);
         assert_eq!(MAIN_TIMEOUT_SECS, 15, "D125④ 主超时 15s 不重发");
+    }
+
+    fn mk_probe() -> (StdUdp, SocketAddr) {
+        let s = StdUdp::bind(("127.0.0.1", 0)).expect("探针套接字");
+        let a = s.local_addr().expect("探针地址");
+        (s, a)
+    }
+
+    fn svc_local_addr(svc: &DhtService) -> SocketAddr {
+        svc.sock_v4
+            .as_ref()
+            .and_then(|s| s.local_addr().ok())
+            .expect("svc 地址")
+    }
+
+    fn recv_get_peers(probe: &StdUdp, ih: &[u8; 20]) -> Tid {
+        probe
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .expect("读超时");
+        let mut buf = [0u8; 4096];
+        let (n, _) = probe.recv_from(&mut buf).expect("get_peers 查询应到达探针");
+        let q = decode_krpc(&buf[..n]).expect("KRPC 查询");
+        assert_eq!(q.y, b'q');
+        assert_eq!(q.q, "get_peers");
+        let got =
+            q.a.get("info_hash")
+                .and_then(BValue::as_bytes)
+                .expect("info_hash")
+                .to_vec();
+        assert_eq!(got.as_slice(), &ih[..], "get_peers 目标 infohash");
+        q.t
+    }
+
+    fn degenerate_response(tid: Tid, rid: &[u8; 20], junk_id: &[u8; 20]) -> Vec<u8> {
+        let junk = NodeInfo {
+            id: *junk_id,
+            addr: SocketAddr::from(([10, 9, 9, 9], 6881)),
+        };
+        let nodes = vec![junk; 8];
+        encode_response(tid, rid, &[("nodes", BValue::Bytes(compact_nodes(&nodes)))])
+    }
+
+    #[test]
+    fn no_id_seed_alive_by_addr_adopts_responder_id() {
+        let (probe, paddr) = mk_probe();
+        let mut svc = mk_service(vec![format!("127.0.0.1:{}", paddr.port())]);
+        svc.router_addrs = vec![paddr];
+        let ih = nid(0x31);
+        let (sink, _rx) = std::sync::mpsc::channel::<Vec<PeerAddr>>();
+        svc.apply_cmd(DhtCmd::Subscribe {
+            infohash: ih,
+            announce: false,
+            sink,
+        });
+        let tid = recv_get_peers(&probe, &ih);
+        let real_id = nid(0xA1);
+        let nodes: Vec<NodeInfo> = (0..8u8)
+            .map(|i| NodeInfo {
+                id: nid(0xB0 + i),
+                addr: SocketAddr::from(([10, 1, 0, i], 6881)),
+            })
+            .collect();
+        let resp = encode_response(
+            tid,
+            &real_id,
+            &[("nodes", BValue::Bytes(compact_nodes(&nodes)))],
+        );
+        probe
+            .send_to(&resp, svc_local_addr(&svc))
+            .expect("应答发送");
+        svc.pump_sockets();
+        let sub = svc.subscriptions.get(&ih).expect("订阅仍在");
+        let lu = sub.lookup.as_ref().expect("查找进行中");
+        let node = lu
+            .results
+            .iter()
+            .find(|n| n.info.addr == paddr)
+            .expect("种子节点仍在结果集");
+        assert!(
+            node.flags & FLAG_ALIVE != 0,
+            "NO_ID 种子必须按 addr 匹配应答（回归：按 id 匹配 miss 成僵尸，占满 branch_factor 使行走停摆）"
+        );
+        assert_eq!(
+            node.info.id, real_id,
+            "应采纳应答者自报 id（自愈 NO_ID 占位）"
+        );
+        assert_eq!(lu.invoke_count, 0, "应答后 invoke 归零");
+        assert!(
+            lu.results.iter().any(|n| n.info.id == nid(0xB0)),
+            "应答携带的真实节点必须进入候选集"
+        );
+    }
+
+    #[test]
+    fn main_timeout_fails_by_addr_not_shared_zero_id() {
+        let (pa, addr_a) = mk_probe();
+        let (pb, addr_b) = mk_probe();
+        let (pc, addr_c) = mk_probe();
+        let mut svc = mk_service(vec![format!("127.0.0.1:{}", addr_a.port())]);
+        svc.router_addrs = vec![addr_a, addr_b, addr_c];
+        let ih = nid(0x32);
+        let (sink, _rx) = std::sync::mpsc::channel::<Vec<PeerAddr>>();
+        svc.apply_cmd(DhtCmd::Subscribe {
+            infohash: ih,
+            announce: false,
+            sink,
+        });
+        let tid_a = recv_get_peers(&pa, &ih);
+        let tid_b = recv_get_peers(&pb, &ih);
+        let _tid_c = recv_get_peers(&pc, &ih);
+        let real_id = nid(0xC1);
+        let resp = encode_response(tid_a, &real_id, &[]);
+        pa.send_to(&resp, svc_local_addr(&svc)).expect("A 应答发送");
+        svc.pump_sockets();
+        if let Some(pq) = svc.pending.get_mut(&tid_b) {
+            pq.sent_at = Instant::now() - Duration::from_secs(MAIN_TIMEOUT_SECS + 1);
+        }
+        svc.on_tick();
+        let sub = svc.subscriptions.get(&ih).expect("订阅仍在");
+        let lu = sub.lookup.as_ref().expect("C 仍在途，查找不得收敛");
+        let node_a = lu
+            .results
+            .iter()
+            .find(|n| n.info.addr == addr_a)
+            .expect("A 节点");
+        let node_b = lu
+            .results
+            .iter()
+            .find(|n| n.info.addr == addr_b)
+            .expect("B 节点");
+        let node_c = lu
+            .results
+            .iter()
+            .find(|n| n.info.addr == addr_c)
+            .expect("C 节点");
+        assert!(
+            node_a.flags & FLAG_FAILED == 0 && node_a.flags & FLAG_ALIVE != 0,
+            "已应答的 A 不得被标记失败（回归：共享 [0;20] id 使 mark_failed 全打到首个条目）"
+        );
+        assert!(
+            node_b.flags & FLAG_FAILED != 0,
+            "主超时的 B 必须按 addr 精确标失败"
+        );
+        assert!(
+            node_c.flags & (FLAG_FAILED | FLAG_ALIVE) == 0 && node_c.flags & FLAG_QUERIED != 0,
+            "在途的 C 保持已查询未定态"
+        );
+        assert_eq!(lu.invoke_count, 1, "仅 B 超时被扣减");
+    }
+
+    #[test]
+    fn lookup_seeds_routers_even_when_table_has_k_nodes() {
+        let (_probe, paddr) = mk_probe();
+        let mut svc = mk_service(vec![format!("127.0.0.1:{}", paddr.port())]);
+        svc.router_addrs = vec![paddr];
+        let self_id = svc.self_id;
+        let now = Instant::now();
+        for i in 0..K_BUCKET_SIZE + 2 {
+            svc.table.insert_or_update(
+                &self_id,
+                NodeInfo {
+                    id: nid(0x20 + i as u8),
+                    addr: SocketAddr::from(([10, 2, 0, i as u8], 6881)),
+                },
+                now,
+            );
+        }
+        let ih = nid(0x31);
+        let (sink, _rx) = std::sync::mpsc::channel::<Vec<PeerAddr>>();
+        svc.apply_cmd(DhtCmd::Subscribe {
+            infohash: ih,
+            announce: false,
+            sink,
+        });
+        let sub = svc.subscriptions.get(&ih).expect("订阅仍在");
+        let lu = sub.lookup.as_ref().expect("查找已启动");
+        assert!(
+            lu.results
+                .iter()
+                .any(|n| n.info.addr == paddr && n.flags & FLAG_NO_ID != 0),
+            "路由器种子必须常驻查找（回归：污染网络下路由表垃圾种子挤占后行走饿死、永远 0 peer）"
+        );
+        assert!(lu.results.len() >= K_BUCKET_SIZE, "表节点种子保留");
+    }
+
+    #[test]
+    fn degenerate_responders_do_not_stall_walk() {
+        let probes: Vec<(StdUdp, SocketAddr)> = (0..ALPHA).map(|_| mk_probe()).collect();
+        let mut svc = mk_service(Vec::new());
+        svc.router_addrs = probes.iter().map(|(_, a)| *a).collect();
+        let ih = nid(0x33);
+        let (sink, rx) = std::sync::mpsc::channel::<Vec<PeerAddr>>();
+        svc.apply_cmd(DhtCmd::Subscribe {
+            infohash: ih,
+            announce: false,
+            sink,
+        });
+        let svc_addr = svc_local_addr(&svc);
+        let junk = nid(0xD0);
+        for (p, _) in &probes {
+            let tid = recv_get_peers(p, &ih);
+            let resp = degenerate_response(tid, &nid(0xD1), &junk);
+            p.send_to(&resp, svc_addr).expect("退化应答发送");
+        }
+        svc.pump_sockets();
+        let sub = svc.subscriptions.get(&ih).expect("订阅仍在");
+        let lu = sub.lookup.as_ref().expect("查找进行中");
+        let alive = lu
+            .results
+            .iter()
+            .filter(|n| n.flags & FLAG_ALIVE != 0)
+            .count();
+        assert_eq!(
+            alive, ALPHA,
+            "全部退化应答者必须按 addr 标记存活（回归：同 id 退化应答成僵尸、行走死锁 0 peer）"
+        );
+        svc.on_tick();
+        let sub = svc.subscriptions.get(&ih).expect("订阅仍在");
+        assert!(
+            sub.lookup.is_none(),
+            "退化应答全部存活后必须收敛结束（回归：僵尸占满 branch_factor 永不收敛）"
+        );
+        let _ = rx;
+    }
+
+    #[test]
+    fn bootstrap_caches_resolved_router_addrs() {
+        let (probe, paddr) = mk_probe();
+        probe
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .expect("读超时");
+        let mut svc = mk_service(vec![format!("127.0.0.1:{}", paddr.port())]);
+        svc.bootstrap();
+        assert!(
+            svc.router_addrs.contains(&paddr),
+            "bootstrap 必须缓存解析出的路由器地址供查找种子复用"
+        );
+        let mut buf = [0u8; 2048];
+        let (n, _) = probe.recv_from(&mut buf).expect("引导查询应到达");
+        let q = decode_krpc(&buf[..n]).expect("KRPC 查询");
+        assert_eq!(q.q, "find_node");
     }
 }

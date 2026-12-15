@@ -385,7 +385,10 @@ mod cmd_confirm_tests {
         let (sel, total) = d.bt_counts();
         assert_eq!((sel, total), (1, 1));
         assert_eq!(d.task_name, "ok.t", "task_name = info.name（D50）");
-        assert_eq!(d.conns.value, "20", "BT 并发预填 20（D48 并发口径）");
+        assert_eq!(
+            d.conns.value, "64",
+            "BT 并发预填（D48 口径默认 = bt_concurrency）"
+        );
         assert_eq!(
             d.dir.value,
             crate::model::config::default_download_dir(),

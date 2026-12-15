@@ -245,6 +245,7 @@ impl LsdService {
             LsdCmd::Unregister { infohash } => {
                 self.owned.remove(&infohash);
                 self.last_announce.remove(&infohash);
+                self.subscribers.retain(|(sub_ih, _)| sub_ih != &infohash);
             }
             LsdCmd::Subscribe { infohash, sink } => {
                 self.subscribers.push((infohash, sink));
@@ -284,26 +285,16 @@ impl LsdService {
     fn pump(&mut self) {
         let mut events: Vec<(String, SocketAddr)> = Vec::new();
         let mut buf = [0u8; 4096];
-        loop {
-            match self.sock4.recv_from(&mut buf) {
-                Ok((n, src)) => {
-                    if let Ok(s) = std::str::from_utf8(&buf[..n]) {
-                        events.push((s.to_string(), src));
-                    }
-                }
-                Err(_) => break,
+        while let Ok((n, src)) = self.sock4.recv_from(&mut buf) {
+            if let Ok(s) = std::str::from_utf8(&buf[..n]) {
+                events.push((s.to_string(), src));
             }
         }
         if let Some(s6) = self.sock6.as_ref() {
             let mut buf6 = [0u8; 4096];
-            loop {
-                match s6.recv_from(&mut buf6) {
-                    Ok((n, src)) => {
-                        if let Ok(s) = std::str::from_utf8(&buf6[..n]) {
-                            events.push((s.to_string(), src));
-                        }
-                    }
-                    Err(_) => break,
+            while let Ok((n, src)) = s6.recv_from(&mut buf6) {
+                if let Ok(s) = std::str::from_utf8(&buf6[..n]) {
+                    events.push((s.to_string(), src));
                 }
             }
         }
@@ -372,6 +363,38 @@ mod tests {
 
     fn ih(seed: u8) -> [u8; 20] {
         [seed; 20]
+    }
+
+    fn mk_service() -> LsdService {
+        let sock4 = StdUdp::bind(("0.0.0.0", 0)).expect("测试套接字");
+        LsdService {
+            cmd_rx: std::sync::mpsc::channel::<LsdCmd>().1,
+            sock4,
+            sock6: None,
+            announce_port: 0,
+            owned: HashMap::new(),
+            subscribers: Vec::new(),
+            last_announce: HashMap::new(),
+            dedup: HashMap::new(),
+        }
+    }
+
+    #[test]
+    fn unregister_drops_subscribers_so_relay_can_exit() {
+        let mut svc = mk_service();
+        let mark = ih(0x21);
+        let (sink, _rx) = std::sync::mpsc::channel::<LsdHint>();
+        svc.apply_cmd(LsdCmd::Register { infohash: mark });
+        svc.apply_cmd(LsdCmd::Subscribe {
+            infohash: mark,
+            sink,
+        });
+        assert_eq!(svc.subscribers.len(), 1, "订阅已登记");
+        svc.apply_cmd(LsdCmd::Unregister { infohash: mark });
+        assert!(
+            svc.subscribers.is_empty(),
+            "unregister 必须移除订阅 sender（回归：sender 泄漏使发现中继 raw.recv() 永不返回、退出延迟 5s）"
+        );
     }
 
     #[test]

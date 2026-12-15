@@ -502,7 +502,7 @@ fn compact_peers(raw: &[u8]) -> Vec<PeerAddr> {
 }
 
 fn compact_peers_v4(raw: &[u8]) -> Option<Vec<PeerAddr>> {
-    if raw.is_empty() || raw.len() % 6 != 0 {
+    if raw.is_empty() || !raw.len().is_multiple_of(6) {
         return None;
     }
     Some(
@@ -518,7 +518,7 @@ fn compact_peers_v4(raw: &[u8]) -> Option<Vec<PeerAddr>> {
 }
 
 fn compact_peers_v6(raw: &[u8]) -> Option<Vec<PeerAddr>> {
-    if raw.is_empty() || raw.len() % 18 != 0 {
+    if raw.is_empty() || !raw.len().is_multiple_of(18) {
         return None;
     }
     Some(

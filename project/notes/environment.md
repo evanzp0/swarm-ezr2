@@ -1,5 +1,16 @@
 # 环境经验
 
+## 公网 DNS 污染：DHT bootstrap 域名按 IP 实测甄别，qBt 5.3.1 默认三项为权威口径
+- **现象**：ezr 旧默认 3 个 bootstrap entry 中 router.bittorrent.com / router.utorrent.com 在本网络 find_node 全部超时；UDP 与 TCP DNS 对 8.8.8.8 的查询被注入假 IP（Facebook 69.171/31.13 段、Twitter 104.244/199.59 段，且逐次轮换）或直接 RST——污染在传输路径而非本地 resolver。
+- **实测判据**（Python UDP 探针，绑定 6881 发 find_node 看响应）：`dht.transmissionbt.com:6881`（212.129.33.59 / 87.98.162.88，回 8 节点 158ms）与 `router.bt.ouinet.work:6881`（4 个真实 IP，回 16 节点 194ms）可达；`dht.libtorrent.org:25401` / `dht.aelitis.com` 在本网络不可达。
+- **锚点**：qBittorrent release-5.3.1 `src/base/bittorrent/sessionimpl.cpp:135` `DEFAULT_DHT_BOOTSTRAP_NODES = "dht.libtorrent.org:25401, dht.transmissionbt.com:6881, router.bt.ouinet.work:6881"`（5.1.4/5.2.4 同位行用 router.bittorrent.com；4.x 为五节点含 router.utorrent.com 与 dht.aelitis.com——取最新稳定版口径）。ezr DEFAULT_DHT_ENTRIES 已对齐 5.3.1 三节点，污染网络下可用 bootstrap 1→2。
+- **纪律**：换 bootstrap 前先跑探针甄别可达性，域名"解析成功"≠节点活着（假 IP 也解析成功）。
+
+## nightly 无日期钉版的工具链漂移：编译错与新 clippy lint 的机械对齐
+- **现象**：`rust-toolchain.toml` 钉 `channel = "nightly"`（无日期），跨沙箱 nightly 版本不同（本轮 rustup 装得 1.98.0-nightly）。新环境两类漂移：①编译错 E0658——`Option::map_or_default`（result_option_map_or_default 特性）在旧 nightly 已稳定、新 nightly 未稳定，`src/bin/ezr-mktorrent.rs` 编译失败；②clippy 新 lint——`is_multiple_of`（手动 `% n == 0`）、`while_let_loop`（`loop { match .. { Err => break } }`）在基线 0 警告口径下新增 31 条。
+- **处置**：①改等价稳定写法 `.map(..).unwrap_or_default()`（跨版本可编译）；②lint 机械对齐（`x % N == 0` → `x.is_multiple_of(N)`、loop-match → while let，八处）。钉版文件策略（cleaner 四轮裁决）不动，兼容面靠代码写法保持在稳定/不稳定边界内侧。
+- **纪律**：接手新环境先 `cargo build` 全目标（含 bin/ 子 crate）而非只 build 主 bin；clippy --all-targets 计数以当轮 nightly 为口径重对齐并在 handoff 登记工具链版本。
+
 ## cargo registry 走 rsproxy；rustup dist 走 TUNA
 - ~/.cargo/config.toml 配 `rsproxy-sparse`（sparse+https://rsproxy.cn/index/）替换
   crates-io（registry 用 rsproxy 实测正常）。直连 crates.io 在本沙箱会长时间卡在下载阶段。
@@ -1024,3 +1035,8 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - **磁盘 98% 满的批量测试假红指纹**：/tmp/ezr-* 测试残留 1.4 万目录（422s bin 全量 + 287s g_live 等多轮累积）+ 盘余 273MB → g_live supervisor 家族 6+ 用例批量 FAILED、单跑全部 0.11s 绿——资源性失败先查 df/再单跑归因，不得当回归修。bin 全量（422s）+ g_live（287s）每轮产生数千 uniq_tmp_dir，长会话必清。
 - **插桩二进制的重建增量**：deps 指纹完好时仅 ezr 本体重编 + 链接 ≈2.5min（非全量 10min+）；源码注释/常量级改动不触发 deps 重编。
 - **web 取证限额实操**：本会话 Web 工具 15 次/轮硬顶（连续大文件 WebFetch 很快耗尽）；raw.githubusercontent.com 大文件截断 ~1000 行——torrent.cpp（9838 行）只能看到头部，settings_pack.cpp 全量可见；小文件（torrent.hpp/settings_pack.cpp/test_fast_extension.cpp）一次抓全。libtorrent 官方单页参考（libtorrent.org）可替代源码抓取补默认值锚点。
+
+## 沙箱出网对 BT peer 交换的 RST/注入干扰（20261215 七轮实测口径）
+- **现象**：DNS 污染（既有条目）之外，TCP 侧对 BT peer 流量存在干扰——元数据交换阶段出现两类形态：①握手/扩展握手正常但 ut_metadata 请求发出后 1s 内 RST 或 EOF（40/40 可达真实 peer 零元数据，独立 Python 探针与 ezr 同命运，两种 ext_id 口径均如此）；②流内垃圾帧注入（BitComet 1.45 对 0314831 的交换中收到长度前缀 3271098442 的帧——ezr 以「消息超长拒绝分配」防护）。同一时段、同一代码，92438be6… 的 BitComet seeder 完整交付 21894B 元数据且 SHA-1 对账通过——干扰与 infohash/对端组合相关，非全有全无。
+- **判据**：沙箱内实网元数据验证的「失败」结论，必须以独立实现（Python 探针）与 ezr 双双失败作为网络干扰的旁证才可采信；单侧失败先归因实现。最终验收以操作者实机复测为准（操作者环境 qBt 秒获取 = 无此干扰面）。
+- **纪律**：live 测试三件套（#[ignore]）继续作为实网探针；`live_peer_wire_diagnostic` 逐 peer 全程打印（握手/扩展握手/请求/逐帧），是区分「协议缺陷 vs 网络干扰」的第一现场。

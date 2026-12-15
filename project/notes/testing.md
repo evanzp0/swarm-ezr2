@@ -1,5 +1,11 @@
 # 测试经验
 
+## PTY 探针复测纪律：registry 预清、AddBt 双 Enter、overlay 吞键归因、shutdown_timeout 语义
+- **registry 必须预清**：registry.json 跨进程持久化（shutdown 落盘、启动恢复）。上轮探针创建的任务会在下轮启动时恢复为 Downloading，再走添加流程触发「该链接的任务已存在」错误窗口（err_open），错误窗口内 q 语义 = 关窗不退出——探针表现为「按 q 不退出」假象。跑前 `rm ~/.ezr/state/registry.json` 或用独立 EZR_HOME。
+- **添加种子文件 = 两次 Enter**：A 开命令窗口 → 输入路径 → Enter（cmd_confirm 解析种子、关命令窗、开 AddBt 对话框）→ 再 Enter（对话框确认建任务、关窗）。只按一次 Enter 时任务未建，任务名出现在 AddBt 对话框的 task_name 静态行——以「UI 缓冲含任务名」判定任务建成是**假阳性**，必须以 registry.json 内容判定。
+- **退出链归因法**：stderr 插桩（[LOOP] tick/event arm 时间戳）区分三类现象——tick 持续+event arm 进了但未退出 = overlay 吞键；loop 完全静默 = select 卡死（本轮未发生）；UI 还原序列已发但进程不退 = shutdown 链阻塞（本轮真根因：spawn_blocking 中继卡死 + rt.shutdown_timeout(5s) 语义 = 等待全部 blocking 任务完成，有界但等满）。/proc/<pid>/task/*/comm+wchan+syscall 采样可定位卡点线程（std 线程 hrtimer/recvfrom = DHT/LSD 服务，futex = block_on 主线程）。
+- **探针种子合法性**：.torrent 的 pieces 字节数必须 = ceil(length/piece_length)×20，否则元信息解析拒绝、对话框不关，q 被对话框吞——先验种子合法性再怀疑退出路径。
+
 # 测试经验
 
 ## PTY 实测滚动交互三坑：宽字空格胞 / 连发不确定步数 / demo 模拟噪声

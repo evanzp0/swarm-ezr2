@@ -1,5 +1,24 @@
 # 架构经验
 
+## DHT 收敛后重查找死亡：on_tick 订阅循环 None 分支 continue 跳过重启链
+- **现象**：live 实测 90s 内路由表恒为 4、q_out 仅每 5s +1（仅 ping），首轮 lookup 收敛并 announce 后 DHT 完全静默，peer 发现量停滞（trackers 窗口 DHT/PeX 行个位数的直接根因）。
+- **根因**：`on_tick` 订阅循环里 `let Some(lu) = sub.lookup.as_mut() else { continue; }`——首轮 lookup 收敛后 `sub.lookup = None`，此后每个 tick 都在 None 分支 `continue`，位于其后的 `last_lookup >= RETRY_QUERY_SECS → start_lookup` 重启链永不可达。
+- **处置**：announce 块改 `match sub.lookup.as_mut() { Some(lu) => {...}, None => Vec::new() }`（不 continue），`last_announce/lookup` 重置加 `if sub.lookup.is_some()` 守卫，重启链对 None 状态可达；契约单测 `converged_lookup_restarts_after_retry_window`（超窗必重启）与 `converged_lookup_holds_until_retry_window_elapses`（未到期不重启）双臂锁定。修复后 live 90s：路由表 4→42、q_out 28→139（每 30s 一轮新 lookup）、peer 推送 ×26。
+
+## 发现中继 spawn_blocking 无界 recv + 订阅 sender 常驻 → 进程退出等满 shutdown_timeout 5s
+- **现象**：BT 任务运行中按 q 退出 UI 后约 5.4s 才返回终端提示符（无任务仅 0.44s）；`rt.shutdown_timeout(5s)` 等满全程。
+- **根因**：`bt/engine/mod.rs` 的 `subscribe_discovery_dht/subscribe_discovery_lsd` 中继用 `spawn_blocking` 跑 `raw.recv()`（无超时阻塞）：会话 rx 关闭后只有"再来一条消息才能触发 blocking_send 失败"这一条退出路径，而任务结束时 DHT/LSD 已停投递；且 LSD 的 `LsdCmd::Unregister` 只清 `owned` 不清 `subscribers`，订阅 sender 永久常驻使 `raw` 永不 Disconnected——中继卡死，spawn_blocking 未完成，shutdown_timeout 等满 5s。
+- **处置**：抽 `spawn_hint_relay`（`recv_timeout(200ms)` + 超时分支查 `tx.is_closed()`，镜像 `bt/metasession.rs` 既有 abort+timeout 惯例），两处中继改调用；LSD `Unregister` 同时 `subscribers.retain` 移除该 infohash 订阅。单测三臂：无消息 rx 关闭 ≤1s 退出（旧实现必卡死）、转发后 blocking_send 失败退出、unregister 清订阅。实测退出 5.44s→0.52s。
+
+## DHT 节点对同 target 重复查询返回空 nodes：路由表增长依赖 target 多样性
+- **现象**：live 取证：transmissionbt 首轮 find_node 回 8 节点，后续同 target（self_id）查询与 ping 回 nodes=0；表在 9 节点冻结。
+- **根因**：主流实现（libtorrent 系）对同一 client 的重复查询去重，不重复下发同一节点集；固定 `self_id` 作 refresh target 使每次刷新拿到已入表的重复列表。
+- **处置**：表刷新（TABLE_REFRESH_SECS 周期）改随机 target（`random_node_id()`），使每轮刷新引入新节点集；lookup 修复后每 30s 以 infohash 为 target 亦天然多样化。实测路由表 90s 内 4→42。`table_refresh_uses_random_target_not_self_id` 单测以本地探针 socket 锁定 target 非法性。
+
+## bt_concurrency 默认与计数天花板：DHT/PeX 行计数 = 按来源旗标统计的已连接 peer
+- **现象**：qBt 同磁力 DHT 行十几、PeX 行二十几，ezr 个位数——除 DHT 发现量外，`discovery_counts` 只统计**当前已连接** peer 的来源旗标，天花板 = bt_concurrency（默认 20）。
+- **处置**：默认 20→64（ezr 校验范围上限；qBt MaxConnectionsPerTorrent 默认 100，sessionimpl.cpp:546 锚点），使来源计数上限对齐 qBt 量级。模板与预填断言同步，规格面（01-config-template.feature 键值行、mission D 值）登记待 specifier 同步。
+
 # 架构经验
 
 ## 对话框滚动条状态机三件成套：Down→sb_press 必须paired Up→sb_release、Drag→sb_drag_move
@@ -1392,3 +1411,13 @@ B 类快照（任务启动烘焙、sidecar 格式即引擎 D89）使 mode 断言
 ## phase-03 磁力确认链种子文件假 toast 轮（20261215 五轮，six-pack/coder）追加
 - **多形态输入（链接/路径）的确认链按形态分流语义**：现象——磁力链获取元数据后打开添加 BT 任务窗口，「立即下载/仅添加」点击 toast「⚠ 无法读取种子文件」（操作者报告「没找到种子文件」）；根因——dlg_confirm_add_bt 对种子字段值无条件 normalize_save_dir，magnet:? 链不以 / 开头，被 normalize_save_dir_with 的 cwd.join 分支当相对路径拼接成 `<工作目录>/magnet:?…` → bt_magnet 的 link.raw == source 全等匹配失败、source.starts_with("magnet:?") 也失真（前缀已是 cwd 路径）→ 落入 fs::read 分支读文件失败 → 假 toast；处置——磁力判定前移到 normalize 之前：bt_magnet 命中（raw 全等捷径 + btih 等价匹配）则 source = 输入原样，仅文件路径形态走 normalize_save_dir；磁力形态但窗口无元数据保持拦截（toast「请输入种子文件路径」——引擎磁力任务启动须携带 info_bytes_b64，缺元数据必 Fatal）。**判据：接受多形态输入的确认链必须按形态分流——链接语义原样保留，只有路径语义走 normalize；含 join/特殊字符的 URI 经任何路径处理函数改写都会失真**。
 - **窗口内存元数据是磁力任务创建的锚点（qBt 对齐）**：qBt AddNewTorrentDialog 在 m_torrentInfo（已获取元数据）存在时直接由内存 TorrentInfo 构造任务、不碰任何文件路径；ezr 对齐 = 磁力确认链复用 MagnetDialogState.info_bytes（TorrentMeta::from_info_bytes 窗口内重建），任务落库走既有 bt.magnet/btih_hex/info_bytes_b64 字段，引擎 start_bt_from_slot 已支持 info_bytes_b64 解码（引擎侧零改动）；匹配口径从「字符串全等」升为「btih 等价」（magnet_same_target：raw 全等捷径，否则 parse 输入比对 btih_hex）——输入框 dn/tr 被编辑不破坏元数据复用，与 btih_task_exists 判重口径一致。**判据：窗口已获取的资源（元数据）经内存句柄交给确认链，输入值只作 btih 级参考锚点，不对特定字符串形态做全等依赖**。
+
+## phase-03 元数据窗口 DHT/BE P-9 双根因轮（20261215 七轮，six-pack/coder）追加
+- **DHT 查找种子必须常驻路由器节点（libtorrent 同构）且占位 id 不可作匹配键**：现象——污染网络下元数据窗口永远 0 候选 peer（conns=0 pieces=0），而独立 Python DHT 探针 27s 找到 70 peers；根因三层——①`start_lookup` 只从路由表取种子（`table.closest(infohash, 8)`），表被假响应节点占满后查找在垃圾区域「正常收敛」，真实路由器永不参与；libtorrent 每次查找都携带 router 节点。②NO_ID 占位种子（bootstrap 兜底 id=[0;20]）按 id 匹配应答（`mark_alive(&sender_id)`）永远 miss——应答者自报真实 id 与占位 id 不等 → 节点成僵尸（QUERIED !ALIVE !FAILED），pending 已被 remove 不会再超时释放，僵尸把 `pick_requests` 的 outstanding 永久占满（≥branch_factor）→ 行走死锁且 is_complete 把僵尸当已满足（fresh 未查节点在前又使其不收敛）→ 永不重启永不查。实测日志：pq_node=[00..] sender=[79,62..] match=false、alive=0、pick n=0 恒定。③`start_lookup` 兜底路径内联 `to_socket_addrs` 阻塞 DNS（污染网络 5-10s）冻结整个 DHT 服务线程（stats 停更）。处置——`bootstrap` 解析结果缓存 `router_addrs`、`start_lookup` 恒带路由器种子（按 addr 与表种子去重、不做 DNS）；`TraversalLookup` 应答/超时一律按 **addr** 匹配（`mark_alive_by_addr` 同时采纳应答者自报 id 自愈占位、`mark_failed_by_addr` 精确标失败——多占位共享 [0;20] 时按 id 打标全落到首条目）；`pick_requests` 对未查询 NO_ID 节点免疫 K-alive 窗口（预算内恒可拣）。**判据：查找种子的可达权威源（路由器）与表内节点必须并存；异步应答的匹配键必须在发送侧就稳定（占位 id 不是），地址才是线路上的事实身份**。
+- **BEP-10 扩展消息 ID 存在双口径现实，收包按负载解析路由**：BEP-10 原文（"The extension message IDs are the IDs used to send the extension messages to the peer sending this handshake"）与主流实现互为镜像、无法单口径通吃——实网实测：rtorrent（libTorrent 0.13.8，声明 ut_metadata=2）接受我方声明 id（1）的请求且回包 Data 帧也落在我方声明 id（`ext msg id=1 len=16429`，16384+45=piece0 帧铁证）；BitComet 1.46（声明 ut_metadata=1）两侧重合；Transmission 2.21 两种口径均秒断（古董客户端不可作判据）；webtorrent/bittorrent-protocol 出站用自身映射、入站按对端映射。任何单口径 id 过滤都会丢真实 Data（旧实现按对端 id 过滤读取，rtorrent 的 Data 帧实际到达却被丢弃 → pieces 恒 0）。处置——发送用自身声明 id（`LOCAL_UT_METADATA_ID=1`，与引擎对外声明的 m 字典一致）；收包 payload-first 路由：非 0 ext_id 先 `parse_ut_metadata`（msg_type/结构校验天然守门）再 `parse_ut_pex`，双容错覆盖两种口径；回包 id 用对端声明的 id（`ext_map`，观察到的实网行为），无声明回退 1。本地 fixture 同步严格化（按客户端声明 id 收请求、按观察行为回包），旧 fixture 双向硬编码同 id 会把两侧口径错误同时掩盖。**判据：多实现互操作面上，收包以「能解析」为准不做 id 猜测硬路由；本地 fixture 必须按协议独立实现收发口径，不得镜像被测实现的写法**。
+
+## phase-03 元数据窗口 BEP-10 发送口径轮（20261215 八轮，six-pack/coder）追加
+- **BEP-10 扩展消息 id 双向语义不可混用：发送用对端声明 id，收包才做 payload-first 双容错**：现象——上一轮把元数据请求发送 id 从对端声明值改成自身声明值（LOCAL_UT_METADATA_ID=1）后，实机复测元数据窗口仍「连接 peer 8 个、元数据 0/0 分片」（同磁力链 qtorrent 秒获取）；根因——BEP-10 原文「The extension message IDs are the IDs used to send the extension messages to the peer sending this handshake」明确：**向某对端发送扩展消息时用的是「该对端在其扩展握手中声明的 id」**，对端回给我们时才用「我方声明的 id」。上一轮把 rtorrent 收包落在 id=1 的单侧观察误推广到发送方向，把 `pull_from_peer` 的请求 ext_id 改成了自身声明值；libtorrent/qBittorrent 系客户端严格按声明 id 分发消息，请求落在未声明 id 上被静默丢弃 → 对端永远不回 Data，槽位挂满 45s。诊断脚本（live_peer_wire_diagnostic）发送用对端声明 id、生产函数却用自身 id，两侧口径分裂也是危险信号。处置——请求 ext_id = `peer_ut_metadata`（对端声明，id=0 视为未声明）；收包保持 payload-first 双容错（上一轮正确部分）；本地 fixture 同步严格化为「只接受发送到 SEEDER_UT_METADATA_ID=9 的请求」，9 ≠ 客户端声明 1，镜像实现的 fixture 会同时掩盖两侧错误。**判据：请求 id 必须等于对端声明的 id；任何「实网某端接受另一种口径」的单侧观察都不得反推为发送语义**。
+- **元数据会话槽位必须有读空闲超时与「不支持即弃」快路径，哑 peer 会耗尽并发预算**：现象——槽位长期恒满（旧 UI 把拨号中 socket 也计入「连接 8 个」，掩盖了「实际 0 条已握手」）；根因——`read_msg` 无超时，对端完成 BT 握手后不发扩展握手、或不回元数据请求、或不支持 ut_metadata 时，连接要挂到 45s 总期限才释放，8 个槽位被哑 peer 轮流占满，好 peer 反而排不上队。处置——三层快放弃：①读空闲超时 READ_IDLE_TIMEOUT_SECS=10s（两次读之间静默即断）；②扩展握手等待上限 EXT_HANDSHAKE_WAIT_SECS=15s（只发 Bitfield/Have 不发扩展握手的对端）；③扩展握手可解析但不声明 ut_metadata（或声明 id=0）立即断开；另加 TCP_NODELAY。**判据：任何「每连接 N 槽位」的并发模型，读路径必须有空闲超时，且「能力不匹配」的连接要在能力探测完成后第一时间释放**。
+- **UI「连接 N 个」必须计已握手连接而非拨号中 socket（观测口径错位会掩盖真故障）**：现象——操作者看到「连接 peer 8 个」以为 8 条已建立连接在工作，实际 in_flight 里混着正在拨号/握手的 socket，真实已握手数可能为 0；0/0 分片 + 恒定 8 会把「拨号全挂」误读成「连上了但 peer 不给数据」。处置——`established: Arc<AtomicUsize>` 在 BT 握手成功后 +1、连接退出 Drop 归还，UI 状态行 conns 口径改为已握手数；conns=0 时文案改「正在发现并连接 peer…」（不再宣称「未发现 peer」，因为此时候选可能在拨号）。**判据：面向操作者的计数器必须按「该词的自然含义」统计（连接=已握手），不确立口径就先改文案**。
+- **元数据 SHA-1 失配只回滚本连接交付的分片，不做全 shard 清零**：现象——旧实现任一 peer 组装后哈希失配就把 `failed_peer=true` 全局清空 `got/total`，坏 peer 一片脏数据会把其他 peer 已交付的好分片一起抹掉；处置——`my_pieces` 只记录本连接**实际首次写入**的 piece（`Entry::Vacant` 才记），失配时仅移除这批；坏 peer 因 !ok 走 attempts≤3 自然淘汰。**判据：共享缓存被「本连接」污染时，回滚范围必须与写入范围一致**。

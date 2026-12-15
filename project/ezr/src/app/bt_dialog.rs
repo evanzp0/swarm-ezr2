@@ -1105,7 +1105,10 @@ mod tests {
         assert_eq!(d.kind, DialogKind::AddBt);
         assert_eq!(d.torrent.value, path);
         assert_eq!(d.task_name, "tor", "任务名 = info.name（D50）");
-        assert_eq!(d.conns.value, "20", "并发预填 20");
+        assert_eq!(
+            d.conns.value, "64",
+            "并发预填 64（D48 口径默认 = bt_concurrency）"
+        );
         assert_eq!(
             d.dir.value,
             crate::model::config::default_download_dir(),
@@ -1377,7 +1380,7 @@ mod tests {
         let d = app.dialog.as_ref().unwrap();
         assert_eq!(d.focus, 0, "焦点落在文件列表");
         assert_eq!(d.task_name, "tor", "任务名静态行");
-        assert_eq!(d.conns.value, "20", "并发预填当前值");
+        assert_eq!(d.conns.value, "64", "并发预填当前值");
         assert!(
             d.trackers
                 .trim_lines()

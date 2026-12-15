@@ -254,7 +254,10 @@ pub(crate) async fn run(
                 .open(&path)
             {
                 LOOP_N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                if LOOP_N.fetch_add(0, std::sync::atomic::Ordering::Relaxed) % 50 == 0 {
+                if LOOP_N
+                    .fetch_add(0, std::sync::atomic::Ordering::Relaxed)
+                    .is_multiple_of(50)
+                {
                     let _ = std::io::Write::write_all(
                         &mut lf,
                         format!(
@@ -1200,6 +1203,27 @@ pub(crate) async fn run(
 
 type PartialPieces = HashMap<u32, BTreeMap<u32, Vec<u8>>>;
 
+fn spawn_hint_relay<T: Send + 'static>(
+    raw: std::sync::mpsc::Receiver<T>,
+    tx: mpsc::Sender<T>,
+) -> tokio::task::JoinHandle<()> {
+    tokio::task::spawn_blocking(move || loop {
+        match raw.recv_timeout(Duration::from_millis(200)) {
+            Ok(v) => {
+                if tx.blocking_send(v).is_err() {
+                    break;
+                }
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                if tx.is_closed() {
+                    break;
+                }
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+    })
+}
+
 fn subscribe_discovery_dht(
     shared: &Arc<EngineShared>,
     spec: &crate::engine::BtSpec,
@@ -1216,13 +1240,7 @@ fn subscribe_discovery_dht(
     };
     let raw = dht.subscribe(spec.meta.infohash, true);
     let (tx, rx) = mpsc::channel::<Vec<PeerAddr>>(256);
-    tokio::task::spawn_blocking(move || {
-        while let Ok(v) = raw.recv() {
-            if tx.blocking_send(v).is_err() {
-                break;
-            }
-        }
-    });
+    spawn_hint_relay(raw, tx);
     (rx, true)
 }
 
@@ -1243,13 +1261,7 @@ fn subscribe_discovery_lsd(
     lsd.register(spec.meta.infohash);
     let raw = lsd.subscribe(spec.meta.infohash);
     let (tx, rx) = mpsc::channel::<crate::bt::lsd::LsdHint>(256);
-    tokio::task::spawn_blocking(move || {
-        while let Ok(v) = raw.recv() {
-            if tx.blocking_send(v).is_err() {
-                break;
-            }
-        }
-    });
+    spawn_hint_relay(raw, tx);
     (rx, true)
 }
 
@@ -1307,6 +1319,39 @@ mod tests {
 
     pub(crate) fn test_ul() -> std::sync::Arc<crate::engine::Throttle> {
         std::sync::Arc::new(crate::engine::Throttle::new(0))
+    }
+
+    #[tokio::test]
+    async fn hint_relay_exits_when_session_receiver_dropped_without_messages() {
+        let (raw_tx, raw_rx) = std::sync::mpsc::channel::<Vec<PeerAddr>>();
+        let (tx, rx) = mpsc::channel::<Vec<PeerAddr>>(256);
+        let handle = spawn_hint_relay(raw_rx, tx);
+        drop(rx);
+        let result = tokio::time::timeout(std::time::Duration::from_secs(1), handle).await;
+        assert!(
+            result.is_ok(),
+            "会话结束后中继必须 ≤1s 退出（回归：recv() 无界阻塞 + sender 常驻使 spawn_blocking 卡死，rt.shutdown_timeout 等满 5s）"
+        );
+        drop(raw_tx);
+    }
+
+    #[tokio::test]
+    async fn hint_relay_exits_on_send_failure_and_forwards_before_that() {
+        let (raw_tx, raw_rx) = std::sync::mpsc::channel::<Vec<PeerAddr>>();
+        let (tx, mut rx) = mpsc::channel::<Vec<PeerAddr>>(256);
+        let handle = spawn_hint_relay(raw_rx, tx);
+        raw_tx
+            .send(vec![PeerAddr {
+                ip: std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
+                port: 6881,
+            }])
+            .expect("send");
+        let got = rx.recv().await.expect("转发");
+        assert_eq!(got.len(), 1);
+        drop(rx);
+        raw_tx.send(Vec::new()).expect("raw 通道仍连通");
+        let result = tokio::time::timeout(std::time::Duration::from_secs(1), handle).await;
+        assert!(result.is_ok(), "blocking_send 失败后中继必须退出");
     }
     use std::collections::BTreeMap;
 
@@ -5207,6 +5252,18 @@ mod seeding_tests {
         );
         assert_eq!(eh.ut_metadata, Some(1));
         let peer_ut_id = eh.ut_metadata.expect("ut_metadata id 在位");
+
+        let mut leech_m = std::collections::BTreeMap::new();
+        leech_m.insert(b"ut_metadata".to_vec(), BValue::Int(1));
+        leech_m.insert(b"ut_pex".to_vec(), BValue::Int(2));
+        let mut leech_eh = std::collections::BTreeMap::new();
+        leech_eh.insert(b"m".to_vec(), BValue::Dict(leech_m));
+        leech_eh.insert(b"p".to_vec(), BValue::Int(51413));
+        let leech_eh_msg = peer::encode_msg(&peer::PeerMsg::Extended {
+            ext_id: 0,
+            payload: crate::bt::bencode::encode(&BValue::Dict(leech_eh)),
+        });
+        sock.write_all(&leech_eh_msg).await.unwrap();
 
         let req = peer::encode_msg(&peer::PeerMsg::Request {
             index: 0,

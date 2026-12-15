@@ -145,7 +145,7 @@ pub(super) fn draw_magnet_meta(f: &mut Frame, app: &mut App, area: Rect) {
 
     let n_pieces = total.div_ceil(crate::bt::metasession::METADATA_PIECE_LEN);
     let status = if conns == 0 {
-        "未发现 peer，持续重试中…".to_string()
+        "正在发现并连接 peer…".to_string()
     } else {
         format!("连接 peer {conns} 个 · 元数据 {pieces}/{n_pieces} 分片")
     };
@@ -955,7 +955,7 @@ mod tests {
             "种子行 2 行上限且第三行静默丢弃（demo 口径）: {seed2:?}"
         );
         assert!(
-            nospace(&row(a.y + 4)).contains("未发现peer，持续重试中…"),
+            nospace(&row(a.y + 4)).contains("正在发现并连接peer…"),
             "零连接状态行（demo 文案）: {:?}",
             row(a.y + 4)
         );

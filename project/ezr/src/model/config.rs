@@ -8,7 +8,7 @@ pub const DEFAULT_HTTP_CONCURRENCY: usize = 8;
 pub const DEFAULT_MAX_RETRIES: u32 = 5;
 pub const DEFAULT_PROGRESS_TICK_MS: u64 = 100;
 pub const DEFAULT_SIDECAR_FLUSH_SECS: u64 = 2;
-pub const DEFAULT_BT_CONCURRENCY: usize = 20;
+pub const DEFAULT_BT_CONCURRENCY: usize = 64;
 pub const DEFAULT_PEER_PIPELINE: usize = 64;
 pub const DEFAULT_UPLOAD_SLOTS: usize = 4;
 pub const DEFAULT_UPLOAD_READ_CONCURRENCY: usize = 128;
@@ -30,9 +30,9 @@ pub const DEFAULT_UDP_RETRIES: u32 = 3;
 pub const DEFAULT_SEED_DURATION_M: u64 = 30;
 pub const DEFAULT_PEER_CONNECTION_PROTOCOL: [&str; 2] = ["tcp", "webrtc"];
 pub const DEFAULT_DHT_ENTRIES: [&str; 3] = [
-    "router.bittorrent.com:6881",
-    "router.utorrent.com:6881",
+    "dht.libtorrent.org:25401",
     "dht.transmissionbt.com:6881",
+    "router.bt.ouinet.work:6881",
 ];
 pub const DEFAULT_MIN_SPLIT_KIB: u64 = 1024;
 
@@ -1196,7 +1196,7 @@ use_lsd = true
 
 # DHT 引导入口（host:port 列表；空数组 = 合法，仅监听被动接入）
 # 取值范围：字符串数组，每项为 host:port（host 非空、port 1–65535）；非法元素或重复项拒绝启动
-dht_entries = ["router.bittorrent.com:6881", "router.utorrent.com:6881", "dht.transmissionbt.com:6881"]
+dht_entries = ["dht.libtorrent.org:25401", "dht.transmissionbt.com:6881", "router.bt.ouinet.work:6881"]
 
 # BT peer 连接与数据传输的传输协议全局开关（无序数组；无跨协议回退）
 # 取值范围：无序字符串数组，元素限 tcp / webrtc（大小写不敏感、去重）；未知值或重复项拒绝启动
@@ -1204,7 +1204,7 @@ peer_connection_protocol = ["tcp", "webrtc"]
 
 # BT 任务默认并发数（新任务预填）
 # 取值范围：1–64 的整数；0 或越界拒绝启动
-bt_concurrency = 20
+bt_concurrency = 64
 
 # 单 peer 在飞请求块数上限（×16 KiB = 在飞窗口）
 # 取值范围：正整数（≥1）；0 或非法值拒绝启动
@@ -1338,7 +1338,7 @@ mod tests {
         assert_eq!(c.max_retries, 5);
         assert!(c.auto_retry);
         assert_eq!(c.progress_tick_ms, 100);
-        assert_eq!(c.bt_concurrency, 20);
+        assert_eq!(c.bt_concurrency, 64);
         assert_eq!(c.idle_eviction_secs, 60);
         assert_eq!(c.default_seed_duration_m, 30);
         assert!(c.seed_exit_rule.is_none());
@@ -1607,9 +1607,9 @@ mod tests {
         assert_eq!(
             c.dht_entries,
             vec![
-                "router.bittorrent.com:6881",
-                "router.utorrent.com:6881",
-                "dht.transmissionbt.com:6881"
+                "dht.libtorrent.org:25401",
+                "dht.transmissionbt.com:6881",
+                "router.bt.ouinet.work:6881"
             ]
         );
         let c = Config::from_toml(
@@ -2224,7 +2224,7 @@ mod tests {
         assert!(t.contains("\n[http]\n"));
         assert!(t.contains("\n[bt]\n"));
         assert!(t.contains("\ndownload_slots = 5\n"), "键值行活跃");
-        assert!(t.contains("\nbt_concurrency = 20\n"));
+        assert!(t.contains("\nbt_concurrency = 64\n"));
         assert!(
             !t.contains("\n[[common.proxy]]\n"),
             "proxy 双示例块保持注释（D63②：占位主机/凭证不激活）"
@@ -2349,7 +2349,7 @@ mod tests {
             "min_split_kib = 1024",
             "trackers = []",
             "peer_connection_protocol = [\"tcp\", \"webrtc\"]",
-            "bt_concurrency = 20",
+            "bt_concurrency = 64",
             "peer_pipeline = 64",
             "upload_slots = 4",
             "upload_read_concurrency = 128",

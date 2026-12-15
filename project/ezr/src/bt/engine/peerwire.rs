@@ -514,12 +514,13 @@ pub(super) async fn handle_peer_msg(
                         }
                     }
                 }
-            } else if ext_id == 1 {
+            } else {
                 if let Some(um) = peer::parse_ut_metadata(&payload) {
                     match um {
                         peer::UtMetadata::Request(piece) => {
                             let total = spec.meta.info_bytes.len() as u32;
                             let start = piece as usize * 16 * 1024;
+                            let reply_id = st.ext_map.get("ut_metadata").copied().unwrap_or(1u8);
                             if start < spec.meta.info_bytes.len() {
                                 let end = (start + 16 * 1024).min(spec.meta.info_bytes.len());
                                 let data = spec.meta.info_bytes[start..end].to_vec();
@@ -528,7 +529,7 @@ pub(super) async fn handle_peer_msg(
                                     conn_id,
                                     st,
                                     peer::PeerMsg::Extended {
-                                        ext_id: 1,
+                                        ext_id: reply_id,
                                         payload: peer::encode_ut_metadata(
                                             &peer::UtMetadata::Data {
                                                 piece,
@@ -544,7 +545,7 @@ pub(super) async fn handle_peer_msg(
                                     conn_id,
                                     st,
                                     peer::PeerMsg::Extended {
-                                        ext_id: 1,
+                                        ext_id: reply_id,
                                         payload: peer::encode_ut_metadata(
                                             &peer::UtMetadata::Reject(piece),
                                         ),
@@ -555,9 +556,7 @@ pub(super) async fn handle_peer_msg(
                         }
                         peer::UtMetadata::Data { .. } | peer::UtMetadata::Reject(_) => {}
                     }
-                }
-            } else if ext_id == st.ext_map.get("ut_pex").copied().unwrap_or(0) {
-                if let Some(ps) = peer::parse_ut_pex(&payload) {
+                } else if let Some(ps) = peer::parse_ut_pex(&payload) {
                     out.pex = Some(ps);
                 }
             }
@@ -1876,6 +1875,7 @@ mod tests {
         let tun = BtTunables::default();
         let (tx, mut rx) = mpsc::channel(8);
         let mut st = new_conn_stat("10.0.0.1:1".into());
+        st.ext_map.insert("ut_metadata".to_string(), 1u8);
         st.peer_out = tx;
         let mut conns: HashMap<usize, ConnStat> = HashMap::new();
         conns.insert(10, st);
