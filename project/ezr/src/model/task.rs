@@ -701,6 +701,7 @@ mod tests {
             magnet: None,
             btih_hex: None,
             info_bytes_b64: None,
+            seed_peers: Vec::new(),
             private: false,
         });
         t
@@ -801,6 +802,7 @@ mod tests {
             magnet: None,
             btih_hex: None,
             info_bytes_b64: None,
+            seed_peers: Vec::new(),
             private: false,
         });
         t.done_blocks = vec![0, 1, 3];

@@ -1670,6 +1670,7 @@ impl DhtService {
                 self.traversal_add_requests(ih);
             }
             PendingKind::Sample => {
+                let _ = resp.samples.len();
                 if let Some(iv) = resp.interval {
                     if iv > SAMPLE_INTERVAL_SECS {
                         self.last_sample = Instant::now()
@@ -1682,18 +1683,6 @@ impl DhtService {
                 let _ = resp.num;
             }
             PendingKind::Bootstrap | PendingKind::TableRefresh => {}
-        }
-        for ih in resp.samples {
-            let seed = self.table.closest(&ih, ALPHA);
-            for t in seed {
-                self.send_query(
-                    t.addr,
-                    &KrpcQuery::GetPeers(ih),
-                    PendingKind::Lookup,
-                    ih,
-                    t.id,
-                );
-            }
         }
     }
 
@@ -2651,5 +2640,52 @@ mod tests {
         let (n, _) = probe.recv_from(&mut buf).expect("引导查询应到达");
         let q = decode_krpc(&buf[..n]).expect("KRPC 查询");
         assert_eq!(q.q, "find_node");
+    }
+
+    #[test]
+    fn sample_infohashes_samples_do_not_trigger_get_peers() {
+        let (probe, paddr) = mk_probe();
+        let mut svc = mk_service(Vec::new());
+        for i in 0..3u8 {
+            svc.table.insert_or_update(
+                &svc.self_id,
+                NodeInfo {
+                    id: nid(0x50 + i),
+                    addr: SocketAddr::from(([127, 0, 0, 1], 6900 + u16::from(i))),
+                },
+                Instant::now(),
+            );
+        }
+        let before = svc.stats.lock().map(|s| s.queries_out).unwrap_or_default();
+        let tid = 999u16;
+        svc.pending.insert(
+            tid,
+            PendingQuery {
+                kind: PendingKind::Sample,
+                infohash: nid(0x77),
+                target: [0u8; 20],
+                node_id: [0u8; 20],
+                addr: paddr,
+                sent_at: Instant::now(),
+                short_timed_out: false,
+            },
+        );
+        let sample = nid(0x99);
+        let mut samples = Vec::new();
+        for _ in 0..3 {
+            samples.extend_from_slice(&sample);
+        }
+        let mut r = BTreeMap::new();
+        r.insert(b"id".to_vec(), BValue::Bytes(nid(0xD1).to_vec()));
+        r.insert(b"samples".to_vec(), BValue::Bytes(samples));
+        r.insert(b"interval".to_vec(), BValue::Int(900));
+        svc.on_response(tid, &BValue::Dict(r), paddr);
+        let after = svc.stats.lock().map(|s| s.queries_out).unwrap_or_default();
+        assert_eq!(
+            before, after,
+            "sample_infohashes 样本不得触发 get_peers（FR-03-06/D125⑫，回归：样本爆发查询挤占 pending 与出站预算）"
+        );
+        assert!(svc.pending.is_empty(), "样本响应处理后不得残留新查询事务");
+        let _ = probe;
     }
 }

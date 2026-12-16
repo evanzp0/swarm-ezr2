@@ -138,6 +138,7 @@ pub(crate) fn bt_task(id: u32, state: crate::model::TaskState) -> crate::model::
         magnet: None,
         btih_hex: None,
         info_bytes_b64: None,
+        seed_peers: Vec::new(),
         private: false,
     });
     t

@@ -2,12 +2,14 @@ use super::{App, Dialog, DialogKind};
 use crate::bt::magnet::MagnetLink;
 use crate::bt::metainfo::TorrentMeta;
 use crate::bt::metasession::{MetaSessionHandle, MetaSessionSpec};
+use crate::bt::tracker::PeerAddr;
 use crate::model::bt::BtFile;
 
 #[derive(Clone, Debug)]
 pub(crate) struct MagnetDialogState {
     pub link: MagnetLink,
     pub info_bytes: Vec<u8>,
+    pub seed_peers: Vec<PeerAddr>,
 }
 
 impl App {
@@ -49,6 +51,7 @@ impl App {
         self.meta_conns = 0;
         self.meta_pieces = 0;
         self.meta_total = 0;
+        self.meta_seed_peers = Vec::new();
         self.meta_open = true;
         self.meta_pos = None;
         self.meta_drag = None;
@@ -122,7 +125,7 @@ impl App {
             proxy_sel: self.default_proxy_sel,
             task_name: meta.name.clone(),
             torrent: crate::textfield::TextInput::with_value(magnet_raw),
-            bt_magnet: magnet_dialog_state(magnet_raw, meta),
+            bt_magnet: magnet_dialog_state(magnet_raw, meta, &self.meta_seed_peers),
             bt_tree: super::bt_tree::bt_build_tree(&files),
             trackers: trackers_buf_from(&trackers_prefill),
             ..Dialog::blank()
@@ -154,11 +157,16 @@ fn parse_trs(magnet_raw: &str) -> Vec<String> {
     }
 }
 
-fn magnet_dialog_state(magnet_raw: &str, meta: &TorrentMeta) -> Option<MagnetDialogState> {
+fn magnet_dialog_state(
+    magnet_raw: &str,
+    meta: &TorrentMeta,
+    seed_peers: &[PeerAddr],
+) -> Option<MagnetDialogState> {
     if let crate::bt::magnet::MagnetParse::Valid(link) = crate::bt::magnet::parse(magnet_raw) {
         Some(MagnetDialogState {
             info_bytes: meta.info_bytes.clone(),
             link,
+            seed_peers: seed_peers.to_vec(),
         })
     } else {
         None

@@ -44,8 +44,14 @@ impl App {
                 }
                 Ok(crate::bt::metasession::MetaEvent::Ready(meta)) => {
                     let magnet = self.meta_magnet.clone();
+                    let seed = self
+                        .meta_session
+                        .as_ref()
+                        .map(|h| h.discovered())
+                        .unwrap_or_default();
                     let btih_hex = crate::bt::tracker::hex_lower(&meta.infohash);
                     self.close_magnet_meta();
+                    self.meta_seed_peers = seed;
                     self.open_magnet_confirm_dialog(&magnet, &meta);
                     let _ = btih_hex;
                 }
@@ -131,8 +137,34 @@ impl App {
             return;
         };
         self.tasks[idx].state = TaskState::Downloading;
+        let task_id = self.tasks[idx].id;
+        let seed_peers = self.tasks[idx]
+            .bt
+            .as_ref()
+            .map(|b| b.seed_peers.clone())
+            .unwrap_or_default();
         let spec = Box::new(self.make_bt_spec(&self.tasks[idx], &meta));
         self.engine.send(Cmd::StartBt { spec }).await;
+        if !seed_peers.is_empty() {
+            let peers: Vec<crate::bt::tracker::PeerAddr> = seed_peers
+                .iter()
+                .filter_map(|s| {
+                    let (host, port_raw) = s.rsplit_once(':')?;
+                    let port = port_raw.parse::<u16>().ok()?;
+                    let ip = host
+                        .trim_start_matches('[')
+                        .trim_end_matches(']')
+                        .parse::<std::net::IpAddr>()
+                        .ok()?;
+                    Some(crate::bt::tracker::PeerAddr { ip, port })
+                })
+                .collect();
+            if !peers.is_empty() {
+                self.engine
+                    .send(Cmd::BtSeedPeers { id: task_id, peers })
+                    .await;
+            }
+        }
     }
 
     async fn tick_retry_countdown(&mut self, dt: f64) {
@@ -478,6 +510,7 @@ mod bt_route_tests {
             magnet: None,
             btih_hex: None,
             info_bytes_b64: None,
+            seed_peers: Vec::new(),
             private: false,
         });
         t
@@ -507,6 +540,61 @@ mod bt_route_tests {
         assert!(app.tasks[0].has_slot);
         app.shutdown().await;
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn magnet_task_with_seed_peers_sends_bt_seed_peers_after_start() {
+        let mut app = make_app("grant-magnet-seed");
+        let (spy_tx, mut spy_rx) = mpsc::channel::<Cmd>(8);
+        app.engine = EngineHandle::from_sender(spy_tx);
+        let mut info = std::collections::BTreeMap::new();
+        info.insert(b"length".to_vec(), crate::bt::bencode::BValue::Int(96));
+        info.insert(
+            b"name".to_vec(),
+            crate::bt::bencode::BValue::Bytes(b"mag-seed.bin".to_vec()),
+        );
+        info.insert(
+            b"piece length".to_vec(),
+            crate::bt::bencode::BValue::Int(16384),
+        );
+        info.insert(
+            b"pieces".to_vec(),
+            crate::bt::bencode::BValue::Bytes(vec![0u8; 20]),
+        );
+        let info_bytes = crate::bt::bencode::encode(&crate::bt::bencode::BValue::Dict(info));
+        use base64::Engine as _;
+        let source = "magnet:?xt=urn:btih:0000000000000000000000000000000000000000".to_string();
+        let mut t = bt_task(7, &source);
+        if let Some(b) = t.bt.as_mut() {
+            b.info_bytes_b64 = Some(base64::engine::general_purpose::STANDARD.encode(&info_bytes));
+            b.seed_peers = vec![
+                "127.0.0.1:51413".to_string(),
+                "not-a-peer".to_string(),
+                "[::1]:6881".to_string(),
+            ];
+        }
+        app.tasks.push(t);
+        app.tick_grant_and_start().await;
+        match recv_cmd(&mut spy_rx).await {
+            Cmd::StartBt { spec } => assert_eq!(spec.id, 7),
+            other => panic!("磁力任务获槽应发 StartBt，实际: {other:?}"),
+        }
+        match recv_cmd(&mut spy_rx).await {
+            Cmd::BtSeedPeers { id, peers } => {
+                assert_eq!(id, 7);
+                assert_eq!(peers.len(), 2, "非法条目过滤后应恰余 2 个端点");
+                assert!(peers.contains(&crate::bt::tracker::PeerAddr {
+                    ip: std::net::IpAddr::from([127, 0, 0, 1]),
+                    port: 51413,
+                }));
+                assert!(peers.contains(&crate::bt::tracker::PeerAddr {
+                    ip: std::net::IpAddr::from([0u16, 0, 0, 0, 0, 0, 0, 1]),
+                    port: 6881,
+                }));
+            }
+            other => panic!("携带 seed_peers 的磁力任务应随后发 BtSeedPeers，实际: {other:?}"),
+        }
+        app.shutdown().await;
     }
 
     #[tokio::test]

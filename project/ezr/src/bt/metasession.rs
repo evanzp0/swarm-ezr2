@@ -19,7 +19,7 @@ use crate::model::bt::TrackerUrl;
 
 pub const METADATA_PIECE_LEN: usize = 16 * 1024;
 pub const LOCAL_UT_METADATA_ID: u8 = 1;
-pub const SESSION_CONCURRENCY: usize = 8;
+pub const SESSION_CONCURRENCY: usize = 32;
 pub const PROGRESS_EMIT_MS: u64 = 400;
 pub const TRACKER_RETRY_SECS: u64 = 30;
 pub const PULL_DEADLINE_SECS: u64 = 45;
@@ -78,6 +78,7 @@ pub struct MetaSessionHandle {
     lsd: Option<LsdHandle>,
     #[allow(dead_code)]
     hint_tx: mpsc::Sender<Vec<PeerAddr>>,
+    core: Arc<std::sync::Mutex<SessionCore>>,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -106,6 +107,18 @@ impl MetaSessionHandle {
             lsd.unregister(&self.btih);
         }
     }
+
+    pub fn discovered(&self) -> Vec<PeerAddr> {
+        let c = self.core.lock().expect("core 锁");
+        c.candidates
+            .keys()
+            .chain(c.in_flight.iter())
+            .map(|(ip, port)| PeerAddr {
+                ip: *ip,
+                port: *port,
+            })
+            .collect()
+    }
 }
 
 pub fn spawn(
@@ -117,6 +130,8 @@ pub fn spawn(
     let abort = Arc::new(AtomicBool::new(false));
     let btih = spec.btih;
     let (hint_tx, hint_rx) = mpsc::channel::<Vec<PeerAddr>>(256);
+    let core: Arc<std::sync::Mutex<SessionCore>> =
+        Arc::new(std::sync::Mutex::new(SessionCore::default()));
     let task = tokio::spawn(session_loop(
         spec,
         dht.clone(),
@@ -124,6 +139,7 @@ pub fn spawn(
         evt_tx,
         Arc::clone(&abort),
         hint_rx,
+        Arc::clone(&core),
     ));
     MetaSessionHandle {
         abort,
@@ -131,8 +147,20 @@ pub fn spawn(
         dht,
         lsd,
         hint_tx,
+        core,
         task,
     }
+}
+
+fn dials_due(c: &SessionCore) -> Vec<(IpAddr, u16)> {
+    let free = SESSION_CONCURRENCY.saturating_sub(c.in_flight.len());
+    c.candidates
+        .keys()
+        .copied()
+        .filter(|k| !c.in_flight.contains(k))
+        .filter(|k| c.attempts.get(k).copied().unwrap_or(0) < MAX_ATTEMPTS_PER_PEER)
+        .take(free)
+        .collect()
 }
 
 async fn session_loop(
@@ -142,10 +170,9 @@ async fn session_loop(
     evt_tx: mpsc::Sender<MetaEvent>,
     abort: Arc<AtomicBool>,
     mut hint_rx: mpsc::Receiver<Vec<PeerAddr>>,
+    core: Arc<std::sync::Mutex<SessionCore>>,
 ) {
     let peer_id = peer_id::session_peer_id();
-    let core: Arc<std::sync::Mutex<SessionCore>> =
-        Arc::new(std::sync::Mutex::new(SessionCore::default()));
     let shard: Arc<std::sync::Mutex<ShardState>> =
         Arc::new(std::sync::Mutex::new(ShardState::default()));
     // 已完成 BitTorrent 握手的连接数（UI「连接 peer N 个」口径）；
@@ -255,14 +282,7 @@ async fn session_loop(
 
         let dials: Vec<(IpAddr, u16)> = {
             let c = core.lock().expect("core 锁");
-            let free = SESSION_CONCURRENCY.saturating_sub(c.in_flight.len());
-            c.candidates
-                .keys()
-                .copied()
-                .filter(|k| !c.in_flight.contains(k))
-                .filter(|k| c.attempts.get(k).copied().unwrap_or(0) < MAX_ATTEMPTS_PER_PEER)
-                .take(free)
-                .collect()
+            dials_due(&c)
         };
         for key in dials {
             {
@@ -1003,6 +1023,91 @@ mod tests {
             t0.elapsed() < Duration::from_secs(READ_IDLE_TIMEOUT_SECS + 5),
             "放弃耗时 {:?} 应在读空闲超时量级",
             t0.elapsed()
+        );
+    }
+
+    #[test]
+    fn dials_due_caps_at_session_concurrency_and_refills_on_slot_release() {
+        assert_eq!(
+            SESSION_CONCURRENCY, 32,
+            "元数据会话广连接口径（qBt 磁力阶段对照，对齐 lt torrent_connect_boost 量级）"
+        );
+        let mut c = SessionCore::default();
+        for i in 1..=40u8 {
+            c.candidates
+                .insert((IpAddr::from([127, 0, 0, i]), 6881), 0x02);
+        }
+        let round1 = dials_due(&c);
+        assert_eq!(round1.len(), 32, "40 候选首轮拨满 32 槽");
+        for k in &round1 {
+            c.candidates.remove(k);
+            c.in_flight.insert(*k);
+        }
+        assert!(dials_due(&c).is_empty(), "32 槽在飞时不再加拨");
+        for k in round1.into_iter().take(8) {
+            c.in_flight.remove(&k);
+        }
+        let round2 = dials_due(&c);
+        assert_eq!(round2.len(), 8, "释放 8 槽后补拨余下候选");
+        for k in &round2 {
+            assert!(!c.in_flight.contains(k), "补拨不重复在飞端点");
+        }
+    }
+
+    #[test]
+    fn dials_due_skips_exhausted_attempts() {
+        let mut c = SessionCore::default();
+        c.candidates
+            .insert((IpAddr::from([127, 0, 0, 1]), 6881), 0x02);
+        *c.attempts
+            .entry((IpAddr::from([127, 0, 0, 1]), 6881))
+            .or_insert(0) = MAX_ATTEMPTS_PER_PEER;
+        assert!(dials_due(&c).is_empty(), "耗尽尝试上限的候选不再拨");
+    }
+
+    #[tokio::test]
+    async fn discovered_pool_survives_abort_for_engine_handoff() {
+        let spec = MetaSessionSpec {
+            btih: [0x5a; 20],
+            trackers: vec![],
+            listen_port: 0,
+            tun: BtTunables::default(),
+        };
+        let (evt_tx, _evt_rx) = mpsc::channel::<MetaEvent>(16);
+        let session = spawn(spec, None, None, evt_tx);
+        session.feed(vec![
+            PeerAddr {
+                ip: IpAddr::from([203, 0, 113, 1]),
+                port: 51411,
+            },
+            PeerAddr {
+                ip: IpAddr::from([203, 0, 113, 2]),
+                port: 51412,
+            },
+        ]);
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+        while tokio::time::Instant::now() < deadline {
+            let got = session
+                .discovered()
+                .into_iter()
+                .filter(|p| p.ip.to_string().starts_with("203.0.113"))
+                .count();
+            if got == 2 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        session.abort();
+        let pool = session.discovered();
+        assert!(
+            pool.contains(&PeerAddr {
+                ip: IpAddr::from([203, 0, 113, 1]),
+                port: 51411
+            }) && pool.contains(&PeerAddr {
+                ip: IpAddr::from([203, 0, 113, 2]),
+                port: 51412
+            }),
+            "abort 后发现池仍可读（会话→引擎候选交接载体）：{pool:?}"
         );
     }
 

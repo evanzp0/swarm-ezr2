@@ -26,6 +26,8 @@ pub struct BtTaskData {
     pub info_bytes_b64: Option<String>,
     #[serde(default)]
     pub private: bool,
+    #[serde(default)]
+    pub seed_peers: Vec<String>,
 }
 
 fn push_ancestor_dirs(
@@ -502,6 +504,7 @@ mod tests {
             btih_hex: None,
             info_bytes_b64: None,
             private: false,
+            seed_peers: Vec::new(),
         }
     }
 

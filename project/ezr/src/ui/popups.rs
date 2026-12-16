@@ -671,6 +671,7 @@ mod tests {
             btih_hex: None,
             info_bytes_b64: None,
             private: false,
+            seed_peers: Vec::new(),
         });
         t
     }

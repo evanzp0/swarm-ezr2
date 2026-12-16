@@ -621,6 +621,16 @@ impl App {
                 base64::engine::general_purpose::STANDARD.encode(&ms.info_bytes)
             }),
             private: meta.private,
+            seed_peers: magnet_state
+                .as_ref()
+                .map(|ms| {
+                    ms.seed_peers
+                        .iter()
+                        .take(512)
+                        .map(|p| format!("{}:{}", p.ip, p.port))
+                        .collect()
+                })
+                .unwrap_or_default(),
         });
         if paused {
             t.state = TaskState::Paused;

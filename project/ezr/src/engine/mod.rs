@@ -62,6 +62,10 @@ pub enum Cmd {
         id: u32,
         trackers: Vec<String>,
     },
+    BtSeedPeers {
+        id: u32,
+        peers: Vec<crate::bt::tracker::PeerAddr>,
+    },
     PauseBt {
         id: u32,
     },
@@ -647,6 +651,10 @@ async fn handle_cmd(
         Cmd::StopSeed { id } => bt_send(bt_tasks, id, crate::bt::BtTaskCmd::StopSeed),
         Cmd::BtUpdateTrackers { id, trackers } => {
             bt_send(bt_tasks, id, crate::bt::BtTaskCmd::UpdateTrackers(trackers));
+            false
+        }
+        Cmd::BtSeedPeers { id, peers } => {
+            bt_send(bt_tasks, id, crate::bt::BtTaskCmd::SeedPeers(peers));
             false
         }
         Cmd::BtDisconnect { id, conn } => {

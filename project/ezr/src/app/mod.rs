@@ -360,6 +360,7 @@ pub struct App {
     pub meta_conns: usize,
     pub meta_pieces: usize,
     pub meta_total: usize,
+    pub meta_seed_peers: Vec<crate::bt::tracker::PeerAddr>,
     pub meta_pos: Option<(u16, u16)>,
     pub meta_drag: Option<(u16, u16)>,
     pub meta_area: Option<Rect>,
@@ -583,6 +584,7 @@ impl App {
             meta_conns: 0,
             meta_pieces: 0,
             meta_total: 0,
+            meta_seed_peers: Vec::new(),
             meta_pos: None,
             meta_drag: None,
             meta_area: None,
@@ -801,6 +803,7 @@ mod tests {
             magnet: None,
             btih_hex: None,
             info_bytes_b64: None,
+            seed_peers: Vec::new(),
             private: false,
         });
         t

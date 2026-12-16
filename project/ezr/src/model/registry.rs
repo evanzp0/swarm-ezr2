@@ -436,6 +436,7 @@ mod tests {
             magnet: None,
             btih_hex: None,
             info_bytes_b64: None,
+            seed_peers: Vec::new(),
             private: false,
         });
         let reg = Registry::from_tasks(&[t]);

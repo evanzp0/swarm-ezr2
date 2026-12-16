@@ -459,6 +459,7 @@ mod tests {
             btih_hex: None,
             info_bytes_b64: None,
             private: false,
+            seed_peers: Vec::new(),
         });
         app.tasks.push(t);
         app.selected = 0;
@@ -524,6 +525,7 @@ mod tests {
             btih_hex: None,
             info_bytes_b64: None,
             private: false,
+            seed_peers: Vec::new(),
         });
         app.tasks.push(t);
         app.bt_conns.insert(

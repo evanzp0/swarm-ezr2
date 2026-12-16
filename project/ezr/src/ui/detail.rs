@@ -311,6 +311,7 @@ mod bt_detail_tests {
             btih_hex: None,
             info_bytes_b64: None,
             private: false,
+            seed_peers: Vec::new(),
         });
         t.checksum = Some(Checksum {
             algo: "SHA-256",

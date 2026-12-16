@@ -239,6 +239,7 @@ pub(super) async fn graceful_close<W>(
 pub(super) struct PeerMsgOutcome {
     pub(super) ban: Option<BanKind>,
     pub(super) pex: Option<peer::PexState>,
+    pub(super) ext_handshake: bool,
 }
 
 pub(super) async fn handle_peer_msg(
@@ -261,6 +262,7 @@ pub(super) async fn handle_peer_msg(
     let mut out = PeerMsgOutcome {
         ban: None,
         pex: None,
+        ext_handshake: false,
     };
     let Some(st) = conns.get_mut(&conn_id) else {
         return out;
@@ -497,6 +499,7 @@ pub(super) async fn handle_peer_msg(
         peer::PeerMsg::Extended { ext_id, payload } => {
             if ext_id == 0 {
                 if let Some(eh) = peer::parse_ext_handshake(&payload) {
+                    out.ext_handshake = true;
                     for (name, id) in eh.m {
                         if id == 0 {
                             st.ext_map.remove(&name);

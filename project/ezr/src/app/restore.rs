@@ -152,6 +152,7 @@ mod hardening_restore {
             magnet: None,
             btih_hex: None,
             info_bytes_b64: None,
+            seed_peers: Vec::new(),
             private: false,
         });
         let reg_path = write_registry(&dir, &[t]);

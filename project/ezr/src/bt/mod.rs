@@ -59,6 +59,7 @@ pub enum BtTaskCmd {
     StopSeed,
     Disconnect(usize),
     UpdateTrackers(Vec<String>),
+    SeedPeers(Vec<crate::bt::tracker::PeerAddr>),
     Reconfigure {
         concurrency: usize,
         files: Vec<BtFile>,
