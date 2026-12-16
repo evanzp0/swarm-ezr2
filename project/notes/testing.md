@@ -1723,3 +1723,10 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 - **手工编码 BT 帧的长度前缀 = 帧体全字节（id 与 ext_id 都计入）**：extended 消息线格式 [4B len][id=20][ext_id][payload] 的 len 是 1+1+payload.len()；测试侧手写帧差一字节（漏计 ext_id）会把后续帧流整体错位——表象：引擎侧帧正常到达、但测试发出的请求零响应、读循环「卡住」实为流错位后 read_exact 读到错长度。处置——测试帧一律 `peer::encode_msg(&PeerMsg::Extended{..})` 构造；确需手写时按 [len][id][ext_id][payload] 四段核对再写。**判据：长度前缀覆盖「id 之后全部字节」，手工拼帧先数 id/ext_id 各占 1**。
 - **同一测试的多个 fixture 对端必须逐端唯一 peer_id**：引擎按 peer_id 判重（libtorrent duplicate_peer_id 口径）——第二条同 peer_id 连接的 Connected 事件直接判重踢除；多连接场景（如 PEX 首条全量快照断言需要 A/B 两端）共用同一 peer_id 字面量时 B 被静默丢弃、快照恒空。处置——握手辅助函数参数化 peer_id（A/B/…逐端唯一）。
 - **live DHT 探针（live_real_network_dht_peer_discovery）观测窗后 join 挂起属既定形态**：drain 线程 `while let Ok(v) = rx.recv()` 等通道关闭，而 DhtHandle 在测试作用域持活 → 18×5s 观测窗打完后 `drain.join()` 永不返回；用法 = 外层 `timeout` 截停、以窗口内（t=90s 行 + int] 累计）统计为证据，不因挂起误判测试失败。
+
+## 做种态重启十缺陷修复轮（20261216 十轮，six-pack/coder）追加
+- **引擎级 recheck/降级 e2e 测试：meta 哈希必须取自原始数据、盘上写损坏数据**——若 meta 与盘上数据从同一损坏缓冲生成，逐块 SHA-1 校验恒通过，降级断言假绿。正确构造 = 原始数据生成 meta → 克隆后改字节写盘 → 断言 ok<total。**判据：校验类测试的「坏数据」必须相对元数据而言，两者同源即假绿**。
+- **做种重启 e2e 的三态断言模板**：完整数据 seeding=true → `BtVerified{ok=total,seeding=true}` 后断言窗口内无 `BtDone`（本来就已完成，不重发）且无 sidecar 落盘；缺损数据 → `BtVerified{ok<total,seeding=false}` + sidecar 只含已验子集 + seeder 缺席时负探测窗内无 BtDone（未对缺损数据做种）；下载态 recheck → BtVerified 后随 BtDone（全验完即翻做种）。负探测用有界窗口轮询，不裸 recv。
+- **调度类测试手工置 `has_slot=true` 会绕过 allocate 授予循环**：`allocate` 只授予 `Queued && !has_slot`，预置 true 的任务永不在 granted 列表 → `tick_grant_and_start` 不发 StartBt（表象：spy 通道超时空手）。处置——要么 `has_slot=false` 走正常授予，要么改走 `send_retry_start`（绕过调度直达启动）。
+- **修改窗口/做种页签类 UI 测试先 `app.filter = 1`**：`filtered()` 按 `is_done()`（含 Seeding/Completed）分页签，filter=0（下载页签）看不到做种任务 → `sel_task()` None → dialog 打不开（表象：「修改窗口应打开」panic）。与 QA 条款「种子状态避开后台自动化」同族：fixture 前先核对面板过滤口径。
+- **`cargo check` 全新沙箱首跑先确认工具链就绪再计时**：rust-toolchain.toml 钉 nightly 时，全新环境的首次 cargo 调用 = rustup 全量下载工具链（分钟级），夹在编译超时里会误判「编译挂起」。处置——先 `rustup toolchain install`（配 dist 镜像）再进编译；编译按块续跑（cargo 断点续编，依赖一次性 2 核 4G 约 25-30 分钟跨 3-4 个 10 分钟块）。

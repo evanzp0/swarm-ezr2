@@ -186,7 +186,13 @@ impl App {
         self.open_modify_dialog();
     }
 
-    pub(crate) fn make_bt_spec(&self, t: &Task, meta: &TorrentMeta) -> crate::engine::BtSpec {
+    pub(crate) fn make_bt_spec(
+        &self,
+        t: &Task,
+        meta: &TorrentMeta,
+        seeding: bool,
+        recheck_all: bool,
+    ) -> crate::engine::BtSpec {
         let bt = t.bt.as_ref();
         crate::engine::BtSpec {
             id: t.id,
@@ -198,7 +204,8 @@ impl App {
             trackers: bt.map(|b| b.trackers.clone()).unwrap_or_default(),
             concurrency: t.concurrency,
             proxy_endpoint: self.cfg.resolve_proxy(&t.proxy).0,
-            seeding: false,
+            seeding,
+            recheck_all,
             upload_paused: bt.is_some_and(|b| b.upload_paused),
             max_download_speed: t.max_download_speed,
             max_upload_speed: t.max_upload_speed,
@@ -607,6 +614,13 @@ impl App {
         t.probed = true;
         t.total = total;
         t.name_locked = true;
+        // 十轮 BugE（qBt BT_backup 自足策略）：任务创建时即固化 info 字典
+        // （magnet = 元数据会话所得；.torrent = 种子文件 info 区精确切片），
+        // 重启/恢复做种不再依赖原 .torrent 文件路径可读。
+        let info_bytes_b64 = {
+            use base64::Engine as _;
+            base64::engine::general_purpose::STANDARD.encode(&meta.info_bytes)
+        };
         t.bt = Some(BtTaskData {
             source: source.clone(),
             trackers,
@@ -616,10 +630,7 @@ impl App {
             sequential: seq_flag,
             magnet: magnet_state.as_ref().map(|ms| ms.link.raw.clone()),
             btih_hex: magnet_state.as_ref().map(|ms| ms.link.btih_hex.clone()),
-            info_bytes_b64: magnet_state.as_ref().map(|ms| {
-                use base64::Engine as _;
-                base64::engine::general_purpose::STANDARD.encode(&ms.info_bytes)
-            }),
+            info_bytes_b64: Some(info_bytes_b64),
             private: meta.private,
             seed_peers: magnet_state
                 .as_ref()
@@ -1820,7 +1831,7 @@ mod tests {
         app.dialog.as_mut().unwrap().conns.set("7");
         app.dlg_confirm_add_bt(false);
         let t = &app.tasks[0];
-        let spec = app.make_bt_spec(t, &meta);
+        let spec = app.make_bt_spec(t, &meta, false, false);
         assert_eq!(spec.id, t.id);
         assert_eq!(spec.source, path);
         assert_eq!(spec.name, "tor");
@@ -2429,7 +2440,7 @@ mod tests {
         app.dlg_confirm_add_bt(false);
         app.tasks[0].bt.as_mut().unwrap().upload_paused = true;
         let t = app.tasks[0].clone();
-        let spec = app.make_bt_spec(&t, &meta);
+        let spec = app.make_bt_spec(&t, &meta, false, false);
         assert!(
             spec.upload_paused,
             "暂停/恢复重启后零上传语义随 spec 存续（D73②）"

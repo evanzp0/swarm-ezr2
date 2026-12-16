@@ -1,7 +1,7 @@
 use super::App;
 use crate::model::registry::Registry;
 use crate::model::sidecar::Sidecar;
-use crate::model::Task;
+use crate::model::{Task, TaskState};
 
 impl App {
     pub(super) fn restore(path: &str) -> Vec<Task> {
@@ -12,17 +12,35 @@ impl App {
         for t in &mut tasks {
             if t.protocol.is_bt() {
                 if let Some(bt) = t.bt.clone() {
-                    let bt_path = crate::model::namegen::sidecar_path_of(&t.save_dir, &t.name);
-                    if let Some(pieces) = crate::model::BtSidecar::load_done(&bt_path) {
-                        let pieces: Vec<u32> = pieces
-                            .into_iter()
-                            .filter(|p| {
-                                u64::from(*p) * u64::from(bt.piece_length.max(1))
-                                    < bt.files.iter().map(|f| f.size).sum::<u64>()
-                            })
-                            .collect();
-                        t.downloaded = t.downloaded.max(bt.selected_bytes_of_pieces(&pieces));
-                        t.done_blocks = pieces;
+                    if t.state == TaskState::Seeding {
+                        // 十轮 BugF：做种任务完成时 sidecar 已删，重启后 piece
+                        // 显示集直接合成 covered 全集——修改任务窗口文件进度、
+                        // 分块窗口立即 100%（引擎重启校验后保持同口径）。
+                        let covered = bt.covered_pieces();
+                        t.downloaded = t.downloaded.max(bt.selected_bytes_of_pieces(&covered));
+                        t.done_blocks = covered;
+                        t.partial_blocks.clear();
+                    } else {
+                        let bt_path = crate::model::namegen::sidecar_path_of(&t.save_dir, &t.name);
+                        if let Some(sc) = crate::model::BtSidecar::load_full(&bt_path) {
+                            let pieces: Vec<u32> = sc
+                                .done_pieces
+                                .into_iter()
+                                .filter(|p| {
+                                    u64::from(*p) * u64::from(bt.piece_length.max(1))
+                                        < bt.files.iter().map(|f| f.size).sum::<u64>()
+                                })
+                                .collect();
+                            t.downloaded = t.downloaded.max(bt.selected_bytes_of_pieces(&pieces));
+                            t.done_blocks = pieces;
+                            let covered = bt.covered_pieces();
+                            t.partial_blocks = sc
+                                .partial_pieces
+                                .iter()
+                                .filter(|pp| covered.binary_search(&pp.piece).is_ok())
+                                .map(|pp| pp.piece)
+                                .collect();
+                        }
                     }
                 }
                 continue;

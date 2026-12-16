@@ -165,7 +165,7 @@ async fn mut_m011_make_bt_spec_tcp_flag_from_config() {
     let mut app = mk_app("m011");
     app.cfg.peer_connection_protocol = vec!["tcp".into()];
     let t = mk_task(1, "t1", &path, dir.to_str().unwrap(), ProxyChoice::Direct);
-    let spec = app.make_bt_spec(&t, &meta);
+    let spec = app.make_bt_spec(&t, &meta, false, false);
     assert!(
         spec.tunables.transports.tcp,
         "tcp 配置必须映射 PeerTransports.tcp"
@@ -182,7 +182,7 @@ async fn mut_m012_make_bt_spec_webrtc_flag_from_config() {
     let mut app = mk_app("m012");
     app.cfg.peer_connection_protocol = vec!["webrtc".into()];
     let t = mk_task(1, "t1", &path, dir.to_str().unwrap(), ProxyChoice::Direct);
-    let spec = app.make_bt_spec(&t, &meta);
+    let spec = app.make_bt_spec(&t, &meta, false, false);
     assert!(
         spec.tunables.transports.webrtc,
         "webrtc 配置必须映射 PeerTransports.webrtc"

@@ -180,6 +180,15 @@ pub enum Evt {
         kind: crate::model::FailKind,
         reason: String,
     },
+    /// 启动预填逐块 SHA-1 校验完成（十轮 BugC）：ok/total 为校验通过与覆盖
+    /// 总数；seeding 为引擎降级判定后的最终形态（声明做种但校验不全时降级
+    /// 下载补差）。app 据此把「校验中」翻转为做种/下载态。
+    BtVerified {
+        id: u32,
+        ok: usize,
+        total: usize,
+        seeding: bool,
+    },
 }
 
 pub use crate::model::conns::ConnActivity;
@@ -1311,6 +1320,7 @@ mod supervisor_tests {
             concurrency: 2,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,

@@ -21,6 +21,7 @@ impl App {
         self.tick_consume_events().await;
         self.tick_consume_meta_events().await;
         self.tick_grant_and_start().await;
+        self.tick_seed_resume().await;
         self.tick_retry_countdown(dt).await;
         self.tick_seed_countdown(dt);
         self.tick_speed_and_session(now);
@@ -91,7 +92,7 @@ impl App {
             }
             self.tasks[idx].probed = false;
             if self.tasks[idx].protocol == Protocol::Bt {
-                self.start_bt_from_slot(idx).await;
+                self.start_bt_from_slot(idx, false).await;
                 continue;
             }
             let choice = self.tasks[idx].proxy.clone();
@@ -102,48 +103,69 @@ impl App {
         }
     }
 
-    async fn start_bt_from_slot(&mut self, idx: usize) {
+    async fn start_bt_from_slot(&mut self, idx: usize, seeding: bool) {
         let source = self.tasks[idx]
             .bt
             .as_ref()
             .map(|b| b.source.clone())
             .unwrap_or_else(|| self.tasks[idx].url.clone());
-        let meta = if source.to_ascii_lowercase().starts_with("magnet:?") {
-            self.tasks[idx]
-                .bt
-                .as_ref()
-                .and_then(|b| b.info_bytes_b64.as_deref())
-                .and_then(|b64| {
-                    use base64::Engine as _;
-                    base64::engine::general_purpose::STANDARD.decode(b64).ok()
-                })
-                .and_then(|b| crate::bt::metainfo::TorrentMeta::from_info_bytes(&b).ok())
-        } else {
-            std::fs::read(crate::model::config::expand_tilde(&source))
-                .ok()
-                .and_then(|b| crate::bt::metainfo::TorrentMeta::parse(&b).ok())
-        };
+        // 元数据解析（十轮 BugE）：优先落库 info_bytes_b64（qBt 自足策略，
+        // 任务创建时已固化 info 字典），失败回退原 .torrent 文件；磁力任务
+        // 无文件可回退，落库即唯一来源。
+        let meta = self.tasks[idx]
+            .bt
+            .as_ref()
+            .and_then(|b| b.info_bytes_b64.as_deref())
+            .and_then(|b64| {
+                use base64::Engine as _;
+                base64::engine::general_purpose::STANDARD.decode(b64).ok()
+            })
+            .and_then(|b| crate::bt::metainfo::TorrentMeta::from_info_bytes(&b).ok())
+            .or_else(|| {
+                if source.to_ascii_lowercase().starts_with("magnet:?") {
+                    None
+                } else {
+                    std::fs::read(crate::model::config::expand_tilde(&source))
+                        .ok()
+                        .and_then(|b| crate::bt::metainfo::TorrentMeta::parse(&b).ok())
+                }
+            });
         let Some(meta) = meta else {
             let t = &mut self.tasks[idx];
             t.state = TaskState::Failed;
             t.fail_kind = Some(FailKind::Fatal);
             t.retry_in = None;
             t.has_slot = false;
-            t.error = Some(format!("无法读取种子文件：{source}"));
+            t.error = Some(format!("无法读取种子元数据：{source}"));
             let name = t.name.clone();
             self.set_toast(format!(
-                "✘ 无法读取种子文件：{name}，不自动重试，按 R 手动重试"
+                "✘ 无法读取种子元数据：{name}，不自动重试，按 R 手动重试"
             ));
             return;
         };
-        self.tasks[idx].state = TaskState::Downloading;
+        // 十轮 BugD：下载态重启且无 sidecar 但任务声称有进度 → 全量逐块
+        // SHA-1 重校验 + 重建 sidecar（qBt recheck 同源），不从零重下。
+        let sidecar_path = {
+            let t = &self.tasks[idx];
+            crate::model::namegen::sidecar_path_of(&t.save_dir, &t.name)
+        };
+        let recheck_all = !seeding
+            && self.tasks[idx].downloaded > 0
+            && !std::path::Path::new(&sidecar_path).exists();
+        self.tasks[idx].state = if seeding {
+            // 十轮 BugC：做种重启先逐块校验数据完整性，状态显示「校验中」，
+            // Evt::BtVerified 到达后翻转为做种/下载（校验不全降级补差）。
+            TaskState::Verifying
+        } else {
+            TaskState::Downloading
+        };
         let task_id = self.tasks[idx].id;
         let seed_peers = self.tasks[idx]
             .bt
             .as_ref()
             .map(|b| b.seed_peers.clone())
             .unwrap_or_default();
-        let spec = Box::new(self.make_bt_spec(&self.tasks[idx], &meta));
+        let spec = Box::new(self.make_bt_spec(&self.tasks[idx], &meta, seeding, recheck_all));
         self.engine.send(Cmd::StartBt { spec }).await;
         if !seed_peers.is_empty() {
             let peers: Vec<crate::bt::tracker::PeerAddr> = seed_peers
@@ -164,6 +186,43 @@ impl App {
                     .send(Cmd::BtSeedPeers { id: task_id, peers })
                     .await;
             }
+        }
+    }
+
+    /// 十轮 BugA/BugH：做种态任务重启恢复（含已完成 BT 任务空格重启）。
+    /// 恢复出的「校验中」任务逐个直启做种引擎（spec.seeding=true），校验完成
+    /// 由 Evt::BtVerified 翻转回做种/下载态；校验期间串行（一次一个），避免
+    /// 多个大种子并发逐块 SHA-1 把下载槽位长时间占满（qBt recheck 串行同源）。
+    async fn tick_seed_resume(&mut self) {
+        if self.seed_resume_active {
+            return;
+        }
+        self.pending_seed_resume
+            .retain(|id| self.tasks.iter().any(|t| t.id == *id));
+        let Some(&id) = self.pending_seed_resume.first() else {
+            return;
+        };
+        let Some(idx) = self.tasks.iter().position(|t| t.id == id) else {
+            return;
+        };
+        if !self.tasks[idx].protocol.is_bt() || self.tasks[idx].state != TaskState::Verifying {
+            self.pending_seed_resume.remove(0);
+            return;
+        }
+        if self.bt_stopping.contains_key(&id) {
+            return;
+        }
+        self.seed_resume_active = true;
+        self.start_bt_from_slot(idx, true).await;
+        self.pending_seed_resume.retain(|x| *x != id);
+        if self
+            .tasks
+            .iter()
+            .find(|t| t.id == id)
+            .is_none_or(|t| t.state != TaskState::Verifying)
+        {
+            // 启动失败（元数据不可解转 Failed）或状态已漂移：放行下一个待校验任务
+            self.seed_resume_active = false;
         }
     }
 
@@ -449,7 +508,7 @@ impl App {
                 t.made_progress = false;
                 t.probed = false;
             }
-            self.start_bt_from_slot(idx).await;
+            self.start_bt_from_slot(idx, false).await;
             return;
         }
         let choice = self.tasks[idx].proxy.clone();
@@ -681,7 +740,7 @@ mod bt_route_tests {
         assert!(
             t.error
                 .as_deref()
-                .is_some_and(|m| m.contains("无法读取种子文件")),
+                .is_some_and(|m| m.contains("无法读取种子元数据")),
             "错误文案: {:?}",
             t.error
         );
@@ -733,6 +792,195 @@ mod bt_route_tests {
             other => panic!("获槽后应发 StartBt，实际: {other:?}"),
         }
         assert_eq!(app.tasks[0].state, TaskState::Downloading);
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn seed_resume_starts_bt_engine_in_seeding_mode() {
+        // 十轮 BugA：恢复出的「校验中」任务由 tick_seed_resume 直启做种引擎
+        // （spec.seeding=true），不再永远停在「做种中」却不连任何源。
+        let mut app = make_app("seed-resume-mode");
+        let (spy_tx, mut spy_rx) = mpsc::channel::<Cmd>(8);
+        app.engine = EngineHandle::from_sender(spy_tx);
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-seedresume-mode");
+        let path = write_torrent(&dir, "s.torrent");
+        let mut t = bt_task(9, &path);
+        t.state = TaskState::Verifying;
+        app.tasks.push(t);
+        app.pending_seed_resume.push(9);
+        app.tick_seed_resume().await;
+        match recv_cmd(&mut spy_rx).await {
+            Cmd::StartBt { spec } => {
+                assert_eq!(spec.id, 9);
+                assert!(spec.seeding, "做种重启必须以做种模式启动引擎");
+                assert!(!spec.recheck_all, "做种模式预填全集，无需 recheck 标记");
+            }
+            other => panic!("做种重启应发 StartBt，实际: {other:?}"),
+        }
+        assert_eq!(app.tasks[0].state, TaskState::Verifying);
+        assert!(app.pending_seed_resume.is_empty());
+        assert!(app.seed_resume_active, "串行闸在 BtVerified 前保持关闭");
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn seed_resume_with_unreadable_meta_fails_and_releases_gate() {
+        // 启动失败（元数据不可解）不得卡死串行闸，后续待校验任务照常轮转。
+        let mut app = make_app("seed-resume-fail");
+        let (spy_tx, mut spy_rx) = mpsc::channel::<Cmd>(8);
+        app.engine = EngineHandle::from_sender(spy_tx);
+        let mut t = bt_task(12, "/nonexistent/x.torrent");
+        t.state = TaskState::Verifying;
+        app.tasks.push(t);
+        app.pending_seed_resume.push(12);
+        app.tick_seed_resume().await;
+        assert_no_cmd(&mut spy_rx).await;
+        assert_eq!(app.tasks[0].state, TaskState::Failed);
+        assert!(!app.seed_resume_active, "启动失败必须放行串行闸");
+        assert!(app.pending_seed_resume.is_empty());
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn seed_resume_serializes_one_task_at_a_time() {
+        // 多个待校验任务串行：首个已直启（闸关）时，其余等待。
+        let mut app = make_app("seed-resume-serial");
+        let (spy_tx, mut spy_rx) = mpsc::channel::<Cmd>(8);
+        app.engine = EngineHandle::from_sender(spy_tx);
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-seedresume-serial");
+        let path = write_torrent(&dir, "s1.torrent");
+        let mut a = bt_task(21, &path);
+        a.state = TaskState::Verifying;
+        let mut b = bt_task(22, &path);
+        b.state = TaskState::Verifying;
+        app.tasks.push(a);
+        app.tasks.push(b);
+        app.pending_seed_resume.push(21);
+        app.pending_seed_resume.push(22);
+        app.tick_seed_resume().await;
+        match recv_cmd(&mut spy_rx).await {
+            Cmd::StartBt { spec } => assert_eq!(spec.id, 21),
+            other => panic!("首个待校验任务应启动，实际: {other:?}"),
+        }
+        app.tick_seed_resume().await;
+        assert_no_cmd(&mut spy_rx).await;
+        assert_eq!(app.pending_seed_resume, vec![22], "串行闸期间第二个不启动");
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn download_restart_without_sidecar_and_progress_sets_recheck_all() {
+        // 十轮 BugD：下载态重启 + 无 sidecar + downloaded>0 → recheck_all。
+        let mut app = make_app("recheck-flag");
+        let (spy_tx, mut spy_rx) = mpsc::channel::<Cmd>(8);
+        app.engine = EngineHandle::from_sender(spy_tx);
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-recheck-flag");
+        let path = write_torrent(&dir, "r1.torrent");
+        let mut t = bt_task(31, &path);
+        t.state = TaskState::Queued;
+        t.has_slot = true;
+        t.save_dir = dir.to_string_lossy().into_owned();
+        t.downloaded = 8;
+        app.tasks.push(t);
+        app.send_retry_start(31).await;
+        match recv_cmd(&mut spy_rx).await {
+            Cmd::StartBt { spec } => {
+                assert_eq!(spec.id, 31);
+                assert!(!spec.seeding);
+                assert!(spec.recheck_all, "无 sidecar 且声称有进度 → 全量重校验");
+            }
+            other => panic!("下载态重试应发 StartBt，实际: {other:?}"),
+        }
+        assert_eq!(app.tasks[0].state, TaskState::Downloading);
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn fresh_download_without_progress_skips_recheck() {
+        // 全新任务（downloaded=0）不触发全量重校验，直进下载。
+        let mut app = make_app("recheck-fresh");
+        let (spy_tx, mut spy_rx) = mpsc::channel::<Cmd>(8);
+        app.engine = EngineHandle::from_sender(spy_tx);
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-recheck-fresh");
+        let path = write_torrent(&dir, "r2.torrent");
+        let mut t = bt_task(32, &path);
+        t.state = TaskState::Queued;
+        t.save_dir = dir.to_string_lossy().into_owned();
+        app.tasks.push(t);
+        app.tick_grant_and_start().await;
+        match recv_cmd(&mut spy_rx).await {
+            Cmd::StartBt { spec } => {
+                assert!(!spec.recheck_all, "全新任务不重校验");
+                assert!(!spec.seeding);
+            }
+            other => panic!("全新任务应发 StartBt，实际: {other:?}"),
+        }
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn download_restart_with_sidecar_skips_recheck() {
+        // sidecar 在位：沿用 sidecar 预填（快路径），不触发全量重校验。
+        let mut app = make_app("recheck-sidecar");
+        let (spy_tx, mut spy_rx) = mpsc::channel::<Cmd>(8);
+        app.engine = EngineHandle::from_sender(spy_tx);
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-recheck-sidecar");
+        let path = write_torrent(&dir, "r3.torrent");
+        let mut t = bt_task(33, &path);
+        t.state = TaskState::Queued;
+        t.has_slot = true;
+        t.save_dir = dir.to_string_lossy().into_owned();
+        t.downloaded = 8;
+        let sc_path = crate::model::namegen::sidecar_path_of(&t.save_dir, &t.name);
+        crate::model::BtSidecar::build([0, 1])
+            .save(&sc_path)
+            .unwrap();
+        app.tasks.push(t);
+        app.send_retry_start(33).await;
+        match recv_cmd(&mut spy_rx).await {
+            Cmd::StartBt { spec } => {
+                assert!(!spec.recheck_all, "sidecar 在位走快路径");
+            }
+            other => panic!("下载态重试应发 StartBt，实际: {other:?}"),
+        }
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn seed_resume_prefers_persisted_info_bytes_over_deleted_torrent() {
+        // 十轮 BugE：.torrent 文件被删后，做种重启经落库 info_bytes_b64
+        // 自足恢复（qBt BT_backup 同源策略）。
+        let mut app = make_app("seed-resume-info-bytes");
+        let (spy_tx, mut spy_rx) = mpsc::channel::<Cmd>(8);
+        app.engine = EngineHandle::from_sender(spy_tx);
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-seedresume-infobytes");
+        let path = write_torrent(&dir, "gone.torrent");
+        let bytes = std::fs::read(&path).unwrap();
+        let meta = crate::bt::metainfo::TorrentMeta::parse(&bytes).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        let mut t = bt_task(41, &path);
+        t.state = TaskState::Verifying;
+        use base64::Engine as _;
+        t.bt.as_mut().unwrap().info_bytes_b64 =
+            Some(base64::engine::general_purpose::STANDARD.encode(&meta.info_bytes));
+        app.tasks.push(t);
+        app.pending_seed_resume.push(41);
+        app.tick_seed_resume().await;
+        match recv_cmd(&mut spy_rx).await {
+            Cmd::StartBt { spec } => {
+                assert_eq!(spec.id, 41);
+                assert!(spec.seeding, "种子文件已删仍应以做种模式启动");
+                assert_eq!(spec.meta.infohash, meta.infohash);
+            }
+            other => panic!("落库 info_bytes 应自足启动，实际: {other:?}"),
+        }
+        assert_eq!(app.tasks[0].state, TaskState::Verifying);
         app.shutdown().await;
         std::fs::remove_dir_all(&dir).ok();
     }

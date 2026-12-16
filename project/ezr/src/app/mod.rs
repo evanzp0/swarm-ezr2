@@ -8,7 +8,7 @@ use crate::model::config::Config;
 #[cfg(test)]
 use crate::model::registry::Registry;
 use crate::model::speed::{SmoothedSpeed, SpeedWindow};
-use crate::model::{slots, BtFile, Task};
+use crate::model::{slots, BtFile, Task, TaskState};
 use crate::textfield::TextInput;
 
 mod bt_dialog;
@@ -351,6 +351,13 @@ pub struct App {
     /// sidecar，进度互相回退。登记在暂停时写入、BtStopped/BtFailed 时清除；
     /// 槽位调度见正在停止的任务先不启动（带兜底超时，见 tick_housekeeping）。
     pub(crate) bt_stopping: HashMap<u32, Instant>,
+    /// 十轮 BugA/BugH：待做种重启任务队列（做种态恢复 + 已完成 BT 任务空格
+    /// 重启）。任务已在队列登记时置「校验中」，由 tick_seed_resume 串行直启
+    /// 做种引擎；BtVerified 翻转终态。
+    pub(crate) pending_seed_resume: Vec<u32>,
+    /// 做种重启串行闸：已直启一个待校验任务、BtVerified/BtFailed/BtStopped
+    /// 未到前不开下一个（多任务并发逐块校验会长时间占满下载槽位）。
+    pub(crate) seed_resume_active: bool,
     /// 启动期 CLI `--max-speed` 覆盖值（FR-01-119⑥）：每次热加载后重应用，
     /// CLI > config 文件优先级贯穿运行期。
     pub(crate) cli_max_speed_override: Option<u64>,
@@ -418,11 +425,19 @@ impl App {
         let default_proxy_sel = 0;
         let tasks = Self::restore(&registry_path);
         let bake = cfg.min_split_kib.saturating_mul(1024);
+        let mut pending_seed_resume = Vec::new();
         let tasks: Vec<_> = tasks
             .into_iter()
             .map(|mut t| {
                 if !t.protocol.is_bt() && t.block_size == 0 {
                     t.block_size = bake;
+                }
+                if t.protocol.is_bt() && t.state == TaskState::Seeding {
+                    // 十轮 BugA：重启后做种态任务直启做种引擎（先逐块校验，
+                    // 「校验中」→ Evt::BtVerified → 「做种中」），修复重启后
+                    // 显示做种中却永不连 DHT/tracker/peer 的缺陷。
+                    pending_seed_resume.push(t.id);
+                    t.state = TaskState::Verifying;
                 }
                 t
             })
@@ -577,6 +592,8 @@ impl App {
             conn_activity: HashMap::new(),
             bt_conn_stats: HashMap::new(),
             bt_stopping: HashMap::new(),
+            pending_seed_resume,
+            seed_resume_active: false,
             cli_max_speed_override: None,
             meta_open: false,
             meta_magnet: String::new(),
@@ -929,6 +946,87 @@ mod tests {
         let tasks = App::restore(reg_path.to_str().unwrap());
         assert!(tasks[0].done_blocks.is_empty());
         assert_eq!(tasks[0].downloaded, 40);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn restore_seeding_task_synthesizes_full_piece_set() {
+        // 十轮 BugF：做种任务无 sidecar（完成时已删），重启后 piece 显示集
+        // 合成 covered 全集——修改窗口文件进度/分块窗口立即 100%。
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-restore-bt-seed");
+        let sd = dir.to_string_lossy().into_owned();
+        let mut t = bt_snapshot_task(10, "seed.bin", &sd);
+        t.state = TaskState::Seeding;
+        t.downloaded = 200;
+        let reg = Registry::from_tasks(&[t]);
+        let reg_path = dir.join("registry.json");
+        reg.save(reg_path.to_str().unwrap()).unwrap();
+        let tasks = App::restore(reg_path.to_str().unwrap());
+        let t = &tasks[0];
+        assert_eq!(t.done_blocks, vec![0, 1], "做种态合成 2-piece 全集");
+        assert_eq!(t.downloaded, 200, "downloaded 保持 100%");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn restore_seeding_task_modify_dialog_shows_full_file_progress() {
+        // 十轮 BugF（操作者验收面）：启动 ezr 后做种中任务在修改任务窗口的
+        // 文件「下载进度」列必须 100%（快照不落 piece 集的历史缺陷）。
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-restore-bt-seed-dlg");
+        let sd = dir.to_string_lossy().into_owned();
+        let mut t = bt_snapshot_task(11, "full.bin", &sd);
+        t.state = TaskState::Seeding;
+        t.downloaded = 200;
+        let reg = Registry::from_tasks(&[t]);
+        let reg_path = dir.join("registry.json");
+        reg.save(reg_path.to_str().unwrap()).unwrap();
+        let tasks = App::restore(reg_path.to_str().unwrap());
+        let mut app = make_app("restore-seed-dlg");
+        app.tasks = tasks;
+        app.filter = 1;
+        app.selected = 0;
+        app.open_modify_bt_dialog();
+        let d = app.dialog.as_ref().expect("修改窗口应打开");
+        let map = d.bt_progress_map(&app.tasks);
+        assert_eq!(map.len(), 1);
+        assert_eq!(
+            map[0],
+            ("full.bin".to_string(), 200),
+            "文件进度 = 文件全量（100%）"
+        );
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn restore_seeding_task_enters_verify_pipeline() {
+        // 十轮 BugA：重启后做种态任务进入校验→做种重启管道（不再永久
+        // 「做种中」却无引擎）。
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-restore-bt-resume");
+        let sd = dir.to_string_lossy().into_owned();
+        let mut t = bt_snapshot_task(12, "resume.bin", &sd);
+        t.state = TaskState::Seeding;
+        let reg = Registry::from_tasks(&[t]);
+        let reg_path = dir.join("registry.json");
+        reg.save(reg_path.to_str().unwrap()).unwrap();
+        let cfg = crate::model::config::Config {
+            bt_use_dht: false,
+            bt_use_lsd: false,
+            ..crate::model::config::Config::default()
+        };
+        let mut app = App::new(cfg, reg_path.to_str().unwrap().to_string());
+        assert_eq!(
+            app.tasks[0].state,
+            TaskState::Verifying,
+            "做种重启第一站=校验中"
+        );
+        assert_eq!(app.pending_seed_resume, vec![12]);
+        assert_eq!(
+            app.tasks[0].done_blocks,
+            vec![0, 1],
+            "校验期进度已 100% 底数"
+        );
+        app.shutdown().await;
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

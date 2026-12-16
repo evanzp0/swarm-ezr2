@@ -110,6 +110,9 @@ pub struct BtSpec {
     pub concurrency: usize,
     pub proxy_endpoint: Option<ProxyEndpoint>,
     pub seeding: bool,
+    /// 下载态重启且无 sidecar 但任务声称有进度：启动时对全部 covered piece
+    /// 逐块 SHA-1 重校验并重建 sidecar（十轮 BugD，qBt recheck 同源策略）。
+    pub recheck_all: bool,
     pub upload_paused: bool,
     pub sequential: bool,
     pub max_download_speed: u64,

@@ -85,6 +85,13 @@ pub struct TaskSnapshot {
     pub resume_orphan: bool,
     #[serde(default)]
     pub bt: Option<super::bt::BtTaskData>,
+    /// BT piece 显示集快照（十轮 BugF，仅 BT 任务落库，serde default 兼容旧档）：
+    /// sidecar 缺失时（做种任务无 sidecar / sidecar 被删）修改窗口文件进度与
+    /// 分块窗口才有底数，不至从 0% 起步。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bt_done_blocks: Vec<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bt_partial_blocks: Vec<u32>,
 }
 
 impl From<&Task> for TaskSnapshot {
@@ -121,13 +128,23 @@ impl From<&Task> for TaskSnapshot {
             max_upload_speed: t.max_upload_speed,
             resume_orphan: t.resume_orphan,
             bt: t.bt.clone(),
+            bt_done_blocks: if t.protocol.is_bt() {
+                t.done_blocks.clone()
+            } else {
+                Vec::new()
+            },
+            bt_partial_blocks: if t.protocol.is_bt() {
+                t.partial_blocks.clone()
+            } else {
+                Vec::new()
+            },
         }
     }
 }
 
 impl From<&TaskSnapshot> for Task {
     fn from(s: &TaskSnapshot) -> Self {
-        Task {
+        let mut task = Task {
             id: s.id,
             name: s.name.clone(),
             protocol: s.protocol,
@@ -181,7 +198,13 @@ impl From<&TaskSnapshot> for Task {
             created: s.created.clone(),
             added_at: s.added_at,
             bt: s.bt.clone(),
+        };
+        // BT 任务回填 piece 显示集快照（十轮 BugF）：sidecar 缺失时的显示底数。
+        if task.protocol.is_bt() && task.done_blocks.is_empty() {
+            task.done_blocks = s.bt_done_blocks.clone();
+            task.partial_blocks = s.bt_partial_blocks.clone();
         }
+        task
     }
 }
 

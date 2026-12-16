@@ -63,30 +63,41 @@ pub(crate) async fn run(
     let mut partial: PartialPieces = HashMap::new();
     let mut downloaded: u64 = 0;
     let sidecar_path = crate::model::namegen::sidecar_path_of(&spec.save_dir, &spec.name);
+    // 预填集合（十轮 BugD）：① 声明做种 → 全部 covered piece（重启重校验）；
+    // ② 下载态但有 sidecar → sidecar 已验集；③ 下载态无 sidecar 但任务声称
+    // 有进度（recheck_all）→ 全部 covered piece 逐块重校验 + 重建 sidecar，
+    // 磁盘存量不重下（qBt recheck 同源）；④ 全新下载 → 空集不校验。
     let prefilled: Vec<u32> = if spec.seeding {
         pmap.covered_pieces().to_vec()
     } else {
         let pf = crate::model::BtSidecar::load_done(&sidecar_path).unwrap_or_default();
-        if let Ok(path) = std::env::var("EZR_QAPROBE") {
-            if let Ok(mut lf) = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(&path)
-            {
-                let _ = std::io::Write::write_all(
-                    &mut lf,
-                    format!(
-                        "prefill-load path={sidecar_path} n={} seeding={} savedir={}\n",
-                        pf.len(),
-                        spec.seeding,
-                        spec.save_dir
-                    )
-                    .as_bytes(),
-                );
-            }
+        if !pf.is_empty() {
+            pf
+        } else if spec.recheck_all {
+            pmap.covered_pieces().to_vec()
+        } else {
+            Vec::new()
         }
-        pf
     };
+    if let Ok(path) = std::env::var("EZR_QAPROBE") {
+        if let Ok(mut lf) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+        {
+            let _ = std::io::Write::write_all(
+                &mut lf,
+                format!(
+                    "prefill-load path={sidecar_path} n={} seeding={} recheck={} savedir={}\n",
+                    prefilled.len(),
+                    spec.seeding,
+                    spec.recheck_all,
+                    spec.save_dir
+                )
+                .as_bytes(),
+            );
+        }
+    }
     for (pi, &p) in prefilled.iter().enumerate() {
         if !pmap.covers(p) {
             continue;
@@ -139,22 +150,36 @@ pub(crate) async fn run(
             downloaded += selected_bytes_of_piece(&pmap, p);
         }
     }
-    if !spec.seeding {
-        let sc_loaded = crate::model::BtSidecar::load_full(&sidecar_path);
-        if let Some(sc) = &sc_loaded {
-            restore_sidecar_partial(
-                &sc.partial_pieces,
-                &pmap,
-                &spec.meta,
-                &mut files_handles,
-                &mut done,
-                &mut partial,
-                &mut downloaded,
-            )
-            .await;
+    // 降级判定（十轮 BugC）：声明做种但校验不全（数据缺损/损坏）时降级为
+    // 下载态补差，不降级则会对缺损数据对外做种（qBt recheck 后转下载同源）。
+    let mut seeding = spec.seeding && all_selected_done(&done, &pmap);
+    if !seeding {
+        if !spec.seeding {
+            let sc_loaded = crate::model::BtSidecar::load_full(&sidecar_path);
+            if let Some(sc) = &sc_loaded {
+                restore_sidecar_partial(
+                    &sc.partial_pieces,
+                    &pmap,
+                    &spec.meta,
+                    &mut files_handles,
+                    &mut done,
+                    &mut partial,
+                    &mut downloaded,
+                )
+                .await;
+            }
         }
+        // 校验期重建 sidecar（含降级的做种重启）：已验集合入库，重试/恢复不重下。
         save_bt_sidecar_full(&sidecar_path, &done, &partial);
     }
+    let _ = evt_tx
+        .send(Evt::BtVerified {
+            id,
+            ok: done.len(),
+            total: pmap.covered_pieces().len(),
+            seeding,
+        })
+        .await;
     let mut sidecar_saved_done: usize = done.len();
 
     let listener = shared.bt_listener();
@@ -194,7 +219,7 @@ pub(crate) async fn run(
         uploaded: 0,
         downloaded,
         left: pmap.selected_total() - downloaded,
-        completed: false,
+        completed: seeding,
     }));
     let (tr_tx, mut tr_rx) = mpsc::channel::<TrackerReport>(32);
     let signals: Arc<std::sync::Mutex<SignalState>> =
@@ -219,7 +244,6 @@ pub(crate) async fn run(
     let mut next_conn: usize = 1;
     let mut conns: HashMap<usize, ConnStat> = HashMap::new();
     let mut candidates: HashMap<(IpAddr, u16), PeerCandidate> = HashMap::new();
-    let mut seeding = spec.seeding;
     let mut upload_paused = spec.upload_paused;
 
     let mut tick = tokio::time::interval(Duration::from_secs(1));
@@ -273,7 +297,7 @@ pub(crate) async fn run(
             Some(cmd) = cmd_rx.recv() => {
                 match cmd {
                     BtTaskCmd::Pause | BtTaskCmd::StopSeed => {
-                        if !spec.seeding {
+                        if !seeding {
                             save_bt_sidecar_full(&sidecar_path, &done, &partial);
                         }
                         let (up, down, left) = live_snapshot(&live);
@@ -342,12 +366,12 @@ pub(crate) async fn run(
                                 });
                             entry.sources.merge(PeerSources::TRACKER);
                         }
-                        if !seeding {
-                            fill_peer_slots(
-                                &spec, &peer_id, &peer_tx, shared.as_ref(), &mut conns,
-                                &mut candidates, &mut next_conn, &dl_flow,
-                            );
-                        }
+                        // 十轮 BugB（qBt 外拨对齐）：做种态收到候选也立即补拨，
+                        // 不等 2s sweep（qBt torrent_connect_boost 同源）。
+                        fill_peer_slots(
+                            &spec, &peer_id, &peer_tx, shared.as_ref(), &mut conns,
+                            &mut candidates, &mut next_conn, &dl_flow,
+                        );
                     }
                     BtTaskCmd::Reconfigure {
                         concurrency,
@@ -948,7 +972,8 @@ pub(crate) async fn run(
                                         candidates.remove(&key);
                                     }
                                 }
-                                if added_any && !spec.seeding {
+                                if added_any {
+                                    // 十轮 BugB（qBt 外拨对齐）：PEX 新候选做种态同样立即补拨。
                                     fill_peer_slots(
                                         &spec, &peer_id, &peer_tx, shared.as_ref(), &mut conns,
                                         &mut candidates, &mut next_conn, &dl_flow,
@@ -1075,12 +1100,14 @@ pub(crate) async fn run(
                         )
                         .await;
                     }
-                    if conns.len() < spec.concurrency.max(1) {
-                        fill_peer_slots(
-                            &spec, &peer_id, &peer_tx, shared.as_ref(), &mut conns,
-                            &mut candidates, &mut next_conn, &dl_flow,
-                        );
-                    }
+                }
+                // 十轮 BugB（qBt 外拨对齐）：连接缺口每秒补拨，做种态与下载态
+                // 同口径（原仅下载态；做种态只能等 2s sweep，外拨滞后）。
+                if conns.len() < spec.concurrency.max(1) {
+                    fill_peer_slots(
+                        &spec, &peer_id, &peer_tx, shared.as_ref(), &mut conns,
+                        &mut candidates, &mut next_conn, &dl_flow,
+                    );
                 }
                 let mut stale: Vec<usize> = Vec::new();
                 for (cid, st) in conns.iter_mut() {
@@ -1207,12 +1234,11 @@ pub(crate) async fn run(
                             });
                         entry.sources.merge(PeerSources::DHT);
                     }
-                    if !spec.seeding {
-                        fill_peer_slots(
-                            &spec, &peer_id, &peer_tx, shared.as_ref(), &mut conns,
-                            &mut candidates, &mut next_conn, &dl_flow,
-                        );
-                    }
+                    // 十轮 BugB（qBt 外拨对齐）：DHT 推送的候选做种态同样立即补拨。
+                    fill_peer_slots(
+                        &spec, &peer_id, &peer_tx, shared.as_ref(), &mut conns,
+                        &mut candidates, &mut next_conn, &dl_flow,
+                    );
                 }
             }
             Some(hint) = lsd_rx.recv() => {
@@ -1226,12 +1252,11 @@ pub(crate) async fn run(
                                 sources: PeerSources::LSD,
                             });
                         entry.sources.merge(PeerSources::LSD);
-                        if !spec.seeding {
-                            fill_peer_slots(
-                                &spec, &peer_id, &peer_tx, shared.as_ref(), &mut conns,
-                                &mut candidates, &mut next_conn, &dl_flow,
-                            );
-                        }
+                        // 十轮 BugB（qBt 外拨对齐）：LSD 发现的候选做种态同样立即补拨。
+                        fill_peer_slots(
+                            &spec, &peer_id, &peer_tx, shared.as_ref(), &mut conns,
+                            &mut candidates, &mut next_conn, &dl_flow,
+                        );
                     }
             }
             else => break,
@@ -1682,6 +1707,7 @@ mod tests {
             concurrency: 4,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -1809,6 +1835,7 @@ mod tests {
             concurrency: 2,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -1912,6 +1939,7 @@ mod tests {
             concurrency: 4,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -2006,6 +2034,7 @@ mod tests {
             concurrency: 4,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 100_000,
             max_upload_speed: 0,
@@ -2085,6 +2114,7 @@ mod tests {
             concurrency: 4,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -2521,6 +2551,7 @@ mod tests {
             concurrency: 2,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -2636,6 +2667,7 @@ mod tests {
             concurrency: 2,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -2708,6 +2740,7 @@ mod tests {
             concurrency: 2,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -2774,6 +2807,7 @@ mod tests {
             concurrency: 2,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -2849,6 +2883,7 @@ mod tests {
             concurrency: 4,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -2962,6 +2997,7 @@ mod tests {
             concurrency: 2,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -3042,6 +3078,7 @@ mod tests {
             concurrency: 4,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -3081,6 +3118,263 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    fn recheck_spec(
+        id: u32,
+        meta: TorrentMeta,
+        save_dir: &str,
+        name: &str,
+        size: u64,
+        tracker_port: u16,
+        seeding: bool,
+        recheck_all: bool,
+    ) -> crate::engine::BtSpec {
+        crate::engine::BtSpec {
+            id,
+            source: "/tmp/rc.torrent".into(),
+            meta,
+            save_dir: save_dir.to_string(),
+            name: name.to_string(),
+            files: vec![BtFile {
+                path: name.to_string(),
+                size,
+                selected: true,
+            }],
+            trackers: vec![format!("udp://127.0.0.1:{tracker_port}/announce")],
+            concurrency: 4,
+            proxy_endpoint: None,
+            seeding,
+            recheck_all,
+            upload_paused: false,
+            max_download_speed: 0,
+            max_upload_speed: 0,
+            tunables: Default::default(),
+            sequential: false,
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    pub(crate) async fn bt_recheck_rebuilds_sidecar_from_disk_without_seeder() {
+        // 十轮 BugD：下载态重启 + 无 sidecar + 声称有进度（recheck_all）→
+        // 逐块 SHA-1 重校验盘上存量并重建 sidecar，不从零重下（BtVerified
+        // ok == total 直接来自磁盘校验，seeder 未提供任何字节）。
+        let piece_len = 16 * 1024;
+        let data: Vec<u8> = (0..20_480usize).map(|i| (i % 199) as u8).collect();
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btsc-recheck");
+        let save_dir = dir.to_string_lossy().into_owned();
+        std::fs::write(format!("{save_dir}/rc4.bin"), &data).unwrap();
+        let probe_meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
+        let seeder_port = fake_seeder(data.clone(), piece_len, probe_meta.infohash).await;
+        let tracker_port = fake_udp_tracker(seeder_port).await;
+        let meta = make_meta(
+            &data,
+            piece_len,
+            &format!("udp://127.0.0.1:{tracker_port}/announce"),
+        );
+        let num_pieces = data.len().div_ceil(piece_len) as u32;
+        assert_eq!(num_pieces, 2);
+
+        let spec = recheck_spec(
+            95,
+            meta,
+            &save_dir,
+            "rc4.bin",
+            data.len() as u64,
+            tracker_port,
+            false,
+            true,
+        );
+        let (evt_tx, mut evt_rx) = mpsc::channel(256);
+        let (_cmd_tx, cmd_rx) = mpsc::channel::<BtTaskCmd>(8);
+        let shared = crate::engine::shared_for_tests();
+        let handle = tokio::spawn(run(spec, shared, cmd_rx, evt_tx));
+
+        let mut verified = false;
+        let mut done = false;
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        while !done {
+            let remain = deadline.saturating_duration_since(std::time::Instant::now());
+            let Some(evt) = tokio::time::timeout(remain, evt_rx.recv())
+                .await
+                .ok()
+                .flatten()
+            else {
+                panic!("recheck 校验/完成事件缺失 verified={verified}");
+            };
+            match evt {
+                Evt::BtVerified {
+                    id,
+                    ok,
+                    total,
+                    seeding,
+                } => {
+                    assert_eq!(id, 95);
+                    assert_eq!(ok, 2, "盘上存量逐块校验全通过");
+                    assert_eq!(total, 2);
+                    assert!(!seeding, "下载态重启校验完成仍为下载形态");
+                    verified = true;
+                }
+                Evt::BtDone { id, total } => {
+                    assert!(verified, "BtDone 必须晚于 BtVerified");
+                    assert_eq!(id, 95);
+                    assert_eq!(total, data.len() as u64);
+                    done = true;
+                }
+                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                _ => {}
+            }
+        }
+        handle.abort();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    pub(crate) async fn bt_seed_restart_with_corrupt_data_demotes_and_rebuilds_sidecar() {
+        // 十轮 BugC：做种重启（seeding=true）+ 盘上数据缺损 → BtVerified
+        // 上报校验不全并降级下载态；sidecar 以已验子集重建；seeder 缺席时
+        // 任务停留下载补差态，不得对缺损数据做种（无 BtDone）。
+        let piece_len = 16 * 1024;
+        let original: Vec<u8> = (0..20_480usize).map(|i| (i % 199) as u8).collect();
+        let mut data = original.clone();
+        for b in &mut data[17_000..17_100] {
+            *b = b.wrapping_add(1);
+        }
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btsc-demote");
+        let save_dir = dir.to_string_lossy().into_owned();
+        std::fs::write(format!("{save_dir}/rc5.bin"), &data).unwrap();
+        let tracker_port = fake_udp_tracker(1).await;
+        let meta = make_meta(
+            &original,
+            piece_len,
+            &format!("udp://127.0.0.1:{tracker_port}/announce"),
+        );
+
+        let spec = recheck_spec(
+            96,
+            meta,
+            &save_dir,
+            "rc5.bin",
+            data.len() as u64,
+            tracker_port,
+            true,
+            false,
+        );
+        let (evt_tx, mut evt_rx) = mpsc::channel(256);
+        let (_cmd_tx, cmd_rx) = mpsc::channel::<BtTaskCmd>(8);
+        let shared = crate::engine::shared_for_tests();
+        let handle = tokio::spawn(run(spec, shared, cmd_rx, evt_tx));
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        let verified = loop {
+            let remain = deadline.saturating_duration_since(std::time::Instant::now());
+            let Some(evt) = tokio::time::timeout(remain, evt_rx.recv())
+                .await
+                .ok()
+                .flatten()
+            else {
+                panic!("降级校验事件缺失");
+            };
+            match evt {
+                Evt::BtVerified { id, ok, total, .. } => {
+                    assert_eq!(id, 96);
+                    assert_eq!(ok, 1, "piece 0 完整、piece 1 缺损");
+                    assert_eq!(total, 2);
+                    break (ok, total);
+                }
+                Evt::BtDone { .. } => panic!("缺损数据不得转做种完成"),
+                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                _ => {}
+            }
+        };
+        let _ = verified;
+        let sc_path = crate::model::namegen::sidecar_path_of(&save_dir, "rc5.bin");
+        let sc =
+            crate::model::BtSidecar::load_full(&sc_path).expect("降级做种重启必须重建 sidecar");
+        assert_eq!(sc.done_pieces, vec![0], "sidecar 只含校验通过子集");
+
+        // seeder 缺席：缺口补不齐，窗口内不得出现 BtDone（未对缺损数据做种）。
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        while let Some(remain) = deadline.checked_duration_since(std::time::Instant::now()) {
+            if let Ok(Some(Evt::BtDone { id, .. })) =
+                tokio::time::timeout(remain, evt_rx.recv()).await
+            {
+                panic!("缺损数据任务 id={id} 不得转做种完成");
+            }
+        }
+        handle.abort();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    pub(crate) async fn bt_seed_restart_with_intact_data_verifies_and_stays_seeding() {
+        // 十轮 BugA/BugC：做种重启（seeding=true）+ 盘上数据完整 → 逐块
+        // SHA-1 校验通过后保持做种形态（BtVerified seeding=true），无 BtDone
+        // （本来就已完成），无 sidecar 重建（做种态无 sidecar）。
+        let piece_len = 16 * 1024;
+        let data: Vec<u8> = (0..20_480usize).map(|i| (i % 199) as u8).collect();
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btsc-seedok");
+        let save_dir = dir.to_string_lossy().into_owned();
+        std::fs::write(format!("{save_dir}/rc6.bin"), &data).unwrap();
+        let probe_meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
+        let seeder_port = fake_seeder(data.clone(), piece_len, probe_meta.infohash).await;
+        let tracker_port = fake_udp_tracker(seeder_port).await;
+        let meta = make_meta(
+            &data,
+            piece_len,
+            &format!("udp://127.0.0.1:{tracker_port}/announce"),
+        );
+
+        let spec = recheck_spec(
+            97,
+            meta,
+            &save_dir,
+            "rc6.bin",
+            data.len() as u64,
+            tracker_port,
+            true,
+            false,
+        );
+        let (evt_tx, mut evt_rx) = mpsc::channel(256);
+        let (_cmd_tx, cmd_rx) = mpsc::channel::<BtTaskCmd>(8);
+        let shared = crate::engine::shared_for_tests();
+        let handle = tokio::spawn(run(spec, shared, cmd_rx, evt_tx));
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            let remain = deadline.saturating_duration_since(std::time::Instant::now());
+            let Some(evt) = tokio::time::timeout(remain, evt_rx.recv())
+                .await
+                .ok()
+                .flatten()
+            else {
+                panic!("做种重启校验事件缺失");
+            };
+            match evt {
+                Evt::BtVerified {
+                    id,
+                    ok,
+                    total,
+                    seeding,
+                } => {
+                    assert_eq!(id, 97);
+                    assert_eq!(ok, 2, "完整数据逐块校验全通过");
+                    assert_eq!(total, 2);
+                    assert!(seeding, "校验通过保持做种形态");
+                    break;
+                }
+                Evt::BtDone { .. } => panic!("做种重启不得重发 BtDone"),
+                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                _ => {}
+            }
+        }
+        let sc_path = crate::model::namegen::sidecar_path_of(&save_dir, "rc6.bin");
+        assert!(
+            !std::path::Path::new(&sc_path).exists(),
+            "做种态不落 sidecar（完成时已删）"
+        );
+        handle.abort();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     pub(crate) async fn bt_sidecar_pause_keeps_resume_state() {
         let piece_len = 16 * 1024;
@@ -3114,6 +3408,7 @@ mod tests {
             concurrency: 4,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -3295,6 +3590,7 @@ mod tests {
             concurrency: 2,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -3385,6 +3681,7 @@ mod tests {
             concurrency: 2,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -3455,6 +3752,7 @@ mod tests {
             concurrency: 4,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -3673,6 +3971,7 @@ mod tests {
             concurrency,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -3782,6 +4081,7 @@ mod tests {
             concurrency: 4,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -3898,6 +4198,7 @@ mod tests {
             concurrency: 8,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -4012,6 +4313,7 @@ mod tests {
             concurrency: 4,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -4182,6 +4484,7 @@ mod tests {
             concurrency: 1,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -4267,6 +4570,7 @@ mod tests {
             concurrency: 2,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -4469,6 +4773,7 @@ mod tests {
             concurrency: 2,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -4540,6 +4845,7 @@ mod tests {
             concurrency: 2,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -4623,6 +4929,7 @@ mod tests {
             concurrency: 2,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -4812,6 +5119,7 @@ mod tests {
             concurrency: 2,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -4950,6 +5258,7 @@ mod tests {
             concurrency: 2,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -5215,6 +5524,7 @@ mod seeding_tests {
             concurrency: 4,
             proxy_endpoint: None,
             seeding: true,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -5479,6 +5789,7 @@ mod seeding_tests {
             concurrency: 2,
             proxy_endpoint: None,
             seeding: false,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -5542,6 +5853,7 @@ mod seeding_tests {
             concurrency: 4,
             proxy_endpoint: None,
             seeding: true,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -5629,6 +5941,7 @@ mod seeding_tests {
             concurrency: 4,
             proxy_endpoint: None,
             seeding: true,
+            recheck_all: false,
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,

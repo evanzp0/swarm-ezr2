@@ -426,6 +426,14 @@ impl App {
             Evt::BtFailed { id, kind, reason } => {
                 self.on_bt_failed(id, kind, reason);
             }
+            Evt::BtVerified {
+                id,
+                ok,
+                total,
+                seeding,
+            } => {
+                self.on_bt_verified(id, ok, total, seeding);
+            }
         }
     }
     pub(super) fn handle_failure(

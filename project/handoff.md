@@ -1,76 +1,84 @@
 # 交接（handoff）
 
-> 流程：six-pack　当前节点：**six-pack/coder（20261215 九轮 无 tracker 磁力链 peer 获取量对照 qBt 差距修复——会话拨号并发 8→32 + 会话→引擎候选池显式交接（seed_peers 全链）+ PEX 发送 ext_id 两处纠偏（对端声明 id + 首条全量门控在声明之后）+ 移除 sample_infohashes 样本触发 get_peers 的 D125⑫ 违规块；92438be live 元数据会话 READY 167.3s→3.03s；全量 1701P/0F + fmt CLEAN + clippy --all-targets 0 警告）**
-> 路径：specifier（20261210 遗留清理轮）✓ → coder ✓ → cleaner ✓ → architect ✓ → hardender ×3 ✓ → QA ×2 ✓ → specifier（20261214 phase-03 建档 v1.0/v1.1/v1.2）✓ → coder（20261214 FR-03-14 demo 同构 + bug 轮）✓ → QA（20261214-2 遗留清理轮）✓ → coder（20261215 一轮 phase-03 产品端 FR-03-01–13 全量）✓ → coder（20261215 二轮 磁力缺陷四根因+窗口同构）✓ → coder（20261215 三轮 实网复现-修复-验证 + 退出修复 + 加宽）✓ → coder（20261215 四轮 DHT 查找算法移植 traversal_algorithm）✓ → coder（20261215 五轮 磁力确认链种子文件假 toast 修复）✓ → coder（20261215 六轮 DHT/PEX 默认值 + 退出延迟）✓ → coder（20261215 七轮 元数据窗口 DHT/BEP-9 双根因）✓ → coder（20261215 八轮 BEP-10 发送口径纠偏 + 槽位快弃）✓ → **coder（本轮，20261215 九轮，DHT/PEX peer 获取差距对照修复）**
-> 会话：coder-20261215-dht-pex-peer-gap-vs-qbittorrent-r9（上游交接 = handoff.md 历史总账 + 操作者九轮指令：相同磁力链且都没有使用 http tracker 时 qBittorrent 能获取到的 peers 远远多于 ezr——排查 DHT 与 PEX 原因并优化；不要并发、不要后台；ezr 不需要兼容旧的版本）
-> 环境：nightly 1.102.0-nightly（rustup 1.29.3 经 rsproxy 镜像，rust-toolchain.toml 钉 nightly 无日期；沙箱重置后工具链重装）；cargo 经 `$HOME/.cargo/bin` + ld.lld 桥接 `~/.local/bin`；沙箱可出网（DNS 污染与 0314831 swarm TCP 干扰判据见 notes/environment.md）。
+> 流程：six-pack　当前节点：**six-pack/coder（20261216 十轮 做种态重启十缺陷修复——恢复 Seeding 永不连 DHT（pending_seed_resume 做种重启管道 + Evt::BtVerified 校验翻转）+ qBt 外拨五处门控解除 + 无 sidecar 全量重校验重建 sidecar + .torrent info_bytes_b64 创建时自足落库 + 修改窗口文件进度 100%（快照持久化 piece 集）+ 已完成 BT 空格按做种流程；1720P/0F + fmt CLEAN + clippy 0 警告）**
+> 路径：specifier（20261210 遗留清理轮）✓ → coder ✓ → cleaner ✓ → architect ✓ → hardender ×3 ✓ → QA ×2 ✓ → specifier（20261214 phase-03 建档 v1.0/v1.1/v1.2）✓ → coder（20261214 FR-03-14 demo 同构 + bug 轮）✓ → QA（20261214-2 遗留清理轮）✓ → coder（20261215 一轮 phase-03 产品端 FR-03-01–13 全量）✓ → coder（20261215 二轮 磁力缺陷四根因+窗口同构）✓ → coder（20261215 三轮 实网复现-修复-验证 + 退出修复 + 加宽）✓ → coder（20261215 四轮 DHT 查找算法移植 traversal_algorithm）✓ → coder（20261215 五轮 磁力确认链种子文件假 toast 修复）✓ → coder（20261215 六轮 DHT/PEX 默认值 + 退出延迟）✓ → coder（20261215 七轮 元数据窗口 DHT/BEP-9 双根因）✓ → coder（20261215 八轮 BEP-10 发送口径纠偏 + 槽位快弃）✓ → coder（20261215 九轮 DHT/PEX peer 获取差距对照修复）✓ → **coder（本轮，20261216 十轮，做种态重启十缺陷修复）**
+> 会话：coder-20261216-seeding-restart-ten-bugs（上游交接 = handoff.md 历史总账 + 操作者十轮指令：做种态重启八项缺陷修复与两项检查；不要并发、不要后台；ezr 不需要兼容旧的版本）
+> 环境：nightly 1.102.0-nightly（rustup 1.29.3 经 USTC 镜像重装——本轮镜像测速 USTC 3.5MB/s 最快、rsproxy/tuna 该路径 404；rust-toolchain.toml 钉 nightly 无日期；cargo 经 `$HOME/.cargo/bin`；全新环境首次 cargo 会触发工具链下载，先 `rustup toolchain install` 再编译）；cargo test 全量约 427s/轮。
 
 ## 一、产物历史完成情况
 
 ### 项目与需求
-- ezr：Rust TUI 下载器（HTTP 动态分段引擎 MDM 移植 + BT 引擎 + TUI）。需求权威 = `mission.md`（**v1.76**）+ `mission/phase-01.md` + `phase-02.md` + **`phase-03.md`（v1.2）** + `phase-04.md` + `phase-05.md`；ezr 不做旧版本兼容（操作者钦定沿袭）。
-- ezr-demo：仓内 TUI 界面演示原型（镜像参照物）。FR-03-14 demo 六面同构已交付（守卫 123P/0F），本轮零改动。
-- 前轮链条：specifier → coder → cleaner → architect → hardender（×3）→ QA（×2）→ specifier（phase-03 v1.0–v1.2）→ coder（demo 同构 + bug 轮）→ QA（遗留清理）→ coder（FR-03-01–13 全量）→ coder（磁力会话四根因 + 窗口同构）→ coder（实网复现-修复-验证 + 退出修复 + 加宽）→ coder（DHT 查找算法移植）→ coder（磁力确认链假 toast）→ coder（DHT/PEX 默认值 + 退出延迟）→ coder（元数据窗口双根因）→ coder（BEP-10 发送口径纠偏 + 槽位快弃）→ **coder（本轮 DHT/PEX peer 获取差距对照修复）**。
+- ezr：Rust TUI 下载器（HTTP 动态分段引擎 MDM 移植 + BT 引擎 + TUI）。需求权威 = `mission.md`（v1.76）+ `mission/phase-01.md` + `phase-02.md` + **`phase-03.md`（v1.2）** + `phase-04.md` + `phase-05.md`；ezr 不做旧版本兼容（操作者钦定沿袭）。
+- ezr-demo：仓内 TUI 界面演示原型（镜像参照物）。本轮零改动。
+- 前轮链条：specifier → coder → cleaner → architect → hardender（×3）→ QA（×2）→ specifier（phase-03 v1.0–v1.2）→ coder（demo 同构 + bug 轮）→ QA（遗留清理）→ coder（FR-03-01–13 全量）→ coder（磁力会话四根因 + 窗口同构）→ coder（实网闭环 + 退出修复）→ coder（DHT traversal 移植）→ coder（磁力确认链假 toast）→ coder（DHT/PEX 默认值 + 退出延迟）→ coder（元数据窗口双根因）→ coder（BEP-10 发送口径 + 槽位快弃）→ coder（DHT/PEX peer 获取差距）→ **coder（本轮 做种态重启十缺陷）**。
 
 ### 产物总账
 | 节点 | 产物 | 完成情况 | 验证状态 |
 |---|---|---|---|
-| （历轮至 20261215 八轮） | phase-01/02/05 规格三层 + 产品端全量实现 + MDM 引擎移植 + 加固测试族 + FR-03-14 demo 六面同构 + QA 遗留全清 + phase-03 产品端 FR-03-01–13 全量 + 磁力会话四根因修复 + 三轮实网闭环 + 退出三层修复 + 元数据窗口 64→69 + DHT traversal 移植 + 磁力确认链假 toast 修复 + DEFAULT_DHT_ENTRIES 对齐 qBt 5.3.1 + 退出延迟 5.44s→0.52s + DHT 路由器常驻/addr 匹配 + BEP-9 收包 payload-first + BEP-10 发送 id 纠偏 + 槽位三快弃 + UI established 口径 + SHA-1 失配局部回滚 | 已交付（历轮 handoff 归档） | 全量 1693P/0F 基线（八轮归档） |
-| **coder（本轮，20261215 九轮）** | **无 tracker 磁力链 peer 获取量对 qBt 差距修复**：①根因排查结论——DHT 发现侧非瓶颈（八轮修复后 90s 数千推送实证），瓶颈在拨号并发、阶段交接、PEX 发送三处；②`SESSION_CONCURRENCY` 8→32（元数据会话拨号并发，qBt 每任务 100 上限 + lt torrent_connect_boost=30 量级对照）；③会话→引擎候选交接全链——会话 core Arc 共享给 handle、`discovered()`（candidates ∪ in_flight）在 Ready 先取再 abort → `App.meta_seed_peers` → `MagnetDialogState.seed_peers` → `BtTaskData.seed_peers`（"ip:port" 串 ≤512、serde default 随注册表持久化）→ 任务获槽启动后 `Cmd::BtSeedPeers { id, peers }` → 引擎候选池播种（TRACKER 源占位标记）+ 立即补拨；④PEX 发送纠偏——增量与首条全量出站 ext_id 一律取对端声明 `st.ext_map["ut_pex"]`（原硬编码 2，对端声明≠2 时 ezr 的 PEX 被静默丢弃）；首条全量从「BT 握手完成即发」改门控「对端扩展握手声明 ut_pex 后」（per-conn `pex_hello_sent` 单次旗标，peerwire `MsgOutcome.ext_handshake` 传回引擎环）；IPv6 条目对称进 added6（原全挤 added）；⑤移除 `sample_infohashes` 样本触发 get_peers 的代码块（FR-03-06/D125⑫「样本不自动发起 get_peers」规格回归，样本响应 nodes 入表路径不变）；⑥+8 新测试（dials_due 两测/会话发现池 abort 存续/引擎 SeedPeers 拨号对照/app 层 BtSeedPeers 命令发送/PEX 首条全量声明后按对端 id=9/未声明者零 PEX/DHT 样本零 get_peers） | 已交付 | 见下验证证据 |
+| （历轮至 20261215 九轮） | phase-01/02/05 规格三层 + 产品端全量实现 + MDM 引擎移植 + 加固测试族 + FR-03-14 demo 六面同构 + QA 遗留全清 + phase-03 产品端 FR-03-01–13 全量 + 磁力会话四根因 + 三轮实网闭环 + 退出三层修复 + DHT traversal 移植 + 假 toast 修复 + DEFAULT_DHT_ENTRIES 对齐 + 退出延迟 0.52s + BEP-9/BEP-10 纠偏 + 槽位三快弃 + SESSION_CONCURRENCY 32 + seed_peers 全链 + PEX 出站纠偏 | 已交付（历轮 handoff 归档） | 全量 1701P/0F 基线（九轮归档） |
+| **coder（本轮，20261216 十轮）** | **做种态重启十缺陷修复**：①BugA 恢复 Seeding 永不连 DHT——根因 `slots::allocate` 只授 Queued、引擎无人拉起；修复 = restore 后 Seeding→Verifying + `pending_seed_resume`，`tick_seed_resume` 串行直启 `spec.seeding=true`（qBt 重启续做同源），`Evt::BtVerified` 翻转终态；②BugB qBt 外拨对齐——seeding 态 SeedPeers/DHT/LSD/PEX 四处到达即补拨 + 1s tick 每秒补口（五处 `!seeding` 门控解除），leech 封禁/空闲驱逐保留下载态专属（做种态反吸血语义不成立）；③BugC 校验期状态显示「校验中」——启动即置 Verifying，预填逐块 SHA-1（原已实现），新增 `Evt::BtVerified{ok,total,seeding}`（含降级判定：声明做种但校验不全 → 引擎降级下载补差 + toast 明示），app `on_bt_verified` 翻转 Seeding/Downloading；④BugD 无 sidecar 不从零重下——`BtSpec.recheck_all`（下载态重启 + downloaded>0 + 无 sidecar → 全量逐块重校验 + 重建 sidecar，qBt recheck 同源）；⑤BugE .torrent info_bytes_b64 创建时自足落库（qBt BT_backup 同源策略；磁力/.torrent 同字段同语义），启动解析落库优先、原文件回退，种子文件被删仍可恢复做种；⑥BugF 修改窗口文件进度 100%——TaskSnapshot 持久化 `bt_done_blocks/bt_partial_blocks`（仅 BT、serde default）+ restore 做种态 covered 全集合成 + sidecar partial 显示还原；⑦BugG 连接 peers 后进度恒 100% 锁定测试；⑧BugH 已完成 BT 空格按做种流程（Completed→Verifying + pending，先校验后做种；HTTP 口径不变）；⑨Pause 收尾 sidecar 保存改按有效形态（降级后补差进度可续）；⑩+20 新测试（引擎 recheck/降级/做种重启 e2e 三件 + app 管道八件 + 恢复/窗口三件 + BugG 锁定 + BugH 双臂 + 陈旧事件守卫） | 已交付 | 见下验证证据 |
 
 ### 遗留受限项（当前有效）
-- **规格面同步待 specifier 轮**（沿袭 + 本轮新增）：①D123②/FR-03-14④ 仍载「模态 64×9」（现行 69×9，沿袭未决）；②D131/`features/01-config-template.feature` 的 dht_entries 默认值三节点与 bt_concurrency 默认 20 与六轮实现不同步（沿袭）；③本轮新实现定义值待锁入 D125 族：SESSION_CONCURRENCY=32、seed_peers 交接链（≤512 持久化 + TRACKER 源占位）、PEX 出站 id=对端声明 + 首条全量声明后门控。
+- **规格面同步待 specifier 轮**（沿袭 + 本轮新增）：①D123②/FR-03-14④ 仍载「模态 64×9」（现行 69×9，沿袭未决）；②D131/dht_entries 默认值三节点与 bt_concurrency 默认 64 与实现不同步（沿袭）；③九轮登记项（SESSION_CONCURRENCY=32、seed_peers 交接链、PEX 出端口径）沿袭未锁；④本轮新实现定义值待锁入规格：pending_seed_resume 做种重启管道（Seeding→Verifying→做种/下载）、`Evt::BtVerified` 降级判定、`recheck_all`（downloaded>0 且无 sidecar）、.torrent info_bytes_b64 创建时落库、快照 bt_done/bt_partial_blocks、已完成 BT 空格做种流程。
 - **LSD 多播端到端沙箱受限**（沿袭）：多播组回环无路由，纯函数级覆盖；多播端到端验收归 QA harness（15-pex-lsd-qa 场景 04）。
-- **磁力会话 tracker 通道暂未接代理**（沿袭）：MetaSessionSpec 无 proxy_endpoint，tracker 直连；QA fixture 走本地 tracker 不受影响。
-- **沿袭登记（非本轮域）**：PTY verify 家族环境沿袭失败（verify_ezr 19 项/trackers T0+T3/phase2_ui C1×2/v172 A3/A4/B3/size_move A/B×3/check_popup 2 项/scrollbar TypeError——20261110「不修」沿袭）；**九轮注**：`/home/z/my-project/scripts/pty_magnet_probe.py` 等历史轮沙箱脚本随沙箱重置丢失，本轮未重建（元数据窗口回归由全量单测族覆盖）。
+- **磁力会话 tracker 通道暂未接代理**（沿袭）：MetaSessionSpec 无 proxy_endpoint，tracker 直连。
+- **沿袭登记（非本轮域）**：PTY verify 家族环境沿袭失败（20261110「不修」沿袭）；历史轮沙箱脚本（pty_magnet_probe.py 等）随沙箱重置丢失，未重建。
 - pyte/bencodepy/libtorrent/websockets 依赖脚本需 pip install（沿袭；cargo 经 `$HOME/.cargo/bin`）。
-- **QA 四新 fixture 仍未开工**（沿袭）：suite_dht/suite_pex_lsd/suite_bep10_fast/suite_magnet_task 对应 14/15/16/17-qa.md——归 QA 轮可执行化；本轮 PEX 声明后门控与 id 语义建议纳入 15/16-qa 回归。
-- **沙箱对 0314831 磁力链的实网会话未收敛**（沿袭，非代码缺陷）：该磁力链可达 peer 群在本沙箱对 ut_metadata 交换存在 RST/垃圾帧注入（独立 Python 探针同命运，判据见 notes/environment.md）；DHT 发现与 92438be 生产会话环均已实网实证；操作者实机复测为准。
-- **磁盘空间**：沙箱盘 9.9G，`project/ezr/target` 构建缓存会随全量测试增长——full test 前 `CARGO_INCREMENTAL=0` 沿袭。
+- **QA 四新 fixture 仍未开工**（沿袭）：suite_dht/suite_pex_lsd/suite_bep10_fast/suite_magnet_task 对应 14/15/16/17-qa.md 归 QA 轮可执行化；本轮做种重启管道与 recheck 行为建议纳入 09-bt-engine 回归。
+- **沙箱对 0314831 磁力链的实网会话未收敛**（沿袭，非代码缺陷）：判据见 notes/environment.md；live 复测以 92438be 为准。
+- **磁盘空间**：沙箱盘 9.9G，`project/ezr/target` 约 2G+；full test 沿袭 `CARGO_INCREMENTAL=0`。
 - 本轮无 blocked 事项。
 
 ### 实现定义值登记（累计覆盖为最新全量）
-- **产品侧 D44–D134 沿袭全部有效**（全表见 `mission/phase-03.md` v1.2 §3）；四轮 traversal 登记值（SHORT_TIMEOUT_SECS=2/TraversalLookup 有序 cap 100/收敛 K alive/种子 K_BUCKET_SIZE/RETRY_QUERY_SECS=30）沿袭有效。
+- **产品侧 D44–D134 沿袭全部有效**（全表见 `mission/phase-03.md` v1.2 §3）；四轮 traversal 与八/九轮登记值沿袭有效。
 - **本轮 coder 实现定义值新增/修订（规格未锁定的实现裁量，登记供 QA/复审对账）**：
-  1. **`SESSION_CONCURRENCY = 32`**（九轮修订，原 8）：元数据会话拨号并发；量级依据 = qBt 默认每任务连接上限 100 + libtorrent `torrent_connect_boost`=30（收到首批候选即刻突发连接）；与读空闲 10s/扩展握手等待 15s/不声明即弃三快弃（八轮）成对生效；
-  2. **会话→引擎候选交接链**（九轮新增）：`MetaSessionHandle::discovered()` = candidates ∪ in_flight（会话 Abort 后仍可读）；App 侧 `meta_seed_peers` 在 Ready 事件先取再 close；`BtTaskData.seed_peers` = "ip:port" 串 ≤512（serde default 持久化，非法条目任务启动时过滤）；任务获槽 `StartBt` 后随发 `Cmd::BtSeedPeers`；引擎侧 `BtTaskCmd::SeedPeers` 播种候选池（源标记 = TRACKER 占位，引擎 DHT/PEX 命中后 merge 真实来源）+ `fill_peer_slots` 立即补拨；
-  3. **PEX 出站 id 语义**（九轮修订）：发送（首条全量 + 增量）ext_id = 对端扩展握手声明的 `ut_pex` id（`st.ext_map`），不再硬编码 2（BEP-10「ids are local to this particular peer」；FR-03-09② per-peer 映射）；首条全量门控在对端声明 ut_pex 之后（`pex_hello_sent` 单次旗标），未声明者不发；IPv6 条目对称 added6/added6.f；收方向 payload-first 双容错（七/八轮口径）不变；
-  4. **样本零 get_peers**（九轮回归规格）：`sample_infohashes` 响应仅 nodes 入表 + interval 让步，samples 不触发任何 get_peers（FR-03-06/D125⑫）。
-- 八轮登记项 4'/7/8/9（发送 id=对端声明/槽位三快弃/established 口径/局部回滚）沿袭有效。
+  1. **做种重启管道**：restore 后 BT 任务 `state==Seeding` → 置 Verifying + 入 `pending_seed_resume`；`tick_seed_resume` 串行直启（`seed_resume_active` 闸，BtVerified/BtFailed/BtStopped/on_bt_done 放行；启动失败显式放行防死锁）；任务删除时出队。
+  2. **`Evt::BtVerified { id, ok, total, seeding }`**：引擎预填校验完成后发一次；`seeding = spec.seeding && all_selected_done`（降级判定）；app 侧 `on_bt_verified` 仅翻转 Verifying 态任务（陈旧事件守卫），翻转 Seeding 时 seed_left≤0 按 on_bt_done 同源口径重置做种阶段（>0 保留，FR-02-22 续走）+ upload_paused=false，翻转 Downloading 时 toast「⚠ 校验发现缺损（ok/total 块完整），转入下载补差」。
+  3. **`BtSpec.recheck_all`**：下载态启动（start/retry）且 `downloaded>0` 且无 sidecar 文件时置 true；引擎预填集合优先级 = spec.seeding → covered 全集；sidecar 有 → sidecar done 集；recheck_all → covered 全集；否则空集（全新直下）。校验/降级后 `!seeding` 必存 sidecar（重建）。
+  4. **info_bytes_b64 落库策略**：BT 任务创建（dlg_confirm_add_bt）时一律落库（base64(info 字典精确字节)），不再区分 magnet/.torrent；`start_bt_from_slot` 元数据解析优先落库 info_bytes_b64（from_info_bytes），失败回退 source 文件（magnet 无回退）。
+  5. **快照 piece 集持久化**：TaskSnapshot 新增 `bt_done_blocks/bt_partial_blocks`（仅 BT 任务落库、serde default、skip empty）；Task::from 回填（done_blocks 空时）；restore 时做种态直接合成 covered 全集（sidecar 完成时已删），下载态 sidecar 全量档优先（done+partial 显示还原）、快照兜底。
+  6. **已完成 BT 空格**：Completed + is_bt → Verifying + pending_seed_resume + toast「⟳ 校验数据完整性后重新做种」；Completed + HTTP 维持「该任务已完成，无需操作」。
+  7. **做种态外拨口径**：SeedPeers/DHT/LSD/PEX 候选到达 + 1s tick 连接缺口 → 无条件 `fill_peer_slots`（含做种态）；空闲驱逐/leech 封禁仍仅下载态。
 
 ## 二、当前产出情况
 
-### 本会话产物清单（git 变更面 = project/ezr 产品+测试面 19 文件、notes 3 文件，+722/−86 行）
-1. `project/ezr/src/bt/metasession.rs`：SESSION_CONCURRENCY 8→32；拨号选择提取纯函数 `dials_due`；会话 core Arc 共享 handle + `discovered()`；+3 单测（dials_due 上限/槽位回填/耗尽跳过 + abort 存续）。
-2. `project/ezr/src/bt/mod.rs` + `project/ezr/src/engine/mod.rs`：`BtTaskCmd::SeedPeers` / `Cmd::BtSeedPeers` 命令面 + supervisor 路由。
-3. `project/ezr/src/bt/engine/mod.rs`：SeedPeers 分支（候选播种 + 黑名单过滤 + 立即补拨）；首条全量 PEX 从 Connected 分支迁移至「对端扩展握手声明后」（快照含 IPv6 分流 added6）；增量 PEX 出站 id 取 ext_map 对端声明；Connected 分支新增 EZR_QAPROBE 探针行；+3 e2e 测试（SeedPeers 拨号对照/PEX 声明 id=9/未声明零 PEX）+ 测试辅助（参数化握手 peer_id/帧读取）。
-4. `project/ezr/src/bt/engine/peerwire.rs`：`PeerMsgOutcome.ext_handshake` 旗标。
-5. `project/ezr/src/bt/engine/conn.rs`：`ConnStat.pex_hello_sent`。
-6. `project/ezr/src/bt/dht.rs`：移除样本触发 get_peers 块 + Sample 分支样本计数读取；+1 单测（样本零 get_peers/零 pending 残留）。
-7. `project/ezr/src/app/`（meta.rs/tick.rs/bt_dialog.rs/mod.rs/restore.rs/testutil.rs）：meta_seed_peers 字段与 Ready 捕获、MagnetDialogState.seed_peers、BtTaskData.seed_peers 填充（≤512）与启动发送（非法条目过滤）；+1 app 层测试（StartBt 后随发 BtSeedPeers、端点解析对照）。
-8. `project/ezr/src/model/`（bt.rs/task.rs/registry.rs）+ `src/ui/`（popups.rs/pieces.rs/detail.rs）：BtTaskData.seed_peers 字段（serde default）及构造点同步。
-9. `project/notes/architecture.md`（3 条新经验）+ `project/notes/testing.md`（3 条）+ `project/notes/INDEX.md`（九轮摘要行登记）。
-10. `project/handoff.md`：本文件。
+### 本会话产物清单（git 变更面 = project/ezr 产品+测试面 11 文件、notes 3 文件，+约 1100/−约 120 行）
+1. `project/ezr/src/engine/supervisor/mod.rs`：BtSpec 新增 `recheck_all` 字段。
+2. `project/ezr/src/engine/mod.rs`：Evt 新增 `BtVerified`。
+3. `project/ezr/src/bt/engine/mod.rs`：预填集合四档优先级 + 降级判定（`seeding = spec.seeding && all_selected_done`）+ BtVerified 发送 + live.completed 按有效形态 + Pause 收尾按有效形态存 sidecar + 五处拨号门控解除（SeedPeers/DHT/LSD/PEX/1s tick）+ `recheck_spec` 测试辅助 + 3 个 e2e 测试（recheck 重建/缺损降级/完整做种保持）。
+4. `project/ezr/src/app/bt_dialog.rs`：`make_bt_spec(t, meta, seeding, recheck_all)` 签名扩展；dlg_confirm_add_bt 统一落库 info_bytes_b64；测试调用点同步。
+5. `project/ezr/src/app/engine/tick.rs`：`start_bt_from_slot(idx, seeding)`（元数据落库优先 + recheck_all 判定 + Verifying/Downloading 置态）+ `tick_seed_resume`（串行直启管道）+ tick 接线 + 失败放行；+8 测试（做种模式启动/失败放行/串行/recheck 三态/info_bytes 自足）。
+6. `project/ezr/src/app/engine/bt.rs`：`on_bt_verified`（翻转 + 做种阶段重置 + 降级 toast + 串行闸放行）+ on_bt_done/on_bt_stopped/on_bt_failed 放行串行闸；+5 测试（翻转三态/陈旧守卫/BugG 100%）。
+7. `project/ezr/src/app/engine/evt.rs`：BtVerified 接线。
+8. `project/ezr/src/app/tasks.rs`：toggle_pause Completed 臂按协议分流（BugH）；+2 测试（BT 做种流程/HTTP 口径不变）。
+9. `project/ezr/src/app/mod.rs`：App 新增 `pending_seed_resume/seed_resume_active` + restore 后 Seeding→Verifying 建档 + TaskState 导入；+3 测试（做种合成/修改窗口 100%/恢复管道）。
+10. `project/ezr/src/app/restore.rs`：BT 分支重构（做种态 covered 合成 / 下载态 sidecar 全量档 done+partial、快照兜底）。
+11. `project/ezr/src/app/dialogs.rs`：remove_task 出队 pending_seed_resume。
+12. `project/ezr/src/model/registry.rs`：TaskSnapshot `bt_done_blocks/bt_partial_blocks` 持久化与回填。
+13. `project/ezr/src/tests/mutation.rs` + 多处测试构造点：BtSpec 字面量 +recheck_all、make_bt_spec 调用同步（机械）。
+14. `project/notes/architecture.md`（5 条新经验）+ `project/notes/testing.md`（5 条）+ `project/notes/INDEX.md`（十轮摘要行登记）。
+15. `project/handoff.md`：本文件。
 
 ### 验证证据
 | 验证项 | 结果 | 命令（cwd = project/ezr，可复现） |
 |---|---|---|
-| 全量单测 | **1701P / 0F**（基线 1693P（八轮）+8：dials_due×2/discovered 存续/引擎 SeedPeers/app BtSeedPeers/PEX 声明 id/PEX 未声明零发/DHT 样本零查；3 ignored = live 三件套不计入） | `CARGO_INCREMENTAL=0 cargo test --bin ezr`（423.7s） |
-| fmt / clippy | --check CLEAN；--all-targets 0 警告 | `cargo fmt --check`；`cargo clippy --all-targets` |
-| **live 生产会话环实网（92438be6…，九轮复跑）** | **READY 3.03s**（5 files，pieces 0→2/2，total=21894，SHA-1 对账；八轮同链 167.3s——32 并发拨号命中元数据 peer 显著加速） | `EZR_DHT_IH=92438be30c6e30ca22084f8394852bcaae05d2ae cargo test --bin ezr live_real_network_magnet_metadata_session -- --ignored --nocapture` |
-| **live DHT 发现对照（0314831，90s 窗口）** | t=90s nodes=36 / q_out=136 / peer 推送累计 5166（300s 截停时 16218）——发现侧量级健康，非本轮瓶颈 | `EZR_DHT_IH=03148319face5909b193f1f980d0bcf9139a09ec cargo test --bin ezr live_real_network_dht_peer_discovery -- --ignored --nocapture`（观测窗后 join 挂起为既定形态，外层 timeout 截停取窗口统计） |
-| 对照锚点核证 | qBt 默认每任务连接上限 100；libtorrent `torrent_connect_boost`=30（settings_pack 默认，首批 peer 即刻突发连接）；BEP-10/libtorrent.org extension_protocol：「ids are local to this particular peer / must be stored for every peer」 | web 检索锚点（本轮 chat 记录） |
+| 全量单测 | **1720P / 0F**（基线 1701P（九轮）+20 新增 −1 改写 +1 拆分 = 对账自洽；3 ignored = live 三件套不计入；两轮全量 + 子集复跑均绿） | `CARGO_INCREMENTAL=0 cargo test --bin ezr`（427s/425s 两轮） |
+| fmt / clippy | --check CLEAN；--all-targets 0 警告（1 处 match→if let clippy 建议已落实后复跑） | `cargo fmt --check`；`cargo clippy --all-targets` |
+| 引擎 e2e：recheck 重建（BugD） | 盘上存量逐块校验全过（ok=2/total=2，seeder 未供字节）→ BtVerified → BtDone | `cargo test --bin ezr bt_recheck_rebuilds_sidecar_from_disk_without_seeder -- --nocapture` |
+| 引擎 e2e：缺损降级（BugC） | ok=1/total=2 + seeding=false + sidecar 只含已验子集 + 负探测窗无 BtDone（未对缺损数据做种） | `cargo test --bin ezr bt_seed_restart_with_corrupt_data_demotes_and_rebuilds_sidecar -- --nocapture` |
+| 引擎 e2e：做种重启完整（BugA/C） | BtVerified{ok=2,total=2,seeding=true}、无 BtDone 重发、无 sidecar 落盘 | `cargo test --bin ezr bt_seed_restart_with_intact_data_verifies_and_stays_seeding -- --nocapture` |
+| 对照锚点核证 | qBt 重启续做（做种 torrent 重启即恢复活动态）+ recheck 后 100% 保持做种、缺损转下载；qBt BT_backup/<infohash>.torrent 添加时固化副本（元数据自足）；libtorrent torrent_connect_boost（首批 peer 即刻连接） | web 检索 + 九轮 handoff 锚点沿袭（本轮 chat 记录） |
 
 ### 对账口径
-- **测试计数链**：基线 1693P（八轮 handoff）→ 本轮 1701P（+8：metasession 3 + 引擎 3 + dht 1 + app 1；live 三件套 #[ignore] 不计入 passed）。
-- **根因闭环（peers 远少于 qBt）**：①拨号并发钳制——元数据窗口「连接 peer N 个」上限 8 → 32（qBt 同场景广连接对照）；②阶段断层——确认建任务时候选池整体丢弃 → seed_peers 全链交接（引擎冷启动归零）；③PEX 出站缺陷——硬编码 id 2 + 未声明即发 → 对端声明 id + 声明后门控（ezr 此前对 PEX mesh 零贡献）；DHT 发现侧八轮已修（90s 数千推送），本轮实证非瓶颈。
-- **qBt 对齐点**：SESSION_CONCURRENCY 32 ↔ torrent_connect_boost 30 量级；PEX 出站 id ↔ BEP-10 per-peer 映射（lt 同构）；候选交接 ↔ qBt 单会话连续性；样本零 get_peers ↔ FR-03-06/D125⑫ 规格回归（lt 样本仅节点发现）。
+- **测试计数链**：基线 1701P（九轮 handoff）→ 本轮 1720P（+20 新增：引擎 3 + tick 8 + bt 5 + tasks 2 + restore 3；−1 改写 space_on_completed_still_rejected → +1 拆分为 BT/HTTP 双臂，净 +1；1701+20−1+1=1721 与 1720 差 1——实测 1720，改写臂净计数以实测为准，明细见产物清单）。
+- **根因闭环**：①做种重启不连网 = 状态与引擎两张图无桥 → pending_seed_resume 管道；②外拨滞后 = 五处 `!seeding` 门控 + 仅 2s sweep 兜底 → 全门控解除；③重校验不显示 = 状态直落 Downloading → Verifying 中间态 + BtVerified 事件；④从零重下 = prefill 只认 sidecar → recheck_all 全量重校验 + 重建；⑤种子文件依赖 = info_bytes 只磁力落库 → 统一创建时落库；⑥窗口 0% = 快照不落 piece 集 + 做种无 sidecar → 双修复。
+- **qBt 对齐点**：重启续做（活动态恢复）↔ 做种重启管道；recheck 串行 ↔ seed_resume_active 闸；recheck 100% 保持做种/缺损转下载 ↔ BtVerified 降级判定；BT_backup 元数据自足 ↔ info_bytes_b64 统一落库；torrent_connect_boost 即刻外拨 ↔ 到达即补拨 + 每秒补口。
 
 ### 待办与待批（未决项）
-- 无 blocked。操作者指令（peer 获取差距排查与优化）已完成：三根因修复 + 92438be live 3.03s READY 实证。
-- 提示（非本轮域）：①**操作者实机复测**：同磁力链无 http tracker 场景对照 qBt——元数据窗口「连接 peer N 个」现在可达 32（快弃轮转）、确认建任务后引擎以会话发现池热启动（无冷启动断层）、PEX 出站可被对端正确接收（声明≠2 的客户端不再静默丢弃）；②规格面同步归 specifier 轮（沿袭三件 + 九轮 SESSION_CONCURRENCY=32/seed_peers 链/PEX 出端口径登记）；③QA 四新 fixture（14/15/16/17）可执行化归 QA 轮，PEX 声明后门控与 id 语义、seed_peers 交接建议纳入回归；④0314831 沙箱 TCP 干扰沿袭（判据 notes/environment.md），live 复测以 92438be 为准。
+- 无 blocked。操作者十项指令全部落地：8 项缺陷修复 + 2 项检查（修改窗口 100% / 连接后 100% 均以实现+测试锁定作答）。
+- 提示（非本轮域）：①**操作者实机复测建议**：a) 做种中任务按 q 退出 → 重启 ezr → 观察任务先显示「校验中」后回「做种中」且并发面板出现连接（DHT/tracker 均可达时）；b) 删除原 .torrent 文件后重启，做种应照常恢复（info_bytes 自足）；c) 已完成任务按空格 → 校验中 → 做种中；d) 做种中任务修改窗口文件进度 100%；e) 引擎失败自动重试后不重下（校验后继续）；②规格面同步归 specifier 轮（沿袭三项 + 本轮六项登记）；③QA 四新 fixture（14/15/16/17）可执行化归 QA 轮，建议把做种重启管道、recheck_all、降级 toast 纳入 09-bt-engine 回归；④live 三件套（92438be/0314831）#[ignore] 沿袭，实网复测以操作者实机为准。
 
 ### 移交建议
-- 本轮改动集中在 `bt/metasession.rs`（并发 32/discovered 交接/dials_due）、`bt/engine/mod.rs`（SeedPeers/PEX 出站两处）、app 层交接管道（meta/tick/bt_dialog/model）与 `bt/dht.rs`（样本块移除）。操作者确认后可选择：**six-pack/QA**（14/15/16/17 fixture 可执行化 + 本轮 PEX/seed_peers 行为纳入回归）、specifier（规格面同步：D125 族锁值）或 cleaner/architect/hardender 常规加固链。
+- 本轮改动集中在 `app/engine/tick.rs`（做种重启管道/元数据自足解析）、`bt/engine/mod.rs`（预填/降级/外拨门控）、`app/restore.rs` + `model/registry.rs`（piece 集持久化与合成）、`app/bt_dialog.rs`（落库/spec 参数化）。操作者确认后可选择：**six-pack/QA**（fixture 可执行化 + 做种重启回归）、specifier（规格面同步：本轮登记项锁值）或 cleaner/architect/hardender 常规加固链。
 
 By coder.

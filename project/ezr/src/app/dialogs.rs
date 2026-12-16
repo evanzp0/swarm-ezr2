@@ -393,6 +393,7 @@ impl App {
             (t.save_dir.clone(), t.name.clone())
         };
         self.tasks.remove(idx);
+        self.pending_seed_resume.retain(|x| *x != id);
         self.clear_conn_stats(id);
         self.clear_bt_conn_stats(id);
         if delete_files {

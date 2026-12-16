@@ -69,7 +69,19 @@ impl App {
                     "⏸ 已暂停（失败），不再自动重试；按空格恢复: {name}"
                 ));
             }
-            TaskState::Completed => self.set_toast("该任务已完成，无需操作"),
+            TaskState::Completed => {
+                if self.tasks[idx].protocol.is_bt() {
+                    // 十轮 BugH：已完成 BT 任务按做种流程重启——先逐块校验数据
+                    // 完整性（「校验中」），校验通过转做种态，校验不全由引擎降级
+                    // 补差（qBt force-start/recheck 同源）。HTTP 任务维持原语义。
+                    let id = self.tasks[idx].id;
+                    self.tasks[idx].state = TaskState::Verifying;
+                    self.pending_seed_resume.push(id);
+                    self.set_toast(format!("⟳ 校验数据完整性后重新做种: {name}"));
+                } else {
+                    self.set_toast("该任务已完成，无需操作");
+                }
+            }
             TaskState::Seeding => {
                 let toast = format!("⏸ 已停止做种（进入已完成）: {name}");
                 self.finish_seeding(idx, toast);
@@ -396,7 +408,8 @@ mod seeding_stop_tests {
     }
 
     #[tokio::test]
-    async fn space_on_completed_still_rejected() {
+    async fn space_on_completed_bt_enters_verify_then_seeding_flow() {
+        // 十轮 BugH：已完成 BT 任务空格 → 做种流程（先「校验中」校验数据完整性）。
         let reg = std::env::temp_dir().join(format!(
             "ezr-qa-seed2-{}-{}.json",
             std::process::id(),
@@ -404,6 +417,39 @@ mod seeding_stop_tests {
         ));
         let mut a = App::new(Config::default(), reg.to_string_lossy().into_owned());
         let mut t = seeding_bt(1);
+        t.state = TaskState::Completed;
+        a.tasks.push(t);
+        a.filter = 1;
+        a.selected = 0;
+        a.toggle_pause();
+        assert_eq!(
+            a.tasks[0].state,
+            TaskState::Verifying,
+            "已完成 BT 空格 → 校验中（先校验数据完整性）"
+        );
+        assert_eq!(a.pending_seed_resume, vec![1], "登记做种重启队列");
+        assert!(
+            a.toast
+                .as_deref()
+                .is_some_and(|m| m.contains("校验数据完整性后重新做种")),
+            "做种重启 toast: {:?}",
+            a.toast
+        );
+        let _ = std::fs::remove_file(&reg);
+        a.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn space_on_completed_http_still_rejected() {
+        // HTTP 任务无做种语义：空格维持原拒绝口径。
+        let reg = std::env::temp_dir().join(format!(
+            "ezr-qa-seed3-{}-{}.json",
+            std::process::id(),
+            unix_now()
+        ));
+        let mut a = App::new(Config::default(), reg.to_string_lossy().into_owned());
+        let mut t = crate::model::sample_task();
+        t.protocol = Protocol::Http;
         t.state = TaskState::Completed;
         a.tasks.push(t);
         a.filter = 1;
