@@ -274,6 +274,33 @@ pub(super) fn recompute_downloaded(done: &HashSet<u32>, pmap: &PieceMap) -> u64 
     done.iter().map(|&p| selected_bytes_of_piece(pmap, p)).sum()
 }
 
+pub(super) fn partial_selected_bytes(pmap: &PieceMap, partial: &PartialPieces) -> u64 {
+    let mut total = 0u64;
+    for (&piece, blocks) in partial.iter() {
+        let plan = pmap.write_plan(piece);
+        if plan.is_empty() {
+            continue;
+        }
+        let plen = pmap.piece_len(piece);
+        for (&begin, data) in blocks.iter() {
+            let lo = u64::from(begin);
+            let hi = (lo + data.len() as u64).min(plen);
+            if lo >= hi {
+                continue;
+            }
+            for (_, _, off_in_piece, seg_len) in &plan {
+                let s_lo = *off_in_piece;
+                total += hi.min(s_lo + *seg_len).saturating_sub(lo.max(s_lo));
+            }
+        }
+    }
+    total
+}
+
+pub(super) fn report_downloaded(done_sum: u64, pmap: &PieceMap, partial: &PartialPieces) -> u64 {
+    done_sum + partial_selected_bytes(pmap, partial)
+}
+
 pub(super) async fn open_selected_file_handle(
     save_dir: &str,
     f: &crate::model::BtFile,
@@ -1382,6 +1409,107 @@ mod tests {
         done.insert(0);
         done.insert(1);
         assert_eq!(recompute_downloaded(&done, &pmap), 128);
+    }
+
+    #[test]
+    fn partial_selected_bytes_counts_selected_overlap_only() {
+        let files = vec![
+            BtFile {
+                path: "f0.bin".into(),
+                size: 100,
+                selected: false,
+            },
+            BtFile {
+                path: "f1.bin".into(),
+                size: 150,
+                selected: true,
+            },
+            BtFile {
+                path: "f2.bin".into(),
+                size: 50,
+                selected: true,
+            },
+        ];
+        let pmap = PieceMap::new(&files, 100);
+        assert_eq!(pmap.selected_total(), 200);
+        let mut partial: PartialPieces = HashMap::new();
+        let mut b1 = BTreeMap::new();
+        b1.insert(0u32, vec![0u8; 50]);
+        b1.insert(50u32, vec![0u8; 50]);
+        partial.insert(1, b1);
+        assert_eq!(
+            partial_selected_bytes(&pmap, &partial),
+            100,
+            "边界 piece 1 全部落入 f1 的选中范围"
+        );
+        let mut b2 = BTreeMap::new();
+        b2.insert(0u32, vec![0u8; 60]);
+        partial.insert(2, b2);
+        assert_eq!(
+            partial_selected_bytes(&pmap, &partial),
+            160,
+            "piece 2 块 [200,260)：f1 50 字节 + f2 10 字节"
+        );
+        let mut b0 = BTreeMap::new();
+        b0.insert(0u32, vec![0u8; 100]);
+        partial.insert(0, b0);
+        assert_eq!(
+            partial_selected_bytes(&pmap, &partial),
+            160,
+            "未选中文件的 piece 写计划为空，贡献 0"
+        );
+    }
+
+    #[test]
+    fn partial_selected_bytes_clamps_block_to_piece_len() {
+        let files = vec![BtFile {
+            path: "g.bin".into(),
+            size: 50,
+            selected: true,
+        }];
+        let pmap = PieceMap::new(&files, 100);
+        let mut partial: PartialPieces = HashMap::new();
+        let mut b = BTreeMap::new();
+        b.insert(40u32, vec![0u8; 40]);
+        partial.insert(0, b);
+        assert_eq!(
+            partial_selected_bytes(&pmap, &partial),
+            10,
+            "块越出尾片边界按片长钳制到 [40,50)"
+        );
+    }
+
+    #[test]
+    fn done_plus_partial_reaches_selected_total_when_all_bytes_received() {
+        let files = vec![
+            BtFile {
+                path: "u.bin".into(),
+                size: 50,
+                selected: false,
+            },
+            BtFile {
+                path: "s.bin".into(),
+                size: 150,
+                selected: true,
+            },
+        ];
+        let pmap = PieceMap::new(&files, 100);
+        let mut done: HashSet<u32> = HashSet::new();
+        done.insert(0);
+        let mut partial: PartialPieces = HashMap::new();
+        let mut b = BTreeMap::new();
+        b.insert(0u32, vec![0u8; 100]);
+        partial.insert(1, b);
+        let report = report_downloaded(recompute_downloaded(&done, &pmap), &pmap, &partial);
+        assert_eq!(
+            report, 150,
+            "piece 0 已整片完成（f1 段 50）+ piece 1 部分收满 100"
+        );
+        assert_eq!(
+            report,
+            pmap.selected_total(),
+            "全部字节到手时报告值收敛到选中总量"
+        );
     }
 
     #[test]

@@ -131,12 +131,12 @@ pub(crate) async fn run(
                             final_done.extend(prefilled[pi..].iter().copied());
                             save_bt_sidecar_full(&sidecar_path, &final_done, &partial);
                         }
-                        report_stopped(&evt_tx, id, &done, &partial, downloaded).await;
+                        report_stopped(&evt_tx, id, &pmap, &done, &partial, downloaded).await;
                         leave_discovery(&shared, &spec.meta.infohash).await;
                         return;
                     }
                     Some(BtTaskCmd::Cancel) => {
-                        report_stopped(&evt_tx, id, &done, &partial, downloaded).await;
+                        report_stopped(&evt_tx, id, &pmap, &done, &partial, downloaded).await;
                         leave_discovery(&shared, &spec.meta.infohash).await;
                         return;
                     }
@@ -313,14 +313,14 @@ pub(crate) async fn run(
                         }
                         let (up, down, left) = live_snapshot(&live);
                         spawn_stopped_announce(&trackers, &spec, &peer_id, listen_port, &shared, up, down, left);
-                        report_stopped(&evt_tx, id, &done, &partial, downloaded).await;
+                        report_stopped(&evt_tx, id, &pmap, &done, &partial, downloaded).await;
                         leave_discovery(&shared, &spec.meta.infohash).await;
                         return;
                     }
                     BtTaskCmd::Cancel => {
                         let (up, down, left) = live_snapshot(&live);
                         spawn_stopped_announce(&trackers, &spec, &peer_id, listen_port, &shared, up, down, left);
-                        report_stopped(&evt_tx, id, &done, &partial, downloaded).await;
+                        report_stopped(&evt_tx, id, &pmap, &done, &partial, downloaded).await;
                         leave_discovery(&shared, &spec.meta.infohash).await;
                         return;
                     }
@@ -1034,7 +1034,7 @@ pub(crate) async fn run(
                                 }
                                 let _ = evt_tx.send(Evt::BtProgress {
                                     id,
-                                    downloaded,
+                                    downloaded: report_downloaded(downloaded, &pmap, &partial),
                                     done_blocks: done.iter().copied().collect::<Vec<_>>(),
                                     partial_blocks: partial_piece_list(&partial, &done),
                                     active_blocks: inflight_piece_list(&conns, &done),
@@ -1214,7 +1214,7 @@ pub(crate) async fn run(
                             conn_views(&mut conns, pmap.covered_pieces(), &done, optimistic_slot);
                 let _ = evt_tx.send(Evt::BtProgress {
                     id,
-                    downloaded,
+                    downloaded: report_downloaded(downloaded, &pmap, &partial),
                     done_blocks: done.iter().copied().collect::<Vec<_>>(),
                     partial_blocks: partial_piece_list(&partial, &done),
                     active_blocks: inflight_piece_list(&conns, &done),
@@ -1371,6 +1371,7 @@ async fn report_fail(evt_tx: &mpsc::Sender<Evt>, id: u32, e: BtError) {
 async fn report_stopped(
     evt_tx: &mpsc::Sender<Evt>,
     id: u32,
+    pmap: &PieceMap,
     done: &HashSet<u32>,
     partial: &PartialPieces,
     downloaded: u64,
@@ -1378,7 +1379,7 @@ async fn report_stopped(
     let _ = evt_tx
         .send(Evt::BtStopped {
             id,
-            downloaded,
+            downloaded: report_downloaded(downloaded, pmap, partial),
             done_pieces: done.iter().copied().collect::<Vec<_>>(),
             partial_pieces: partial_piece_list(partial, done),
         })
@@ -1558,6 +1559,72 @@ mod tests {
                         begin,
                         length,
                     }) => {
+                        let off = index as usize * piece_len + begin as usize;
+                        let end = (off + length as usize).min(data.len());
+                        let blk = data[off..end].to_vec();
+                        let mut f = Vec::new();
+                        f.extend_from_slice(&((9 + blk.len()) as u32).to_be_bytes());
+                        f.push(7);
+                        f.extend_from_slice(&index.to_be_bytes());
+                        f.extend_from_slice(&begin.to_be_bytes());
+                        f.extend_from_slice(&blk);
+                        if sock.write_all(&f).await.is_err() {
+                            return;
+                        }
+                    }
+                    Ok(peer::PeerMsg::Interested) => {}
+                    Ok(peer::PeerMsg::KeepAlive) => {}
+                    Ok(_) => {}
+                    Err(_) => return,
+                }
+            }
+        });
+        port
+    }
+
+    pub(crate) async fn fake_seeder_one_block(
+        data: Vec<u8>,
+        piece_len: usize,
+        infohash: [u8; 20],
+    ) -> u16 {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut hs = [0u8; 68];
+            sock.read_exact(&mut hs).await.unwrap();
+            assert_eq!(&hs[1..20], b"BitTorrent protocol");
+            assert_eq!(&hs[28..48], &infohash);
+            let mut resp = Vec::new();
+            resp.push(19);
+            resp.extend_from_slice(b"BitTorrent protocol");
+            resp.extend_from_slice(&[0u8; 8]);
+            resp.extend_from_slice(&infohash);
+            resp.extend_from_slice(b"-QX7777-seederpeer00");
+            sock.write_all(&resp).await.unwrap();
+            let n = data.len().div_ceil(piece_len);
+            let mut bf = vec![0u8; n.div_ceil(8)];
+            for i in 0..n {
+                bf[i / 8] |= 0x80 >> (i % 8);
+            }
+            let mut frame = Vec::new();
+            frame.extend_from_slice(&((1 + bf.len()) as u32).to_be_bytes());
+            frame.push(5);
+            frame.extend_from_slice(&bf);
+            sock.write_all(&frame).await.unwrap();
+            sock.write_all(&[0, 0, 0, 1, 1]).await.unwrap();
+            let mut answered = 0usize;
+            loop {
+                match peer::read_msg(&mut sock).await {
+                    Ok(peer::PeerMsg::Request {
+                        index,
+                        begin,
+                        length,
+                    }) => {
+                        if answered >= 1 {
+                            continue;
+                        }
+                        answered += 1;
                         let off = index as usize * piece_len + begin as usize;
                         let end = (off + length as usize).min(data.len());
                         let blk = data[off..end].to_vec();
@@ -2013,6 +2080,94 @@ mod tests {
         assert!(saw_conns, "连接明细事件在位");
         let out = std::fs::read(format!("{save_dir}/e2e.bin")).unwrap();
         assert_eq!(out, data, "产物与 seeder 数据逐字节一致");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    pub(crate) async fn engine_progress_reports_partial_bytes_before_first_piece_done() {
+        let piece_len = 64 * 1024;
+        let data: Vec<u8> = (0..1024 * 1024usize).map(|i| (i % 251) as u8).collect();
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-pprogress");
+        let save_dir = dir.to_string_lossy().into_owned();
+
+        let tmp_meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
+        let seeder_port = fake_seeder_one_block(data.clone(), piece_len, tmp_meta.infohash).await;
+        let tracker_port = fake_udp_tracker(seeder_port).await;
+        let meta = make_meta(
+            &data,
+            piece_len,
+            &format!("udp://127.0.0.1:{tracker_port}/announce"),
+        );
+        assert_eq!(meta.infohash, tmp_meta.infohash, "两次构造 infohash 一致");
+
+        let spec = crate::engine::BtSpec {
+            id: 91,
+            source: "/tmp/e2e-pprogress.torrent".into(),
+            meta: meta.clone(),
+            save_dir: save_dir.clone(),
+            name: "pprogress.bin".into(),
+            files: vec![BtFile {
+                path: "pprogress.bin".into(),
+                size: data.len() as u64,
+                selected: true,
+            }],
+            trackers: vec![format!("udp://127.0.0.1:{tracker_port}/announce")],
+            concurrency: 4,
+            proxy_endpoint: None,
+            seeding: false,
+            recheck_all: false,
+            trusted_done: Vec::new(),
+            upload_paused: false,
+            max_download_speed: 0,
+            max_upload_speed: 0,
+            tunables: Default::default(),
+            sequential: false,
+        };
+        let (evt_tx, mut evt_rx) = mpsc::channel(256);
+        let (cmd_tx, cmd_rx) = mpsc::channel::<BtTaskCmd>(8);
+        let shared = crate::engine::shared_for_tests();
+        let engine_handle = tokio::spawn(run(spec, shared, cmd_rx, evt_tx));
+
+        let mut saw_partial_progress = false;
+        let mut saw_done = false;
+        let mut last_downloaded = 0u64;
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        loop {
+            let remain = deadline.saturating_duration_since(std::time::Instant::now());
+            let Some(evt) = tokio::time::timeout(remain, evt_rx.recv())
+                .await
+                .ok()
+                .flatten()
+            else {
+                break;
+            };
+            match evt {
+                Evt::BtProgress {
+                    downloaded,
+                    partial_blocks,
+                    ..
+                } => {
+                    last_downloaded = downloaded;
+                    if downloaded > 0 && !partial_blocks.is_empty() {
+                        saw_partial_progress = true;
+                        break;
+                    }
+                }
+                Evt::BtDone { .. } => {
+                    saw_done = true;
+                    break;
+                }
+                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                _ => {}
+            }
+        }
+        let _ = cmd_tx.send(BtTaskCmd::Cancel).await;
+        let _ = engine_handle.await;
+        assert!(
+            saw_partial_progress,
+            "整片完成前 BtProgress 必须报部分片已收字节（downloaded={last_downloaded}>0 且 partial 非空）"
+        );
+        assert!(!saw_done, "seeder 单块挂起下任务不得完成");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
