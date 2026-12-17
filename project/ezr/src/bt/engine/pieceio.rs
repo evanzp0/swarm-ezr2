@@ -301,6 +301,47 @@ pub(super) fn report_downloaded(done_sum: u64, pmap: &PieceMap, partial: &Partia
     done_sum + partial_selected_bytes(pmap, partial)
 }
 
+pub(super) fn per_file_selected_bytes(
+    pmap: &PieceMap,
+    done: &HashSet<u32>,
+    partial: &PartialPieces,
+) -> Vec<u64> {
+    let mut out = vec![0u64; pmap.files.len()];
+    for &p in done {
+        for (fi, _, _, seg_len) in pmap.write_plan(p) {
+            let slot = out
+                .get_mut(fi)
+                .expect("write_plan 文件下标越界（pmap 与 files 同源）");
+            *slot += seg_len;
+        }
+    }
+    for (&piece, blocks) in partial.iter() {
+        let plan = pmap.write_plan(piece);
+        if plan.is_empty() {
+            continue;
+        }
+        let plen = pmap.piece_len(piece);
+        for (&begin, data) in blocks.iter() {
+            let lo = u64::from(begin);
+            let hi = (lo + data.len() as u64).min(plen);
+            if lo >= hi {
+                continue;
+            }
+            for (fi, _, off_in_piece, seg_len) in &plan {
+                let got = hi
+                    .min(*off_in_piece + *seg_len)
+                    .saturating_sub(lo.max(*off_in_piece));
+                if got > 0 {
+                    if let Some(slot) = out.get_mut(*fi) {
+                        *slot += got;
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
 pub(super) async fn open_selected_file_handle(
     save_dir: &str,
     f: &crate::model::BtFile,
@@ -1457,6 +1498,93 @@ mod tests {
             partial_selected_bytes(&pmap, &partial),
             160,
             "未选中文件的 piece 写计划为空，贡献 0"
+        );
+    }
+
+    #[test]
+    fn per_file_selected_bytes_splits_done_and_partial_by_file() {
+        let files = vec![
+            BtFile {
+                path: "u.bin".into(),
+                size: 100,
+                selected: false,
+            },
+            BtFile {
+                path: "s1.bin".into(),
+                size: 150,
+                selected: true,
+            },
+            BtFile {
+                path: "s2.bin".into(),
+                size: 50,
+                selected: true,
+            },
+        ];
+        let pmap = PieceMap::new(&files, 100);
+        let mut done: HashSet<u32> = HashSet::new();
+        let mut partial: PartialPieces = HashMap::new();
+        assert_eq!(
+            per_file_selected_bytes(&pmap, &done, &partial),
+            vec![0, 0, 0],
+            "无到手字节 → 全零向量"
+        );
+        done.insert(0);
+        assert_eq!(
+            per_file_selected_bytes(&pmap, &done, &partial),
+            vec![0, 0, 0],
+            "done piece 0 = 未选中文件段 → 贡献 0"
+        );
+        let mut b1 = BTreeMap::new();
+        b1.insert(0u32, vec![0u8; 60]);
+        partial.insert(1, b1);
+        let v = per_file_selected_bytes(&pmap, &done, &partial);
+        assert_eq!(v, vec![0, 60, 0], "partial piece 1 块 [100,160) 归 s1");
+        assert_eq!(
+            v.iter().sum::<u64>(),
+            report_downloaded(recompute_downloaded(&done, &pmap), &pmap, &partial),
+            "Σ 文件值 = report_downloaded（与列表进度条同源守恒）"
+        );
+        partial.remove(&1);
+        done.insert(1);
+        let mut b2 = BTreeMap::new();
+        b2.insert(40u32, vec![0u8; 40]);
+        partial.insert(2, b2);
+        let v2 = per_file_selected_bytes(&pmap, &done, &partial);
+        assert_eq!(
+            v2,
+            vec![0, 110, 30],
+            "done piece 1 = s1 全 100；partial piece 2 块 [240,280) 跨界拆分：s1 10 + s2 30"
+        );
+        assert_eq!(
+            v2.iter().sum::<u64>(),
+            report_downloaded(recompute_downloaded(&done, &pmap), &pmap, &partial),
+            "Σ 文件值 = report_downloaded 恒等"
+        );
+    }
+
+    #[test]
+    fn per_file_selected_bytes_single_selected_file_partial_prefix_excluded() {
+        let files = vec![
+            BtFile {
+                path: "big.iso".into(),
+                size: 200,
+                selected: true,
+            },
+            BtFile {
+                path: "rest.bin".into(),
+                size: 100,
+                selected: false,
+            },
+        ];
+        let pmap = PieceMap::new(&files, 100);
+        let mut partial: PartialPieces = HashMap::new();
+        let mut b = BTreeMap::new();
+        b.insert(0u32, vec![0u8; 40]);
+        partial.insert(0, b);
+        assert_eq!(
+            per_file_selected_bytes(&pmap, &HashSet::new(), &partial),
+            vec![40, 0],
+            "单选中文件：piece 0 已收 40 块全部落选中文件——修改窗口文件进度应 40 而非 0"
         );
     }
 

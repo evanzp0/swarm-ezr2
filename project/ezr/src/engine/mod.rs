@@ -156,6 +156,7 @@ pub enum Evt {
         partial_blocks: Vec<u32>,
         active_blocks: Vec<u32>,
         uploaded: u64,
+        file_bytes: Vec<u64>,
     },
     BtDone {
         id: u32,
@@ -174,6 +175,7 @@ pub enum Evt {
         downloaded: u64,
         done_pieces: Vec<u32>,
         partial_pieces: Vec<u32>,
+        file_bytes: Vec<u64>,
     },
     BtFailed {
         id: u32,

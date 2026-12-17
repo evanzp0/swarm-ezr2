@@ -92,6 +92,8 @@ pub struct TaskSnapshot {
     pub bt_done_blocks: Vec<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bt_partial_blocks: Vec<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bt_file_bytes: Vec<u64>,
 }
 
 impl From<&Task> for TaskSnapshot {
@@ -138,6 +140,11 @@ impl From<&Task> for TaskSnapshot {
             } else {
                 Vec::new()
             },
+            bt_file_bytes: if t.protocol.is_bt() {
+                t.bt_file_bytes.clone()
+            } else {
+                Vec::new()
+            },
         }
     }
 }
@@ -162,6 +169,7 @@ impl From<&TaskSnapshot> for Task {
             done_blocks: Vec::new(),
             partial_blocks: Vec::new(),
             active_blocks: Vec::new(),
+            bt_file_bytes: Vec::new(),
             segments: Vec::new(),
             block_size: 0,
             concurrency: s.concurrency,
@@ -203,6 +211,9 @@ impl From<&TaskSnapshot> for Task {
         if task.protocol.is_bt() && task.done_blocks.is_empty() {
             task.done_blocks = s.bt_done_blocks.clone();
             task.partial_blocks = s.bt_partial_blocks.clone();
+        }
+        if task.protocol.is_bt() && task.bt_file_bytes.is_empty() {
+            task.bt_file_bytes = s.bt_file_bytes.clone();
         }
         task
     }
@@ -437,6 +448,32 @@ mod tests {
             !text.contains("final_url"),
             "新序列化不得含 final_url 键: {text}"
         );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn bt_file_bytes_snapshot_roundtrips_through_registry() {
+        let mut t = sample_task();
+        t.protocol = Protocol::Bt;
+        t.url = "/tmp/tor.torrent".to_string();
+        t.state = TaskState::Paused;
+        t.done_blocks = vec![0];
+        t.partial_blocks = vec![1];
+        t.bt_file_bytes = vec![2048, 4096];
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-reg-filebytes");
+        let p = dir.join("registry.json");
+        Registry::from_tasks(&[t])
+            .save(p.to_str().unwrap())
+            .unwrap();
+        let loaded = Registry::load(p.to_str().unwrap()).expect("注册表可加载");
+        let back = loaded.restore_tasks();
+        assert_eq!(
+            back[0].bt_file_bytes,
+            vec![2048, 4096],
+            "逐文件到手字节随注册表持久化并回填（重启后修改窗口列值底数）"
+        );
+        let raw = std::fs::read_to_string(&p).unwrap();
+        assert!(raw.contains("bt_file_bytes"), "快照含 bt_file_bytes 键");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

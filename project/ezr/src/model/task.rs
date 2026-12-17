@@ -78,6 +78,7 @@ pub struct Task {
     pub done_blocks: Vec<u32>,
     pub partial_blocks: Vec<u32>,
     pub active_blocks: Vec<u32>,
+    pub bt_file_bytes: Vec<u64>,
     /// HTTP 动态段视图（D99⑤/v1.6）：planner 段 (start, cursor, reserved) 真值快照，
     /// Progress 事件喂入；恢复场景由 sidecar 平铺段重建（reserved=cursor）。
     pub segments: Vec<(u64, u64, u64)>,
@@ -150,6 +151,7 @@ impl Task {
             done_blocks: Vec::new(),
             partial_blocks: Vec::new(),
             active_blocks: Vec::new(),
+            bt_file_bytes: Vec::new(),
             segments: Vec::new(),
             block_size: 0,
             concurrency,

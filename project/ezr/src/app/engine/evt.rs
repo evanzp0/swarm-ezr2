@@ -369,6 +369,7 @@ impl App {
                 partial_blocks,
                 active_blocks,
                 uploaded,
+                file_bytes,
             } => {
                 self.on_bt_progress(
                     id,
@@ -377,6 +378,7 @@ impl App {
                     partial_blocks,
                     active_blocks,
                     uploaded,
+                    file_bytes,
                 );
             }
             Evt::BtDone { id, total } => {
@@ -420,8 +422,9 @@ impl App {
                 downloaded,
                 done_pieces,
                 partial_pieces,
+                file_bytes,
             } => {
-                self.on_bt_stopped(id, downloaded, done_pieces, partial_pieces);
+                self.on_bt_stopped(id, downloaded, done_pieces, partial_pieces, file_bytes);
             }
             Evt::BtFailed { id, kind, reason } => {
                 self.on_bt_failed(id, kind, reason);
@@ -714,6 +717,7 @@ mod evt_arm_tests {
             downloaded: 500,
             done_pieces: vec![0, 1],
             partial_pieces: vec![2],
+            file_bytes: Vec::new(),
         })
         .await;
         let t = app.tasks.iter().find(|t| t.id == 5).unwrap();
@@ -735,6 +739,7 @@ mod evt_arm_tests {
             downloaded: 500,
             done_pieces: vec![0, 1],
             partial_pieces: vec![2],
+            file_bytes: Vec::new(),
         })
         .await;
         let t = app.tasks.iter().find(|t| t.id == 5).unwrap();

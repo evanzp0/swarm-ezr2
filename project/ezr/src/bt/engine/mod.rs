@@ -1039,6 +1039,7 @@ pub(crate) async fn run(
                                     partial_blocks: partial_piece_list(&partial, &done),
                                     active_blocks: inflight_piece_list(&conns, &done),
                                     uploaded: uploaded_total(&conns),
+                                    file_bytes: per_file_selected_bytes(&pmap, &done, &partial),
                                 }).await;
                                 let _ = evt_tx
                             .send(Evt::BtConns { id, conns: views, availability })
@@ -1219,6 +1220,7 @@ pub(crate) async fn run(
                     partial_blocks: partial_piece_list(&partial, &done),
                     active_blocks: inflight_piece_list(&conns, &done),
                     uploaded: uploaded_total(&conns),
+                    file_bytes: per_file_selected_bytes(&pmap, &done, &partial),
                 }).await;
                 let _ = evt_tx
                             .send(Evt::BtConns { id, conns: views, availability })
@@ -1382,6 +1384,7 @@ async fn report_stopped(
             downloaded: report_downloaded(downloaded, pmap, partial),
             done_pieces: done.iter().copied().collect::<Vec<_>>(),
             partial_pieces: partial_piece_list(partial, done),
+            file_bytes: per_file_selected_bytes(pmap, done, partial),
         })
         .await;
 }

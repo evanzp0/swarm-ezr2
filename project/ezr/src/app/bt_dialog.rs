@@ -40,6 +40,16 @@ impl Dialog {
         let Some(bt) = t.bt.as_ref() else {
             return Vec::new();
         };
+        let exact =
+            t.bt_file_bytes.len() == self.bt_prog_files.len() && !self.bt_prog_files.is_empty();
+        if exact {
+            return self
+                .bt_prog_files
+                .iter()
+                .zip(t.bt_file_bytes.iter())
+                .map(|(f, v)| (f.path.clone(), if f.selected { *v } else { 0 }))
+                .collect();
+        }
         let pl = u64::from(bt.piece_length).max(1);
         let mut done = t.done_blocks.clone();
         done.sort_unstable();
@@ -2546,6 +2556,79 @@ mod tests {
             map_value(&map, "tor/b.bin"),
             4,
             "后置文件先有字节 4/7（乱序分布，非顺序补零）"
+        );
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn bt_progress_map_counts_partial_piece_bytes_for_single_selected_file() {
+        let mut app = make_app("pmap-partial");
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-pmap-partial");
+        let path = write_multi_torrent(&dir, "a.torrent");
+        let meta = parse_at(&path);
+        app.open_add_bt_dialog_with(&path, &meta);
+        {
+            let d = app.dialog.as_mut().unwrap();
+            d.bt_toggle_expand_at_cursor();
+            let sub_row = d
+                .bt_rows()
+                .iter()
+                .position(|(_, n)| n.is_dir && n.path == "tor/sub")
+                .unwrap();
+            d.bt_list_move(sub_row as i32 - d.bt_cursor as i32);
+            d.bt_toggle_expand_at_cursor();
+            let a_row = d
+                .bt_rows()
+                .iter()
+                .position(|(_, n)| !n.is_dir && n.path == "tor/sub/a.txt")
+                .unwrap();
+            d.bt_list_move(a_row as i32 - d.bt_cursor as i32);
+            d.bt_toggle_cursor();
+        }
+        app.dlg_confirm_add_bt(false);
+        assert_eq!(app.tasks.len(), 1);
+        let files = app.tasks[0].bt.as_ref().unwrap().files.clone();
+        assert_eq!(
+            files.iter().map(|f| f.selected).collect::<Vec<_>>(),
+            vec![false, true],
+            "仅 b.bin 勾选（磁力单勾选同构场景）"
+        );
+        app.tasks[0].state = crate::model::TaskState::Downloading;
+        app.tasks[0].downloaded = 2;
+        app.tasks[0].done_blocks = Vec::new();
+        app.tasks[0].partial_blocks = vec![2];
+        app.tasks[0].bt_file_bytes = vec![0, 2];
+        app.selected = 0;
+        app.modify_dialog_entry();
+        let d = app.dialog.as_ref().unwrap();
+        let map = d.bt_progress_map(&app.tasks);
+        assert_eq!(
+            map_value(&map, "tor/b.bin"),
+            2,
+            "部分片到手字节计入文件进度（十五轮 bug 复现判据：done=∅ 不得显示 0）"
+        );
+        assert_eq!(map_value(&map, "tor/sub/a.txt"), 0, "未选文件恒 0");
+        assert_eq!(
+            map.iter().map(|(_, v)| *v).sum::<u64>(),
+            app.tasks[0].downloaded,
+            "Σ 文件值 = 任务 downloaded（与列表进度条同源守恒）"
+        );
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn bt_progress_map_falls_back_to_geometry_on_length_mismatch() {
+        let mut app = make_app("pmap-mismatch");
+        let dir = seeded_modify_selected(&mut app, "pmap-mismatch", 4, &[0]);
+        app.tasks[0].bt_file_bytes = vec![99];
+        let d = app.dialog.as_ref().unwrap();
+        let map = d.bt_progress_map(&app.tasks);
+        assert_eq!(
+            map_value(&map, "tor/sub/a.txt"),
+            4,
+            "file_bytes 长度与快照不符 → 回退 done 几何交集"
         );
         app.shutdown().await;
         std::fs::remove_dir_all(&dir).ok();

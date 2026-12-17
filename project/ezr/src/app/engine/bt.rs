@@ -10,6 +10,7 @@ impl App {
         partial_blocks: Vec<u32>,
         active_blocks: Vec<u32>,
         uploaded: u64,
+        file_bytes: Vec<u64>,
     ) {
         let Some(t) = self.tasks.iter_mut().find(|t| t.id == id) else {
             return;
@@ -24,6 +25,9 @@ impl App {
         t.done_blocks = done_blocks;
         t.partial_blocks = partial_blocks;
         t.active_blocks = active_blocks;
+        if !file_bytes.is_empty() {
+            t.bt_file_bytes = file_bytes;
+        }
     }
 
     pub(super) fn on_bt_done(&mut self, id: u32, total: u64) {
@@ -67,6 +71,7 @@ impl App {
         downloaded: u64,
         done_pieces: Vec<u32>,
         partial_pieces: Vec<u32>,
+        file_bytes: Vec<u64>,
     ) {
         self.bt_stopping.remove(&id);
         self.seed_resume_active = false;
@@ -85,6 +90,9 @@ impl App {
                 if !done_pieces.is_empty() || !partial_pieces.is_empty() {
                     t.done_blocks = done_pieces;
                     t.partial_blocks = partial_pieces;
+                    if !file_bytes.is_empty() {
+                        t.bt_file_bytes = file_bytes;
+                    }
                 }
                 t.downloaded = downloaded;
                 t.active_blocks.clear();
@@ -279,10 +287,39 @@ mod bt_progress_speed_tests {
     }
 
     #[tokio::test]
+    async fn bt_progress_stores_per_file_bytes_and_keeps_on_empty() {
+        let mut app = make_app("bt-filebytes");
+        app.tasks.push(bt_task(1, TaskState::Downloading));
+        app.on_bt_progress(1, 5, vec![], vec![1, 2], vec![], 0, vec![0, 5]);
+        assert_eq!(
+            app.tasks[0].bt_file_bytes,
+            vec![0, 5],
+            "逐文件到手字节落库（修改窗口精确列值来源）"
+        );
+        app.on_bt_progress(1, 5, vec![], vec![1, 2], vec![], 0, Vec::new());
+        assert_eq!(
+            app.tasks[0].bt_file_bytes,
+            vec![0, 5],
+            "空向量事件不得清空既有逐文件值（节流窗外的旧事件不回退显示）"
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn bt_stopped_paused_stores_per_file_bytes() {
+        let mut app = make_app("bt-stop-filebytes");
+        app.tasks.push(bt_task(1, TaskState::Paused));
+        app.on_bt_stopped(1, 8, vec![0], vec![1], vec![3, 5]);
+        let t = &app.tasks[0];
+        assert_eq!(t.bt_file_bytes, vec![3, 5], "暂停终态逐文件值落地");
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
     async fn bt_progress_sets_real_piece_sets_without_lease_fabrication() {
         let mut app = make_app("bt-sets");
         app.tasks.push(bt_task(1, TaskState::Downloading));
-        app.on_bt_progress(1, 8, vec![0, 2], vec![], vec![1], 0);
+        app.on_bt_progress(1, 8, vec![0, 2], vec![], vec![1], 0, Vec::new());
         let t = &app.tasks[0];
         assert!(
             t.connections.is_empty(),
@@ -304,7 +341,7 @@ mod bt_progress_speed_tests {
     async fn bt_progress_partial_piece_shows_yellow_not_empty() {
         let mut app = make_app("bt-partial");
         app.tasks.push(bt_task(1, TaskState::Downloading));
-        app.on_bt_progress(1, 4, vec![0], vec![1], vec![], 0);
+        app.on_bt_progress(1, 4, vec![0], vec![1], vec![], 0, Vec::new());
         let v = app.tasks[0].pieces();
         assert_eq!(
             v,
@@ -320,7 +357,7 @@ mod bt_progress_speed_tests {
         // 真实暂停流：app 在 toggle_pause 已乐观置 Paused，BtStopped 到达时
         // 任务处于 Paused（暂停目标态），终态集合与 downloaded 得以落地。
         app.tasks.push(bt_task(1, TaskState::Paused));
-        app.on_bt_stopped(1, 8, vec![0, 1], vec![]);
+        app.on_bt_stopped(1, 8, vec![0, 1], vec![], Vec::new());
         let t = &app.tasks[0];
         assert_eq!(t.state, TaskState::Paused);
         assert_eq!(t.done_blocks, vec![0, 1]);
@@ -341,8 +378,8 @@ mod bt_progress_speed_tests {
         // Downloading（新引擎在跑），陈旧终态不得覆盖新引擎进度与集合。
         let mut app = make_app("bt-stop-race");
         app.tasks.push(bt_task(1, TaskState::Downloading));
-        app.on_bt_progress(1, 4096, vec![0, 1], vec![], vec![], 0);
-        app.on_bt_stopped(1, 8, vec![0, 1], vec![]);
+        app.on_bt_progress(1, 4096, vec![0, 1], vec![], vec![], 0, Vec::new());
+        app.on_bt_stopped(1, 8, vec![0, 1], vec![], Vec::new());
         let t = &app.tasks[0];
         assert_eq!(
             t.state,
@@ -359,7 +396,7 @@ mod bt_progress_speed_tests {
         let mut app = make_app("bt-stop-gate");
         app.tasks.push(bt_task(1, TaskState::Paused));
         app.bt_stopping.insert(1, std::time::Instant::now());
-        app.on_bt_stopped(1, 0, vec![], vec![]);
+        app.on_bt_stopped(1, 0, vec![], vec![], Vec::new());
         assert!(
             !app.bt_stopping.contains_key(&1),
             "BtStopped 确认旧引擎退出后必须清除 bt_stopping 登记（恢复放行）"
@@ -450,7 +487,7 @@ mod bt_progress_speed_tests {
         t.downloaded = 12;
         t.done_blocks = vec![0, 1, 2];
         app.tasks.push(t);
-        app.on_bt_progress(1, 12, vec![0, 1, 2], vec![], vec![], 100);
+        app.on_bt_progress(1, 12, vec![0, 1, 2], vec![], vec![], 100, Vec::new());
         let t = &app.tasks[0];
         assert_eq!(t.state, TaskState::Seeding);
         assert_eq!(t.downloaded, 12, "连接 peers 后 downloaded 保持 100%");
@@ -467,7 +504,7 @@ mod bt_progress_speed_tests {
         app.tasks.push(bt_task(1, TaskState::Downloading));
         app.on_bt_verified(1, 3, 3, true);
         assert_eq!(app.tasks[0].state, TaskState::Downloading);
-        app.on_bt_progress(1, 8, vec![0, 1], vec![], vec![], 0);
+        app.on_bt_progress(1, 8, vec![0, 1], vec![], vec![], 0, Vec::new());
         app.on_bt_verified(1, 3, 3, true);
         assert_eq!(app.tasks[0].state, TaskState::Downloading);
         assert_eq!(app.tasks[0].done_blocks, vec![0, 1], "陈旧事件不覆盖进度");
@@ -581,7 +618,7 @@ mod bt_progress_speed_tests {
 
         // 真实暂停流：暂停先乐观置 Paused，随后 BtStopped 到达清理统计。
         app.tasks[0].state = TaskState::Paused;
-        app.on_bt_stopped(1, 0, vec![], vec![]);
+        app.on_bt_stopped(1, 0, vec![], vec![], Vec::new());
         assert_eq!(
             app.bt_conn_speeds_of(1, 1),
             (0.0, 0.0),
