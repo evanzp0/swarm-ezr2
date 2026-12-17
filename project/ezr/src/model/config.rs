@@ -16,7 +16,7 @@ pub const DEFAULT_IDLE_EVICTION_SECS: u64 = 60;
 pub const DEFAULT_CONNECT_TIMEOUT_SECS: u64 = 3;
 pub const DEFAULT_HANDSHAKE_TIMEOUT_SECS: u64 = 10;
 pub const DEFAULT_REQUEST_TIMEOUT_SECS: u64 = 20;
-pub const DEFAULT_REQUESTS_PER_PIECE: usize = 4;
+pub const DEFAULT_REQUESTS_PER_PIECE: usize = 64;
 pub const DEFAULT_RECHOKE_INTERVAL_SECS: u64 = 10;
 pub const DEFAULT_OPTIMISTIC_INTERVAL_SECS: u64 = 30;
 pub const DEFAULT_PROGRESS_EMIT_MIN_INTERVAL_MS: u64 = 250;
@@ -1234,9 +1234,9 @@ handshake_timeout_secs = 10
 # 取值范围：正整数（≥1）；0 或非法值拒绝启动
 request_timeout_secs = 20
 
-# 单 piece 请求块粒度（piece 细分为 n 块请求）
+# 单次 refill 对单 piece 的申领块上限（默认与 peer_pipeline 同值 = 整片优先申领）
 # 取值范围：正整数（≥1）；0 或非法值拒绝启动
-requests_per_piece = 4
+requests_per_piece = 64
 
 # 上传 choker 重排周期（秒）
 # 取值范围：正整数（≥1）；0 或非法值拒绝启动
@@ -2357,7 +2357,7 @@ mod tests {
             "connect_timeout_secs = 3",
             "handshake_timeout_secs = 10",
             "request_timeout_secs = 20",
-            "requests_per_piece = 4",
+            "requests_per_piece = 64",
             "rechoke_interval_secs = 10",
             "optimistic_interval_secs = 30",
             "progress_emit_min_interval_ms = 250",

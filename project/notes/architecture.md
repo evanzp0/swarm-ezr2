@@ -337,7 +337,7 @@
   throttle_sleep_ms(20) / dns_race_grace_ms(1000)；`[bt]` = http_trackers / udp_trackers +
   调优键 20 个（bt_concurrency(20) / peer_pipeline(64) / upload_slots(4) /
   upload_read_concurrency(128) / idle_eviction_secs(60) / connect_timeout_secs(3) /
-  handshake_timeout_secs(10) / request_timeout_secs(20) / requests_per_piece(4) /
+  handshake_timeout_secs(10) / request_timeout_secs(20) / requests_per_piece(64) /
   rechoke_interval_secs(10) / optimistic_interval_secs(30) / progress_emit_min_interval_ms(250) /
   tracker_numwant(200) / peer_retry_base_secs(5) / peer_retry_cap_secs(120) /
   tracker_backoff_start_secs(8) / tracker_backoff_cap_secs(60) / udp_base_timeout_secs(15) /
@@ -1433,3 +1433,6 @@ B 类快照（任务启动烘焙、sidecar 格式即引擎 D89）使 mode 断言
 - **引擎降级判定后「声明形态」失真，行为门控一律看有效形态**：现象——做种重启校验不全时引擎降级为下载补差，但 `spec.seeding` 仍为 true。处置——引擎启动预填校验后先算 `seeding = spec.seeding && all_selected_done`（有效形态），此后 Pause 收尾的 sidecar 保存、补拨门控、choker、live.completed 全部看有效形态值；声明形态只决定预填集合与降级方向。**判据：引入「降级/回退」语义时，立即把门控变量从「请求的形态」切换为「生效的形态」，否则每个旧门控都是一处潜伏 bug**。
 - **qBt 外拨对齐：做种态候选到达即补拨，防吸自动化保留下载态专属**：seeding 态原仅 2s sweep 兜底拨号（DHT/LSD/PEX/SeedPeers 四处到达分支全被 `!seeding` 门控），与 qBt `torrent_connect_boost`（首批 peer 即刻突发连接）差距明显。处置——五处门控解除（候选到达立即 `fill_peer_slots` + 1s tick 每秒补口）；空闲驱逐与 leech 封禁保留 `!seeding` 门控——做种态人人都在「白拿」（本端只出不进），leech 判据（上传≥1MB 下载<64KB）会误伤全部做种对象，语义不成立。**判据：移植参考客户端行为时区分「连接获取类」（无状态可对称）与「反吸血类」（依赖交换方向，做种态必须反转或停用）**。
 - **大种子校验期串行（qBt recheck 同源）防下载槽位长时间被占**：逐块 SHA-1 校验持 Verifying 态 → 槽位不变量（Verifying 恒持槽）意味着 N 个做种重启并发校验 = N 个槽被占满、下载全饿。处置——`pending_seed_resume` 串行闸（一次一个，BtVerified/BtFailed/BtStopped 放行），启动失败路径显式放行防死锁。**判据：占用共享预算（槽位）的批量恢复操作，恢复闸要显式覆盖「成功、失败、被删」三种出口**。
+
+- **BT 进度长平台（0% 很久→突跳大段）的根因是请求铺开调度，进度口径（已验字节）本身没错**：现象——部分勾选磁力任务下载数分钟进度 0%/已下载 0 字节，并发面板却见块在流动，随后突跳 30%+。根因——`requests_per_piece(4)` 把每次 refill 对单 piece 的申领钳在 4 块，管线深度 64 强制铺开 16 片；claimed 集合去重让全部 wanted piece 以相同速率均匀填充，而 piece 只有整块到齐才 SHA-1 通过计数——首片验证被推迟到「整波同时填满」的时刻，UI（已验字节/选中合计）随之长平台后突跳一整波。e2e 实证：50ms/块 fixture 下旧调度 40s 零 piece 完成；新调度 2.4s 首片、8.5s 全程。处置——`DEFAULT_REQUESTS_PER_PIECE 4→64`（与 peer_pipeline 同值）：refill 按选片序整片优先申领（队首片填满才轮到下一片），piece 逐个完成、进度平滑、尽早具备上传能力（qBt/libtorrent「prefer whole pieces」同源）。**判据：BT 的「进度不动但流量在跑」先查请求调度把管线摊多开，再查计数口径；piece 完成速率 = 管线集中度 × 到块速率，铺开度 = ceil(管线深度 ÷ requests_per_piece)**。
+- **做种重启的盘上校验存在不可验子集：跨界 piece 只能采信快照位图（qBt fastresume 同源）**：现象——部分勾选任务做种中重启后变「下载中 64%」且有下载速度。根因——下载期 piece 校验在内存整块进行（含未选区字节），落盘只写选中段（write_plan）；重启做种预填 = covered 全集逐块盘验时，跨界 piece 的未选区字节在盘上是稀疏零，SHA-1 必败 → `all_selected_done=false` → 降级下载补差 + 引擎重新拉取跨界片（含未选段流量）→ downloaded 回落为可验子集占比（恰似勾选比例）。处置——`BtSpec.trusted_done`（app 传任务 done_blocks 快照 = 十轮 bt_done_blocks 持久化），预填循环对 `seeding && selected_bytes_of_piece(p) != piece_len(p)` 的 piece 跳过盘验、在 trusted_done 中则直接入 done；整块选中的 piece 照常盘验（缺损仍降级，BugC 语义保留）。门控锚定 `spec.seeding`：修改勾选扩选走 Downloading+recheck_all 路径不采信位图（新选区无盘上数据），纯勾选收缩时新 covered ⊆ 旧 covered、盘上数据完备，采信安全。**判据：凡是「落盘内容 ⊂ 校验所需输入」的选择性下载，重启校验必须区分「盘上可验子集」与「只能靠内存校验史背书的子集」，后者信任锚 = 持久化的 piece 位图**。

@@ -1321,6 +1321,7 @@ mod supervisor_tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,

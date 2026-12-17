@@ -206,6 +206,7 @@ impl App {
             proxy_endpoint: self.cfg.resolve_proxy(&t.proxy).0,
             seeding,
             recheck_all,
+            trusted_done: t.done_blocks.clone(),
             upload_paused: bt.is_some_and(|b| b.upload_paused),
             max_download_speed: t.max_download_speed,
             max_upload_speed: t.max_upload_speed,

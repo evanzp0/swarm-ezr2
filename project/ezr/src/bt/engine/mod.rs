@@ -102,6 +102,17 @@ pub(crate) async fn run(
         if !pmap.covers(p) {
             continue;
         }
+        // 跨界 piece（选中段不足以拼满整块）的未选区字节从未落盘，SHA-1
+        // 无法整块复验；其完成态只能采信下载期内存校验产生的快照位图
+        //（spec.trusted_done，qBt fastresume 重启同源）。整块选中子集照常
+        // 逐块盘验（BugC 校验语义保留，数据缺损仍降级）。
+        if spec.seeding && selected_bytes_of_piece(&pmap, p) != pmap.piece_len(p) {
+            if spec.trusted_done.contains(&p) {
+                done.insert(p);
+                downloaded += selected_bytes_of_piece(&pmap, p);
+            }
+            continue;
+        }
         // 大种子的启动重校验（逐块 SHA-1）可能持续数十秒；期间 Pause/Cancel
         // 必须立即生效。否则旧引擎迟迟不退，用户在重校验窗口里「暂停→继续」
         // 会拉起第二个引擎：两个引擎同写文件与 sidecar，进度互相回退甚至清零。
@@ -1708,6 +1719,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -1836,6 +1848,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -1940,6 +1953,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -2035,6 +2049,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 100_000,
             max_upload_speed: 0,
@@ -2115,6 +2130,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -2552,6 +2568,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -2668,6 +2685,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -2741,6 +2759,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -2808,6 +2827,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -2884,6 +2904,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -2998,6 +3019,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -3079,6 +3101,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -3144,6 +3167,7 @@ mod tests {
             proxy_endpoint: None,
             seeding,
             recheck_all,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -3409,6 +3433,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -3591,6 +3616,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -3682,6 +3708,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -3753,6 +3780,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -3972,6 +4000,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -4082,6 +4111,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -4199,6 +4229,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -4314,6 +4345,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -4485,6 +4517,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -4571,6 +4604,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -4774,6 +4808,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -4846,6 +4881,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -4930,6 +4966,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -5120,6 +5157,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -5259,6 +5297,7 @@ mod tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -5366,6 +5405,419 @@ mod tests {
             );
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
+    }
+
+    pub(crate) async fn fake_seeder_slow(
+        data: Vec<u8>,
+        piece_len: usize,
+        infohash: [u8; 20],
+        delay: Duration,
+    ) -> u16 {
+        let listener = tokio::net::TcpListener::bind("0.0.0.0:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let data = std::sync::Arc::new(data);
+        tokio::spawn(async move {
+            loop {
+                let Ok((sock, _)) = listener.accept().await else {
+                    return;
+                };
+                let data = data.clone();
+                tokio::spawn(async move {
+                    let mut sock = sock;
+                    let mut hs = [0u8; 68];
+                    if tokio::io::AsyncReadExt::read_exact(&mut sock, &mut hs)
+                        .await
+                        .is_err()
+                    {
+                        return;
+                    }
+                    let mut resp = Vec::new();
+                    resp.push(19);
+                    resp.extend_from_slice(b"BitTorrent protocol");
+                    resp.extend_from_slice(&[0u8; 8]);
+                    resp.extend_from_slice(&infohash);
+                    resp.extend_from_slice(b"-QX7777-slowseed0000");
+                    if tokio::io::AsyncWriteExt::write_all(&mut sock, &resp)
+                        .await
+                        .is_err()
+                    {
+                        return;
+                    }
+                    let _ = {
+                        let n = data.len().div_ceil(piece_len);
+                        let mut bf = vec![0u8; n.div_ceil(8)];
+                        for i in 0..n {
+                            bf[i / 8] |= 0x80 >> (i % 8);
+                        }
+                        let mut frame = Vec::new();
+                        frame.extend_from_slice(&((1 + bf.len()) as u32).to_be_bytes());
+                        frame.push(5);
+                        frame.extend_from_slice(&bf);
+                        sock.write_all(&frame).await
+                    };
+                    let _ = sock.write_all(&[0, 0, 0, 1, 1]).await;
+                    loop {
+                        match peer::read_msg(&mut sock).await {
+                            Ok(peer::PeerMsg::Request {
+                                index,
+                                begin,
+                                length,
+                            }) => {
+                                let off = index as usize * piece_len + begin as usize;
+                                let end = (off + length as usize).min(data.len());
+                                if off >= data.len() {
+                                    return;
+                                }
+                                tokio::time::sleep(delay).await;
+                                let blk = data[off..end].to_vec();
+                                let mut f = Vec::new();
+                                f.extend_from_slice(&((9 + blk.len()) as u32).to_be_bytes());
+                                f.push(7);
+                                f.extend_from_slice(&index.to_be_bytes());
+                                f.extend_from_slice(&begin.to_be_bytes());
+                                f.extend_from_slice(&blk);
+                                if sock.write_all(&f).await.is_err() {
+                                    return;
+                                }
+                            }
+                            Ok(_) => {}
+                            Err(_) => return,
+                        }
+                    }
+                });
+            }
+        });
+        port
+    }
+
+    fn partial_selection_layout() -> Vec<BtFile> {
+        let file_list: Vec<(&str, u64)> = vec![
+            ("mftor/f0", 300_000),
+            ("mftor/f1", 500_000),
+            ("mftor/f2", 200_000),
+            ("mftor/f3", 700_000),
+            ("mftor/f4", 400_000),
+            ("mftor/f5", 600_000),
+        ];
+        file_list
+            .iter()
+            .enumerate()
+            .map(|(i, (rel, size))| BtFile {
+                path: rel.to_string(),
+                size: *size,
+                selected: i % 2 == 1,
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    pub(crate) async fn issue_requests_concentrates_pipeline_on_leading_piece() {
+        let piece_len = 262_144usize;
+        let data = vec![0x5Au8; 12 * piece_len];
+        let _meta = make_meta(&data, piece_len, "http://127.0.0.1:1/announce");
+        let files = vec![BtFile {
+            path: "e2e.bin".into(),
+            size: data.len() as u64,
+            selected: true,
+        }];
+        let pmap = PieceMap::new(&files, piece_len as u32);
+        let n = pmap.num_pieces();
+        let has: HashSet<u32> = (0..n).collect();
+        let tun = BtTunables::default();
+        let done: HashSet<u32> = HashSet::new();
+        let partial: PartialPieces = HashMap::new();
+        let mut order = PieceOrderCache::new();
+        let mut st = new_conn_stat("10.0.0.1:51413".into());
+        st.has = has;
+        st.peer_choking = false;
+        st.pipe_target = tun.peer_pipeline;
+        for p in 0..n {
+            order.peer_gained(p);
+        }
+        issue_requests(
+            1,
+            &mut st,
+            &HashSet::new(),
+            &pmap,
+            &tun,
+            &done,
+            &partial,
+            &mut order,
+        )
+        .await;
+        assert_eq!(st.inflight.len(), tun.peer_pipeline, "在飞钳在管线深度");
+        let mut per_piece: HashMap<u32, usize> = HashMap::new();
+        for (p, _) in st.inflight.keys() {
+            *per_piece.entry(*p).or_insert(0) += 1;
+        }
+        let blocks_of_piece = piece_len / 16_384;
+        assert_eq!(
+            per_piece.len(),
+            tun.peer_pipeline / blocks_of_piece,
+            "管线按整片申领集中（64 ÷ 16 = 4 片，铺开会把全部 wanted piece 均匀摊薄、
+             首片验证推迟到整波填满，产生进度长平台），实际铺开 {} 片: {per_piece:?}",
+            per_piece.len()
+        );
+        assert!(
+            per_piece.values().all(|&c| c == blocks_of_piece),
+            "每片整块申领，实际 {per_piece:?}"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    pub(crate) async fn engine_partial_selection_progress_moves_without_long_zero_plateau() {
+        let piece_len = 131_072usize;
+        let files = partial_selection_layout();
+        let file_list: Vec<(&str, u64)> = files.iter().map(|f| (f.path.as_str(), f.size)).collect();
+        let selected_total: u64 = files.iter().filter(|f| f.selected).map(|f| f.size).sum();
+        let data = concat_bytes(&file_list);
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-partial-progress");
+        let save_dir = dir.to_string_lossy().into_owned();
+        let meta0 = make_meta_files(&file_list, piece_len, "udp://127.0.0.1:1/announce");
+        let seeder_port = fake_seeder_slow(
+            data.clone(),
+            piece_len,
+            meta0.infohash,
+            Duration::from_millis(50),
+        )
+        .await;
+        let tracker_port = fake_udp_tracker(seeder_port).await;
+        let meta = make_meta_files(
+            &file_list,
+            piece_len,
+            &format!("udp://127.0.0.1:{tracker_port}/announce"),
+        );
+        let spec = crate::engine::BtSpec {
+            id: 88,
+            source: "/tmp/e2e-partial.torrent".into(),
+            meta: meta.clone(),
+            save_dir: save_dir.clone(),
+            name: "mftor".into(),
+            files,
+            trackers: vec![format!("udp://127.0.0.1:{tracker_port}/announce")],
+            concurrency: 2,
+            proxy_endpoint: None,
+            seeding: false,
+            recheck_all: false,
+            trusted_done: Vec::new(),
+            upload_paused: false,
+            max_download_speed: 0,
+            max_upload_speed: 0,
+            tunables: Default::default(),
+            sequential: false,
+        };
+        let (evt_tx, mut evt_rx) = mpsc::channel(256);
+        let (_cmd_tx, cmd_rx) = mpsc::channel::<BtTaskCmd>(8);
+        let shared = crate::engine::shared_for_tests();
+        let engine_handle = tokio::spawn(run(spec, shared, cmd_rx, evt_tx));
+
+        let t0 = std::time::Instant::now();
+        let mut first_nonzero: Option<Duration> = None;
+        let mut seen: Vec<u64> = Vec::new();
+        let mut done_total: Option<u64> = None;
+        let deadline = std::time::Instant::now() + Duration::from_secs(40);
+        while done_total.is_none() {
+            let remain = deadline.saturating_duration_since(std::time::Instant::now());
+            let Some(evt) = tokio::time::timeout(remain, evt_rx.recv())
+                .await
+                .ok()
+                .flatten()
+            else {
+                panic!("超时未完成 first={first_nonzero:?} seen={seen:?}");
+            };
+            match evt {
+                Evt::BtProgress { downloaded, .. } => {
+                    if downloaded > 0 {
+                        if first_nonzero.is_none() {
+                            first_nonzero = Some(t0.elapsed());
+                        }
+                        seen.push(downloaded);
+                    }
+                }
+                Evt::BtDone { total, .. } => {
+                    done_total = Some(total);
+                }
+                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                _ => {}
+            }
+        }
+        let first = first_nonzero.expect("必须有非零进度帧");
+        assert!(
+            first <= Duration::from_secs(3),
+            "首块验证必须在 3s 内可见（均匀铺开会让首波集体完成后才见数）：{first:?}"
+        );
+        let distinct = seen.iter().copied().collect::<HashSet<_>>();
+        assert!(
+            distinct.len() >= 5,
+            "进度须逐片递增（≥5 档），实际 {distinct:?}"
+        );
+        assert_eq!(done_total, Some(selected_total), "BtDone total = 选中合计");
+        for f in [
+            ("f1", 300_000, 500_000),
+            ("f3", 1_000_000, 700_000),
+            ("f5", 2_100_000, 600_000),
+        ] {
+            let out = std::fs::read(format!("{save_dir}/mftor/{}", f.0)).unwrap();
+            assert_eq!(
+                out,
+                &data[f.1 as usize..(f.1 + f.2) as usize],
+                "选中文件 {} 内容一致",
+                f.0
+            );
+        }
+        for f in ["f0", "f2", "f4"] {
+            assert!(
+                !std::path::Path::new(&format!("{save_dir}/mftor/{f}")).exists(),
+                "未选文件 {f} 不得落盘"
+            );
+        }
+        engine_handle.abort();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    pub(crate) async fn bt_seed_restart_partial_selection_keeps_seeding_with_trusted_straddle() {
+        let piece_len = 131_072usize;
+        let files = partial_selection_layout();
+        let file_list: Vec<(&str, u64)> = files.iter().map(|f| (f.path.as_str(), f.size)).collect();
+        let selected_total: u64 = files.iter().filter(|f| f.selected).map(|f| f.size).sum();
+        let data = concat_bytes(&file_list);
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-partial-reseed");
+        let save_dir = dir.to_string_lossy().into_owned();
+        let meta0 = make_meta_files(&file_list, piece_len, "udp://127.0.0.1:1/announce");
+        let seeder_port = fake_seeder(data.clone(), piece_len, meta0.infohash).await;
+        let tracker_port = fake_udp_tracker(seeder_port).await;
+        let meta = make_meta_files(
+            &file_list,
+            piece_len,
+            &format!("udp://127.0.0.1:{tracker_port}/announce"),
+        );
+        let covered = crate::model::bt::covered_pieces_of(&files, piece_len as u32);
+        let make_spec = |id: u32, seeding: bool, trusted: Vec<u32>| crate::engine::BtSpec {
+            id,
+            source: "/tmp/e2e-partial-reseed.torrent".into(),
+            meta: meta.clone(),
+            save_dir: save_dir.clone(),
+            name: "mftor".into(),
+            files: files.clone(),
+            trackers: vec![format!("udp://127.0.0.1:{tracker_port}/announce")],
+            concurrency: 2,
+            proxy_endpoint: None,
+            seeding,
+            recheck_all: false,
+            trusted_done: trusted,
+            upload_paused: false,
+            max_download_speed: 0,
+            max_upload_speed: 0,
+            tunables: Default::default(),
+            sequential: false,
+        };
+        let (evt_tx, mut evt_rx) = mpsc::channel(256);
+        let (cmd_tx, cmd_rx) = mpsc::channel::<BtTaskCmd>(8);
+        let shared = crate::engine::shared_for_tests();
+        let h1 = tokio::spawn(run(
+            make_spec(89, false, Vec::new()),
+            shared.clone(),
+            cmd_rx,
+            evt_tx,
+        ));
+        let mut done_seen = false;
+        let deadline = std::time::Instant::now() + Duration::from_secs(40);
+        while !done_seen {
+            let remain = deadline.saturating_duration_since(std::time::Instant::now());
+            let Some(evt) = tokio::time::timeout(remain, evt_rx.recv())
+                .await
+                .ok()
+                .flatten()
+            else {
+                panic!("首轮下载未完成");
+            };
+            match evt {
+                Evt::BtDone { id, total } => {
+                    assert_eq!(id, 89);
+                    assert_eq!(total, selected_total);
+                    done_seen = true;
+                }
+                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                _ => {}
+            }
+        }
+        cmd_tx.send(BtTaskCmd::StopSeed).await.unwrap();
+        let mut stopped = false;
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while !stopped {
+            let remain = deadline.saturating_duration_since(std::time::Instant::now());
+            let Some(evt) = tokio::time::timeout(remain, evt_rx.recv())
+                .await
+                .ok()
+                .flatten()
+            else {
+                break;
+            };
+            if matches!(evt, Evt::BtStopped { .. }) {
+                stopped = true;
+            }
+        }
+        assert!(stopped, "首轮引擎退出确认");
+        let _ = h1.await;
+
+        let (evt_tx2, mut evt_rx2) = mpsc::channel(256);
+        let (_cmd_tx2, cmd_rx2) = mpsc::channel::<BtTaskCmd>(8);
+        let h2 = tokio::spawn(run(
+            make_spec(90, true, covered.clone()),
+            shared,
+            cmd_rx2,
+            evt_tx2,
+        ));
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        let mut verified = false;
+        loop {
+            let remain = deadline.saturating_duration_since(std::time::Instant::now());
+            let Some(evt) = tokio::time::timeout(remain, evt_rx2.recv())
+                .await
+                .ok()
+                .flatten()
+            else {
+                panic!("做种重启校验事件缺失 verified={verified}");
+            };
+            match evt {
+                Evt::BtVerified {
+                    id,
+                    ok,
+                    total,
+                    seeding,
+                } => {
+                    assert_eq!(id, 90);
+                    assert_eq!(total, covered.len(), "covered 全集");
+                    assert_eq!(
+                        ok,
+                        total,
+                        "跨界 piece 采信快照位图后校验必须全通过（盘上无未选区字节，SHA-1 无法整块复验）"
+                    );
+                    assert!(seeding, "部分勾选做种重启不得降级");
+                    verified = true;
+                }
+                Evt::BtProgress { downloaded, .. } => {
+                    assert_eq!(
+                        downloaded, selected_total,
+                        "做种重启不得回退重下（降级会以校验子集口径上报 downloaded）"
+                    );
+                }
+                Evt::BtDone { .. } => panic!("做种重启不得重发 BtDone"),
+                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                _ => {}
+            }
+            if verified {
+                break;
+            }
+        }
+        let sc_path = crate::model::namegen::sidecar_path_of(&save_dir, "mftor");
+        assert!(
+            !std::path::Path::new(&sc_path).exists(),
+            "做种态不落 sidecar"
+        );
+        h2.abort();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
@@ -5525,6 +5977,7 @@ mod seeding_tests {
             proxy_endpoint: None,
             seeding: true,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -5790,6 +6243,7 @@ mod seeding_tests {
             proxy_endpoint: None,
             seeding: false,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -5854,6 +6308,7 @@ mod seeding_tests {
             proxy_endpoint: None,
             seeding: true,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
@@ -5942,6 +6397,7 @@ mod seeding_tests {
             proxy_endpoint: None,
             seeding: true,
             recheck_all: false,
+            trusted_done: Vec::new(),
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
