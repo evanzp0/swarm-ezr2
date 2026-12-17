@@ -106,7 +106,7 @@ pub(crate) async fn run(
         // 无法整块复验；其完成态只能采信下载期内存校验产生的快照位图
         //（spec.trusted_done，qBt fastresume 重启同源）。整块选中子集照常
         // 逐块盘验（BugC 校验语义保留，数据缺损仍降级）。
-        if spec.seeding && selected_bytes_of_piece(&pmap, p) != pmap.piece_len(p) {
+        if selected_bytes_of_piece(&pmap, p) != pmap.piece_len(p) {
             if spec.trusted_done.contains(&p) {
                 done.insert(p);
                 downloaded += selected_bytes_of_piece(&pmap, p);
@@ -3294,6 +3294,201 @@ mod tests {
         );
         handle.abort();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn make_multi_file_meta(
+        files: &[(&str, u64)],
+        piece_len: usize,
+        tracker: &str,
+    ) -> (TorrentMeta, Vec<u8>) {
+        let mut blobs: Vec<Vec<u8>> = Vec::new();
+        for (i, (_, size)) in files.iter().enumerate() {
+            let seed = (i as u8).wrapping_add(0x61);
+            blobs.push(
+                (0..*size as usize)
+                    .map(|j| seed ^ ((j % 251) as u8))
+                    .collect(),
+            );
+        }
+        let data: Vec<u8> = blobs.concat();
+        let mut pieces = Vec::new();
+        for chunk in data.chunks(piece_len) {
+            let mut h = Sha1::new();
+            h.update(chunk);
+            pieces.extend_from_slice(&h.finalize());
+        }
+        let mut fl = Vec::new();
+        for (name, size) in files {
+            let mut d = BTreeMap::new();
+            d.insert(b"length".to_vec(), BValue::Int(*size as i64));
+            d.insert(
+                b"path".to_vec(),
+                BValue::List(vec![BValue::Bytes(name.as_bytes().to_vec())]),
+            );
+            fl.push(BValue::Dict(d));
+        }
+        let mut info = BTreeMap::new();
+        info.insert(b"files".to_vec(), BValue::List(fl));
+        info.insert(b"name".to_vec(), BValue::Bytes(b"mseed".to_vec()));
+        info.insert(b"piece length".to_vec(), BValue::Int(piece_len as i64));
+        info.insert(b"pieces".to_vec(), BValue::Bytes(pieces));
+        let mut root = BTreeMap::new();
+        root.insert(
+            b"announce".to_vec(),
+            BValue::Bytes(tracker.as_bytes().to_vec()),
+        );
+        root.insert(b"info".to_vec(), BValue::Dict(info));
+        (
+            TorrentMeta::parse(&encode(&BValue::Dict(root))).unwrap(),
+            data,
+        )
+    }
+
+    fn boundary_resume_fixture(
+        tag: &str,
+    ) -> (
+        String,
+        TorrentMeta,
+        Vec<crate::model::BtFile>,
+        Vec<u32>,
+        u64,
+    ) {
+        let piece_len = 32 * 1024;
+        let files_meta = [
+            ("f0.bin", 48 * 1024u64),
+            ("f1.bin", 40 * 1024u64),
+            ("f2.bin", 48 * 1024u64),
+        ];
+        let dir = crate::model::testenv::uniq_tmp_dir(tag);
+        let save_dir = dir.to_string_lossy().into_owned();
+        let (meta, data) =
+            make_multi_file_meta(&files_meta, piece_len, "udp://127.0.0.1:1/announce");
+        let off1 = 48u64 * 1024;
+        let end1 = off1 + 40u64 * 1024;
+        std::fs::create_dir_all(format!("{save_dir}/mseed")).unwrap();
+        std::fs::write(
+            format!("{save_dir}/mseed/f1.bin"),
+            &data[off1 as usize..end1 as usize],
+        )
+        .unwrap();
+        let files = vec![
+            crate::model::BtFile {
+                path: "mseed/f0.bin".into(),
+                size: 48 * 1024,
+                selected: false,
+            },
+            crate::model::BtFile {
+                path: "mseed/f1.bin".into(),
+                size: 40 * 1024,
+                selected: true,
+            },
+            crate::model::BtFile {
+                path: "mseed/f2.bin".into(),
+                size: 48 * 1024,
+                selected: false,
+            },
+        ];
+        let covered = crate::model::bt::covered_pieces_of(&files, piece_len as u32);
+        let total_selected: u64 = files.iter().filter(|f| f.selected).map(|f| f.size).sum();
+        (save_dir, meta, files, covered, total_selected)
+    }
+
+    fn boundary_resume_spec(
+        id: u32,
+        meta: TorrentMeta,
+        save_dir: &str,
+        files: Vec<crate::model::BtFile>,
+        tracker_port: u16,
+        recheck_all: bool,
+        trusted: Vec<u32>,
+    ) -> crate::engine::BtSpec {
+        crate::engine::BtSpec {
+            id,
+            source: "magnet:?xt=urn:btih:0000000000000000000000000000000000000000".into(),
+            meta,
+            save_dir: save_dir.to_string(),
+            name: "mseed".into(),
+            files,
+            trackers: vec![format!("udp://127.0.0.1:{tracker_port}/announce")],
+            concurrency: 4,
+            proxy_endpoint: None,
+            seeding: false,
+            recheck_all,
+            trusted_done: trusted,
+            upload_paused: false,
+            max_download_speed: 0,
+            max_upload_speed: 0,
+            tunables: Default::default(),
+            sequential: false,
+        }
+    }
+
+    async fn expect_boundary_resume_done(
+        evt_rx: &mut mpsc::Receiver<Evt>,
+        handle: tokio::task::JoinHandle<()>,
+        total_selected: u64,
+    ) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        let mut done = false;
+        loop {
+            let remain = deadline.saturating_duration_since(std::time::Instant::now());
+            let Some(evt) = tokio::time::timeout(remain, evt_rx.recv())
+                .await
+                .ok()
+                .flatten()
+            else {
+                break;
+            };
+            match evt {
+                Evt::BtDone { total, .. } => {
+                    assert_eq!(total, total_selected, "BtDone total = 选中字节总量");
+                    done = true;
+                    break;
+                }
+                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                _ => {}
+            }
+        }
+        assert!(
+            done,
+            "下载态重启必须采信 trusted_done 跨界片并立即完成（不得等待重下）"
+        );
+        handle.abort();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    pub(crate) async fn bt_download_restart_trusts_boundary_pieces_from_sidecar() {
+        let (save_dir, meta, files, covered, total_selected) =
+            boundary_resume_fixture("ezr-bt-bnd-side");
+        assert_eq!(covered, vec![1, 2], "夹具：选中文件跨 p1/p2 两片皆跨界");
+        let sc_path = crate::model::namegen::sidecar_path_of(&save_dir, "mseed");
+        crate::model::BtSidecar::build([1u32, 2])
+            .save(&sc_path)
+            .unwrap();
+        let tracker_port = fake_udp_tracker_multi(Vec::new()).await;
+        let spec =
+            boundary_resume_spec(96, meta, &save_dir, files, tracker_port, false, vec![1, 2]);
+        let (evt_tx, mut evt_rx) = mpsc::channel(256);
+        let (_cmd_tx, cmd_rx) = mpsc::channel::<BtTaskCmd>(8);
+        let shared = crate::engine::shared_for_tests();
+        let handle = tokio::spawn(run(spec, shared, cmd_rx, evt_tx));
+        expect_boundary_resume_done(&mut evt_rx, handle, total_selected).await;
+        let _ = std::fs::remove_dir_all(&save_dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    pub(crate) async fn bt_download_recheck_trusts_boundary_pieces_from_snapshot() {
+        let (save_dir, meta, files, covered, total_selected) =
+            boundary_resume_fixture("ezr-bt-bnd-recheck");
+        assert_eq!(covered, vec![1, 2], "夹具：选中文件跨 p1/p2 两片皆跨界");
+        let tracker_port = fake_udp_tracker_multi(Vec::new()).await;
+        let spec = boundary_resume_spec(97, meta, &save_dir, files, tracker_port, true, vec![1, 2]);
+        let (evt_tx, mut evt_rx) = mpsc::channel(256);
+        let (_cmd_tx, cmd_rx) = mpsc::channel::<BtTaskCmd>(8);
+        let shared = crate::engine::shared_for_tests();
+        let handle = tokio::spawn(run(spec, shared, cmd_rx, evt_tx));
+        expect_boundary_resume_done(&mut evt_rx, handle, total_selected).await;
+        let _ = std::fs::remove_dir_all(&save_dir);
     }
 
     fn recheck_spec(

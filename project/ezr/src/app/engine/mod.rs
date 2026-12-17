@@ -161,14 +161,17 @@ impl App {
 
     pub async fn shutdown(&mut self) {
         self.close_magnet_meta();
-        let downloading: Vec<u32> = self
+        let downloading: Vec<&crate::model::Task> = self
             .tasks
             .iter()
             .filter(|t| t.state == TaskState::Downloading)
-            .map(|t| t.id)
             .collect();
-        for id in downloading {
-            self.engine.send(Cmd::Pause { id }).await;
+        for t in downloading {
+            if t.protocol.is_bt() {
+                self.engine.send(Cmd::PauseBt { id: t.id }).await;
+            } else {
+                self.engine.send(Cmd::Pause { id: t.id }).await;
+            }
         }
         tokio::time::sleep(std::time::Duration::from_millis(300)).await;
         for (_, (dir, name)) in self.pending_deletes.drain() {
@@ -239,6 +242,39 @@ mod tick_tests {
             }
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
+    }
+
+    #[tokio::test]
+    async fn shutdown_sends_pausebt_to_bt_downloading_tasks() {
+        let mut app = make_app("shutdown-pausebt");
+        app.tasks
+            .push(crate::app::testutil::bt_task(7, TaskState::Downloading));
+        let mut http = crate::model::sample_task();
+        http.id = 8;
+        http.state = TaskState::Downloading;
+        app.tasks.push(http);
+        let (spy_tx, mut spy_rx) = tokio::sync::mpsc::channel::<crate::engine::Cmd>(16);
+        app.engine = crate::engine::EngineHandle::from_sender(spy_tx);
+        app.shutdown().await;
+        let mut saw_bt_pause = false;
+        let mut saw_http_pause = false;
+        while let Ok(cmd) = spy_rx.try_recv() {
+            match cmd {
+                crate::engine::Cmd::PauseBt { id: 7 } => saw_bt_pause = true,
+                crate::engine::Cmd::Pause { id: 8 } => saw_http_pause = true,
+                crate::engine::Cmd::Pause { id: 7 } => {
+                    panic!(
+                        "BT 任务不得走 HTTP 通道 Cmd::Pause（引擎侧 no-op，退出丢 sidecar_full）"
+                    )
+                }
+                _ => {}
+            }
+        }
+        assert!(
+            saw_bt_pause,
+            "q 退出必须对 BT 下载任务发 Cmd::PauseBt（优雅暂停落 sidecar_full）"
+        );
+        assert!(saw_http_pause, "HTTP 下载任务照旧 Cmd::Pause");
     }
 
     #[tokio::test]
