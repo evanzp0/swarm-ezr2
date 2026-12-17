@@ -77,6 +77,7 @@ impl App {
                     let id = self.tasks[idx].id;
                     self.tasks[idx].state = TaskState::Verifying;
                     self.pending_seed_resume.push(id);
+                    self.seed_verify_done_group.insert(id);
                     self.set_toast(format!("⟳ 校验数据完整性后重新做种: {name}"));
                 } else {
                     self.set_toast("该任务已完成，无需操作");
@@ -434,6 +435,42 @@ mod seeding_stop_tests {
                 .is_some_and(|m| m.contains("校验数据完整性后重新做种")),
             "做种重启 toast: {:?}",
             a.toast
+        );
+        let _ = std::fs::remove_file(&reg);
+        a.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn space_on_completed_bt_keeps_done_tab_membership_while_verifying() {
+        let reg = std::env::temp_dir().join(format!(
+            "ezr-qa-seed4-{}-{}.json",
+            std::process::id(),
+            unix_now()
+        ));
+        let mut a = App::new(Config::default(), reg.to_string_lossy().into_owned());
+        let mut t = seeding_bt(1);
+        t.state = TaskState::Completed;
+        a.tasks.push(t);
+        a.filter = 1;
+        a.selected = 0;
+        a.toggle_pause();
+        assert_eq!(a.tasks[0].state, TaskState::Verifying);
+        assert_eq!(a.pending_seed_resume, vec![1]);
+        assert_eq!(
+            a.tab_counts(),
+            [0, 1],
+            "做种重启校验窗期间任务仍计入已完成页签（十二轮缺陷2：不得先消失）"
+        );
+        assert_eq!(
+            a.filtered(),
+            vec![0],
+            "做种重启校验窗期间任务不离开已完成列表"
+        );
+        a.tasks[0].state = TaskState::Seeding;
+        a.prune_done_group_seed_verify();
+        assert!(
+            a.seed_verify_done_group.is_empty(),
+            "离开校验态后分组标记清理"
         );
         let _ = std::fs::remove_file(&reg);
         a.shutdown().await;

@@ -22,6 +22,7 @@ impl App {
         self.tick_consume_meta_events().await;
         self.tick_grant_and_start().await;
         self.tick_seed_resume().await;
+        self.prune_done_group_seed_verify();
         self.tick_retry_countdown(dt).await;
         self.tick_seed_countdown(dt);
         self.tick_speed_and_session(now);
@@ -187,6 +188,14 @@ impl App {
                     .await;
             }
         }
+    }
+
+    pub(crate) fn prune_done_group_seed_verify(&mut self) {
+        self.seed_verify_done_group.retain(|id| {
+            self.tasks
+                .iter()
+                .any(|t| t.id == *id && t.state == TaskState::Verifying)
+        });
     }
 
     /// 十轮 BugA/BugH：做种态任务重启恢复（含已完成 BT 任务空格重启）。

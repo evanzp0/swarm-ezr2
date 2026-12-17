@@ -106,8 +106,9 @@ impl App {
 
     #[must_use]
     pub fn tab_counts(&self) -> [usize; 2] {
-        let doing = self.tasks.iter().filter(|t| !t.state.is_done()).count();
-        [doing, self.tasks.len() - doing]
+        let done = self.tasks.iter().filter(|t| self.in_done_group(t)).count();
+        let doing = self.tasks.len() - done;
+        [doing, done]
     }
 
     #[must_use]

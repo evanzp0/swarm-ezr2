@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use ratatui::layout::Rect;
@@ -355,6 +355,7 @@ pub struct App {
     /// 重启）。任务已在队列登记时置「校验中」，由 tick_seed_resume 串行直启
     /// 做种引擎；BtVerified 翻转终态。
     pub(crate) pending_seed_resume: Vec<u32>,
+    pub(crate) seed_verify_done_group: HashSet<u32>,
     /// 做种重启串行闸：已直启一个待校验任务、BtVerified/BtFailed/BtStopped
     /// 未到前不开下一个（多任务并发逐块校验会长时间占满下载槽位）。
     pub(crate) seed_resume_active: bool,
@@ -426,6 +427,7 @@ impl App {
         let tasks = Self::restore(&registry_path);
         let bake = cfg.min_split_kib.saturating_mul(1024);
         let mut pending_seed_resume = Vec::new();
+        let mut seed_verify_done_group = HashSet::new();
         let tasks: Vec<_> = tasks
             .into_iter()
             .map(|mut t| {
@@ -437,6 +439,7 @@ impl App {
                     // 「校验中」→ Evt::BtVerified → 「做种中」），修复重启后
                     // 显示做种中却永不连 DHT/tracker/peer 的缺陷。
                     pending_seed_resume.push(t.id);
+                    seed_verify_done_group.insert(t.id);
                     t.state = TaskState::Verifying;
                 }
                 t
@@ -593,6 +596,7 @@ impl App {
             bt_conn_stats: HashMap::new(),
             bt_stopping: HashMap::new(),
             pending_seed_resume,
+            seed_verify_done_group,
             seed_resume_active: false,
             cli_max_speed_override: None,
             meta_open: false,
@@ -713,13 +717,19 @@ impl App {
     }
 
     #[must_use]
+    pub fn in_done_group(&self, t: &Task) -> bool {
+        t.state.is_done()
+            || (t.state == TaskState::Verifying && self.seed_verify_done_group.contains(&t.id))
+    }
+
+    #[must_use]
     pub fn filtered(&self) -> Vec<usize> {
         self.tasks
             .iter()
             .enumerate()
             .filter(|(_, t)| match self.filter {
-                1 => t.state.is_done(),
-                _ => !t.state.is_done(),
+                1 => self.in_done_group(t),
+                _ => !self.in_done_group(t),
             })
             .map(|(i, _)| i)
             .collect()
@@ -1028,6 +1038,50 @@ mod tests {
         );
         app.shutdown().await;
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn restore_seeding_task_groups_in_done_tab_from_first_frame() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-restore-bt-seed-tab");
+        let sd = dir.to_string_lossy().into_owned();
+        let mut t = bt_snapshot_task(13, "tab.bin", &sd);
+        t.state = TaskState::Seeding;
+        let reg = Registry::from_tasks(&[t]);
+        let reg_path = dir.join("registry.json");
+        reg.save(reg_path.to_str().unwrap()).unwrap();
+        let cfg = crate::model::config::Config {
+            bt_use_dht: false,
+            bt_use_lsd: false,
+            ..crate::model::config::Config::default()
+        };
+        let mut app = App::new(cfg, reg_path.to_str().unwrap().to_string());
+        assert_eq!(app.tasks[0].state, TaskState::Verifying, "第一站仍=校验中");
+        assert!(app.seed_verify_done_group.contains(&13));
+        assert_eq!(
+            app.tab_counts(),
+            [0, 1],
+            "重启第一帧已完成页签计数=1（十二轮缺陷1：不得先落正在下载）"
+        );
+        app.filter = 1;
+        assert_eq!(app.filtered(), vec![0], "已完成页签立即可见可选");
+        app.filter = 0;
+        assert!(app.filtered().is_empty(), "正在下载页签不再含该任务");
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn plain_verifying_task_stays_in_downloading_tab() {
+        let mut app = make_app("verify-tab");
+        app.tasks.push(task(1, "v.bin", TaskState::Verifying));
+        assert_eq!(
+            app.tab_counts(),
+            [1, 0],
+            "无做种标记的校验中仍归正在下载（recheck/完整性检查臂不变）"
+        );
+        app.filter = 0;
+        assert_eq!(app.filtered(), vec![0]);
+        app.shutdown().await;
     }
 
     #[test]
