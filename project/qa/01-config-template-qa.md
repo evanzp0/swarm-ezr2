@@ -1,6 +1,7 @@
 # QA 套件 · 01-config-template 配置模板自动生成（期号 01 · v1.4/FR-01-85）
 
 > 对应规格：`project/features/01-config-template.feature`（5 场景）。
+> **v1.68 同步（specifier 20261217 十三轮后规格面同步轮；phase-03 v1.3 + FR-02-25 v1.22 联动；了结期号 03 注「runner 键集补齐归下一 coder/QA 轮」的模板面 + 六轮/十一轮键值修订落规格）**：钦定原文 v1.68 版实测 **211 行**（195 + 16 四键块；41 键 + 3 表声明 + 44 取值范围注释；v1.66 注「195 行」为 v1.67 及以前口径）——四键块按实测产品模板内嵌（插于 trackers 键之后、peer_connection_protocol 键之前）+ bt_concurrency 默认 20 → 64（六轮）+ requests_per_piece 默认 4 → 64 且注释行改整片优先申领口径（十一轮）+ dht_entries 默认改 qBt 5.3.1 三节点 ["dht.libtorrent.org:25401","dht.transmissionbt.com:6881","router.bt.ouinet.work:6881"]（六轮，20261214 钦定三节点退役，ezr 不做旧版本兼容）；内嵌块与产品 config 模板逐字节一致恢复（QA-CT-01 cmp 口径），runner 解析锚/键集断言同步（195→211、活跃行 40→44、取值范围注释 40→44、键值行 4 键增补 + 2 键值修订）。否决窗口开放（v1.66 先例）。
 > **期号 03 同步（specifier 20261214，phase-03 v1.0/FR-03-11/D131）**：模板 37 → 41 键——[bt] 表
 > 新增发现四键 use_dht/use_pex/use_lsd（默认 true）+ dht_entries（默认 ["router.bittorrent.com:6881",
 > "router.utorrent.com:6881","dht.transmissionbt.com:6881"]，操作者钦定；v0.1 草稿 dht_entry 双条目口径

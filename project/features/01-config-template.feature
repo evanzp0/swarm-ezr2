@@ -62,6 +62,19 @@
 #   无端口/端口越界/重复条目 → 启动失败；空数组 [] 合法（D126）。钦定原文整体替换为期号 03 版
 #   （195 → 约 207 行，行集结构不变、仅 [bt] 表增四键三行式；行数以实测为准——v1.66 先例）。
 #   场景 01 键数断言与取值范围表同步（37 → 41）。
+# v1.68 同步注（十三轮后规格面同步轮 20261217，specifier；phase-03 v1.3 同步 + FR-02-25 v1.22
+#   注记联动；了结六轮 notes/architecture.md「模板与预填断言同步登记待 specifier 同步」待办）：
+#   内嵌钦定原文 v1.68 版与产品 AUTHORIZED_TEMPLATE 逐字节一致恢复——①[bt] 表四键块
+#   （use_dht/use_pex/use_lsd/dht_entries 各三行式 + 组间空行，共 16 行）按实测产品模板内嵌
+#   （插于 trackers 键之后、peer_connection_protocol 键之前——期号 03 注「插于声明行之后
+#   trackers 键之前」的位置随实现修正登记）；②dht_entries 默认 = qBt 5.3.1 三节点
+#   ["dht.libtorrent.org:25401", "dht.transmissionbt.com:6881", "router.bt.ouinet.work:6881"]
+#   （六轮操作者指令修订——sessionimpl.cpp:135 锚点 + DNS 污染实测旧三节点仅 transmissionbt
+#   可达；20261214 钦定三节点退役，ezr 不做旧版本兼容）；③bt_concurrency 默认 20 → 64（六轮）、
+#   requests_per_piece 默认 4 → 64 且注释行改「单次 refill 对单 piece 的申领块上限（默认与
+#   peer_pipeline 同值 = 整片优先申领）」（十一轮整片优先申领）；④实测 211 行（195 + 16 四键块；
+#   41 键 + 3 表声明 + 44 取值范围注释），QA-CT-01 逐字节 cmp 基线随内嵌原文自动更新，
+#   runner 解析锚/键集断言同步（195→211、活跃行 40→44）。否决窗口开放（v1.66 先例）。
 Feature: 01-config-template 配置模板自动生成
 
   期号 01。依据 project/mission/phase-01.md FR-01-85（v1.4 操作者指令）与 D17：
@@ -196,7 +209,7 @@ Feature: 01-config-template 配置模板自动生成
       （v1.65 退役行：原 throttle_burst_secs / throttle_sleep_ms / dns_race_grace_ms 三断言行——随键退役自 Examples 移除，D97①；行位保留追溯不重排）
       | trackers                     | trackers = []                           | BT 任务默认 tracker 池（默认池来源之一，三来源合并） | 字符串数组；元素限 http(s)/ws(s)/udp scheme（大小写不敏感）；未知 scheme 或重复项拒绝启动 |
       | peer_connection_protocol     | peer_connection_protocol = ["tcp", "webrtc"] | BT peer 连接与数据传输的传输协议全局开关（v1.16 新增） | 无序字符串数组；元素限 tcp/webrtc（大小写不敏感、去重）；未知值或重复项拒绝启动 |
-      | bt_concurrency               | bt_concurrency = 20                     | BT 任务默认并发数                                | 1–64 的整数；0 或越界拒绝启动                 |
+      | bt_concurrency               | bt_concurrency = 64                     | BT 任务默认并发数（v1.68 同步：默认 20 → 64，六轮）    | 1–64 的整数；0 或越界拒绝启动                 |
       | peer_pipeline                | peer_pipeline = 64                      | 单 peer 在飞请求块数上限                         | 正整数（≥1）；0 或非法值拒绝启动            |
       | upload_slots                 | upload_slots = 4                        | 同时获得上传槽位的 peer 数                       | 正整数（≥1）；0 或非法值拒绝启动            |
       | upload_read_concurrency      | upload_read_concurrency = 128           | 上传读盘并发上限                                 | 正整数（≥1）；0 或非法值拒绝启动            |
@@ -204,7 +217,7 @@ Feature: 01-config-template 配置模板自动生成
       | connect_timeout_secs         | connect_timeout_secs = 3                | 出连 TCP 拨号超时（秒）                          | 正整数（≥1）；0 或非法值拒绝启动            |
       | handshake_timeout_secs       | handshake_timeout_secs = 10             | peer 握手超时（秒）                              | 正整数（≥1）；0 或非法值拒绝启动            |
       | request_timeout_secs         | request_timeout_secs = 20               | 在飞块请求超时（秒）                             | 正整数（≥1）；0 或非法值拒绝启动            |
-      | requests_per_piece           | requests_per_piece = 4                  | 单 piece 请求块粒度                              | 正整数（≥1）；0 或非法值拒绝启动            |
+      | requests_per_piece           | requests_per_piece = 64                 | 单次 refill 对单 piece 的申领块上限（v1.68 同步：默认 4 → 64 整片优先申领，十一轮） | 正整数（≥1）；0 或非法值拒绝启动            |
       | rechoke_interval_secs        | rechoke_interval_secs = 10              | 上传 choker 重排周期（秒）                       | 正整数（≥1）；0 或非法值拒绝启动            |
       | optimistic_interval_secs     | optimistic_interval_secs = 30           | 乐观 unchoke 轮换周期（秒）                      | 正整数（≥1）；0 或非法值拒绝启动            |
       | progress_emit_min_interval_ms | progress_emit_min_interval_ms = 250    | 进度事件最小发送间隔（毫秒）                     | 正整数（≥1）；0 或非法值拒绝启动            |
@@ -221,10 +234,10 @@ Feature: 01-config-template 配置模板自动生成
       | use_dht                      | use_dht = true                          | 是否使用 DHT 网络（期号 03 新增，FR-03-11/D131） | true / false；非法值拒绝启动；false = 零 KRPC 流量 |
       | use_pex                      | use_pex = true                          | 是否使用 PeX（期号 03 新增）                     | true / false；非法值拒绝启动；false = 握手不上报 ut_pex |
       | use_lsd                      | use_lsd = true                          | 是否使用 LSD（期号 03 新增）                     | true / false；非法值拒绝启动；false = 不加入多播组 |
-      | dht_entries                  | dht_entries = ["router.bittorrent.com:6881", "router.utorrent.com:6881", "dht.transmissionbt.com:6881"] | DHT 引导节点（期号 03 新增，操作者钦定默认值）   | 元素 = host:port（port 1–65535）；非字符串/空 host/无端口/端口越界/重复拒绝启动；空数组 = 仅监听被动接入 |
+      | dht_entries                  | dht_entries = ["dht.libtorrent.org:25401", "dht.transmissionbt.com:6881", "router.bt.ouinet.work:6881"] | DHT 引导节点（期号 03 新增；v1.68 同步：默认改 qBt 5.3.1 三节点，六轮）   | 元素 = host:port（port 1–65535）；非字符串/空 host/无端口/端口越界/重复拒绝启动；空数组 = 仅监听被动接入 |
 
   （v1.13 操作者钦定模板原文——default_template() 输出与其逐字节一致，coder 不得增删改
-  任何字符/空行；钦定原文共 165 行 = 标题行 + 3 组「分隔头注释 + 空行 + 表声明行（活跃）」+（v1.51：174 → 180 行，新增 scheduler/min_split_kib 两键×3 行；v1.63/族A：180 → 177 行，scheduler 键三行式退役移除，D91；v1.65：177 → 165 行，block_size_http/throttle_burst_secs/throttle_sleep_ms/dns_race_grace_ms 四键三行式退役移除，D97①；期号 03：165 → 约 207 行，[bt] 表新增 use_dht/use_pex/use_lsd/dht_entries 四键×3 行——插于 [bt] 表声明行之后 trackers 键之前，行数以实测为准）
+  任何字符/空行；钦定原文共 165 行 = 标题行 + 3 组「分隔头注释 + 空行 + 表声明行（活跃）」+（v1.51：174 → 180 行，新增 scheduler/min_split_kib 两键×3 行；v1.63/族A：180 → 177 行，scheduler 键三行式退役移除，D91；v1.65：177 → 165 行，block_size_http/throttle_burst_secs/throttle_sleep_ms/dns_race_grace_ms 四键三行式退役移除，D97①；期号 03：165 → 约 207 行，[bt] 表新增 use_dht/use_pex/use_lsd/dht_entries 四键×3 行——插于 [bt] 表声明行之后 trackers 键之前，行数以实测为准；v1.68：实测 211 行（195 + 16 四键块），四键块内嵌于 trackers 键之后 peer_connection_protocol 键之前（位置随实现修正登记），bt_concurrency/requests_per_piece 两键值行修订）
   37 键×3 行三行式（首行注释无键名前缀、键值行活跃；v1.51：40 → 42 键；v1.63：42 → 41 键；v1.65：41 → 37 键）+ [[common.proxy]] 一句头注释 +
   双示例块（各 7 行 = 1 表头行 + 6 字段行）+ 空行分隔（空行总数以内嵌原文实测为准），
   EOF 以一个换行符收尾。下为权威原文逐字节内嵌（空行即真实空行；示例值与代码常量
@@ -321,13 +334,29 @@ Feature: 01-config-template 配置模板自动生成
   # 取值范围：字符串数组，每项为 http(s)://、ws(s):// 或 udp:// 开头的 tracker announce URL（scheme 大小写不敏感）；未知 scheme 或重复项拒绝启动
   trackers = []
   
+  # 是否使用 DHT（BEP 5 分布式哈希表发现）
+  # 取值范围：true / false；非法值拒绝启动
+  use_dht = true
+  
+  # 是否使用 PeX（BEP 11 peer 交换）
+  # 取值范围：true / false；非法值拒绝启动
+  use_pex = true
+  
+  # 是否使用 LSD（BEP 14 本地服务发现）
+  # 取值范围：true / false；非法值拒绝启动
+  use_lsd = true
+  
+  # DHT 引导入口（host:port 列表；空数组 = 合法，仅监听被动接入）
+  # 取值范围：字符串数组，每项为 host:port（host 非空、port 1–65535）；非法元素或重复项拒绝启动
+  dht_entries = ["dht.libtorrent.org:25401", "dht.transmissionbt.com:6881", "router.bt.ouinet.work:6881"]
+  
   # BT peer 连接与数据传输的传输协议全局开关（无序数组；无跨协议回退）
   # 取值范围：无序字符串数组，元素限 tcp / webrtc（大小写不敏感、去重）；未知值或重复项拒绝启动
   peer_connection_protocol = ["tcp", "webrtc"]
   
   # BT 任务默认并发数（新任务预填）
   # 取值范围：1–64 的整数；0 或越界拒绝启动
-  bt_concurrency = 20
+  bt_concurrency = 64
   
   # 单 peer 在飞请求块数上限（×16 KiB = 在飞窗口）
   # 取值范围：正整数（≥1）；0 或非法值拒绝启动
@@ -357,9 +386,9 @@ Feature: 01-config-template 配置模板自动生成
   # 取值范围：正整数（≥1）；0 或非法值拒绝启动
   request_timeout_secs = 20
   
-  # 单 piece 请求块粒度（piece 细分为 n 块请求）
+  # 单次 refill 对单 piece 的申领块上限（默认与 peer_pipeline 同值 = 整片优先申领）
   # 取值范围：正整数（≥1）；0 或非法值拒绝启动
-  requests_per_piece = 4
+  requests_per_piece = 64
   
   # 上传 choker 重排周期（秒）
   # 取值范围：正整数（≥1）；0 或非法值拒绝启动

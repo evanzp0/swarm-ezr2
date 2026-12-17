@@ -1,13 +1,18 @@
 # 场景清单（场景名 = feature 名称 + 稳定序号）：
 #   17-magnet-task-01 命令窗口磁力分流（magnet 臂 → 元数据窗口 / 裸 40hex 补头臂 / 非法磁力错误第四臂 / 多行首行 / 磁力判重 btih 含会话域）
-#   17-magnet-task-02 获取元数据窗口（模态 64×9 / 种子行只读 wrap / 状态行与进度条 / 关闭终止不建任务 / 就绪转 BT 对话框焦点流）
+#   17-magnet-task-02 获取元数据窗口（模态 69×9（v1.2 同步，D123②/D134⑧）/ 种子行只读 wrap / 状态行与进度条 / 关闭终止不建任务 / 就绪转 BT 对话框焦点流）
 #   17-magnet-task-03 BT 对话框磁力确认（元数据就绪后：种子行只读磁力原文 / 真实文件树默认全选 / tr 预填 / 确认 toast .torrent 口径 / 仅添加 / 取消丢弃 / 判重）
 #   17-magnet-task-04 元数据获取端到端（会话级四源候选 / ut_metadata request 分片 → data 组装 → SHA-1==btih / reject 臂 / 校验失败重拉）
 #   17-magnet-task-05 元数据进度与无 peer 稳态（窗口状态行 连接 peer c 个 · 元数据 k/n 分片 / 无超时持续重试 / 关闭窗口唯一退出）
 #   17-magnet-task-06 磁力任务持久化与全交互做种联动（会话不持久化 / 任务 .torrent 同构持久化恢复 / M/T/B/D 全交互 / tr 四来源池 / 做种侧 ut_metadata 响应）
 #   17-magnet-task-07 ezr-demo 磁力演示臂（demo 命令窗口磁力 → 元数据窗口演示形态假进度 → 就绪转演示 BT 对话框 / 关闭终止同构）
-# 期号 03（phase-03，v1.1 裁决落实轮修订）。需求依据 project/mission/phase-03.md FR-03-01/02/03/14、
+# 期号 03（phase-03，v1.2 十三轮后规格面同步轮修订）。需求依据 project/mission/phase-03.md FR-03-01/02/03/14、
 # D121–D124/D134（操作者 20261214 二轮裁决：D123① 重设计——元数据阶段不建任务、无「下载中」状态）；
+# **v1.2 同步注（specifier 20261217，phase-03 v1.3 联动）**：①元数据窗口 64×9 → **69×9**（操作者
+# 20261215 钦定 +5，产品与 demo 同构，D123②/D134⑧）；②状态行 c = **已握手（established）连接数**
+# （八轮口径，D123② 补定义）；③零连接态文案 = **`正在发现并连接 peer…`**（八轮 conns=0 文案改版，
+# 产品守卫锁定；demo 镜像零连接文案与 docs 几何仍沿旧形态，同步归下一 coder 轮 FR-03-14⑤ demo 面——
+# handoff 待办登记）。
 # D53 解封（phase-02 FR-02-12/20 退役条款由本期承接复活；07-add-bt-07/QA-AB-07 复活）。
 # 命令窗口磁力一等公民：magnet:?xt=urn:btih:<40hex>[&dn=&tr=…] → 「获取元数据」窗口（种子行 = magnet 原文）；
 # 裸 40 位 infohash（整行恰 40 hex）→ 补头 magnet:?xt=urn:btih: 预填元数据窗口（D121② 维持）；
@@ -30,7 +35,7 @@ Feature: 17-magnet-task 磁力元数据获取会话与任务端到端（命令�
     Given ezr 以干净环境启动（独立 HOME，无历史注册表与配置文件）
     And 本地 BT fixture 就绪（HTTP/UDP tracker + seeder peer + 预置 .torrent 目录 /tmp/qatorrents）
     And 本地 mini DHT fixture 节点就绪（get_peers values 含 seeder）
-    And 终端尺寸 120×44（命令窗口 78×16、元数据窗口 64×9 完整居中显示）
+    And 终端尺寸 120×44（命令窗口 78×16、元数据窗口 69×9 完整居中显示）
 
   Scenario: 17-magnet-task-01 命令窗口磁力分流
     When 按 A 打开命令窗口并输入 <input> 后按 Enter
@@ -49,9 +54,9 @@ Feature: 17-magnet-task 磁力元数据获取会话与任务端到端（命令�
 
   Scenario: 17-magnet-task-02 获取元数据窗口
     Given 磁力臂已触发元数据会话（btih = fixture seeder 种子 infohash）
-    Then 出现 64×9 圆角模态浮层居中显示、标题 " 获取元数据 "、顶边框行右端 [✗]（D123②/D134②）
+    Then 出现 69×9 圆角模态浮层居中显示、标题 " 获取元数据 "、顶边框行右端 [✗]（D123②/D134⑧）
     And 种子行显示磁力原文（word wrap 2 可视行只读，裸 40hex 臂 = 补头后完整 magnet；不提供编辑）
-    And 状态行显示 `连接 peer <c> 个 · 元数据 <k>/<n> 分片`（c = 会话连接数、k = 已收分片、n = ⌈total ÷ 16 KiB⌉）
+    And 状态行显示 `连接 peer <c> 个 · 元数据 <k>/<n> 分片`（c = 已握手 established 连接数、k = 已收分片、n = ⌈total ÷ 16 KiB⌉，D123②）
     And 进度条 = 元数据分片完成度、提示行 DIM 显示 `关闭窗口将终止本次任务创建`、底部 "[ 取消 ]" 按钮
     And 元数据窗口期间任务列表无新任务、下载槽位不变（会话非注册表任务，D123①/D134⑤）
     And 同一 btih 再次经命令窗口输入 → 「错误」窗口 `该链接的任务已存在`（会话判重，D134①）
@@ -107,7 +112,7 @@ Feature: 17-magnet-task 磁力元数据获取会话与任务端到端（命令�
     Given 元数据会话运行中且元数据 total_size = <total>（n = ⌈total ÷ 16 KiB⌉）
     Then 元数据窗口状态行显示 `连接 peer <c> 个 · 元数据 <k>/<n> 分片`（k 随 data 帧增长）、进度条 = 分片完成度（D123②）
     When 全部来源无 peers（tracker 不可达 + DHT 无 values + 无连接）
-    Then 状态行显示 `未发现 peer，持续重试中…` + 空进度条（每 30s 重新 DHT 查询轮 + tracker 周期照常）
+    Then 状态行显示 `正在发现并连接 peer…` + 空进度条（v1.2 同步——八轮 conns=0 文案 established 口径，D123③；每 30s 重新 DHT 查询轮 + tracker 周期照常）
     And 无超时不失败（持续重试直到用户关闭——qBt stalled 无超时同构，D134④）
     And 关闭窗口 = 唯一退出通道（关闭后终止本次下载任务的创建，操作者钦定）
 

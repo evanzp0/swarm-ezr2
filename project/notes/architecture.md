@@ -335,7 +335,7 @@
   block_size_http / http_concurrency / max_retries / auto_retry / backoff_initial / backoff_cap +
   调优键 progress_tick_ms(100) / sidecar_flush_secs(2) / throttle_burst_secs(0.5) /
   throttle_sleep_ms(20) / dns_race_grace_ms(1000)；`[bt]` = http_trackers / udp_trackers +
-  调优键 20 个（bt_concurrency(20) / peer_pipeline(64) / upload_slots(4) /
+  调优键 20 个（bt_concurrency(64，六轮修订——规格面 v1.22/v1.68 同步轮 20261217 落规格) / peer_pipeline(64) / upload_slots(4) /
   upload_read_concurrency(128) / idle_eviction_secs(60) / connect_timeout_secs(3) /
   handshake_timeout_secs(10) / request_timeout_secs(20) / requests_per_piece(64) /
   rechoke_interval_secs(10) / optimistic_interval_secs(30) / progress_emit_min_interval_ms(250) /
