@@ -1,0 +1,96 @@
+# 场景清单（场景名 = feature 名称 + 稳定序号）：
+#   16-bep10-fast-01 扩展握手完整框架（m={ut_metadata,ut_pex}/p/v/reqq/metadata_size / 对端 m 逐项登记 / 未知扩展名忽略 / 重复握手增量 / id 置 0 停用）
+#   16-bep10-fast-02 未知扩展消息忽略（未注册 ext id / m 未声明消息 → 忽略不断连）
+#   16-bep10-fast-03 Fast 协商与消息编解码（reserved[7]&0x04 双端协商 / 五消息编解码 / 单端置位关闭 / 非 fast 向下兼容）
+#   16-bep10-fast-04 choke/reject 与 request 必应答（choke 时 reject 在飞 / request→piece 或 reject / cancel 竞态容忍 / 未请求 piece 断连 / reject 未请求忽略+警告）
+#   16-bep10-fast-05 allowed fast 与 HAVE_ALL/HAVE_NONE（k=10 算法 / 主动发送 / 被 choke 可请求 allowed fast / 恰全有 Have All / 恰全无 Have None / IPv6 不发送）
+# 期号 03（phase-03）。需求依据 project/mission/phase-03.md FR-03-09/10、D129/D130。
+# BEP 10 完整框架（FR-02-18 最小子集升级）：extended handshake（ext id 0）补全 m/p/v/reqq/
+# metadata_size；v = `ezr 2.0`（与 peer_id -EZ2000- 同源）、reqq = 5、yourip/e 不上报（裁剪）；
+# per-peer m 映射；重复握手增量更新（additive、id 置 0 = 停用）；未注册/未声明 ext 消息忽略。
+# BEP 6 Fast Extension：reserved[7] & 0x04 双端协商；五消息 Suggest Piece(0x0D)/Have All(0x0E)/
+# Have None(0x0F)/Reject Request(0x10)/Allowed Fast(0x11)；choke 不隐式拒绝——逐 reject 在飞
+# （allowed fast 除外）；request 必应答（piece 或 reject）；未请求 piece 断连；reject 未请求
+# 忽略+警告（宽容裁定 D130④ 维持——v1.2 补证（源码测试级）：lt RC_1_2 test_fast_extension.cpp reject_fast/reject_suggest REJECT 交换后连接存活 + request_dropped_alert 信息性语义；cpp 行级锚点配额受限未采得，宽容裁定（忽略 + 警告）维持，判据面不变）；allowed fast k=10（BEP 6 算法，仅 IPv4）；
+# HAVE_ALL/HAVE_NONE 替代 bitfield 仅恰全有/恰全无两态；非 fast 对端全关闭。
+# fixture：本地扩展握手对端（可编程 reserved 位与消息序列，行为规格见 qa/16-bep10-fast-qa.md）。
+Feature: 16-bep10-fast BEP 10 完整扩展框架与 Fast Extension
+
+  期号 03。peer 间扩展协议完整框架（扩展握手补全 + 扩展消息注册与分发）与
+  Fast Extension（fast 五消息 + choke/reject 语义 + allowed fast + HAVE_ALL/HAVE_NONE）；
+  非 fast 对端向下兼容（既有 peer wire 语义不变）。
+
+  Background:
+    Given ezr 以干净环境启动（独立 HOME）
+    And 本地 BT fixture 就绪（tracker + seeder peer + .torrent，同 09-bt-engine-qa 四件套）
+    And 本地可编程扩展对端 fixture 就绪（reserved 位/消息序列可控）
+    And 终端尺寸 120×44
+
+  Scenario: 16-bep10-fast-01 扩展握手完整框架
+    When fixture 对端与本端建立 BT 连接（reserved byte5 & 0x10 双方置位）
+    Then 本端 extended handshake（ext id 0）载荷 = m（{ut_metadata:1, ut_pex:2}，use_pex 裁剪）+ p（listen_port 实际值）+ v = `ezr 2.0` + reqq = 5 + metadata_size（有元数据时）（D129）
+    And yourip 与 e 字段不出现在本端握手（裁剪，D129）
+    And 本端按对端握手 m 字典逐项登记 per-peer 映射（对端 ut_metadata/ut_pex id 与本端无关）
+    And 对端握手 m 含未知扩展名（如 ut_foo）→ 忽略该名（连接与既有映射不受影响）
+    When 对端重发 extended handshake（m 增加新扩展 / ut_pex id 置 0）
+    Then 映射增量更新（新 id 覆盖旧 id；id 置 0 = 该扩展停用，此后不再向对端发该消息）
+
+    Examples:
+      | infohash                                   |
+      | 08ada5a7a6183aae1e09d831df6748d566095a10   |
+
+  Scenario: 16-bep10-fast-02 未知扩展消息忽略
+    Given fixture 对端与本端连接（扩展握手已完成）
+    When 对端发送 EXTENDED 消息 <case>
+    Then 本端 <expect>
+
+    Examples:
+      | case                                       | expect                        |
+      | ext id = 99（本端 m 未声明）                | 忽略消息、连接保持、无回包     |
+      | ext id = 对端 m 中的 ut_foo 自报名          | 忽略消息、连接保持             |
+      | ext id = 0 的二次握手含未知字段             | 未知字段忽略、已知字段照常更新 |
+
+  Scenario: 16-bep10-fast-03 Fast 协商与消息编解码
+    When 本端与对端握手 reserved <local_bit><remote_bit>
+    Then fast 扩展 <fast_state>
+    And fast 启用时五消息编解码对账：<codec_expect>
+
+    Examples:
+      | local_bit | remote_bit | fast_state            | codec_expect                                                        |
+      | 置位      | 置位       | 启用（双方协商成立）   | Suggest Piece(0x0D)/Have All(0x0E)/Have None(0x0F)/Reject Request(0x10)/Allowed Fast(0x11) 收发编解码 round-trip 正确、载荷字段逐字节对账 |
+      | 置位      | 不置位     | 关闭（仅本端支持）     | 本端零 fast 五消息发送；bitfield/request/piece 既有语义不变           |
+      | 不置位    | 置位       | 关闭（仅对端支持）     | 对端 fast 消息按未知消息忽略（既有口径）、本端按普通 peer wire 交互    |
+
+  Scenario: 16-bep10-fast-04 choke/reject 与 request 必应答
+    Given fixture 对端与本端连接（fast 双端启用）、任务下载中（本端对对端发过 request <inflight> 个）
+    When 本端发送 choke
+    Then 对每个在飞 request 逐个收到 Reject Request（allowed fast 集 piece 除外）
+    When 对端发送 choke 且本端随即对同一 piece 再次 request
+    Then 本端最终收到 piece 或 reject 其一（request 必应答，无悬挂等待）
+    When 本端 cancel 一个在飞 request 后对端仍回 piece
+    Then piece 数据照常入账或丢弃（cancel 竞态容忍，不判违规不断连）
+    When 对端发送本端从未 request 的 piece（fast 对端间）
+    Then 连接断开（BEP 6 强制；并发 panel 连接移除、候选按退避重拨口径）
+    When 对端 reject 一个本端从未发出的 request
+    Then 忽略 + 警告（宽容裁定 D130④ 维持——v1.2 补证（源码测试级）：lt RC_1_2 test_fast_extension.cpp reject_fast/reject_suggest REJECT 交换后连接存活 + request_dropped_alert 信息性语义；cpp 行级锚点配额受限未采得，宽容裁定（忽略 + 警告）维持，判据面不变；连接不断）
+
+    Examples:
+      | inflight |
+      | 3        |
+
+  Scenario: 16-bep10-fast-05 allowed fast 与 HAVE_ALL/HAVE_NONE
+    Given fixture 对端为 IPv4 且 fast 双端启用（任务 piece 数 = <sz>）
+    Then 本端按 BEP 6 算法计算对端 allowed fast 集（k=10：x = 0xFFFFFF00 & ip 拼接 infohash SHA-1 迭代、每轮 5 个 4 字节取模 sz 去重）并主动发送 Allowed Fast（≤10 条、去重）
+    And fixture 对端被本端 choke 时仍可对本端 allowed fast piece 发 request 且获得 piece（不被 reject）
+    And 本端被对端 choke 时对对端宣告的 allowed fast piece 发 request 不被 reject
+    When 对端 IPv6 地址（算法未定义 IPv6）
+    Then 本端不为该对端发送 allowed fast（其余 fast 消息不受影响）
+    When 对端恰全有（seeder）握手后首态消息
+    Then 本端收到 Have All（替代 bitfield）且等同全量 bitfield 语义（调度可立即请求）
+    When 对端恰全无（新任务零进度）握手后首态消息
+    Then 本端收到 Have None 且等同空 bitfield 语义（不调度请求）
+    And 非恰全有/恰全无对端首态消息仍为 bitfield（Have All/None 仅两极形态，D130⑦）
+
+    Examples:
+      | sz |
+      | 40 |

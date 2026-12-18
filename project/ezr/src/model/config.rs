@@ -1,6 +1,14 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+pub use libtorrent::tunables::{
+    DEFAULT_CONNECT_TIMEOUT_SECS, DEFAULT_HANDSHAKE_TIMEOUT_SECS, DEFAULT_IDLE_EVICTION_SECS,
+    DEFAULT_OPTIMISTIC_INTERVAL_SECS, DEFAULT_PEER_PIPELINE, DEFAULT_PEER_RETRY_BASE_SECS,
+    DEFAULT_PEER_RETRY_CAP_SECS, DEFAULT_PROGRESS_EMIT_MIN_INTERVAL_MS,
+    DEFAULT_RECHOKE_INTERVAL_SECS, DEFAULT_REQUESTS_PER_PIECE, DEFAULT_REQUEST_TIMEOUT_SECS,
+    DEFAULT_TRACKER_BACKOFF_CAP_SECS, DEFAULT_TRACKER_BACKOFF_START_SECS, DEFAULT_TRACKER_NUMWANT,
+    DEFAULT_UDP_BASE_TIMEOUT_SECS, DEFAULT_UDP_RETRIES, DEFAULT_UPLOAD_SLOTS,
+};
 use serde::Deserialize;
 
 pub const DEFAULT_DOWNLOAD_SLOTS: usize = 5;
@@ -9,24 +17,7 @@ pub const DEFAULT_MAX_RETRIES: u32 = 5;
 pub const DEFAULT_PROGRESS_TICK_MS: u64 = 100;
 pub const DEFAULT_SIDECAR_FLUSH_SECS: u64 = 2;
 pub const DEFAULT_BT_CONCURRENCY: usize = 64;
-pub const DEFAULT_PEER_PIPELINE: usize = 64;
-pub const DEFAULT_UPLOAD_SLOTS: usize = 4;
 pub const DEFAULT_UPLOAD_READ_CONCURRENCY: usize = 128;
-pub const DEFAULT_IDLE_EVICTION_SECS: u64 = 60;
-pub const DEFAULT_CONNECT_TIMEOUT_SECS: u64 = 3;
-pub const DEFAULT_HANDSHAKE_TIMEOUT_SECS: u64 = 10;
-pub const DEFAULT_REQUEST_TIMEOUT_SECS: u64 = 20;
-pub const DEFAULT_REQUESTS_PER_PIECE: usize = 64;
-pub const DEFAULT_RECHOKE_INTERVAL_SECS: u64 = 10;
-pub const DEFAULT_OPTIMISTIC_INTERVAL_SECS: u64 = 30;
-pub const DEFAULT_PROGRESS_EMIT_MIN_INTERVAL_MS: u64 = 250;
-pub const DEFAULT_TRACKER_NUMWANT: u32 = 200;
-pub const DEFAULT_PEER_RETRY_BASE_SECS: u64 = 5;
-pub const DEFAULT_PEER_RETRY_CAP_SECS: u64 = 120;
-pub const DEFAULT_TRACKER_BACKOFF_START_SECS: u64 = 8;
-pub const DEFAULT_TRACKER_BACKOFF_CAP_SECS: u64 = 60;
-pub const DEFAULT_UDP_BASE_TIMEOUT_SECS: u64 = 15;
-pub const DEFAULT_UDP_RETRIES: u32 = 3;
 pub const DEFAULT_SEED_DURATION_M: u64 = 30;
 pub const DEFAULT_PEER_CONNECTION_PROTOCOL: [&str; 2] = ["tcp", "webrtc"];
 pub const DEFAULT_DHT_ENTRIES: [&str; 3] = [
@@ -170,6 +161,10 @@ pub struct Config {
     pub bt_use_dht: bool,
     pub bt_use_pex: bool,
     pub bt_use_lsd: bool,
+    pub bt_super_seeding: bool,
+    pub bt_anonymous_mode: bool,
+    pub bt_upnp: bool,
+    pub bt_natpmp: bool,
     pub dht_entries: Vec<String>,
     pub bt_listen_port: u16,
     pub min_split_kib: u64,
@@ -222,6 +217,10 @@ impl Default for Config {
             bt_use_dht: true,
             bt_use_pex: true,
             bt_use_lsd: true,
+            bt_super_seeding: false,
+            bt_anonymous_mode: false,
+            bt_upnp: false,
+            bt_natpmp: false,
             dht_entries: DEFAULT_DHT_ENTRIES
                 .iter()
                 .map(|s| (*s).to_string())
@@ -302,6 +301,10 @@ struct BtRaw {
     use_dht: Option<toml::Value>,
     use_pex: Option<toml::Value>,
     use_lsd: Option<toml::Value>,
+    super_seeding: Option<toml::Value>,
+    anonymous_mode: Option<toml::Value>,
+    upnp: Option<toml::Value>,
+    natpmp: Option<toml::Value>,
     dht_entries: Option<toml::Value>,
     bt_concurrency: Option<toml::Value>,
     peer_pipeline: Option<toml::Value>,
@@ -721,6 +724,10 @@ impl Config {
         let bt_use_dht = bool_val(bt.use_dht.as_ref(), "bt.use_dht", true)?;
         let bt_use_pex = bool_val(bt.use_pex.as_ref(), "bt.use_pex", true)?;
         let bt_use_lsd = bool_val(bt.use_lsd.as_ref(), "bt.use_lsd", true)?;
+        let bt_super_seeding = bool_val(bt.super_seeding.as_ref(), "bt.super_seeding", false)?;
+        let bt_anonymous_mode = bool_val(bt.anonymous_mode.as_ref(), "bt.anonymous_mode", false)?;
+        let bt_upnp = bool_val(bt.upnp.as_ref(), "bt.upnp", false)?;
+        let bt_natpmp = bool_val(bt.natpmp.as_ref(), "bt.natpmp", false)?;
         let dht_entries = dht_entries_val(bt.dht_entries.as_ref(), "bt.dht_entries")?;
         let peer_connection_protocol = peer_connection_protocol_val(
             bt.peer_connection_protocol.as_ref(),
@@ -907,6 +914,10 @@ impl Config {
             bt_use_dht,
             bt_use_pex,
             bt_use_lsd,
+            bt_super_seeding,
+            bt_anonymous_mode,
+            bt_upnp,
+            bt_natpmp,
             dht_entries,
             bt_listen_port,
             min_split_kib,
@@ -1656,6 +1667,31 @@ mod tests {
         assert!(err.contains("bt.dht_entries"), "{err}");
         let c = Config::from_toml("[bt]\ndht_entries = [\"10.0.0.1:6881\", \"[::1]:6882\"]\n");
         assert_eq!(c.dht_entries, vec!["10.0.0.1:6881", "[::1]:6882"]);
+    }
+
+    #[test]
+    fn bt_super_seeding_anonymous_upnp_natpmp_keys() {
+        let c = Config::from_toml(
+            "[bt]\nsuper_seeding = true\nanonymous_mode = true\nupnp = true\nnatpmp = true\n",
+        );
+        assert!(c.bt_super_seeding);
+        assert!(c.bt_anonymous_mode);
+        assert!(c.bt_upnp);
+        assert!(c.bt_natpmp);
+
+        let d = Config::default();
+        assert!(!d.bt_super_seeding);
+        assert!(!d.bt_anonymous_mode);
+        assert!(!d.bt_upnp);
+        assert!(!d.bt_natpmp);
+
+        for k in ["super_seeding", "anonymous_mode", "upnp", "natpmp"] {
+            let err = Config::try_from_toml(&format!("[bt]\n{k} = \"yes\"\n"))
+                .expect_err("非布尔拒绝启动");
+            assert!(err.contains(k), "{err}");
+        }
+
+        let _ = Config::default_template();
     }
 
     #[test]

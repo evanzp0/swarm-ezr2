@@ -1,3 +1,7 @@
+[workspace]
+members = [".", "libtorrent"]
+resolver = "2"
+
 [package]
 name = "ezr"
 version = "0.1.0"
@@ -27,7 +31,7 @@ name = "ezr-mktorrent"
 path = "src/bin/ezr-mktorrent.rs"
 
 [dependencies]
-libtorrent = { path = "crates/libtorrent" }
+libtorrent = { path = "libtorrent" }
 xattr = "1.0"
 ratatui = "0.29"
 crossterm = { version = "0.28", features = ["event-stream"] }
@@ -55,6 +59,8 @@ httparse = "1"
 arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
 bytes = "1"
 
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+webrtc = "0.14"
 
 [profile.release]
 strip = true
@@ -75,6 +81,5 @@ cargo = { level = "warn", priority = -1 }
 
 [dev-dependencies]
 proptest = "1"
-tempfile = "3"
 # dns.rs 守卫测试 start_paused（暂停时钟下宽限期精确断言）
 tokio = { version = "1", features = ["test-util"] }

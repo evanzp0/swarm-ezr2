@@ -20,7 +20,7 @@ fn mk_app(tag: &str) -> App {
 use crate::model::config::Config;
 
 fn write_torrent(dir: &std::path::Path, file_name: &str, announce: &str, name: &str) -> String {
-    let pieces = [0u8; 60];
+    let pieces = [0u8; 20];
     let mut buf = Vec::new();
     buf.extend_from_slice(b"d8:announce");
     buf.extend_from_slice(format!("{}:{}", announce.len(), announce).as_bytes());
@@ -29,7 +29,7 @@ fn write_torrent(dir: &std::path::Path, file_name: &str, announce: &str, name: &
     buf.extend_from_slice(b"d6:lengthi7e4:pathl5:b.binee");
     buf.extend_from_slice(b"e4:name");
     buf.extend_from_slice(format!("{}:{}", name.len(), name).as_bytes());
-    buf.extend_from_slice(b"12:piece lengthi4e6:pieces60:");
+    buf.extend_from_slice(b"12:piece lengthi4e6:pieces20:");
     buf.extend_from_slice(&pieces);
     buf.push(b'e');
     buf.push(b'e');
@@ -76,6 +76,32 @@ async fn mut_m057_bt_list_char_n_deselects_all() {
     assert!(
         d.bt_tree.iter().all(|n| !n.selected),
         "'n' 必须清除全部选择"
+    );
+    app.shutdown().await;
+}
+
+#[tokio::test]
+async fn mut_m019_bt_boot_io_fail_reports_failed() {
+    let dir = uniq_tmp_dir("ezr-mut-m019");
+    let path = write_torrent(&dir, "a.torrent", "udp://seed/ann", "tor");
+    let meta = parse_at(&path);
+    let mut app = mk_app("m019");
+    app.open_add_bt_dialog_with(&path, &meta);
+    if let Some(d) = app.dialog.as_mut() {
+        d.dir.value = "/dev/null".into();
+    }
+    app.dlg_confirm_add_bt(false);
+    assert_eq!(app.tasks.len(), 1, "任务应创建");
+    pump(&mut app, 15, |a| {
+        a.tasks
+            .first()
+            .is_some_and(|t| t.state == TaskState::Failed)
+    })
+    .await;
+    assert_eq!(
+        app.tasks[0].state,
+        TaskState::Failed,
+        "BT 引擎启动期 Io 失败必须经 report_fail 送达失败终态"
     );
     app.shutdown().await;
 }

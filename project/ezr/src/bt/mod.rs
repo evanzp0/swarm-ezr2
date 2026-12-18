@@ -1,11 +1,11 @@
-pub mod dht;
 pub mod engine;
-pub mod lsd;
-pub mod metasession;
-pub mod qbt;
-pub use libtorrent::{magnet_uri as magnet, torrent_info as metainfo, tracker};
 
-use crate::model::BtFile;
+#[cfg(test)]
+pub use libtorrent::bencode;
+pub use libtorrent::{
+    dht, holepunch, lsd, magnet, metainfo, metasession, natpmp, peer, peer_id, pieces, superseed,
+    tracker, webrtc, BtError, REQUEST_BLOCK_LEN,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BtTaskCmd {
@@ -14,11 +14,10 @@ pub enum BtTaskCmd {
     StopSeed,
     Disconnect(usize),
     UpdateTrackers(Vec<String>),
-    SeedPeers(Vec<tracker::PeerAddr>),
-    SetSuperSeeding(bool),
+    SeedPeers(Vec<libtorrent::tracker::PeerAddr>),
     Reconfigure {
         concurrency: usize,
-        files: Vec<BtFile>,
+        files: Vec<crate::model::BtFile>,
         proxy_endpoint: Option<crate::model::ProxyEndpoint>,
         max_download_speed: u64,
         max_upload_speed: u64,

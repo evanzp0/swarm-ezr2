@@ -1,0 +1,42 @@
+# QA 套件 · 18-trackers-discovery trackers 窗口发现三行与旗标扩充（期号 03，v1.0 新建）
+
+> 对应规格：`project/features/18-trackers-discovery.feature`（4 场景）+ `features/11-trackers-window.feature`
+> 期号 03 注记 + `features/09-bt-engine.feature` 场景 18 期号 03 修订（旗标 X/H/L）。
+> 需求依据：`project/mission/phase-03.md` FR-03-12/13/14、D132/D133（操作者 20261214 chat
+> 指令①③；qBt trackerlistmodel.cpp tracker panel 源核证）。
+> 行为口径：trackers 窗口列表头部 sticky 三行 `** [DHT] ** / ** [PeX] ** / ** [LSD] **`（qBt
+> 同源字面：灰显 DIM、# 留空、行间无分隔线、组末一条分隔线、参与滚动显示行计数）；状态三态
+> （工作中 GREEN / 停用 DIM2 / 不适用 DIM2+消息 `私有种子`）；Peers/Seeds = 经该来源发现并
+> 成功连接的 leecher 数/种子数（y1/x1 族口径；多源各计 1；停用/无连接 = 0 非 —）；与并发 panel
+> 旗标 X/H/L 计数逐源对账恒等；并发 panel 旗标集扩 {D,d,U,u,O,I,K,?,X,H,L}（qBt 图例序连写）；
+> ezr-demo 同构（三行演示假数据 4/12、2/8、1/3 + 旗标演示 + 帮助 + docs + 守卫测试）。
+> 端到端验证：按键注入 + 画面断言（sticky 行字面/颜色/列位逐格）+ fixture 来源构造
+> （tracker-only/DHT/PeX/LSD/多源）+ 计数对账。
+
+## 环境前置
+
+- 伪终端驱动 + 独立 HOME + 终端 120×44；本地 BT fixture 四件套 + mini_dht_node.py（DHT 来源）
+  + mini_pex_peer.py（PeX 来源）+ mini_lsd_member.py（LSD 来源，同 15-pex-lsd-qa 登记）。
+- 来源构造矩阵：tracker-only 连接（纯 tracker announce 候选）/ DHT 连接（values 注入）/
+  PeX 连接（added 注入）/ LSD 连接（BT-MSG 注入）/ 多源同侯 peer（同一 peer 经多通道报告）。
+- 对账口径：sticky 行字面/列位逐格比对（URL 列 = `** [DHT] **` 等、状态列/Peers/Seeds/消息列
+  值与颜色 DIM/GREEN/DIM2）；计数 = 并发 panel 旗标逐源计数（同一采样帧）。
+
+## 用例
+
+| 用例 | 场景 | 操作 | 通过判据 |
+|---|---|---|---|
+| QA-DW-01 | 18-trackers-discovery-01 | 3 条 tracker 任务按 t 开窗；↑↓ 滚动视口观察三行移动；12 条 tracker 任务开窗观察滚动条计数 | 三行字面/顺序固定（DHT→PeX→LSD）、灰显 DIM、# 留空、真实 tracker 序号仍 1 起；三行间无分隔线、组末与首条 tracker 行之间一条 ─；三行随列表滚动（滚动单位含三行与组末分隔线）；窗口其余形态（94×22/列结构/URL 44 列换行/滚动条/鼠标/关闭通道）与既有判据一致 |
+| QA-DW-02 | 18-trackers-discovery-02 | 五组开关×私有矩阵各开窗读三行状态/消息/计数：①三开全 true private=0；②仅 use_dht=true；③全 false；④任意组合 private=1；⑤三开全 false 任务未运行 | ①三行全 `工作中`（GREEN）+ 消息空 + 实时计数；②[DHT] 工作中、[PeX]/[LSD] `停用`（DIM2）计数 0；③三行全停用计数 0；④三行全 `不适用`（DIM2）+ 消息 `私有种子` + 计数 0；⑤状态随 config（进程级）不变、计数 0 |
+| QA-DW-03 | 18-trackers-discovery-03 | 四组来源构造各开窗：tracker-only ×1 / DHT ×2（1 seed 1 leech）/ PeX ×1 + DHT ×1 同 peer / LSD ×1；每臂同帧读三行计数与并发 panel 旗标 | [DHT] 行 Peers/Seeds = DHT 来源 leecher/种子连接数（isConnecting 跳过、isSeed 分流）；[PeX]/[LSD] 同构；多源同侯 peer 在所属来源行各计 1（tracker-only 不计入三行）；三行计数与旗标 X/H/L 逐源对账恒等；连接建立/断开计数实时刷新（无 — 占位） |
+| QA-DW-04 | 18-trackers-discovery-04 | ezr-demo：打开 trackers 弹窗读三行/假数据/分隔线；并发 panel 读演示旗标；帮助读两组条目；docs 与守卫测试核对 | demo 三行同构（灰显/# 留空/行间无分隔线/组末一条分隔线）+ 假数据全 `工作中` + 计数 4/12、2/8、1/3；demo 并发 panel 演示旗标含 X/H/L 连写形态（≥1 条 `DH` 或 `XH`）；帮助【并发连接】8 条目 + 【trackers 弹窗（T）】含 sticky 条目；《设计规范》三章节同步；demo 守卫单测（三行断言 + 旗标断言）全绿 |
+
+## 通过准则
+
+- 全部用例结果记 P/F/S；S 内嵌环境判据（沙箱多播不可用时 LSD 来源构造臂记 S 附探测证据）。
+- 对账口径：sticky 行为显示面逐格断言（字面/颜色/列位/分隔线）；计数对账取同一采样帧
+  （trackers 窗口与并发 panel 同 tick 快照）；±1 tick 刷新差属正常。
+- 联合回归：QA-DW-02/03 与 QA-DH-01/07（[DHT] 行状态联动）、QA-PL-04/05（[LSD]/[PeX] 行）、
+  QA-BE-18（旗标判定表 X/H/L 行）、QA-TW-02/03（窗口形态既有判据含 sticky 行后整体回归）。
+- ezr-demo 回归基线：demo 守卫 cargo test 全绿 + verify_trackers_popup.py 既有判据不回归
+  （sticky 行为新增断言随 QA 轮补入）。

@@ -1,12 +1,15 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use crossterm::event::KeyCode;
-use libtorrent::info_hash::hex_lower;
 use proptest::prelude::*;
 use ratatui::prelude::Rect;
 use reqwest::header::{HeaderMap, HeaderValue, CONTENT_RANGE};
 
 use crate::app::DialogKind;
+use crate::bt::bencode::{decode, decode_all, encode, BValue};
+use crate::bt::peer_id::session_peer_id;
+use crate::bt::pieces::PieceMap;
+use crate::bt::tracker::{bin_string, hex_lower, id20};
 use crate::engine::{
     cookie_header_value, parse_content_range, parse_retry_after_header, HostsFile,
 };
@@ -1815,6 +1818,28 @@ proptest! {
     }
 }
 
+fn arb_bvalue(depth: u32) -> proptest::strategy::BoxedStrategy<BValue> {
+    let leaf = prop_oneof![
+        any::<i64>().prop_map(BValue::Int),
+        prop::collection::vec(any::<u8>(), 0..48).prop_map(BValue::Bytes),
+    ];
+    if depth == 0 {
+        leaf.boxed()
+    } else {
+        prop_oneof![
+            leaf,
+            prop::collection::vec(arb_bvalue(depth - 1), 0..6).prop_map(BValue::List),
+            prop::collection::btree_map(
+                prop::collection::vec(any::<u8>(), 0..24),
+                arb_bvalue(depth - 1),
+                0..6
+            )
+            .prop_map(BValue::Dict),
+        ]
+        .boxed()
+    }
+}
+
 fn arb_btfile() -> impl Strategy<Value = BtFile> {
     (any::<usize>(), 0u64..1024, any::<bool>())
         .prop_map(|(n, size, selected)| BtFile {
@@ -1825,50 +1850,140 @@ fn arb_btfile() -> impl Strategy<Value = BtFile> {
         .no_shrink()
 }
 
-fn arb_entry(depth: u32) -> proptest::strategy::BoxedStrategy<libtorrent::bencode::Entry> {
-    use libtorrent::bencode::Entry;
-    use proptest::prelude::*;
-    if depth == 0 {
-        return prop_oneof![
-            any::<i64>().prop_map(Entry::Int),
-            prop::collection::vec(any::<u8>(), 0..48).prop_map(Entry::Str),
-        ]
-        .boxed();
-    }
-    prop_oneof![
-        any::<i64>().prop_map(Entry::Int),
-        prop::collection::vec(any::<u8>(), 0..48).prop_map(Entry::Str),
-        prop::collection::vec(arb_entry(depth - 1), 0..6).prop_map(Entry::List),
-        prop::collection::vec(
-            (
-                prop::collection::vec(any::<u8>(), 1..12),
-                arb_entry(depth - 1)
-            ),
-            0..6,
-        )
-        .prop_map(|pairs| Entry::Dict(pairs.into_iter().map(|(k, v)| (k, v)).collect())),
-    ]
-    .boxed()
-}
-
 proptest! {
     #[test]
-    fn prop_bencode_round_trip(v in arb_entry(3)) {
-        let bytes = libtorrent::bencode::encode(&v);
-        let decoded = libtorrent::bencode::decode(&bytes)
+    fn prop_bencode_round_trip(v in arb_bvalue(3)) {
+        let bytes = encode(&v);
+        let decoded = decode_all(&bytes)
             .unwrap_or_else(|e| panic!("规范编码必须可解析: {e}"));
         prop_assert_eq!(&decoded, &v, "编码→解析恒等");
-        let re = libtorrent::bencode::encode(&decoded);
+        let re = encode(&decoded);
         prop_assert_eq!(re, bytes, "编码确定性（同值再编码逐字节同形）");
     }
 
     #[test]
-    fn prop_bencode_rejects_trailing_garbage(v in arb_entry(2)) {
-        let mut bytes = libtorrent::bencode::encode(&v);
-        bytes.push(b'x');
-        prop_assert!(libtorrent::bencode::decode(&bytes).is_err(), "尾部多余字节必须拒绝");
+    fn prop_bencode_decode_contract(v in arb_bvalue(2)) {
+        let bytes = encode(&v);
+        let (decoded, consumed) =
+            decode(&bytes).unwrap_or_else(|e| panic!("规范编码必须可解析: {e}"));
+        prop_assert_eq!(consumed, bytes.len(), "decode 恰好消费整段编码");
+        prop_assert_eq!(decoded, v);
+        let mut tail = bytes.clone();
+        tail.push(b'x');
+        prop_assert!(decode_all(&tail).is_err(), "尾部多余字节必须拒绝");
     }
 
+    #[test]
+    fn prop_piece_map_conservation(
+        (files, piece_length) in (prop::collection::vec(arb_btfile(), 0..6), 1u32..4096u32)
+    ) {
+        let pm = PieceMap::new(&files, piece_length);
+        let pl = u64::from(piece_length).max(1);
+        let selected_sum: u64 =
+            files.iter().filter(|f| f.selected).map(|f| f.size).sum();
+        prop_assert_eq!(pm.selected_total(), selected_sum, "选中字节守恒");
+        let total_all: u64 = files.iter().map(|f| f.size).sum();
+        let covered = pm.covered_pieces();
+        for w in covered.windows(2) {
+            prop_assert!(w[0] < w[1], "覆盖集升序唯一: {} vs {}", w[0], w[1]);
+        }
+        let num = pm.num_pieces();
+        if total_all == 0 {
+            prop_assert!(
+                covered.is_empty(),
+                "全空映射无覆盖 piece"
+            );
+        } else {
+            prop_assert_eq!(
+                u64::from(num),
+                total_all.div_ceil(pl),
+                "piece 数 = total_all/pl 向上取整"
+            );
+            for p in 0..num {
+                let len = pm.piece_len(p);
+                prop_assert!(
+                    (1..=pl).contains(&len),
+                    "片长在 1..=pl: piece={} len={} pl={}",
+                    p,
+                    len,
+                    pl
+                );
+            }
+            let mut planned: u64 = 0;
+            for &p in covered {
+                let plan = pm.write_plan(p);
+                for w in plan.windows(2) {
+                    prop_assert!(w[0].0 < w[1].0, "计划内文件下标严格递增");
+                }
+                let mut prev_hi: u64 = 0;
+                for e in &plan {
+                    let f = &files[e.0];
+                    prop_assert!(
+                        f.selected && f.size > 0,
+                        "计划只落选中非空文件: idx={}", e.0
+                    );
+                    prop_assert!(
+                        e.1 + e.3 <= f.size,
+                        "文件内偏移+长度不越界: idx={} off={} len={}", e.0, e.1, e.3
+                    );
+                    prop_assert!(
+                        e.2 >= prev_hi,
+                        "piece 内计划区间不重叠: off={} prev_hi={}", e.2, prev_hi
+                    );
+                    prev_hi = e.2 + e.3;
+                    prop_assert!(
+                        prev_hi <= pl,
+                        "piece 内计划不越片界: end={} pl={}", prev_hi, pl
+                    );
+                }
+                planned += plan.iter().map(|e| e.3).sum::<u64>();
+            }
+            prop_assert_eq!(
+                planned,
+                pm.selected_total(),
+                "全部覆盖 piece 的写盘计划字节守恒选中总量"
+            );
+        }
+        let mut file_off: u64 = 0;
+        for (i, f) in files.iter().enumerate() {
+            let (first, last) = pm.pieces_of_file(i);
+            if f.size == 0 {
+                prop_assert_eq!(
+                    (first, last),
+                    (0, 0),
+                    "空文件 piece 区间为零: idx={}",
+                    i
+                );
+            } else {
+                prop_assert_eq!(
+                    u64::from(first),
+                    file_off / pl,
+                    "首 piece = 文件偏移/piece_len: idx={}",
+                    i
+                );
+                prop_assert_eq!(
+                    u64::from(last),
+                    (file_off + f.size - 1) / pl,
+                    "末 piece = 文件末字节/piece_len: idx={}",
+                    i
+                );
+                if f.selected {
+                    for &p in covered {
+                        let in_range = p >= first && p <= last;
+                        let has_i = pm.write_plan(p).iter().any(|e| e.0 == i);
+                        prop_assert_eq!(
+                            in_range,
+                            has_i,
+                            "pieces_of_file 区间与写盘计划交叉一致: idx={} piece={}",
+                            i,
+                            p
+                        );
+                    }
+                }
+            }
+            file_off += f.size;
+        }
+    }
 }
 
 proptest! {
@@ -2071,18 +2186,38 @@ proptest! {
     }
 
     #[test]
+    fn prop_bin_string_latin1_round_trip(bytes in prop::collection::vec(any::<u8>(), 0..64)) {
+        let s = bin_string(&bytes);
+        let back: Vec<u8> = s.chars().map(|c| u32::from(c) as u8).collect();
+        prop_assert_eq!(back, bytes, "latin-1 字节↔char 双射往返");
+    }
+
+    #[test]
+    fn prop_id20_both_line_forms(bytes in prop::collection::vec(any::<u8>(), 20..=20)) {
+        let pid: [u8; 20] = bytes.try_into().unwrap_or([0u8; 20]);
+        let as_bin = bin_string(&pid);
+        prop_assert_eq!(id20(&as_bin), Some(pid), "20 字符 latin-1 二进制串形态");
+        let as_hex = hex_lower(&pid);
+        prop_assert_eq!(id20(&as_hex), Some(pid), "40 字符小写 hex 形态");
+        prop_assert_eq!(id20(&as_hex[..38]), None, "38 字符拒绝");
+        let mut bad = as_hex.clone();
+        bad.replace_range(0..1, "g");
+        prop_assert_eq!(id20(&bad), None, "非 hex 40 字符拒绝");
+    }
+
+    #[test]
     fn prop_peer_id_shape_and_session_stability(_unit in Just(())) {
-        let a = libtorrent::peer_id::session_peer_id();
-        let b = libtorrent::peer_id::session_peer_id();
+        let a = session_peer_id();
+        let b = session_peer_id();
         prop_assert_eq!(a, b, "会话 peer_id 进程内恒定（OnceLock 单例）");
-        prop_assert!(a[..8] == *b"-LT2130-", "前缀口径 = libtorrent 2.1.3 指纹");
+        prop_assert!(a[..8] == *b"-EZ2000-", "前缀口径");
         for c in &a[8..] {
             prop_assert!(c.is_ascii_alphanumeric(), "随机段字符集字母数字: {}", c);
         }
         prop_assert_eq!(
-            libtorrent::info_hash::InfoHash::from_hex(&hex_lower(&a)),
-            Some(libtorrent::info_hash::InfoHash(a)),
-            "会话 id 可经 hex 形态解析还原"
+            id20(&bin_string(&a)),
+            Some(a),
+            "会话 id 可经 latin-1 形态解析还原"
         );
     }
 
@@ -2215,6 +2350,53 @@ proptest! {
         }
     }
 
+    #[test]
+    fn prop_conn_flags_domain_invariants(
+        conn_id in 0usize..8usize,
+        covered in proptest::collection::vec(0u32..8u32, 0..6),
+        done_v in proptest::collection::vec(0u32..8u32, 0..6),
+        peer_choking in proptest::bool::ANY,
+        am_choking in proptest::bool::ANY,
+        peer_interested in proptest::bool::ANY,
+        has_v in proptest::collection::vec(0u32..8u32, 0..6),
+        inbound in proptest::bool::ANY,
+        optimistic in proptest::option::of(0usize..8usize),
+    ) {
+        use std::collections::HashSet;
+        const ORDER: [char; 8] = ['D', 'd', 'U', 'u', 'O', 'I', 'K', '?'];
+        let done: HashSet<u32> = done_v.iter().copied().collect();
+        let out = crate::bt::engine::flags_case(
+            conn_id, &covered, &done, peer_choking, am_choking, peer_interested, &has_v,
+            inbound, optimistic,
+        );
+        let chars: Vec<char> = out.chars().collect();
+        prop_assert!(chars.iter().all(|c| ORDER.contains(c)) || out == "-",
+            "字符域 ⊆ 判定表字符集或空回退: out={}", out);
+        if out == "-" {
+            prop_assert_eq!(chars.len(), 1, "空回退恰为单字符 -");
+        } else {
+            let mut seen = Vec::new();
+            for c in &chars {
+                prop_assert!(!seen.contains(c), "旗标不重复: out={}", out);
+                seen.push(*c);
+            }
+            let idxs: Vec<usize> = chars.iter().map(|c| ORDER.iter().position(|o| o == c).unwrap()).collect();
+            prop_assert!(
+                idxs.windows(2).all(|w| w[0] < w[1]),
+                "旗标按 D/d,U/u,O,I,K,? 规范序严格递增（互斥臂唯一）: out={}",
+                out
+            );
+        }
+        let we_want = covered.iter().any(|&p| !done.contains(&p) && has_v.contains(&p));
+        prop_assert_eq!(chars.contains(&'D'), we_want && !peer_choking, "D 臂语义: out={}", out);
+        prop_assert_eq!(chars.contains(&'d'), we_want && peer_choking, "d 臂语义: out={}", out);
+        prop_assert_eq!(chars.contains(&'U'), peer_interested && !am_choking, "U 臂语义: out={}", out);
+        prop_assert_eq!(chars.contains(&'u'), peer_interested && am_choking, "u 臂语义: out={}", out);
+        prop_assert_eq!(chars.contains(&'K'), !we_want && !peer_choking, "K 臂语义: out={}", out);
+        prop_assert_eq!(chars.contains(&'?'), !am_choking && !peer_interested, "? 臂语义: out={}", out);
+        prop_assert_eq!(chars.contains(&'O'), optimistic == Some(conn_id), "O 臂语义: out={}", out);
+        prop_assert_eq!(chars.contains(&'I'), inbound, "I 臂语义: out={}", out);
+    }
 }
 
 proptest! {
@@ -2632,7 +2814,143 @@ proptest! {
     }
 }
 
-proptest! {}
+proptest! {
+    #[test]
+    fn prop_bt_progress_map_piece_overlap_conservation(
+        files in prop::collection::vec(arb_btfile(), 0..6),
+        pl in 1u32..=4096u32,
+        done_raw in prop::collection::vec(0u32..96u32, 0..48),
+    ) {
+        let total: u64 = files.iter().map(|f| f.size).sum();
+        let piece_span = u64::from(pl).max(1);
+        let max_piece = total.div_ceil(piece_span) as u32;
+        let done: Vec<u32> = done_raw.into_iter().filter(|&p| p < max_piece).collect();
+
+        let mut dlg = crate::app::Dialog::blank();
+        dlg.task_id = Some(7);
+        dlg.bt_prog_files = files.clone();
+        let mut t = crate::model::sample_task();
+        t.id = 7;
+        t.bt = Some(crate::model::BtTaskData {
+            piece_length: pl,
+            ..Default::default()
+        });
+        t.done_blocks = done.clone();
+
+        let map = dlg.bt_progress_map(std::slice::from_ref(&t));
+        prop_assert_eq!(map.len(), files.len(), "每快照文件恰一表项");
+
+        let sel_ranges: Vec<(u64, u64)> = files
+            .iter()
+            .scan(0u64, |off, f| {
+                let r = (*off, *off + f.size);
+                *off = r.1;
+                Some(if f.selected && f.size > 0 { Some(r) } else { None })
+            })
+            .flatten()
+            .collect();
+
+        for (f, (path, v)) in files.iter().zip(map.iter()) {
+            prop_assert_eq!(path, &f.path, "表键 = 快照路径");
+            prop_assert!(v <= &f.size, "文件行值不超过自身 size");
+            if !(f.selected && f.size > 0) {
+                prop_assert_eq!(v, &0u64, "未选/零长恒 0（D109④）");
+            }
+        }
+
+        let per_file_sum: u64 = map.iter().map(|(_, v)| *v).sum();
+        let mut done_u = done.clone();
+        done_u.sort_unstable();
+        done_u.dedup();
+        let per_piece_sum: u64 = done_u
+            .iter()
+            .map(|&p| {
+                let ps = u64::from(p) * piece_span;
+                let pe = ps + piece_span;
+                sel_ranges
+                    .iter()
+                    .map(|&(s, e)| pe.min(e).saturating_sub(ps.max(s)))
+                    .sum::<u64>()
+            })
+            .sum();
+        prop_assert_eq!(
+            per_file_sum, per_piece_sum,
+            "Σ 文件行 = Σ piece 与选中并集交集（几何守恒）"
+        );
+
+        let sel_total: u64 = files.iter().filter(|f| f.selected).map(|f| f.size).sum();
+        prop_assert!(per_file_sum <= sel_total, "不得超过选中总字节");
+    }
+
+    #[test]
+    fn prop_bt_progress_map_done_order_and_dup_invariant(
+        files in prop::collection::vec(arb_btfile(), 0..5),
+        pl in 1u32..=4096u32,
+        done in prop::collection::vec(0u32..64u32, 0..32),
+    ) {
+        let mut dlg = crate::app::Dialog::blank();
+        dlg.task_id = Some(9);
+        dlg.bt_prog_files = files.clone();
+        let mut t = crate::model::sample_task();
+        t.id = 9;
+        t.bt = Some(crate::model::BtTaskData {
+            piece_length: pl,
+            ..Default::default()
+        });
+
+        t.done_blocks = done.clone();
+        let map_a = dlg.bt_progress_map(std::slice::from_ref(&t));
+        t.done_blocks = done.iter().rev().copied().collect();
+        let map_b = dlg.bt_progress_map(std::slice::from_ref(&t));
+        prop_assert_eq!(&map_a, &map_b, "done 乱序不变（函数内 sort+dedup）");
+        let mut dup = done.clone();
+        dup.extend_from_slice(&done);
+        t.done_blocks = dup;
+        let map_c = dlg.bt_progress_map(std::slice::from_ref(&t));
+        prop_assert_eq!(&map_a, &map_c, "done 重复项不变");
+    }
+
+    #[test]
+    fn prop_bt_dir_selected_size_prefix_filter_and_monotone(
+        entries in prop::collection::vec(
+            (0usize..3usize, 0usize..3usize, 0u64..1024, any::<bool>())
+                .prop_map(|(d, f, size, selected)| BtFile {
+                    path: format!("d{d}/sub{d}/f{f}"),
+                    size,
+                    selected,
+                })
+                .no_shrink(),
+            1..8,
+        ),
+        dir_idx in 0usize..3usize,
+    ) {
+        let mut dlg = crate::app::Dialog::blank();
+        dlg.bt_prog_files = entries.clone();
+        let dir = format!("d{dir_idx}");
+        let prefix = format!("{dir}/");
+        let expected: u64 = entries
+            .iter()
+            .filter(|f| f.selected && f.path.starts_with(&prefix))
+            .map(|f| f.size)
+            .sum();
+        prop_assert_eq!(
+            dlg.bt_dir_selected_size(&dir),
+            expected,
+            "目录分母 = 子树选中文件 size 合计（D109⑤）"
+        );
+        let child = format!("{dir}/sub{dir_idx}");
+        prop_assert!(
+            dlg.bt_dir_selected_size(&child) <= dlg.bt_dir_selected_size(&dir),
+            "子树分母不超过父树"
+        );
+        prop_assert_eq!(
+            dlg.bt_dir_selected_size(&format!("{dir}/nofile")),
+            0,
+            "空子树分母 0（渲染层空分母臂）"
+        );
+        prop_assert_eq!(dlg.bt_dir_selected_size("f0"), 0, "文件路径非目录前缀 → 0");
+    }
+}
 
 proptest! {
     #[test]

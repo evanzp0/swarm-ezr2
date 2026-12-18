@@ -575,7 +575,6 @@ mod bt_route_tests {
             }],
             upload_paused: false,
             sequential: false,
-            super_seeding: false,
             magnet: None,
             btih_hex: None,
             info_bytes_b64: None,
@@ -616,13 +615,21 @@ mod bt_route_tests {
         let mut app = make_app("grant-magnet-seed");
         let (spy_tx, mut spy_rx) = mpsc::channel::<Cmd>(8);
         app.engine = EngineHandle::from_sender(spy_tx);
-        use libtorrent::bencode::Entry;
-        let mut info = Entry::Dict(Vec::new());
-        info.insert("length", Entry::Int(96));
-        info.insert("name", Entry::Str(b"mag-seed.bin".to_vec()));
-        info.insert("piece length", Entry::Int(16384));
-        info.insert("pieces", Entry::Str(vec![0u8; 20]));
-        let info_bytes = libtorrent::bencode::encode(&info);
+        let mut info = std::collections::BTreeMap::new();
+        info.insert(b"length".to_vec(), crate::bt::bencode::BValue::Int(96));
+        info.insert(
+            b"name".to_vec(),
+            crate::bt::bencode::BValue::Bytes(b"mag-seed.bin".to_vec()),
+        );
+        info.insert(
+            b"piece length".to_vec(),
+            crate::bt::bencode::BValue::Int(16384),
+        );
+        info.insert(
+            b"pieces".to_vec(),
+            crate::bt::bencode::BValue::Bytes(vec![0u8; 20]),
+        );
+        let info_bytes = crate::bt::bencode::encode(&crate::bt::bencode::BValue::Dict(info));
         use base64::Engine as _;
         let source = "magnet:?xt=urn:btih:0000000000000000000000000000000000000000".to_string();
         let mut t = bt_task(7, &source);

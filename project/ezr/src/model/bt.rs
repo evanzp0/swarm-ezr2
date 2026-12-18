@@ -1,12 +1,8 @@
 use base64::Engine as _;
+pub use libtorrent::model::{
+    covered_pieces_of, udp_host_port, BtFile, PeerTransport, PeerTransports, TrackerUrl,
+};
 use serde::{Deserialize, Serialize};
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BtFile {
-    pub path: String,
-    pub size: u64,
-    pub selected: bool,
-}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct BtTaskData {
@@ -18,8 +14,6 @@ pub struct BtTaskData {
     pub upload_paused: bool,
     #[serde(default)]
     pub sequential: bool,
-    #[serde(default)]
-    pub super_seeding: bool,
     #[serde(default)]
     pub magnet: Option<String>,
     #[serde(default)]
@@ -69,24 +63,6 @@ pub fn delete_deselected_files(save_dir: &str, old: &[BtFile], new: &[BtFile]) -
         let _ = std::fs::remove_dir(&d);
     }
     deleted
-}
-
-#[must_use]
-pub fn covered_pieces_of(files: &[BtFile], piece_length: u32) -> Vec<u32> {
-    let pl = u64::from(piece_length).max(1);
-    let mut acc = 0u64;
-    let mut set = std::collections::BTreeSet::new();
-    for f in files {
-        if f.selected && f.size > 0 {
-            let first = acc / pl;
-            let last = (acc + f.size - 1) / pl;
-            for p in first..=last {
-                set.insert(p as u32);
-            }
-        }
-        acc += f.size;
-    }
-    set.into_iter().collect()
 }
 
 impl BtTaskData {
@@ -232,119 +208,6 @@ impl BtSidecar {
 
     pub fn remove(path: &str) -> std::io::Result<()> {
         super::remove_missing_ok(path)
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum TrackerUrl {
-    Http(String),
-    Ws(String),
-    Udp(String),
-}
-
-impl TrackerUrl {
-    #[must_use]
-    pub fn parse(s: &str) -> Option<TrackerUrl> {
-        let lower = s.to_ascii_lowercase();
-        let rest = lower
-            .strip_prefix("https://")
-            .or_else(|| lower.strip_prefix("http://"))
-            .or_else(|| lower.strip_prefix("wss://"))
-            .or_else(|| lower.strip_prefix("ws://"))
-            .or_else(|| lower.strip_prefix("udp://"))?;
-        if rest.is_empty() {
-            return None;
-        }
-        if lower.starts_with("udp://") {
-            udp_host_port(s)?;
-            Some(TrackerUrl::Udp(s.to_string()))
-        } else if lower.starts_with("ws://") || lower.starts_with("wss://") {
-            Some(TrackerUrl::Ws(s.to_string()))
-        } else {
-            Some(TrackerUrl::Http(s.to_string()))
-        }
-    }
-}
-
-#[must_use]
-pub fn udp_host_port(url: &str) -> Option<(String, u16)> {
-    const SCHEME: &str = "udp://";
-    if !url
-        .get(..SCHEME.len())
-        .is_some_and(|head| head.eq_ignore_ascii_case(SCHEME))
-    {
-        return None;
-    }
-    let authority = url[SCHEME.len()..].split(['/', '?']).next()?;
-    if authority.is_empty() {
-        return None;
-    }
-    let (host, port_str) = if let Some(bracketed) = authority.strip_prefix('[') {
-        let close = bracketed.find(']')?;
-        let after = &bracketed[close + 1..];
-        (&bracketed[..close], after.strip_prefix(':')?)
-    } else {
-        let colon = authority.rfind(':')?;
-        (&authority[..colon], &authority[colon + 1..])
-    };
-    if host.is_empty() {
-        return None;
-    }
-    let port: u16 = port_str.parse().ok()?;
-    if port == 0 {
-        return None;
-    }
-    Some((host.to_string(), port))
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum PeerTransport {
-    Tcp,
-    WebRtc,
-}
-
-impl PeerTransport {
-    #[must_use]
-    pub fn parse(s: &str) -> Option<PeerTransport> {
-        let lower = s.trim().to_ascii_lowercase();
-        match lower.as_str() {
-            "tcp" => Some(PeerTransport::Tcp),
-            "webrtc" => Some(PeerTransport::WebRtc),
-            _ => None,
-        }
-    }
-
-    #[must_use]
-    pub fn label(self) -> &'static str {
-        match self {
-            PeerTransport::Tcp => "TCP",
-            PeerTransport::WebRtc => "WebRTC",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PeerTransports {
-    pub tcp: bool,
-    pub webrtc: bool,
-}
-
-impl Default for PeerTransports {
-    fn default() -> Self {
-        Self {
-            tcp: true,
-            webrtc: true,
-        }
-    }
-}
-
-impl PeerTransports {
-    #[must_use]
-    pub fn allows(self, t: PeerTransport) -> bool {
-        match t {
-            PeerTransport::Tcp => self.tcp,
-            PeerTransport::WebRtc => self.webrtc,
-        }
     }
 }
 
@@ -502,7 +365,6 @@ mod tests {
             files,
             upload_paused: false,
             sequential: false,
-            super_seeding: false,
             magnet: None,
             btih_hex: None,
             info_bytes_b64: None,

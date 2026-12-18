@@ -1,0 +1,41 @@
+#![allow(missing_docs)]
+#![allow(clippy::multiple_crate_versions)]
+#![allow(clippy::pedantic)]
+#![allow(clippy::nursery)]
+#![allow(
+    clippy::cognitive_complexity,
+    clippy::too_many_lines,
+    clippy::too_many_arguments
+)]
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap
+)]
+
+pub mod bencode;
+pub mod dht;
+pub mod error;
+pub mod holepunch;
+pub mod lsd;
+pub mod magnet;
+pub mod merkle;
+pub mod metainfo;
+pub mod metasession;
+pub mod model;
+pub mod natpmp;
+pub mod peer;
+pub mod peer_id;
+pub mod pieces;
+pub mod proxy;
+pub mod superseed;
+pub mod tracker;
+pub mod tunables;
+pub mod upnp;
+pub mod webrtc;
+
+pub use error::BtError;
+pub use tunables::BtTunables;
+
+pub const REQUEST_BLOCK_LEN: u32 = 16 * 1024;

@@ -67,7 +67,6 @@ impl App {
         let spec = MetaSessionSpec {
             btih: link.btih,
             trackers: trs,
-            seed_peers: Vec::new(),
             listen_port: self.engine.listen_port(),
             tun,
         };

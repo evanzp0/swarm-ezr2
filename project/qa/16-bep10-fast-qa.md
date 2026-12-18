@@ -1,0 +1,43 @@
+# QA 套件 · 16-bep10-fast BEP 10 完整扩展框架与 Fast Extension（期号 03，v1.0 新建 / v1.1 注记同步）
+
+> 对应规格：`project/features/16-bep10-fast.feature`（5 场景）。
+> 需求依据：`project/mission/phase-03.md` FR-03-09/10、D129/D130（BEP 10/6 原文核证；
+> FR-02-18 最小子集升级承接；v1.1 二轮裁决 D130④ 改按 qBt/lt 源码核证——v1.2 补证（源码测试级）：lt RC_1_2 test_fast_extension.cpp reject_fast/reject_suggest REJECT 交换后连接存活 + request_dropped_alert 信息性语义；cpp 行级锚点配额受限未采得，宽容裁定（忽略 + 警告）维持，判据面不变。
+> 行为口径：extended handshake（ext id 0）补全 m={ut_metadata,ut_pex}/p（listen_port）/v=`ezr 2.0`/
+> reqq=5/metadata_size（yourip/e 裁剪不上报）；per-peer m 映射、未知扩展名忽略、重复握手增量
+> 更新（id 置 0 停用）、未注册/未声明 ext 消息忽略不断连；Fast Extension：reserved[7]&0x04 双端
+> 协商、五消息（Suggest 0x0D/Have All 0x0E/Have None 0x0F/Reject 0x10/Allowed Fast 0x11）编解码、
+> choke→逐 reject 在飞（allowed fast 除外）、request 必应答（piece 或 reject）、未请求 piece 断连、
+> reject 未请求忽略+警告（宽容裁定维持，v1.1 待补证登记）、allowed fast k=10（BEP 6 算法仅 IPv4）、Have All/None 仅恰全有/恰全无、
+> 非 fast 对端向下兼容。
+> 端到端验证：fixture 可编程对端消息序列注入 + wire 层逐帧对账 + 并发 panel/下载推进可观察面。
+
+## 环境前置
+
+- 伪终端驱动 + 独立 HOME + 终端 120×44；本地 BT fixture 四件套（同 09-bt-engine-qa）。
+- **新 fixture：mini_ext_peer.py**（端口 17909）——可编程 BT 对端：reserved 8 字节逐位可控
+  （byte5&0x10 扩展位 / byte7&0x04 fast 位）、extended handshake m 字典可配（含未知扩展名）、
+  消息序列脚本化（ut_metadata request/data/reject、ut_pex、fast 五消息、choke/unchoke/request/
+  piece/cancel 任意编排）、逐帧记录收发。
+- 对账口径：wire 层逐帧（消息 id/载荷字段字节级）+ 行为面（连接保持/断开/调度推进/旗标）。
+
+## 用例
+
+| 用例 | 场景 | 操作 | 通过判据 |
+|---|---|---|---|
+| QA-EF-01 | 16-bep10-fast-01 | fixture 与本端握手（双方扩展位）读取本端 extended handshake 载荷；对端 m 含未知扩展名 ut_foo；对端二次握手（新增扩展 + ut_pex id 置 0） | 载荷逐字段对账：m={ut_metadata:1, ut_pex:2}（use_pex=true 时）+ p=listen_port 实际值 + v=`ezr 2.0` + reqq=5 + metadata_size（有元数据时）；无 yourip/e 字段；未知扩展名忽略（连接与映射不受影响）；二次握手增量更新（新 id 生效、置 0 后本端不再发该消息） |
+| QA-EF-02 | 16-bep10-fast-02 | fixture 发送 ext id=99 / 对端 m 自报 ut_foo id / ext id=0 二次握手含未知字段 | 三臂均忽略消息、连接保持、无回包、既有映射与下载推进不受影响 |
+| QA-EF-03 | 16-bep10-fast-03 | 三组 reserved 矩阵（双置位/仅本端/仅对端）握手；双置位组五消息编解码 round-trip 对账（fixture 发五消息各一帧，读本端响应面） | 双置位：fast 启用，五消息收发编解码逐字节对账（Suggest/Have All/Have None/Reject/Allowed Fast）；仅本端：零 fast 消息发送、普通语义不变；仅对端：对端 fast 消息按未知消息忽略、本端按普通 peer wire 交互 |
+| QA-EF-04 | 16-bep10-fast-04 | 双 fast 对端下载中：①本端发 choke 后 fixture 观察在飞 request 的响应；②对端 choke 后本端立即 request；③cancel 竞态（cancel 后对端回 piece）；④fixture 发未请求 piece；⑤fixture reject 未发出的 request | ①在飞 3 个 request 逐个收 Reject（allowed fast piece 除外）；②本端最终收 piece 或 reject 其一（无悬挂）；③piece 照常入账或丢弃、不判违规不断连；④连接断开（并发 panel 移除、候选按退避重拨）；⑤忽略 + 警告、连接不断（宽容裁定维持——v1.1 二轮裁决 qBt/lt 源码级补证 pending 登记可回退，phase-03.md D130④） |
+| QA-EF-05 | 16-bep10-fast-05 | 双 fast 对端（piece 数 40）：读本端发出的 Allowed Fast 集并按 BEP 6 算法复算对账；IPv6 对端臂；seeder（恰全有）/零进度（恰全无）/中间进度三种首态消息 | Allowed Fast ≤10 条且与算法复算集一致（k=10、x=0xFFFFFF00&ip 拼接 infohash SHA-1 迭代取模去重）；IPv6 对端零 Allowed Fast（其余 fast 消息不受影响）；seeder → Have All（调度立即可请求）、零进度 → Have None（不调度）、中间进度 → bitfield；被 choke 时 allowed fast piece request 不被 reject |
+
+## 通过准则
+
+- 全部用例结果记 P/F/S；S 内嵌环境判据。
+- 对账口径：wire 层逐帧字节级（消息 id + 载荷字段）+ 行为面（连接保持/断开、调度推进、
+  下载完成、并发 panel 状态）；allowed fast 集以算法复算为锚（不逐位肉眼比对）。
+- 联合回归：QA-EF-01 与 QA-PL-01（ut_pex 注册面）、QA-MG-03（ut_metadata 拉取侧）、
+  QA-AB/QA-BE 既有扩展握手用例交叉——m 字典新增 ut_pex 不破坏 ut_metadata 既有臂。
+- 向下兼容回归：非 fast fixture（byte7&0x04 不置）跑既有 QA-BE-06 下载用例全绿（fast 引入
+  不改变普通对端语义）。
+- mini_ext_peer.py 行为规格以本套件环境前置为准；端口 17909 与既有夹具段不冲突。

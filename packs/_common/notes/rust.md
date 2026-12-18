@@ -300,3 +300,11 @@ group_imports = "StdExternalCrate"
 - **词法级源码变换工具（注释剥离/自动重写）三纪律**：①**跨行状态机**——Rust 普通串可跨物理行、原始串 `r#*"…"#*` 与字节/C 串前缀（br/cr/b/c/r）需按最长前缀匹配、char 与生命周期 `'a` 需按「后继是否闭引号」区分，任何逐行/正则朴素实现都会切进字符串字面量；②**改动前内置词法自测用例先行**（行内/全行注释、字符串内 `//`、char 内 `/`、生命周期、原始串、多行串、块注释嵌套各一条）；③**幂等复核 + token 级审计**——对产物重跑必须零变更（残留注释的权威判据），并以「HEAD 经同一工具处理后 vs 工作树」做全空白剔除全串对照，任何非空白字符差都可定位到预期改动 hunks；rg 粗扫会把字符串内 URL 误报为残留注释，不作判据。
 - **嵌套 for 内的消费式 continue 只续内层 for**：词法扫描「匹配即消费」的分支写在 `for p in prefixes` 内时，`continue` 跳不出 while 主循环——while 体尾部的逐字符 append 照跑，已消费单元的前缀字符重复入缓冲且游标越界（表象：输出尾部多出前缀字符）。正解 = hit+break 探测 + **while 级 continue**（先探测命中、break 出 for，再在 while 体判断后 continue）。
 - **CLI 工具输出渲染层会吞 `[`+字母序列（ANSI CSI 联想）**：rg/sed/管道显示中 `app.tasks[hi].id` 可显示为 `app.tasksi].id`（`[h` 被吞）——**显示 ≠ 内容**，据显示"修复文件"必引入真损坏。判定源码损坏前先 python repr / 逐字符 codepoint / `cat -A` 字节级复核；「cargo check 全绿与显示出的语法错误矛盾」即其信号。
+
+- **bin crate 抽取 lib crate 时 lint 姿态必须同步搬**：ezr 系项目 lint 口径 =
+  Cargo.toml `[lints]`（pedantic/nursery/cargo 全 warn）+ `main.rs` 顶部 crate 级
+  `#![allow(clippy::pedantic)]` 等姿态豁免——bin→lib 拆分时若只搬 `[lints]` 不搬
+  main.rs 的 `#![allow(...)]`，同一份代码会在 lib 侧爆数百条 pedantic/nursery 警告
+  （本轮实测 348 条：use_self/must_use_candidate/missing_errors_doc/cast_*）；
+  且 `missing_docs` 在 bin 不生效、在 lib 生效（400+ 条），零注释纪律下 lib 侧
+  `missing_docs = "allow"`。新 lib crate 的 lib.rs 头部照抄 main.rs 的 allow 组。

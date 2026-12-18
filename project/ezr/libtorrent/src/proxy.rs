@@ -1,0 +1,807 @@
+use std::fmt;
+use std::net::{IpAddr, SocketAddr};
+use std::time::Duration;
+
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpStream, UdpSocket};
+
+pub const SOCKS5_VERSION: u8 = 0x05;
+const METHOD_NO_AUTH: u8 = 0x00;
+const METHOD_USER_PASS: u8 = 0x02;
+const CMD_CONNECT: u8 = 0x01;
+const CMD_UDP_ASSOCIATE: u8 = 0x03;
+const ATYP_IPV4: u8 = 0x01;
+const ATYP_DOMAIN: u8 = 0x03;
+const ATYP_IPV6: u8 = 0x06;
+const REPLY_SUCCEEDED: u8 = 0x00;
+pub const AUTH_VERSION: u8 = 0x01;
+pub const UDP_FRAME_HEADER_MIN: usize = 10;
+pub const DEFAULT_SOCKS5_HANDSHAKE_TIMEOUT_SECS: u64 = 10;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Socks5Error {
+    Protocol(String),
+    Io(String),
+    Auth,
+    Reply(u8),
+}
+
+impl fmt::Display for Socks5Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Socks5Error::Protocol(m) => write!(f, "socks5 协议错误：{m}"),
+            Socks5Error::Io(m) => write!(f, "socks5 IO 错误：{m}"),
+            Socks5Error::Auth => write!(f, "socks5 认证失败"),
+            Socks5Error::Reply(c) => write!(f, "socks5 服务端拒绝（code {c}）"),
+        }
+    }
+}
+
+impl std::error::Error for Socks5Error {}
+
+impl From<std::io::Error> for Socks5Error {
+    fn from(e: std::io::Error) -> Self {
+        Socks5Error::Io(e.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Socks5Endpoint {
+    pub host: String,
+    pub port: u16,
+    pub username: Option<String>,
+    pub password: Option<String>,
+}
+
+impl Socks5Endpoint {
+    #[must_use]
+    pub fn parse(url: &str) -> Option<Socks5Endpoint> {
+        let lower = url.to_ascii_lowercase();
+        let rest = if lower.starts_with("socks5://") {
+            &url["socks5://".len()..]
+        } else {
+            return None;
+        };
+        let (auth, hostport) = match rest.rsplit_once('@') {
+            Some((a, h)) if !a.is_empty() => (Some(a), h),
+            _ => (None, rest),
+        };
+        let (host, port_raw) = split_host_port(hostport)?;
+        if host.is_empty() {
+            return None;
+        }
+        let port = port_raw.parse::<u16>().ok()?;
+        let (username, password) = match auth {
+            Some(creds) => {
+                let (u, p) = creds.split_once(':').unwrap_or((creds, ""));
+                (Some(u.to_string()), Some(p.to_string()))
+            }
+            None => (None, None),
+        };
+        Some(Socks5Endpoint {
+            host: host.to_string(),
+            port,
+            username,
+            password,
+        })
+    }
+
+    #[must_use]
+    pub fn with_auth(mut self, username: Option<String>, password: Option<String>) -> Self {
+        self.username = username;
+        self.password = password;
+        self
+    }
+}
+
+fn split_host_port(s: &str) -> Option<(&str, &str)> {
+    if let Some(bracketed) = s.strip_prefix('[') {
+        let close = bracketed.find(']')?;
+        let after = &bracketed[close + 1..];
+        let port = after.strip_prefix(':')?;
+        return Some((&bracketed[..close], port));
+    }
+    let colon = s.rfind(':')?;
+    Some((&s[..colon], &s[colon + 1..]))
+}
+
+async fn client_handshake(stream: &mut TcpStream, ep: &Socks5Endpoint) -> Result<(), Socks5Error> {
+    let mut methods = vec![METHOD_NO_AUTH];
+    if ep.username.is_some() && ep.password.is_some() {
+        methods.push(METHOD_USER_PASS);
+    }
+    stream
+        .write_all(&[SOCKS5_VERSION, methods.len() as u8])
+        .await?;
+    stream.write_all(&methods).await?;
+    let mut choice = [0u8; 2];
+    stream.read_exact(&mut choice).await?;
+    if choice[0] != SOCKS5_VERSION {
+        return Err(Socks5Error::Protocol(format!(
+            "协议版本不符：{}",
+            choice[0]
+        )));
+    }
+    eprintln!("CLIENT: choice={:?}", choice);
+    match choice[1] {
+        METHOD_NO_AUTH => Ok(()),
+        METHOD_USER_PASS => {
+            let (Some(u), Some(p)) = (&ep.username, &ep.password) else {
+                return Err(Socks5Error::Auth);
+            };
+            let mut req = Vec::with_capacity(3 + u.len() + p.len());
+            req.push(AUTH_VERSION);
+            req.push(u.len() as u8);
+            req.extend_from_slice(u.as_bytes());
+            req.push(p.len() as u8);
+            req.extend_from_slice(p.as_bytes());
+            stream.write_all(&req).await?;
+            let mut rep = [0u8; 2];
+            stream.read_exact(&mut rep).await?;
+            if rep[0] != AUTH_VERSION || rep[1] != 0x00 {
+                return Err(Socks5Error::Auth);
+            }
+            Ok(())
+        }
+        m => Err(Socks5Error::Protocol(format!(
+            "服务端选择了不可用的认证方法：{m}"
+        ))),
+    }
+}
+
+fn encode_target(host: &str, port: u16) -> Vec<u8> {
+    let mut out = Vec::with_capacity(host.len() + 8);
+    if let Ok(v4) = host.parse::<std::net::Ipv4Addr>() {
+        out.push(ATYP_IPV4);
+        out.extend_from_slice(&v4.octets());
+    } else if let Ok(v6) = host.parse::<std::net::Ipv6Addr>() {
+        out.push(ATYP_IPV6);
+        out.extend_from_slice(&v6.octets());
+    } else {
+        out.push(ATYP_DOMAIN);
+        out.push(host.len() as u8);
+        out.extend_from_slice(host.as_bytes());
+    }
+    out.extend_from_slice(&port.to_be_bytes());
+    out
+}
+
+async fn socks5_exchange(
+    stream: &mut TcpStream,
+    ep: &Socks5Endpoint,
+    cmd: u8,
+    host: &str,
+    port: u16,
+) -> Result<SocketAddr, Socks5Error> {
+    client_handshake(stream, ep).await?;
+    let mut req = vec![SOCKS5_VERSION, cmd, 0x00];
+    req.extend(encode_target(host, port));
+    stream.write_all(&req).await?;
+    let mut head = [0u8; 4];
+    stream.read_exact(&mut head).await?;
+    if head[0] != SOCKS5_VERSION {
+        return Err(Socks5Error::Protocol(format!(
+            "回复协议版本不符：{}",
+            head[0]
+        )));
+    }
+    if head[1] != REPLY_SUCCEEDED {
+        return Err(Socks5Error::Reply(head[1]));
+    }
+    read_reply_bnd(stream, head[3]).await
+}
+
+async fn read_reply_bnd(stream: &mut TcpStream, atyp: u8) -> Result<SocketAddr, Socks5Error> {
+    let port_buf;
+    let bnd_ip: Option<IpAddr> = match atyp {
+        ATYP_IPV4 => {
+            let mut a = [0u8; 4];
+            stream.read_exact(&mut a).await?;
+            let mut o = [0u8; 2];
+            stream.read_exact(&mut o).await?;
+            port_buf = o;
+            Some(IpAddr::V4(std::net::Ipv4Addr::new(a[0], a[1], a[2], a[3])))
+        }
+        ATYP_IPV6 => {
+            let mut a = [0u8; 16];
+            stream.read_exact(&mut a).await?;
+            let mut segs = [0u16; 8];
+            for (i, seg) in segs.iter_mut().enumerate() {
+                *seg = u16::from_be_bytes([a[i * 2], a[i * 2 + 1]]);
+            }
+            let mut p = [0u8; 2];
+            stream.read_exact(&mut p).await?;
+            port_buf = p;
+            Some(IpAddr::V6(std::net::Ipv6Addr::new(
+                segs[0], segs[1], segs[2], segs[3], segs[4], segs[5], segs[6], segs[7],
+            )))
+        }
+        ATYP_DOMAIN => {
+            let mut l = [0u8; 1];
+            stream.read_exact(&mut l).await?;
+            let mut d = vec![0u8; usize::from(l[0])];
+            stream.read_exact(&mut d).await?;
+            let mut p = [0u8; 2];
+            stream.read_exact(&mut p).await?;
+            port_buf = p;
+            None
+        }
+        a => return Err(Socks5Error::Protocol(format!("回复地址类型未知：{a}"))),
+    };
+    let port = u16::from_be_bytes(port_buf);
+    match bnd_ip {
+        Some(ip) => Ok(SocketAddr::new(ip, port)),
+        None => Ok(SocketAddr::new(
+            IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED),
+            port,
+        )),
+    }
+}
+
+pub async fn connect_tunnel(
+    target_host: &str,
+    target_port: u16,
+    ep: &Socks5Endpoint,
+    timeout_secs: u64,
+) -> Result<TcpStream, Socks5Error> {
+    let connect = async {
+        let mut stream = TcpStream::connect((ep.host.as_str(), ep.port)).await?;
+        socks5_exchange(&mut stream, ep, CMD_CONNECT, target_host, target_port).await?;
+        Ok::<TcpStream, Socks5Error>(stream)
+    };
+    tokio::time::timeout(Duration::from_secs(timeout_secs), connect)
+        .await
+        .map_err(|_| Socks5Error::Io("socks5 隧道建立超时".into()))?
+}
+
+pub struct Socks5UdpRelay {
+    _control_keepalive: TcpStream,
+    sock: UdpSocket,
+    relay: SocketAddr,
+}
+
+impl Socks5UdpRelay {
+    #[must_use]
+    pub fn relay_addr(&self) -> SocketAddr {
+        self.relay
+    }
+
+    pub async fn send_to(&self, target: SocketAddr, data: &[u8]) -> Result<(), Socks5Error> {
+        let frame = frame_udp_datagram(target, data)?;
+        self.sock
+            .send_to(&frame, self.relay)
+            .await
+            .map_err(|e| Socks5Error::Io(e.to_string()))?;
+        Ok(())
+    }
+
+    pub async fn recv_from(&self, buf: &mut [u8]) -> Result<(usize, SocketAddr), Socks5Error> {
+        let mut raw = vec![0u8; buf.len() + UDP_FRAME_HEADER_MIN + 268];
+        let (n, _src) = self
+            .sock
+            .recv_from(&mut raw)
+            .await
+            .map_err(|e| Socks5Error::Io(e.to_string()))?;
+        let (src, payload) = parse_udp_datagram(&raw[..n])?;
+        let take = payload.len().min(buf.len());
+        buf[..take].copy_from_slice(&payload[..take]);
+        Ok((take, src))
+    }
+}
+
+pub fn frame_udp_datagram(target: SocketAddr, data: &[u8]) -> Result<Vec<u8>, Socks5Error> {
+    let mut out = Vec::with_capacity(UDP_FRAME_HEADER_MIN + data.len());
+    out.extend_from_slice(&[0x00, 0x00, 0x00]);
+    match target.ip() {
+        IpAddr::V4(v4) => {
+            out.push(ATYP_IPV4);
+            out.extend_from_slice(&v4.octets());
+        }
+        IpAddr::V6(v6) => {
+            out.push(ATYP_IPV6);
+            out.extend_from_slice(&v6.octets());
+        }
+    }
+    out.extend_from_slice(&target.port().to_be_bytes());
+    out.extend_from_slice(data);
+    Ok(out)
+}
+
+pub fn parse_udp_datagram(raw: &[u8]) -> Result<(SocketAddr, &[u8]), Socks5Error> {
+    if raw.len() < UDP_FRAME_HEADER_MIN || raw[0..3] != [0x00, 0x00, 0x00] {
+        return Err(Socks5Error::Protocol("UDP 帧头不合法".into()));
+    }
+    let atyp = raw[3];
+    let (addr_len, ip) = match atyp {
+        ATYP_IPV4 => (
+            4usize,
+            IpAddr::V4(std::net::Ipv4Addr::new(raw[4], raw[5], raw[6], raw[7])),
+        ),
+        ATYP_IPV6 => {
+            if raw.len() < 4 + 16 + 2 {
+                return Err(Socks5Error::Protocol("UDP 帧头截断".into()));
+            }
+            let mut segs = [0u16; 8];
+            for (i, seg) in segs.iter_mut().enumerate() {
+                *seg = u16::from_be_bytes([raw[4 + i * 2], raw[5 + i * 2]]);
+            }
+            (
+                16usize,
+                IpAddr::V6(std::net::Ipv6Addr::new(
+                    segs[0], segs[1], segs[2], segs[3], segs[4], segs[5], segs[6], segs[7],
+                )),
+            )
+        }
+        a => return Err(Socks5Error::Protocol(format!("UDP 帧地址类型未知：{a}"))),
+    };
+    let port = u16::from_be_bytes([raw[4 + addr_len], raw[5 + addr_len]]);
+    let payload_start = 4 + addr_len + 2;
+    if raw.len() < payload_start {
+        return Err(Socks5Error::Protocol("UDP 帧头截断".into()));
+    }
+    Ok((SocketAddr::new(ip, port), &raw[payload_start..]))
+}
+
+pub enum UdpChannel {
+    Direct(UdpSocket),
+    Relay(Socks5UdpRelay),
+}
+
+impl UdpChannel {
+    pub async fn bind_direct(bind_addr: &str) -> Result<UdpChannel, Socks5Error> {
+        Ok(UdpChannel::Direct(
+            UdpSocket::bind(bind_addr)
+                .await
+                .map_err(|e| Socks5Error::Io(e.to_string()))?,
+        ))
+    }
+
+    pub async fn via_socks5(ep: &Socks5Endpoint) -> Result<UdpChannel, Socks5Error> {
+        let bind = async {
+            let mut control = TcpStream::connect((ep.host.as_str(), ep.port)).await?;
+            let bnd = socks5_exchange(&mut control, ep, CMD_UDP_ASSOCIATE, "0.0.0.0", 0).await?;
+            let sock = UdpSocket::bind("0.0.0.0:0").await?;
+            let relay_ip = if bnd.ip().is_unspecified() {
+                resolve_ep_host(&ep.host).await?
+            } else {
+                bnd.ip()
+            };
+            let relay = SocketAddr::new(relay_ip, bnd.port());
+            Ok::<Socks5UdpRelay, Socks5Error>(Socks5UdpRelay {
+                _control_keepalive: control,
+                sock,
+                relay,
+            })
+        };
+        let relay = tokio::time::timeout(
+            Duration::from_secs(DEFAULT_SOCKS5_HANDSHAKE_TIMEOUT_SECS),
+            bind,
+        )
+        .await
+        .map_err(|_| Socks5Error::Io("socks5 UDP ASSOCIATE 超时".into()))??;
+        Ok(UdpChannel::Relay(relay))
+    }
+
+    pub async fn local_addr(&self) -> Result<SocketAddr, Socks5Error> {
+        match self {
+            UdpChannel::Direct(s) => s.local_addr().map_err(|e| Socks5Error::Io(e.to_string())),
+            UdpChannel::Relay(r) => Ok(r.relay_addr()),
+        }
+    }
+
+    pub async fn send_to(&self, target: SocketAddr, data: &[u8]) -> Result<(), Socks5Error> {
+        match self {
+            UdpChannel::Direct(s) => s
+                .send_to(data, target)
+                .await
+                .map(|_| ())
+                .map_err(|e| Socks5Error::Io(e.to_string())),
+            UdpChannel::Relay(r) => r.send_to(target, data).await,
+        }
+    }
+
+    pub async fn recv_from(&self, buf: &mut [u8]) -> Result<(usize, SocketAddr), Socks5Error> {
+        match self {
+            UdpChannel::Direct(s) => s
+                .recv_from(buf)
+                .await
+                .map_err(|e| Socks5Error::Io(e.to_string())),
+            UdpChannel::Relay(r) => r.recv_from(buf).await,
+        }
+    }
+}
+
+async fn resolve_ep_host(host: &str) -> Result<IpAddr, Socks5Error> {
+    tokio::net::lookup_host((host, 0u16))
+        .await
+        .map_err(|e| Socks5Error::Io(format!("socks5 服务端地址解析失败：{e}")))?
+        .next()
+        .map(|sa| sa.ip())
+        .ok_or_else(|| Socks5Error::Io("socks5 服务端地址解析无结果".into()))
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+
+    const LOOPBACK: &str = "127.0.0.1";
+
+    pub(crate) struct FakeSocks5 {
+        pub(crate) addr: SocketAddr,
+        pub(crate) creds_seen: Arc<std::sync::Mutex<Vec<(String, String)>>>,
+    }
+
+    pub(crate) async fn spawn_fake_socks5(require_auth: Option<(&str, &str)>) -> FakeSocks5 {
+        let listener = tokio::net::TcpListener::bind((LOOPBACK, 0)).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let creds_seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let creds_task = Arc::clone(&creds_seen);
+        let require_owned = require_auth.map(|(u, p)| (u.to_string(), p.to_string()));
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut conn, _)) = listener.accept().await else {
+                    return;
+                };
+                let creds_task = Arc::clone(&creds_task);
+                let require_owned = require_owned.clone();
+                tokio::spawn(async move {
+                    if serve_fake_client(&mut conn, require_owned, &creds_task)
+                        .await
+                        .is_err()
+                    {
+                        let _ = conn.shutdown().await;
+                    }
+                });
+            }
+        });
+        FakeSocks5 { addr, creds_seen }
+    }
+
+    async fn serve_fake_client(
+        conn: &mut TcpStream,
+        require_auth: Option<(String, String)>,
+        creds_seen: &std::sync::Mutex<Vec<(String, String)>>,
+    ) -> Result<(), Socks5Error> {
+        let mut head = [0u8; 2];
+        conn.read_exact(&mut head)
+            .await
+            .map_err(Socks5Error::from)?;
+        if head[0] != SOCKS5_VERSION {
+            return Err(Socks5Error::Protocol("fake: 版本不符".into()));
+        }
+        let mut methods = vec![0u8; usize::from(head[1])];
+        conn.read_exact(&mut methods)
+            .await
+            .map_err(Socks5Error::from)?;
+        let want_userpass = require_auth.is_some() && methods.contains(&METHOD_USER_PASS);
+        let choose = if want_userpass {
+            METHOD_USER_PASS
+        } else if methods.contains(&METHOD_NO_AUTH) {
+            METHOD_NO_AUTH
+        } else {
+            conn.write_all(&[SOCKS5_VERSION, 0xFF]).await.ok();
+            return Err(Socks5Error::Auth);
+        };
+        conn.write_all(&[SOCKS5_VERSION, choose])
+            .await
+            .map_err(Socks5Error::from)?;
+        if choose == METHOD_USER_PASS {
+            let mut ver = [0u8; 1];
+            conn.read_exact(&mut ver).await.map_err(Socks5Error::from)?;
+            let mut ulen = [0u8; 1];
+            conn.read_exact(&mut ulen)
+                .await
+                .map_err(Socks5Error::from)?;
+            let mut user = vec![0u8; usize::from(ulen[0])];
+            conn.read_exact(&mut user)
+                .await
+                .map_err(Socks5Error::from)?;
+            let mut plen = [0u8; 1];
+            conn.read_exact(&mut plen)
+                .await
+                .map_err(Socks5Error::from)?;
+            let mut pass = vec![0u8; usize::from(plen[0])];
+            conn.read_exact(&mut pass)
+                .await
+                .map_err(Socks5Error::from)?;
+            let user = String::from_utf8_lossy(&user).to_string();
+            let pass = String::from_utf8_lossy(&pass).to_string();
+            creds_seen
+                .lock()
+                .expect("creds")
+                .push((user.clone(), pass.clone()));
+            let (Some(want_u), Some(want_p)) = (
+                require_auth.as_ref().map(|(u, _)| u.as_str()),
+                require_auth.as_ref().map(|(_, p)| p.as_str()),
+            ) else {
+                unreachable!()
+            };
+            let ok = user == want_u && pass == want_p;
+            conn.write_all(&[AUTH_VERSION, u8::from(!ok)])
+                .await
+                .map_err(Socks5Error::from)?;
+            if !ok {
+                return Err(Socks5Error::Auth);
+            }
+        }
+        let mut req_head = [0u8; 4];
+        conn.read_exact(&mut req_head)
+            .await
+            .map_err(Socks5Error::from)?;
+        if req_head[0] != SOCKS5_VERSION {
+            return Err(Socks5Error::Protocol("fake: 请求版本不符".into()));
+        }
+        let (target, consumed) = read_req_target(conn, req_head[3]).await?;
+        match req_head[1] {
+            CMD_CONNECT => {
+                let relay_sock = tokio::net::TcpStream::connect(target)
+                    .await
+                    .map_err(Socks5Error::from)?;
+                conn.write_all(&[
+                    SOCKS5_VERSION,
+                    REPLY_SUCCEEDED,
+                    0x00,
+                    ATYP_IPV4,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                ])
+                .await
+                .map_err(Socks5Error::from)?;
+                let _ = tokio::io::copy_bidirectional(conn, &mut { relay_sock }).await;
+                Ok(())
+            }
+            CMD_UDP_ASSOCIATE => {
+                let udp = UdpSocket::bind((LOOPBACK, 0))
+                    .await
+                    .map_err(Socks5Error::from)?;
+                let relay_port = udp.local_addr().unwrap().port();
+                conn.write_all(&[
+                    SOCKS5_VERSION,
+                    REPLY_SUCCEEDED,
+                    0x00,
+                    ATYP_IPV4,
+                    127,
+                    0,
+                    0,
+                    1,
+                    relay_port.to_be_bytes()[0],
+                    relay_port.to_be_bytes()[1],
+                ])
+                .await
+                .map_err(Socks5Error::from)?;
+                let _ = consumed;
+                loop {
+                    let mut frame = vec![0u8; 65536];
+                    let (n, _src) = match udp.recv_from(&mut frame).await {
+                        Ok(v) => v,
+                        Err(_) => return Ok(()),
+                    };
+                    let Ok((dst, payload)) = parse_udp_datagram(&frame[..n]) else {
+                        continue;
+                    };
+                    let _ = udp.send_to(payload, dst).await;
+                    let mut back = vec![0u8; 65536];
+                    if let Ok(Ok((bn, from))) =
+                        tokio::time::timeout(Duration::from_secs(2), udp.recv_from(&mut back)).await
+                    {
+                        if bn == 0 {
+                            continue;
+                        }
+                        if let Ok(f) = frame_udp_datagram(from, &back[..bn]) {
+                            let _ = udp.send_to(&f, _src).await;
+                        }
+                    }
+                }
+            }
+            c => Err(Socks5Error::Protocol(format!("fake: 未知 cmd {c}"))),
+        }
+    }
+
+    async fn read_req_target(
+        conn: &mut TcpStream,
+        atyp: u8,
+    ) -> Result<(SocketAddr, usize), Socks5Error> {
+        match atyp {
+            ATYP_IPV4 => {
+                let mut buf = [0u8; 6];
+                conn.read_exact(&mut buf).await.map_err(Socks5Error::from)?;
+                let ip = std::net::Ipv4Addr::new(buf[0], buf[1], buf[2], buf[3]);
+                let port = u16::from_be_bytes([buf[4], buf[5]]);
+                Ok((SocketAddr::new(IpAddr::V4(ip), port), 6))
+            }
+            ATYP_DOMAIN => {
+                let mut l = [0u8; 1];
+                conn.read_exact(&mut l).await.map_err(Socks5Error::from)?;
+                let mut buf = vec![0u8; usize::from(l[0]) + 2];
+                conn.read_exact(&mut buf).await.map_err(Socks5Error::from)?;
+                let host = String::from_utf8_lossy(&buf[..usize::from(l[0])]).to_string();
+                let port = u16::from_be_bytes([buf[usize::from(l[0])], buf[usize::from(l[0]) + 1]]);
+                let sa: SocketAddr = tokio::net::lookup_host((host.as_str(), port))
+                    .await
+                    .map_err(Socks5Error::from)?
+                    .next()
+                    .ok_or_else(|| Socks5Error::Protocol("fake: 域名解析无结果".into()))?;
+                Ok((sa, buf.len()))
+            }
+            ATYP_IPV6 => {
+                let mut buf = [0u8; 18];
+                conn.read_exact(&mut buf).await.map_err(Socks5Error::from)?;
+                let mut segs = [0u16; 8];
+                for (i, seg) in segs.iter_mut().enumerate() {
+                    *seg = u16::from_be_bytes([buf[i * 2], buf[i * 2 + 1]]);
+                }
+                let port = u16::from_be_bytes([buf[16], buf[17]]);
+                Ok((
+                    SocketAddr::new(
+                        IpAddr::V6(std::net::Ipv6Addr::new(
+                            segs[0], segs[1], segs[2], segs[3], segs[4], segs[5], segs[6], segs[7],
+                        )),
+                        port,
+                    ),
+                    18,
+                ))
+            }
+            a => Err(Socks5Error::Protocol(format!("fake: atyp {a}"))),
+        }
+    }
+
+    async fn spawn_echo_listener() -> SocketAddr {
+        let listener = tokio::net::TcpListener::bind((LOOPBACK, 0)).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    return;
+                };
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 4096];
+                    while let Ok(n) = sock.read(&mut buf).await {
+                        if n == 0 || sock.write_all(&buf[..n]).await.is_err() {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        addr
+    }
+
+    pub(crate) fn ep_of(
+        fake: &FakeSocks5,
+        user: Option<&str>,
+        pass: Option<&str>,
+    ) -> Socks5Endpoint {
+        Socks5Endpoint {
+            host: LOOPBACK.into(),
+            port: fake.addr.port(),
+            username: user.map(str::to_string),
+            password: pass.map(str::to_string),
+        }
+    }
+
+    #[tokio::test]
+    async fn parse_endpoint_accepts_auth_and_rejects_other_schemes() {
+        let ep = Socks5Endpoint::parse("socks5://10.0.0.7:1080").unwrap();
+        assert_eq!(ep.host, "10.0.0.7");
+        assert_eq!(ep.port, 1080);
+        assert_eq!(ep.username, None);
+        let ep = Socks5Endpoint::parse("socks5://carol:pw123@[::1]:1180").unwrap();
+        assert_eq!(ep.host, "::1");
+        assert_eq!(ep.port, 1180);
+        assert_eq!(ep.username.as_deref(), Some("carol"));
+        assert_eq!(ep.password.as_deref(), Some("pw123"));
+        assert!(Socks5Endpoint::parse("http://10.0.0.7:8080").is_none());
+        assert!(Socks5Endpoint::parse("socks5://10.0.0.7").is_none());
+        assert!(Socks5Endpoint::parse("socks5://:0").is_none());
+    }
+
+    #[tokio::test]
+    async fn connect_tunnel_carries_payload_without_auth() {
+        let fake = spawn_fake_socks5(None).await;
+        let echo = spawn_echo_listener().await;
+        let ep = ep_of(&fake, None, None);
+        let mut stream = connect_tunnel(&echo.ip().to_string(), echo.port(), &ep, 5)
+            .await
+            .unwrap();
+        stream.write_all(b"ezr-tunnel").await.unwrap();
+        let mut buf = [0u8; 10];
+        tokio::time::timeout(Duration::from_secs(5), stream.read_exact(&mut buf))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(&buf, b"ezr-tunnel");
+    }
+
+    #[tokio::test]
+    async fn connect_tunnel_negotiates_rfc1929_user_pass() {
+        let fake = spawn_fake_socks5(Some(("u1", "p9"))).await;
+        let echo = spawn_echo_listener().await;
+        let good = ep_of(&fake, Some("u1"), Some("p9"));
+        let mut stream = connect_tunnel(&echo.ip().to_string(), echo.port(), &good, 5)
+            .await
+            .unwrap();
+        stream.write_all(b"authed").await.unwrap();
+        let mut buf = [0u8; 6];
+        tokio::time::timeout(Duration::from_secs(5), stream.read_exact(&mut buf))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(&buf, b"authed");
+        let creds = fake.creds_seen.lock().expect("creds").clone();
+        assert!(creds.contains(&("u1".into(), "p9".into())));
+        let bad = ep_of(&fake, Some("u1"), Some("wrong"));
+        let res = connect_tunnel(&echo.ip().to_string(), echo.port(), &bad, 5).await;
+        assert!(matches!(res, Err(Socks5Error::Auth)));
+    }
+
+    #[tokio::test]
+    async fn udp_associate_relays_datagrams_with_framing_removed() {
+        let fake = spawn_fake_socks5(None).await;
+        let target = UdpSocket::bind((LOOPBACK, 0)).await.unwrap();
+        let target_addr = target.local_addr().unwrap();
+        let ep = ep_of(&fake, None, None);
+        let chan = UdpChannel::via_socks5(&ep).await.unwrap();
+        let chan = match chan {
+            UdpChannel::Relay(r) => r,
+            UdpChannel::Direct(_) => panic!("应为 Relay"),
+        };
+        chan.send_to(target_addr, b"ping-udp").await.unwrap();
+        let mut buf = [0u8; 64];
+        let (n, from) = target.recv_from(&mut buf).await.unwrap();
+        assert_eq!(&buf[..n], b"ping-udp");
+        target.send_to(b"pong-udp", from).await.unwrap();
+        let mut rbuf = [0u8; 64];
+        let (rn, src) = chan.recv_from(&mut rbuf).await.unwrap();
+        assert_eq!(&rbuf[..rn], b"pong-udp");
+        assert_eq!(src, target_addr);
+    }
+
+    #[tokio::test]
+    async fn udp_channel_direct_roundtrip() {
+        let target = UdpSocket::bind((LOOPBACK, 0)).await.unwrap();
+        let taddr = target.local_addr().unwrap();
+        let chan = UdpChannel::bind_direct((LOOPBACK, 0).into_str_addr().as_str())
+            .await
+            .unwrap();
+        chan.send_to(taddr, b"direct").await.unwrap();
+        let mut buf = [0u8; 16];
+        let (n, _) = target.recv_from(&mut buf).await.unwrap();
+        assert_eq!(&buf[..n], b"direct");
+        let chan_addr = chan.local_addr().await.unwrap();
+        target.send_to(b"back", chan_addr).await.unwrap();
+        let mut rbuf = [0u8; 16];
+        let (rn, _) = chan.recv_from(&mut rbuf).await.unwrap();
+        assert_eq!(&rbuf[..rn], b"back");
+    }
+
+    #[tokio::test]
+    async fn frame_and_parse_udp_datagram_roundtrip_v4_v6() {
+        let v4: SocketAddr = "10.1.2.3:6881".parse().unwrap();
+        let f = frame_udp_datagram(v4, b"ab").unwrap();
+        assert_eq!(&f[..4], &[0x00, 0x00, 0x00, ATYP_IPV4]);
+        let (src, payload) = parse_udp_datagram(&f).unwrap();
+        assert_eq!(src, v4);
+        assert_eq!(payload, b"ab");
+        let v6: SocketAddr = "[2001:db8::1]:9999".parse().unwrap();
+        let f6 = frame_udp_datagram(v6, b"xyz").unwrap();
+        assert_eq!(f6[3], ATYP_IPV6);
+        let (src6, payload6) = parse_udp_datagram(&f6).unwrap();
+        assert_eq!(src6, v6);
+        assert_eq!(payload6, b"xyz");
+    }
+
+    trait BindStr {
+        fn into_str_addr(self) -> String;
+    }
+    impl BindStr for (&str, u16) {
+        fn into_str_addr(self) -> String {
+            format!("{}:{}", self.0, self.1)
+        }
+    }
+}

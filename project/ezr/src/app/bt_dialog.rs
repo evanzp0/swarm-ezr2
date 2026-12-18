@@ -238,9 +238,13 @@ impl App {
                 tracker_backoff_cap_secs: self.cfg.tracker_backoff_cap_secs,
                 udp_base_timeout_secs: self.cfg.udp_base_timeout_secs,
                 udp_retries: self.cfg.udp_retries,
-                use_dht: self.cfg.bt_use_dht,
-                use_pex: self.cfg.bt_use_pex,
-                use_lsd: self.cfg.bt_use_lsd,
+                use_dht: self.cfg.bt_use_dht && !self.cfg.bt_anonymous_mode,
+                use_pex: self.cfg.bt_use_pex && !self.cfg.bt_anonymous_mode,
+                use_lsd: self.cfg.bt_use_lsd && !self.cfg.bt_anonymous_mode,
+                super_seeding: self.cfg.bt_super_seeding,
+                anonymous: self.cfg.bt_anonymous_mode,
+                use_upnp: self.cfg.bt_upnp && !self.cfg.bt_anonymous_mode,
+                use_natpmp: self.cfg.bt_natpmp && !self.cfg.bt_anonymous_mode,
                 transports: {
                     use crate::model::bt::PeerTransport;
                     let tcp = self
@@ -257,7 +261,6 @@ impl App {
                 },
             },
             sequential: bt.is_some_and(|b| b.sequential),
-            super_seeding: bt.is_some_and(|b| b.super_seeding),
         }
     }
 }
@@ -525,7 +528,7 @@ impl App {
             }
             return;
         }
-        let files = d.bt_flatten();
+        let files_tree_order = d.bt_flatten();
         let seq_flag = d.sequential;
         let dir_raw = d.dir.value.trim().to_string();
         let conns_raw = d.conns.value.trim().to_string();
@@ -555,6 +558,7 @@ impl App {
             };
             m
         };
+        let files = files_in_metainfo_order(&meta.files, &files_tree_order);
 
         if let Some(ms) = magnet_state.as_ref() {
             if self.btih_task_exists(&ms.link.btih_hex) {
@@ -640,7 +644,6 @@ impl App {
             files,
             upload_paused: false,
             sequential: seq_flag,
-            super_seeding: false,
             magnet: magnet_state.as_ref().map(|ms| ms.link.raw.clone()),
             btih_hex: magnet_state.as_ref().map(|ms| ms.link.btih_hex.clone()),
             info_bytes_b64: Some(info_bytes_b64),
@@ -694,7 +697,22 @@ impl App {
             }
             return;
         }
-        let files = d.bt_flatten();
+        let files_tree_order = d.bt_flatten();
+        let base_order = self.tasks[idx]
+            .bt
+            .as_ref()
+            .map(|b| b.files.clone())
+            .unwrap_or_default();
+        let files = files_in_metainfo_order(
+            &base_order
+                .iter()
+                .map(|f| libtorrent::metainfo::TorrentFile {
+                    path: f.path.clone(),
+                    length: f.size,
+                })
+                .collect::<Vec<_>>(),
+            &files_tree_order,
+        );
         let seq_flag = d.sequential;
         let conns_raw = d.conns.value.trim().to_string();
         let trackers_lines = d.trackers.trim_lines();
@@ -859,6 +877,25 @@ impl App {
         ));
         self.save_registry();
     }
+}
+
+#[must_use]
+fn files_in_metainfo_order(
+    meta_files: &[libtorrent::metainfo::TorrentFile],
+    tree_files: &[BtFile],
+) -> Vec<BtFile> {
+    let sel: std::collections::HashMap<&str, bool> = tree_files
+        .iter()
+        .map(|f| (f.path.as_str(), f.selected))
+        .collect();
+    meta_files
+        .iter()
+        .map(|f| BtFile {
+            path: f.path.clone(),
+            size: f.length,
+            selected: sel.get(f.path.as_str()).copied().unwrap_or(true),
+        })
+        .collect()
 }
 
 fn new_total_of(files: &[BtFile]) -> u64 {
@@ -1179,6 +1216,78 @@ mod tests {
             ],
             "trackers 罗列 config + .torrent（config → announce → announce-list 去重保序）"
         );
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn files_in_metainfo_order_maps_selection_by_path() {
+        let meta_files: Vec<libtorrent::metainfo::TorrentFile> =
+            [("a/x.txt", 8u64), ("b/y.bin", 8), ("a/z.txt", 8)]
+                .iter()
+                .map(|(p, l)| libtorrent::metainfo::TorrentFile {
+                    path: (*p).into(),
+                    length: *l,
+                })
+                .collect();
+        let tree_flatten = [
+            BtFile {
+                path: "a/x.txt".into(),
+                size: 8,
+                selected: true,
+            },
+            BtFile {
+                path: "a/z.txt".into(),
+                size: 8,
+                selected: true,
+            },
+            BtFile {
+                path: "b/y.bin".into(),
+                size: 8,
+                selected: false,
+            },
+        ];
+        let out = files_in_metainfo_order(&meta_files, &tree_flatten);
+        let paths: Vec<&str> = out.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(
+            paths,
+            vec!["a/x.txt", "b/y.bin", "a/z.txt"],
+            "落库序 = metainfo 序（目录交错时树序会重排，不得直接落树序）"
+        );
+        assert_eq!(
+            out.iter().map(|f| f.selected).collect::<Vec<_>>(),
+            vec![true, false, true],
+            "勾选状态按 path 回映射"
+        );
+    }
+
+    #[tokio::test]
+    async fn confirm_add_bt_keeps_metainfo_order_with_interleaved_dirs() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-interleave");
+        let path = crate::tests::support::write_announce_list_torrent(
+            std::path::Path::new(&dir),
+            "i.torrent",
+            Some(&[("a/x.txt", 8), ("b/y.bin", 8), ("a/z.txt", 8)]),
+        );
+        let meta = parse_at(&path);
+        let meta_paths: Vec<&str> = meta.files.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(
+            meta_paths,
+            vec!["tor/a/x.txt", "tor/b/y.bin", "tor/a/z.txt"],
+            "夹具必须为目录交错布局（树序 DFS 会把它重排为 tor/a/x,tor/a/z,tor/b/y）"
+        );
+        let mut app = make_app("interleave");
+        app.open_add_bt_dialog_with(&path, &meta);
+        app.dlg_confirm_add_bt(false);
+        assert!(app.dialog.is_none(), "确认后关闭");
+        let files = app.tasks[0].bt.as_ref().unwrap().files.clone();
+        let stored: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(
+            stored,
+            vec!["tor/a/x.txt", "tor/b/y.bin", "tor/a/z.txt"],
+            "任务创建落库 = metainfo 序（PieceMap 字节布局锚定 metainfo）"
+        );
+        assert!(files.iter().all(|f| f.selected));
         app.shutdown().await;
         std::fs::remove_dir_all(&dir).ok();
     }
