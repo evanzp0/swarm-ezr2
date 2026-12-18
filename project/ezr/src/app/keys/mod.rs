@@ -126,6 +126,7 @@ impl App {
             KeyCode::Char(' ') => self.toggle_pause(),
             KeyCode::Char('r') | KeyCode::Char('R') => self.retry(),
             KeyCode::Char('p') | KeyCode::Char('P') => self.open_pieces(),
+            KeyCode::Char('s') | KeyCode::Char('S') => self.toggle_super_seeding(),
             KeyCode::Char('a') | KeyCode::Char('A') => self.open_cmd_window(),
             KeyCode::Char('m') | KeyCode::Char('M') => self.modify_dialog_entry(),
             KeyCode::Char('d') | KeyCode::Char('D') => self.open_delete_dialog(),

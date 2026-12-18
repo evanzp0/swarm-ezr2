@@ -116,6 +116,7 @@ pub struct BtSpec {
     pub trusted_done: Vec<u32>,
     pub upload_paused: bool,
     pub sequential: bool,
+    pub super_seeding: bool,
     pub max_download_speed: u64,
     pub max_upload_speed: u64,
     pub tunables: BtTunables,
@@ -476,6 +477,7 @@ pub(super) mod tests {
             host_limits: Arc::new(super::super::hosts::HostLimits::default()),
             blacklist: std::sync::Mutex::new(std::collections::HashSet::new()),
             blacklist_file: None,
+            bt_ip_filter: std::sync::Arc::new(libtorrent::ip_filter::IpFilter::new()),
             upload_read_permits: Arc::new(tokio::sync::Semaphore::new(
                 crate::model::config::DEFAULT_UPLOAD_READ_CONCURRENCY,
             )),

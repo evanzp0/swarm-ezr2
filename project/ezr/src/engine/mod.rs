@@ -6,7 +6,7 @@ mod limiter;
 mod planner;
 #[cfg(test)]
 pub(crate) use planner::{initial_connections, Claim, Planner, WorkerId};
-mod supervisor;
+pub(crate) mod supervisor;
 mod throttle;
 
 use std::collections::{HashMap, HashSet};
@@ -20,6 +20,7 @@ pub use error::parse_retry_after_header;
 #[cfg(test)]
 pub(crate) use supervisor::{cookie_header_value, parse_content_range};
 pub use supervisor::{BtSpec, BtTunables, TaskSpec, VerifySpec};
+#[cfg(test)]
 pub(crate) use throttle::Throttle;
 #[cfg(test)]
 pub use throttle::{bucket_step, BURST_SECS, SLEEP_MS};
@@ -65,6 +66,10 @@ pub enum Cmd {
     BtSeedPeers {
         id: u32,
         peers: Vec<crate::bt::tracker::PeerAddr>,
+    },
+    BtSetSuperSeeding {
+        id: u32,
+        on: bool,
     },
     PauseBt {
         id: u32,
@@ -243,6 +248,7 @@ pub(crate) struct EngineShared {
     host_limits: Arc<hosts::HostLimits>,
     blacklist: std::sync::Mutex<HashSet<IpAddr>>,
     blacklist_file: Option<std::path::PathBuf>,
+    pub(crate) bt_ip_filter: std::sync::Arc<libtorrent::ip_filter::IpFilter>,
     upload_read_permits: Arc<tokio::sync::Semaphore>,
     bt_listener_std: std::net::TcpListener,
     bt_listener: std::sync::OnceLock<Arc<tokio::net::TcpListener>>,
@@ -251,6 +257,10 @@ pub(crate) struct EngineShared {
 }
 
 impl EngineShared {
+    pub(crate) fn bt_listener_std_clone(&self) -> Option<std::net::TcpListener> {
+        self.bt_listener_std.try_clone().ok()
+    }
+
     pub(crate) fn dl_throttle(&self) -> &Arc<throttle::Throttle> {
         &self.throttle_dl
     }
@@ -291,6 +301,8 @@ impl EngineShared {
 
     pub(crate) fn blacklist_add_with(&self, ip: IpAddr, reason: &str) {
         self.blacklist.lock().expect("BT 黑名单锁").insert(ip);
+        self.bt_ip_filter
+            .add_rule(ip, libtorrent::ip_filter::BLOCKED);
         if let Some(path) = &self.blacklist_file {
             crate::model::blacklist::record(path, ip, reason);
         }
@@ -336,6 +348,7 @@ impl EngineShared {
             host_limits: Arc::new(hosts::HostLimits::default()),
             blacklist: std::sync::Mutex::new(std::collections::HashSet::new()),
             blacklist_file: None,
+            bt_ip_filter: std::sync::Arc::new(libtorrent::ip_filter::IpFilter::new()),
             upload_read_permits: Arc::new(tokio::sync::Semaphore::new(
                 crate::model::config::DEFAULT_UPLOAD_READ_CONCURRENCY,
             )),
@@ -471,6 +484,8 @@ impl EngineHandle {
             .bt_use_lsd
             .then(|| crate::bt::lsd::LsdHandle::start(actual_port))
             .flatten();
+        let bt_ip_filter = std::sync::Arc::new(libtorrent::ip_filter::IpFilter::new());
+        bt_ip_filter.bulk_add(seed.iter().copied());
         let shared = Arc::new(EngineShared {
             client,
             clients: std::sync::Mutex::new(HashMap::new()),
@@ -482,6 +497,7 @@ impl EngineHandle {
             host_limits: Arc::new(hosts::HostLimits::default()),
             blacklist: std::sync::Mutex::new(seed),
             blacklist_file: crate::model::config::ezr_dir().map(|d| d.join("blacklist.yaml")),
+            bt_ip_filter,
             upload_read_permits: Arc::new(tokio::sync::Semaphore::new(cfg.upload_read_concurrency)),
             bt_listener_std: listener,
             bt_listener: std::sync::OnceLock::new(),
@@ -668,6 +684,10 @@ async fn handle_cmd(
             bt_send(bt_tasks, id, crate::bt::BtTaskCmd::SeedPeers(peers));
             false
         }
+        Cmd::BtSetSuperSeeding { id, on } => {
+            bt_send(bt_tasks, id, crate::bt::BtTaskCmd::SetSuperSeeding(on));
+            false
+        }
         Cmd::BtDisconnect { id, conn } => {
             bt_send(bt_tasks, id, crate::bt::BtTaskCmd::Disconnect(conn));
             false
@@ -844,6 +864,7 @@ pub(crate) fn shared_for_tests() -> Arc<EngineShared> {
         host_limits: Arc::new(hosts::HostLimits::default()),
         blacklist: std::sync::Mutex::new(HashSet::new()),
         blacklist_file: None,
+        bt_ip_filter: std::sync::Arc::new(libtorrent::ip_filter::IpFilter::new()),
         upload_read_permits: Arc::new(tokio::sync::Semaphore::new(
             crate::model::config::DEFAULT_UPLOAD_READ_CONCURRENCY,
         )),
@@ -909,6 +930,7 @@ mod main_loop_tests {
             host_limits: Arc::new(hosts::HostLimits::default()),
             blacklist: std::sync::Mutex::new(HashSet::new()),
             blacklist_file: None,
+            bt_ip_filter: std::sync::Arc::new(libtorrent::ip_filter::IpFilter::new()),
             upload_read_permits: Arc::new(tokio::sync::Semaphore::new(
                 crate::model::config::DEFAULT_UPLOAD_READ_CONCURRENCY,
             )),
@@ -1325,10 +1347,11 @@ mod supervisor_tests {
             recheck_all: false,
             trusted_done: Vec::new(),
             upload_paused: false,
+            sequential: false,
+            super_seeding: false,
             max_download_speed: 0,
             max_upload_speed: 0,
             tunables: Default::default(),
-            sequential: false,
         };
         start_bt_task(&mut bt_tasks, spec, shared, evt_tx);
         assert!(bt_tasks.contains_key(&901), "start_bt_task 必须登记发送端");

@@ -178,14 +178,14 @@ pub(crate) fn write_announce_list_torrent(
     file_name: &str,
     files: Option<&[(&str, u64)]>,
 ) -> String {
-    let pieces = [0u8; 20];
+    let pieces = [0u8; 60];
     let mut buf = Vec::new();
     buf.extend_from_slice(b"d8:announce14:udp://seed/ann");
     buf.extend_from_slice(b"13:announce-listl");
     buf.extend_from_slice(b"l12:udp://l1/annee");
     match files {
         None => {
-            buf.extend_from_slice(b"4:infod6:lengthi12e4:name3:tor12:piece lengthi4e6:pieces20:");
+            buf.extend_from_slice(b"4:infod6:lengthi12e4:name3:tor12:piece lengthi4e6:pieces60:");
         }
         Some(entries) => {
             buf.extend_from_slice(b"4:infod5:filesl");
@@ -196,7 +196,7 @@ pub(crate) fn write_announce_list_torrent(
                 }
                 buf.extend_from_slice(b"ee");
             }
-            buf.extend_from_slice(b"e4:name3:tor12:piece lengthi4e6:pieces20:");
+            buf.extend_from_slice(b"e4:name3:tor12:piece lengthi4e6:pieces60:");
         }
     }
     buf.extend_from_slice(&pieces);

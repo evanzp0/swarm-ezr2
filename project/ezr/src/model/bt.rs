@@ -19,6 +19,8 @@ pub struct BtTaskData {
     #[serde(default)]
     pub sequential: bool,
     #[serde(default)]
+    pub super_seeding: bool,
+    #[serde(default)]
     pub magnet: Option<String>,
     #[serde(default)]
     pub btih_hex: Option<String>,
@@ -500,6 +502,7 @@ mod tests {
             files,
             upload_paused: false,
             sequential: false,
+            super_seeding: false,
             magnet: None,
             btih_hex: None,
             info_bytes_b64: None,

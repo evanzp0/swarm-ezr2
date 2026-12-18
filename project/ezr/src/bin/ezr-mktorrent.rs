@@ -7,7 +7,6 @@
     clippy::cast_possible_wrap
 )]
 
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 fn main() {
@@ -59,6 +58,7 @@ fn build(
     announces: &[String],
     name_flag: Option<String>,
 ) -> Vec<u8> {
+    use libtorrent::bencode::Entry;
     let single = files.len() == 1;
     let root_name = if single {
         files[0]
@@ -67,7 +67,6 @@ fn build(
     } else {
         name_flag.unwrap_or_else(|| "root".into())
     };
-
     let mut data = Vec::new();
     let mut lengths: Vec<u64> = Vec::new();
     for f in files {
@@ -82,69 +81,48 @@ fn build(
         h.update(chunk);
         pieces.extend_from_slice(&h.finalize());
     }
-
-    let mut info = BTreeMap::new();
+    let mut info = Entry::Dict(Vec::new());
     if single {
-        info.insert(b"length".to_vec(), be_int(lengths[0] as i64));
+        info.insert("length", Entry::Int(lengths[0] as i64));
     } else {
-        let fl: Vec<bencode::BValue> = files
+        let fl: Vec<Entry> = files
             .iter()
             .zip(&lengths)
             .map(|(f, len)| {
-                let segs: Vec<bencode::BValue> = [
+                let segs: Vec<Entry> = [
                     root_name.as_str(),
                     &f.file_name()
                         .map_or_default(|n| n.to_string_lossy().into_owned()),
                 ]
                 .iter()
                 .filter(|s| !s.is_empty())
-                .map(|s| bencode::BValue::Bytes(s.as_bytes().to_vec()))
+                .map(|s| Entry::Str(s.as_bytes().to_vec()))
                 .collect();
-                let mut m = BTreeMap::new();
-                m.insert(b"length".to_vec(), be_int(*len as i64));
-                m.insert(b"path".to_vec(), bencode::BValue::List(segs));
-                bencode::BValue::Dict(m)
+                let mut m = Entry::Dict(Vec::new());
+                m.insert("length", Entry::Int(*len as i64));
+                m.insert("path", Entry::List(segs));
+                m
             })
             .collect();
-        info.insert(b"files".to_vec(), bencode::BValue::List(fl));
+        info.insert("files", Entry::List(fl));
     }
-    info.insert(
-        b"name".to_vec(),
-        bencode::BValue::Bytes(root_name.into_bytes()),
-    );
-    info.insert(b"piece length".to_vec(), be_int(piece_len as i64));
-    info.insert(b"pieces".to_vec(), bencode::BValue::Bytes(pieces));
-
-    let mut root = BTreeMap::new();
+    info.insert("name", Entry::Str(root_name.into_bytes()));
+    info.insert("piece length", Entry::Int(piece_len as i64));
+    info.insert("pieces", Entry::Str(pieces));
+    let mut root = Entry::Dict(Vec::new());
     if let Some(a) = announces.first() {
-        root.insert(
-            b"announce".to_vec(),
-            bencode::BValue::Bytes(a.clone().into_bytes()),
-        );
+        root.insert("announce", Entry::str(a));
     }
     if announces.len() > 1 {
-        let tiers: Vec<bencode::BValue> = announces
+        let tiers: Vec<Entry> = announces
             .iter()
-            .map(|u| bencode::BValue::List(vec![bencode::BValue::Bytes(u.clone().into_bytes())]))
+            .map(|u| Entry::List(vec![Entry::Str(u.as_bytes().to_vec())]))
             .collect();
-        root.insert(b"announce-list".to_vec(), bencode::BValue::List(tiers));
+        root.insert("announce-list", Entry::List(tiers));
     }
-    root.insert(b"info".to_vec(), bencode::BValue::Dict(info));
-    bencode::encode(&bencode::BValue::Dict(root))
+    root.insert("info", info);
+    libtorrent::bencode::encode(&root)
 }
-
-const fn be_int(v: i64) -> bencode::BValue {
-    bencode::BValue::Int(v)
-}
-
-// 单源共享产品侧 bencode 编解码器（src/bt/bencode.rs 已自包含化，零外部依赖）。
-// 退役内嵌 47 行克隆（mktorrent bencode 合规修订轮，操作者授权越界）——
-// 工具 bin 只消费 encode 半区；decode 半区及其单测在本 crate 属死代码，一行豁免。
-// 姿态注记：被含文件按 ezr crate 姿态编写（main.rs 允许 pedantic/nursery），
-// 本 crate 姿态较窄，故在包含点按模块作用域对齐，豁免不外溢。
-#[path = "../bt/bencode.rs"]
-#[allow(dead_code, clippy::pedantic, clippy::nursery)]
-mod bencode;
 
 #[cfg(test)]
 mod tests {

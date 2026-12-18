@@ -111,7 +111,7 @@ mod persist;
 mod task;
 mod timefmt;
 
-pub use bt::{BtFile, BtPartialBlock, BtPartialPiece, BtSidecar, BtTaskData};
+pub use bt::{BtFile, BtSidecar, BtTaskData};
 #[allow(unused_imports)]
 pub use config::{ProxyChoice, ProxyEndpoint};
 #[allow(unused_imports)]

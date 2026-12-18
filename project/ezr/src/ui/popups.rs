@@ -667,6 +667,7 @@ mod tests {
             files: Vec::new(),
             upload_paused: false,
             sequential: false,
+            super_seeding: false,
             magnet: None,
             btih_hex: None,
             info_bytes_b64: None,

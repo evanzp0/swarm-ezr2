@@ -257,6 +257,7 @@ impl App {
                 },
             },
             sequential: bt.is_some_and(|b| b.sequential),
+            super_seeding: bt.is_some_and(|b| b.super_seeding),
         }
     }
 }
@@ -639,6 +640,7 @@ impl App {
             files,
             upload_paused: false,
             sequential: seq_flag,
+            super_seeding: false,
             magnet: magnet_state.as_ref().map(|ms| ms.link.raw.clone()),
             btih_hex: magnet_state.as_ref().map(|ms| ms.link.btih_hex.clone()),
             info_bytes_b64: Some(info_bytes_b64),
