@@ -1816,3 +1816,8 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 - **#[path] 双挂载使新测试双计（bin + g_live 各 +1）**：bin 内 #[cfg(test)] 测试经 hardening_g_live 的 #[path] 挂载同源文件后，同一测试在两个目标各计一次——本轮 +1 唯一测试 = 总账 +2（bin 1608→1609、g_live 1170→1171）。对账口径：净增测试数按唯一测试数计，双挂载计数差是合法形态（clippy 警告也会双份出现在两个 target）。
 - **申领序断言用 peer_out 真通道排空收集**：new_conn_stat 的 dummy 通道（rx 被 drop）替换为真实 (tx, rx) 后，排空 try_recv 收集 Request.begin 序列断言——比 inflight 键集（HashMap 无序）精确到顺序；可观察性来自 tun.requests_per_piece 上限（n=1 时「先申领谁」才唯一可断言），几何取「piece 内未选前缀 + 选中段各恰一块」（2×16384B piece + 16384B 文件跨界）。
 - **MultiEdit 大编辑后必须核 Compiling 行**：见 environment.md 轮九「cargo 缓存短路」条——测试断言与旧实现语义一致而新测试应红未红时，先查编译新鲜度再怀疑逻辑。
+
+## coder 轮十（20261219）追加
+- **双挂载对账（+3 唯一 = bin +3 / g_live +3 / 总账 +9）**：本轮新增测试全在 src（crate listen.rs 3 件 + engine/mod.rs listener_tests 1 件 + bt/engine tests 2 件）——crate 无挂载单计、src 件 bin 与 g_live 双计；净增唯一 6，账面 crate 331→334、bin 1609→1612、g_live 1171→1174、集成合计 2854→2860，既有测试零删除。
+- **V6ONLY 拒绝断言用内核确定性而非超时窗**：bind_tcp_v6_only_rejects_v4_clients 用 std TcpStream::connect_timeout(127.0.0.1) 断言 Err（V6ONLY socket 无 v4 监听 → 内核 RST，确定性），不用 accept 超时窗（负断言 + 超时 = 慢且 flake）；同端口共存正断言（v6 local_addr 端口 == v4 端口）与占用负断言（v6 占位后 bind None）构成三态覆盖。
+- **e2e 改族镜像法**：uTP 入站 e2e → TCP 入站 v6 e2e 只换传输载体（UtpHub::connect(dst) → TcpStream::connect("[::1]:p")），断言面逐项保留（echo 握手 28..48==ih + BtConns 行 protocol=="TCP" + flags 'I' + addr 含 "[::1]"）；shared_for_tests 附加 v6 监听后旧测试零改动全绿 = 双栈化对 v4 路径零扰动的行为锚。

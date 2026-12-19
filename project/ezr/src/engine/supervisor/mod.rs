@@ -429,7 +429,9 @@ pub(super) mod tests {
                 crate::model::config::DEFAULT_UPLOAD_READ_CONCURRENCY,
             )),
             bt_listener_std: std::net::TcpListener::bind("127.0.0.1:0").unwrap(),
+            bt_listener6_std: None,
             bt_listener: std::sync::OnceLock::new(),
+            bt_listener6: std::sync::OnceLock::new(),
             udp_gate: std::sync::Mutex::new(libtorrent::utp_hub::UtpGate::from_std(
                 std::net::UdpSocket::bind("127.0.0.1:0").unwrap(),
             )),

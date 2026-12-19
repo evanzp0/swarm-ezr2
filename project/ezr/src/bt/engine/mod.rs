@@ -210,6 +210,21 @@ async fn hash_drive(hf: &mut HashFetch, conns: &mut HashMap<usize, ConnStat>) {
     }
 }
 
+/// 双栈 TCP 受理：v4 监听必选，v6 监听可选（libtorrent 双 listen socket 同端口
+/// 口径）；accept 取消安全，两族拨入任一就绪即返回。
+async fn accept_either(
+    v4: &tokio::net::TcpListener,
+    v6: Option<&tokio::net::TcpListener>,
+) -> std::io::Result<(tokio::net::TcpStream, std::net::SocketAddr)> {
+    match v6 {
+        Some(l6) => tokio::select! {
+            r = v4.accept() => r,
+            r = l6.accept() => r,
+        },
+        None => v4.accept().await,
+    }
+}
+
 pub(crate) async fn run(
     mut spec: crate::engine::BtSpec,
     shared: Arc<EngineShared>,
@@ -380,6 +395,7 @@ pub(crate) async fn run(
     let mut sidecar_saved_done: usize = done.len();
 
     let listener = shared.bt_listener();
+    let listener6 = shared.bt_listener6();
     let listen_port = listener.local_addr().map(|a| a.port()).unwrap_or(6881);
     let task_dl: Arc<Throttle> = Arc::new(Throttle::new(spec.max_download_speed));
     let task_ul: Arc<Throttle> = Arc::new(Throttle::new(spec.max_upload_speed));
@@ -814,7 +830,7 @@ pub(crate) async fn run(
                     }
                 }
             }
-            Ok((stream, addr)) = listener.accept() => {
+            Ok((stream, addr)) = accept_either(&listener, listener6.as_deref()) => {
                 let sock_key = (addr.ip(), addr.port());
                 if spec.tunables.transports.allows(PeerTransport::Tcp)
                     && inbound_admitted(&conns, sock_key, spec.concurrency.max(1) + 8)
@@ -2840,6 +2856,112 @@ mod tests {
         engine_handle.abort();
         let _ = std::fs::remove_dir_all(&dir);
     }
+    #[tokio::test]
+    async fn accept_either_serves_v4_and_v6_same_port() {
+        let v4std = std::net::TcpListener::bind(("0.0.0.0", 0)).expect("v4 绑定");
+        let port = v4std.local_addr().expect("v4 本地").port();
+        let v6std = libtorrent::listen::bind_tcp_v6_only(port).expect("同端口 v6 绑定");
+        v4std.set_nonblocking(true).expect("v4 非阻塞");
+        v6std.set_nonblocking(true).expect("v6 非阻塞");
+        let v4 = tokio::net::TcpListener::from_std(v4std).expect("v4 注册");
+        let v6 = tokio::net::TcpListener::from_std(v6std).expect("v6 注册");
+        let dial = tokio::spawn(async move {
+            let _ = tokio::net::TcpStream::connect(("127.0.0.1", port)).await;
+            let _ = tokio::net::TcpStream::connect(format!("[::1]:{port}")).await;
+        });
+        let mut saw_v4 = false;
+        let mut saw_v6 = false;
+        for _ in 0..2 {
+            let (_, addr) =
+                tokio::time::timeout(Duration::from_secs(5), accept_either(&v4, Some(&v6)))
+                    .await
+                    .expect("accept 超时")
+                    .expect("accept 失败");
+            if addr.is_ipv4() {
+                saw_v4 = true;
+            } else {
+                saw_v6 = true;
+            }
+        }
+        assert!(saw_v4 && saw_v6, "双栈监听必须同时受理 v4 与 v6 拨入");
+        dial.await.expect("拨号任务 panic");
+    }
+
+    /// TCP 入站 v6 e2e：外部 peer 经 [::1] 拨入引擎 v6 TCP 监听（与 v4 同端口
+    /// V6ONLY）→ BT 握手双向完成，并发面板出现入站 TCP 行。
+    #[tokio::test(flavor = "multi_thread")]
+    pub(crate) async fn engine_tcp_inbound_v6_handshake_e2e() {
+        let piece_len = 16 * 1024;
+        let data: Vec<u8> = (0..32 * 1024usize).map(|i| (i % 199) as u8).collect();
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-tcpin6");
+        let save_dir = dir.to_string_lossy().into_owned();
+        let meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
+        let ih = meta.infohash;
+
+        let files = vec![BtFile {
+            path: "tcpin6.bin".into(),
+            size: data.len() as u64,
+            selected: true,
+        }];
+        let mut spec = gap_spec(meta, files, &save_dir);
+        spec.id = 93;
+        let shared = crate::engine::shared_for_tests();
+        let listener6 = shared.bt_listener6().expect("测试 v6 TCP 监听在位");
+        let v6_port = listener6.local_addr().expect("v6 本地").port();
+        let (evt_tx, mut evt_rx) = mpsc::channel(256);
+        let (_cmd_tx, cmd_rx) = mpsc::channel::<BtTaskCmd>(8);
+        let engine_handle = tokio::spawn(run(spec, shared, cmd_rx, evt_tx));
+
+        let leecher = tokio::spawn(async move {
+            let mut stream = tokio::net::TcpStream::connect(format!("[::1]:{v6_port}"))
+                .await
+                .expect("TCP v6 拨入引擎");
+            let mut out = Vec::new();
+            out.push(19u8);
+            out.extend_from_slice(b"BitTorrent protocol");
+            out.extend_from_slice(&[0, 0, 0, 0, 0, 0x10, 0, 0]);
+            out.extend_from_slice(&ih);
+            out.extend_from_slice(b"-QX7777-tcpv6leech00");
+            stream.write_all(&out).await.expect("握手写出");
+            let mut echo = [0u8; 68];
+            tokio::time::timeout(Duration::from_secs(10), stream.read_exact(&mut echo))
+                .await
+                .expect("引擎握手回读超时")
+                .expect("引擎握手读取失败");
+            assert_eq!(&echo[1..20], b"BitTorrent protocol");
+            assert_eq!(&echo[28..48], &ih);
+        });
+
+        let mut tcp_inbound_row = false;
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        loop {
+            let remain = deadline.saturating_duration_since(std::time::Instant::now());
+            let Some(evt) = tokio::time::timeout(remain, evt_rx.recv())
+                .await
+                .ok()
+                .flatten()
+            else {
+                panic!("超时：tcp_inbound_row={tcp_inbound_row}");
+            };
+            if let Evt::BtConns { conns, .. } = evt {
+                if conns.iter().any(|c| {
+                    c.protocol == "TCP" && c.flags.contains('I') && c.addr.contains("[::1]")
+                }) {
+                    tcp_inbound_row = true;
+                }
+                if tcp_inbound_row {
+                    break;
+                }
+            }
+        }
+        tokio::time::timeout(Duration::from_secs(10), leecher)
+            .await
+            .expect("leecher 任务未在时限内完成")
+            .expect("leecher panic");
+        engine_handle.abort();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// 真实 rasterbar（libtorrent 2.1.3，qBt 引擎本体）v2-only 互操作 live 测试：
     /// python harness 建种 → SeedPeers 直喂候选 → 引擎 v2 截断 hash 拨号 →
     /// BEP-9 元数据免交换（info_bytes 直供）→ BEP-52 hash fetch（真实对端

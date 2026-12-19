@@ -19,6 +19,7 @@ pub mod dht;
 pub mod error;
 pub mod hashfetch;
 pub mod holepunch;
+pub mod listen;
 pub mod lsd;
 pub mod magnet;
 pub mod merkle;

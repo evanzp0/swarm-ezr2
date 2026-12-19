@@ -247,7 +247,9 @@ pub(crate) struct EngineShared {
     v2_peers: std::sync::Mutex<HashSet<(IpAddr, u16)>>,
     upload_read_permits: Arc<tokio::sync::Semaphore>,
     bt_listener_std: std::net::TcpListener,
+    bt_listener6_std: Option<std::net::TcpListener>,
     bt_listener: std::sync::OnceLock<Arc<tokio::net::TcpListener>>,
+    bt_listener6: std::sync::OnceLock<Option<Arc<tokio::net::TcpListener>>>,
     udp_gate: std::sync::Mutex<Option<Arc<libtorrent::utp_hub::UtpGate>>>,
     bt_hub: std::sync::OnceLock<Option<Arc<libtorrent::utp_hub::UtpHub>>>,
     dht_fwd_tx: Option<std::sync::mpsc::Sender<(Vec<u8>, std::net::SocketAddr)>>,
@@ -318,6 +320,20 @@ impl EngineShared {
                     tokio::net::TcpListener::from_std(std_listener)
                         .expect("BT 监听 socket 注册失败"),
                 )
+            })
+            .clone()
+    }
+
+    pub(crate) fn bt_listener6(&self) -> Option<Arc<tokio::net::TcpListener>> {
+        self.bt_listener6
+            .get_or_init(|| {
+                self.bt_listener6_std.as_ref().and_then(|std_listener| {
+                    let std_listener = std_listener.try_clone().ok()?;
+                    std_listener.set_nonblocking(true).ok()?;
+                    tokio::net::TcpListener::from_std(std_listener)
+                        .ok()
+                        .map(Arc::new)
+                })
             })
             .clone()
     }
@@ -395,7 +411,9 @@ impl EngineShared {
                 crate::model::config::DEFAULT_UPLOAD_READ_CONCURRENCY,
             )),
             bt_listener_std: std::net::TcpListener::bind("127.0.0.1:0").unwrap(),
+            bt_listener6_std: None,
             bt_listener: std::sync::OnceLock::new(),
+            bt_listener6: std::sync::OnceLock::new(),
             udp_gate: std::sync::Mutex::new(libtorrent::utp_hub::UtpGate::from_std(
                 std::net::UdpSocket::bind("127.0.0.1:0").unwrap(),
             )),
@@ -536,7 +554,7 @@ pub struct EngineHandle {
 impl EngineHandle {
     pub fn start(cfg: &crate::model::config::Config, evt_tx: mpsc::Sender<Evt>) -> EngineHandle {
         let client = base_client_builder().build().expect("HTTP 客户端构建失败");
-        let (listener, mut startup_warnings) = bind_bt_listener(cfg.bt_listen_port);
+        let (listener, listener6, mut startup_warnings) = bind_bt_listener(cfg.bt_listen_port);
         let actual_port = listener.local_addr().map(|a| a.port()).unwrap_or(0);
         let (seed, mut blacklist_warnings) = load_blacklist_seed();
         startup_warnings.append(&mut blacklist_warnings);
@@ -586,7 +604,9 @@ impl EngineHandle {
             v2_peers: std::sync::Mutex::new(std::collections::HashSet::new()),
             upload_read_permits: Arc::new(tokio::sync::Semaphore::new(cfg.upload_read_concurrency)),
             bt_listener_std: listener,
+            bt_listener6_std: listener6,
             bt_listener: std::sync::OnceLock::new(),
+            bt_listener6: std::sync::OnceLock::new(),
             udp_gate: std::sync::Mutex::new(udp_gate),
             bt_hub: std::sync::OnceLock::new(),
             dht_fwd_tx: Some(dht_fwd_tx),
@@ -648,9 +668,15 @@ fn bind_bt_udp(port: u16) -> std::net::UdpSocket {
     }
 }
 
-fn bind_bt_listener(port: u16) -> (std::net::TcpListener, Vec<String>) {
+fn bind_bt_listener(
+    port: u16,
+) -> (
+    std::net::TcpListener,
+    Option<std::net::TcpListener>,
+    Vec<String>,
+) {
     let addr = format!("0.0.0.0:{port}");
-    match std::net::TcpListener::bind(&addr) {
+    let (v4, warnings) = match std::net::TcpListener::bind(&addr) {
         Ok(l) => (l, Vec::new()),
         Err(_) if port == 0 => (
             std::net::TcpListener::bind("0.0.0.0:0").expect("BT 随机监听端口绑定失败"),
@@ -665,7 +691,12 @@ fn bind_bt_listener(port: u16) -> (std::net::TcpListener, Vec<String>) {
                 panic!("BT 监听端口绑定失败：{e}")
             }
         },
-    }
+    };
+    let v6 = v4
+        .local_addr()
+        .ok()
+        .and_then(|a| libtorrent::listen::bind_tcp_v6_only(a.port()));
+    (v4, v6, warnings)
 }
 
 fn load_blacklist_seed() -> (HashSet<IpAddr>, Vec<String>) {
@@ -952,6 +983,11 @@ pub(crate) fn shared_for_tests() -> Arc<EngineShared> {
     let client = base_client_builder()
         .build()
         .expect("测试 HTTP 客户端构建失败");
+    let v4_listener = test_listener();
+    let v6_listener = v4_listener
+        .local_addr()
+        .ok()
+        .and_then(|a| libtorrent::listen::bind_tcp_v6_only(a.port()));
     Arc::new(EngineShared {
         client,
         clients: std::sync::Mutex::new(HashMap::new()),
@@ -965,8 +1001,10 @@ pub(crate) fn shared_for_tests() -> Arc<EngineShared> {
         upload_read_permits: Arc::new(tokio::sync::Semaphore::new(
             crate::model::config::DEFAULT_UPLOAD_READ_CONCURRENCY,
         )),
-        bt_listener_std: test_listener(),
+        bt_listener_std: v4_listener,
+        bt_listener6_std: v6_listener,
         bt_listener: std::sync::OnceLock::new(),
+        bt_listener6: std::sync::OnceLock::new(),
         udp_gate: std::sync::Mutex::new(libtorrent::utp_hub::UtpGate::from_std(
             std::net::UdpSocket::bind("127.0.0.1:0").expect("测试 UDP 绑定失败"),
         )),
@@ -988,9 +1026,19 @@ mod listener_tests {
 
     #[test]
     fn bind_bt_listener_random_when_unconfigured() {
-        let (l, warns) = bind_bt_listener(0);
+        let (l, _v6, warns) = bind_bt_listener(0);
         assert!(warns.is_empty());
         assert_ne!(l.local_addr().unwrap().port(), 0, "随机绑定得实际端口");
+    }
+
+    #[test]
+    fn bind_bt_listener_dual_stack_same_port() {
+        let (v4, v6, warns) = bind_bt_listener(0);
+        assert!(warns.is_empty());
+        let p4 = v4.local_addr().expect("v4 本地").port();
+        let v6 = v6.expect("双栈默认含 v6 TCP 监听");
+        assert!(v6.local_addr().expect("v6 本地").is_ipv6());
+        assert_eq!(v6.local_addr().expect("v6 本地").port(), p4);
     }
 
     #[test]
@@ -998,7 +1046,7 @@ mod listener_tests {
         let probe = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = probe.local_addr().unwrap().port();
         drop(probe);
-        let (l, warns) = bind_bt_listener(port);
+        let (l, _, warns) = bind_bt_listener(port);
         assert!(warns.is_empty(), "可用端口直接绑定无警告");
         assert_eq!(l.local_addr().unwrap().port(), port);
     }
@@ -1007,7 +1055,7 @@ mod listener_tests {
     fn bind_bt_listener_occupied_falls_back_with_warning() {
         let holder = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = holder.local_addr().unwrap().port();
-        let (l, warns) = bind_bt_listener(port);
+        let (l, _, warns) = bind_bt_listener(port);
         assert_eq!(warns.len(), 1, "占用回退必须给启动警告");
         assert!(
             warns[0].contains(&port.to_string()),
@@ -1037,7 +1085,9 @@ mod main_loop_tests {
                 crate::model::config::DEFAULT_UPLOAD_READ_CONCURRENCY,
             )),
             bt_listener_std: test_listener(),
+            bt_listener6_std: None,
             bt_listener: std::sync::OnceLock::new(),
+            bt_listener6: std::sync::OnceLock::new(),
             udp_gate: std::sync::Mutex::new(libtorrent::utp_hub::UtpGate::from_std(
                 std::net::UdpSocket::bind("127.0.0.1:0").expect("测试 UDP 绑定失败"),
             )),

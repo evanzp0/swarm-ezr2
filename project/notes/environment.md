@@ -1074,3 +1074,9 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - **cargo 缓存短路假绿（mtime/指纹竞态）**：编辑源码后 cargo test 可能 0.12s Finished 且无 Compiling 行——跑的是旧二进制（新测试该红未红）。判据 = 结果与旧实现语义一致；处置 = touch 改动文件强制重编。MultiEdit 批量编辑后尤其高发（单次会话内同文件多次写）。
 - **nightly 1.103 lint 漂移 16 项（上轮 0 警告代码 fresh-cache 复检报警）**：unused test imports（Sha256 as_/AsyncReadExt×2）/unused param/unneeded mut×3/dead cfg(test) fn/RangeInclusive contains/repeat().take()→repeat_n/items after test module（test fn 移入 mod tests）/useless format!/needless borrow×2——**workspace 缓存口径可能只报 1 项（缓存指纹差异掩盖其余），fresh `clippy -p <crate> --all-targets` 口径才全量**；机械修正属基线恢复不计行为面。
 - **pip libtorrent 2.1.3.0 在 /home/z/.venv 中跨会话存活**；cargo deps 下载经 rsproxy 正常；磁盘全程 44%→63% 峰值（DEBUG=0 压制）。
+
+## coder 轮十（20261219）追加
+- **rustup 镜像当期实测**：TUNA rustup-init 大样本 39.5MB/s 最快但下载连续 404（双层路径陷阱再现、连测两次）；rsproxy 直链二进制 + DIST_SERVER=裸根/UPDATE_ROOT=带 /rustup 一次装齐 nightly 1.103.0 minimal+rustfmt+clippy——装前 curl 清单纪律不变，404 先复验再弃选。
+- **被杀后台任务的文件写入不可信（新形态）**：超时自动转后台的工具命令被 10min 限时杀死后，其运行期写入的 target 产物随之失效（touch 改动文件后 clippy 全量重查复现），且取消后子进程一度存活续跑，造成「Finished 17.71s」假绿与新旧进程锁/CPU 争抢拖慢（三连 10min 超时实锤，僵尸清后同 check 仅 12s）——纪律：长编译一律前台 ≤595s 分块逐目标跑（每段完整结束才落盘可信），被杀段产物视为零，续跑前必须复核新鲜度。
+- **pip libtorrent 未随 venv 存活（venv 在、包丢）**：/home/z/.venv/bin/python3 需重装（aliyun 镜像 libtorrent==2.1.3.0 一次过）；live 测试跑法 = PATH 前置 /home/z/.venv/bin（harness 以裸 python3 调用）。
+- **nightly 1.103 target 新布局**：target/debug 无 deps/、无 .fingerprint，产物全在 build/<crate-hash>/out/——按旧布局探产物会误判缓存丢失；磁盘全程 74%→92% 峰值（root fs 9.9G），控峰 = CARGO_PROFILE_TEST_DEBUG=0 + 逐目标跑完即删测试二进制，g_live 构建前余量 ≥1G。
