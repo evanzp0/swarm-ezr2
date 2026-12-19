@@ -694,19 +694,26 @@ const UDP_MAGIC: u64 = 0x417_2710_1980;
 const UDP_RECV_BUF: usize = 4096;
 
 pub async fn announce_udp(
-    chan: crate::proxy::UdpChannel,
+    chan: &crate::proxy::UdpChannel,
     host: &str,
     port: u16,
     p: &AnnounceParams,
     base_timeout_secs: u64,
     retries: u32,
 ) -> Result<TrackerResponse, BtError> {
-    let addr = resolve_udp_target(host, port).await?;
+    let target = match chan {
+        crate::proxy::UdpChannel::Relay(_) => {
+            crate::proxy::UdpTarget::Domain(host.to_string(), port)
+        }
+        crate::proxy::UdpChannel::Direct(_) => {
+            crate::proxy::UdpTarget::Ip(resolve_udp_target(host, port).await?)
+        }
+    };
     let connect_txid = rand_u32();
     let req = build_connect_request(connect_txid);
     let conn_id = udp_roundtrip(
-        &chan,
-        addr,
+        chan,
+        &target,
         &req,
         connect_txid,
         parse_connect_response,
@@ -717,8 +724,8 @@ pub async fn announce_udp(
     let announce_txid = rand_u32();
     let req = build_announce_request(conn_id, announce_txid, p);
     udp_roundtrip(
-        &chan,
-        addr,
+        chan,
+        &target,
         &req,
         announce_txid,
         parse_announce_response,
@@ -824,7 +831,7 @@ type UdpParser<T> = fn(&[u8], u32) -> Result<T, BtError>;
 
 async fn udp_roundtrip<T>(
     chan: &crate::proxy::UdpChannel,
-    addr: SocketAddr,
+    target: &crate::proxy::UdpTarget,
     req: &[u8],
     txid: u32,
     parse: UdpParser<T>,
@@ -838,14 +845,14 @@ async fn udp_roundtrip<T>(
         if attempt > 0 {
             wait_secs = wait_secs.saturating_mul(2);
         }
-        chan.send_to(addr, req)
+        chan.send_target(target, req)
             .await
-            .map_err(|e| BtError::Tracker(format!("UDP announce 发送失败：{e}")))?;
+            .map_err(|e| BtError::Io(format!("UDP announce 发送失败：{e}")))?;
         let recv =
             tokio::time::timeout(Duration::from_secs(wait_secs), chan.recv_from(&mut buf)).await;
         match recv {
             Err(_) => {}
-            Ok(Err(e)) => return Err(BtError::Tracker(format!("UDP announce 接收失败：{e}"))),
+            Ok(Err(e)) => return Err(BtError::Io(format!("UDP announce 接收失败：{e}"))),
             Ok(Ok((n, _))) => match parse(&buf[..n], txid) {
                 Ok(v) => return Ok(v),
                 Err(e) => {
@@ -1481,6 +1488,58 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn announce_udp_via_socks5_resolves_domain_at_proxy() {
+        let fake = crate::proxy::tests::spawn_fake_socks5(None).await;
+        let ep = crate::proxy::tests::ep_of(&fake, None, None);
+        let tracker = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let tport = tracker.local_addr().unwrap().port();
+        let p = AnnounceParams {
+            infohash: [21u8; 20],
+            peer_id: [22u8; 20],
+            port: 6881,
+            uploaded: 0,
+            downloaded: 0,
+            left: 1,
+            event: None,
+            numwant: 10,
+        };
+        let chan = crate::proxy::UdpChannel::via_socks5(&ep).await.unwrap();
+        let handle = tokio::spawn(async move {
+            announce_udp(
+                &chan,
+                "unresolvable.invalid",
+                tport,
+                &p,
+                DEFAULT_UDP_BASE_TIMEOUT_SECS,
+                DEFAULT_UDP_RETRIES,
+            )
+            .await
+        });
+        let mut buf = [0u8; 512];
+        let (n, from) = tracker.recv_from(&mut buf).await.unwrap();
+        assert_eq!(n, 16);
+        let txid = be32(&buf[12..16]);
+        let mut resp = Vec::new();
+        resp.extend_from_slice(&0u32.to_be_bytes());
+        resp.extend_from_slice(&txid.to_be_bytes());
+        resp.extend_from_slice(&0x0123_4567_89AB_CDEFu64.to_be_bytes());
+        tracker.send_to(&resp, &from).await.unwrap();
+        let (n, from) = tracker.recv_from(&mut buf).await.unwrap();
+        assert_eq!(n, 98, "域名经代理解析后 announce 抵达 tracker");
+        assert_eq!(&buf[16..36], &[21u8; 20]);
+        let atxid = be32(&buf[12..16]);
+        let mut resp = vec![0u8; 20];
+        resp[0..4].copy_from_slice(&1u32.to_be_bytes());
+        resp[4..8].copy_from_slice(&atxid.to_be_bytes());
+        resp[8..12].copy_from_slice(&60u32.to_be_bytes());
+        resp[12..16].copy_from_slice(&0u32.to_be_bytes());
+        resp[16..20].copy_from_slice(&1u32.to_be_bytes());
+        tracker.send_to(&resp, &from).await.unwrap();
+        let r = handle.await.unwrap().unwrap();
+        assert_eq!(r.interval, 60);
+    }
+
+    #[tokio::test]
     async fn announce_udp_via_socks5_relay_reaches_mock_tracker() {
         let fake = crate::proxy::tests::spawn_fake_socks5(None).await;
         let ep = crate::proxy::tests::ep_of(&fake, None, None);
@@ -1497,13 +1556,13 @@ mod tests {
             numwant: 10,
         };
         let chan = crate::proxy::UdpChannel::via_socks5(&ep).await.unwrap();
-        let chan = match chan {
-            crate::proxy::UdpChannel::Relay(r) => r,
-            crate::proxy::UdpChannel::Direct(_) => panic!("应为 Relay"),
-        };
+        assert!(
+            matches!(chan, crate::proxy::UdpChannel::Relay(_)),
+            "应为 Relay"
+        );
         let handle = tokio::spawn(async move {
             announce_udp(
-                crate::proxy::UdpChannel::Relay(chan),
+                &chan,
                 "127.0.0.1",
                 tport,
                 &p,
@@ -1562,7 +1621,7 @@ mod tests {
         );
         let handle = tokio::spawn(async move {
             announce_udp(
-                sock,
+                &sock,
                 "127.0.0.1",
                 tport,
                 &p,
@@ -1658,7 +1717,7 @@ mod tests {
             numwant: 50,
         };
         let res = announce_udp(
-            sock,
+            &sock,
             "127.0.0.1",
             port,
             &p,
@@ -1901,7 +1960,16 @@ mod tests {
             Err(crate::BtError::Tracker("never".into()))
         }
         let t0 = std::time::Instant::now();
-        let res = udp_roundtrip::<u64>(&sock, addr, b"probe", 1, never, 2, 1).await;
+        let res = udp_roundtrip::<u64>(
+            &sock,
+            &crate::proxy::UdpTarget::Ip(addr),
+            b"probe",
+            1,
+            never,
+            2,
+            1,
+        )
+        .await;
         let elapsed = t0.elapsed();
         assert!(res.is_err(), "静默对端必须以重试耗尽收场");
         assert!(

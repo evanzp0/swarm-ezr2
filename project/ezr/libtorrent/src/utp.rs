@@ -26,6 +26,19 @@ const KEEPALIVE_MS: u64 = 20_000;
 const IDLE_CLOSE_MS: u64 = 60_000;
 const BASE_DELAY_WINDOW_MS: u64 = 120_000;
 const MAX_EXTENSIONS_SKIP: usize = 64;
+pub const EXT_NO_EXTENSION: u8 = 0;
+pub const EXT_SACK: u8 = 1;
+pub const EXT_CLOSE_REASON: u8 = 3;
+const ETHERNET_MTU: usize = 1500;
+const IPV4_HEADER: usize = 20;
+const UDP_HEADER: usize = 8;
+pub const MTU_FLOOR_INIT: usize = 576 - IPV4_HEADER - UDP_HEADER;
+pub const MTU_CEILING_INIT: usize = ETHERNET_MTU - IPV4_HEADER - UDP_HEADER;
+const MAX_TIMEOUT_MS: u64 = 60_000;
+const TIMEOUT_BACKOFF_CAP_NUM: u32 = 7;
+const FAST_RESEND_CANDIDATES: usize = 5;
+const SLIDING_FIXED_POINT: i64 = 64;
+const SLIDING_INVERTED_GAIN: i32 = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UtpHeader {
@@ -102,6 +115,130 @@ pub fn decode_packet(buf: &[u8]) -> Option<(UtpHeader, &[u8])> {
         ack_nr: u16::from_be_bytes([buf[18], buf[19]]),
     };
     Some((h, &buf[idx..]))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct DecodedPacket<'a> {
+    pub header: UtpHeader,
+    pub sack: Option<&'a [u8]>,
+    pub payload: &'a [u8],
+}
+
+#[must_use]
+pub fn decode_packet_full(buf: &[u8]) -> Option<DecodedPacket<'_>> {
+    if buf.len() < HEADER_LEN {
+        return None;
+    }
+    let type_ver = buf[0];
+    if type_ver & 0x0F != UTP_VERSION {
+        return None;
+    }
+    let ptype = type_ver >> 4;
+    if ptype > ST_SYN {
+        return None;
+    }
+    let mut ext = buf[1];
+    let mut idx = HEADER_LEN;
+    let mut sack: Option<&[u8]> = None;
+    let mut skips = 0usize;
+    while ext != 0 {
+        if buf.len() < idx + 2 || skips >= MAX_EXTENSIONS_SKIP {
+            return None;
+        }
+        let len = buf[idx + 1] as usize;
+        let next = buf[idx];
+        let data_start = idx + 2;
+        idx = data_start + len;
+        if buf.len() < idx {
+            return None;
+        }
+        if ext == EXT_SACK && len > 0 {
+            sack = Some(&buf[data_start..idx]);
+        }
+        ext = next;
+        skips += 1;
+    }
+    let (h, payload) = decode_packet(buf)?;
+    Some(DecodedPacket {
+        header: h,
+        sack,
+        payload,
+    })
+}
+
+#[must_use]
+pub fn encode_packet_sack(h: &UtpHeader, payload: &[u8], sack_bits: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(HEADER_LEN + 2 + sack_bits.len() + payload.len());
+    out.push((h.ptype << 4) | UTP_VERSION);
+    out.push(EXT_SACK);
+    out.extend_from_slice(&h.conn_id.to_be_bytes());
+    out.extend_from_slice(&h.ts_micros.to_be_bytes());
+    out.extend_from_slice(&h.ts_diff_micros.to_be_bytes());
+    out.extend_from_slice(&h.wnd_size.to_be_bytes());
+    out.extend_from_slice(&h.seq_nr.to_be_bytes());
+    out.extend_from_slice(&h.ack_nr.to_be_bytes());
+    out.push(EXT_NO_EXTENSION);
+    out.push(sack_bits.len() as u8);
+    out.extend_from_slice(sack_bits);
+    out.extend_from_slice(payload);
+    out
+}
+
+#[derive(Default)]
+pub struct SlidingAverage {
+    mean: i64,
+    avg_dev: i64,
+    num_samples: i32,
+}
+
+impl SlidingAverage {
+    pub fn add_sample(&mut self, sample: i32) {
+        let mut s = i64::from(sample);
+        let clamp_high = i64::from(i32::MAX) / SLIDING_FIXED_POINT / 4;
+        let clamp_low = i64::from(i32::MIN) / SLIDING_FIXED_POINT / 4;
+        if s >= clamp_high {
+            s = clamp_high;
+        } else if s <= clamp_low {
+            s = clamp_low;
+        } else {
+            s *= SLIDING_FIXED_POINT;
+        }
+        let deviation = if self.num_samples > 0 {
+            (self.mean - s).abs()
+        } else {
+            0
+        };
+        if self.num_samples < SLIDING_INVERTED_GAIN {
+            self.num_samples += 1;
+        }
+        self.mean += (s - self.mean) / i64::from(self.num_samples);
+        if self.num_samples > 1 {
+            self.avg_dev += (deviation - self.avg_dev) / i64::from(self.num_samples - 1);
+        }
+    }
+
+    #[must_use]
+    pub fn mean(&self) -> i32 {
+        if self.num_samples > 0 {
+            i32::try_from((self.mean + 32) / SLIDING_FIXED_POINT).unwrap_or(i32::MAX)
+        } else {
+            0
+        }
+    }
+
+    #[must_use]
+    pub fn avg_deviation(&self) -> i32 {
+        if self.num_samples > 1 {
+            i32::try_from((self.avg_dev + 32) / SLIDING_FIXED_POINT).unwrap_or(i32::MAX)
+        } else {
+            0
+        }
+    }
+
+    #[must_use]
+    pub fn num_samples(&self) -> i32 {
+        self.num_samples
+    }
 }
 
 pub struct DelayWindow {
@@ -229,6 +366,7 @@ pub enum UtpPhase {
 struct OutPacket {
     seq: u16,
     is_fin: bool,
+    is_probe: bool,
     payload: Vec<u8>,
     sent_at: u64,
 }
@@ -275,6 +413,12 @@ pub struct UtpCore {
     last_recv_ms: u64,
     last_send_ms: u64,
     now_ms: u64,
+    mtu_floor: usize,
+    mtu_ceiling: usize,
+    mtu: usize,
+    mtu_seq: u16,
+    fast_resend_seq: u16,
+    rtt_avg: SlidingAverage,
 }
 
 impl UtpCore {
@@ -311,10 +455,17 @@ impl UtpCore {
             last_recv_ms: now_ms,
             last_send_ms: now_ms,
             now_ms,
+            mtu_floor: MTU_FLOOR_INIT,
+            mtu_ceiling: MTU_CEILING_INIT,
+            mtu: MTU,
+            mtu_seq: 0,
+            fast_resend_seq: 1,
+            rtt_avg: SlidingAverage::default(),
         };
         core.outbuf.push_back(OutPacket {
             seq: core.seq_nr,
             is_fin: false,
+            is_probe: false,
             payload: Vec::new(),
             sent_at: now_ms,
         });
@@ -366,6 +517,12 @@ impl UtpCore {
             last_recv_ms: now_ms,
             last_send_ms: now_ms,
             now_ms,
+            mtu_floor: MTU_FLOOR_INIT,
+            mtu_ceiling: MTU_CEILING_INIT,
+            mtu: MTU,
+            mtu_seq: 0,
+            fast_resend_seq: start_seq,
+            rtt_avg: SlidingAverage::default(),
         };
         let ack = UtpHeader {
             ptype: ST_STATE,
@@ -429,41 +586,78 @@ impl UtpCore {
         if self.phase == UtpPhase::Closed || self.phase == UtpPhase::SynSent {
             return;
         }
-        while !self.write_buf.is_empty() && self.window_left() >= MTU {
-            let take = self.write_buf.len().min(MTU - HEADER_LEN);
+        while !self.write_buf.is_empty() {
+            let probe = self.mtu_seq == 0
+                && self.seq_nr != 0
+                && (self.cwnd >> 16) > i64::try_from(self.mtu_floor * 3).unwrap_or(i64::MAX);
+            let eff = if probe { self.mtu } else { self.mtu_floor };
+            if self.window_left() < eff {
+                break;
+            }
+            let take = self.write_buf.len().min(eff - HEADER_LEN);
             let chunk: Vec<u8> = self.write_buf.drain(..take).collect();
             let seq = self.seq_nr;
             let h = self.my_header(ST_DATA, seq, self.now_ms);
+            let sack_bits = self.build_sack_bits();
+            let flagged = probe && HEADER_LEN + chunk.len() >= self.mtu_floor;
             self.outbuf.push_back(OutPacket {
                 seq,
                 is_fin: false,
+                is_probe: flagged,
                 payload: chunk.clone(),
                 sent_at: self.now_ms,
             });
+            if flagged {
+                self.mtu_seq = seq;
+            }
             self.in_flight += HEADER_LEN + chunk.len();
             self.seq_nr = seq.wrapping_add(1);
-            effects.datagrams.push(encode_packet(&h, &chunk));
+            if sack_bits.is_empty() {
+                effects.datagrams.push(encode_packet(&h, &chunk));
+            } else {
+                effects
+                    .datagrams
+                    .push(encode_packet_sack(&h, &chunk, &sack_bits));
+            }
             self.last_send_ms = self.now_ms;
         }
         if self.write_eof && self.write_buf.is_empty() && self.fin_seq.is_none() {
             let seq = self.seq_nr;
             self.fin_seq = Some(seq);
             let h = self.my_header(ST_FIN, seq, self.now_ms);
+            let sack_bits = self.build_sack_bits();
             self.outbuf.push_back(OutPacket {
                 seq,
                 is_fin: true,
+                is_probe: false,
                 payload: Vec::new(),
                 sent_at: self.now_ms,
             });
             self.in_flight += HEADER_LEN;
             self.seq_nr = seq.wrapping_add(1);
-            effects.datagrams.push(encode_packet(&h, &[]));
+            if sack_bits.is_empty() {
+                effects.datagrams.push(encode_packet(&h, &[]));
+            } else {
+                effects
+                    .datagrams
+                    .push(encode_packet_sack(&h, &[], &sack_bits));
+            }
             self.last_send_ms = self.now_ms;
             self.phase = UtpPhase::FinSent;
         }
     }
 
     pub fn on_packet(&mut self, h: &UtpHeader, payload: &[u8], now_ms: u64) -> CoreEffects {
+        self.on_packet_ext(h, payload, None, now_ms)
+    }
+
+    pub fn on_packet_ext(
+        &mut self,
+        h: &UtpHeader,
+        payload: &[u8],
+        sack: Option<&[u8]>,
+        now_ms: u64,
+    ) -> CoreEffects {
         self.now_ms = now_ms;
         let mut effects = CoreEffects::default();
         if self.phase == UtpPhase::Closed {
@@ -503,14 +697,129 @@ impl UtpCore {
             self.num_timeouts = 0;
             self.confirmed = true;
         }
-        self.process_ack(h, &mut effects);
+        self.process_ack(h, sack, &mut effects);
         if h.ptype == ST_DATA || h.ptype == ST_FIN {
             self.process_payload(h, payload, &mut effects);
         }
+        self.num_timeouts = 0;
         effects
     }
 
-    fn process_ack(&mut self, h: &UtpHeader, effects: &mut CoreEffects) {
+    fn rtt_base_ms(&self) -> u64 {
+        let est = i64::from(self.rtt_avg.mean()) + 2 * i64::from(self.rtt_avg.avg_deviation());
+        if self.rtt_avg.num_samples() > 0 && est > 0 {
+            u64::try_from(est).unwrap_or(MIN_RTO_MS).max(MIN_RTO_MS)
+        } else {
+            MIN_RTO_MS
+        }
+    }
+
+    #[must_use]
+    pub fn current_timeout_ms(&self) -> u64 {
+        if self.phase == UtpPhase::SynSent {
+            return CONNECT_TIMEOUT_MS;
+        }
+        if self.num_timeouts >= TIMEOUT_BACKOFF_CAP_NUM {
+            return MAX_TIMEOUT_MS;
+        }
+        let mut timeout = self.rto_ms.max(MIN_RTO_MS);
+        if self.num_timeouts > 0 {
+            timeout += (1u64 << (self.num_timeouts - 1)) * 1000;
+        }
+        timeout.min(MAX_TIMEOUT_MS)
+    }
+
+    fn update_mtu_limits(&mut self) {
+        if self.mtu_floor > self.mtu_ceiling {
+            self.mtu_ceiling = self.mtu_floor;
+            self.mtu_floor = (MTU_FLOOR_INIT + self.mtu_ceiling) / 2;
+        }
+        self.mtu = (self.mtu_floor + self.mtu_ceiling) / 2;
+        if (self.cwnd >> 16) < i64::try_from(self.mtu).unwrap_or(i64::MAX) {
+            self.cwnd = i64::try_from(self.mtu).unwrap_or(i64::MAX) * (1 << 16);
+        }
+        self.mtu_seq = 0;
+    }
+
+    #[must_use]
+    fn build_sack_bits(&self) -> Vec<u8> {
+        if self.reorder.is_empty() {
+            return Vec::new();
+        }
+        let first = *self.reorder.keys().next().expect("non-empty checked");
+        let last = *self.reorder.keys().next_back().expect("non-empty checked");
+        let span = usize::from(seq_diff(last, first));
+        let max_bytes = self.mtu_floor.saturating_sub(HEADER_LEN + 2).max(1);
+        let bytes = span.div_ceil(8).clamp(1, max_bytes);
+        let mut bits = vec![0u8; bytes];
+        let mut ack = self.ack_nr.wrapping_add(2);
+        for byte in &mut bits {
+            for i in 0..8 {
+                if self.reorder.contains_key(&ack) {
+                    *byte |= 1 << i;
+                }
+                ack = ack.wrapping_add(1);
+            }
+        }
+        bits
+    }
+
+    fn maybe_inc_acked_seq(&mut self) {
+        while let Some(front) = self.outbuf.front() {
+            if front.seq == self.acked_seq_nr.wrapping_add(1) {
+                self.acked_seq_nr = front.seq;
+            } else {
+                break;
+            }
+        }
+    }
+
+    fn ack_one(&mut self, pkt: OutPacket) -> usize {
+        let size = HEADER_LEN + pkt.payload.len();
+        self.in_flight = self.in_flight.saturating_sub(size);
+        let rtt = self.now_ms.saturating_sub(pkt.sent_at).max(1);
+        self.rtt_avg
+            .add_sample(i32::try_from(rtt.min(i32::MAX as u64)).unwrap_or(i32::MAX));
+        self.rto_ms = self.rtt_base_ms();
+        let probe_size = HEADER_LEN + pkt.payload.len();
+        if pkt.is_probe && self.mtu_seq != 0 && pkt.seq == self.mtu_seq {
+            self.mtu_floor = self.mtu_floor.max(probe_size);
+            self.update_mtu_limits();
+        }
+        if self.fast_resend_seq == pkt.seq {
+            self.fast_resend_seq = self.fast_resend_seq.wrapping_add(1);
+        }
+        size
+    }
+
+    fn resend_pkt(&mut self, seq: u16, effects: &mut CoreEffects) -> bool {
+        let Some(idx) = self.outbuf.iter().position(|p| p.seq == seq) else {
+            return false;
+        };
+        let pkt = &self.outbuf[idx];
+        if self.mtu_seq != 0
+            && seq == self.mtu_seq
+            && self.acked_seq_nr.wrapping_add(1) == self.mtu_seq
+        {
+            self.mtu_ceiling = (HEADER_LEN + pkt.payload.len()).saturating_sub(1);
+            self.update_mtu_limits();
+        }
+        let pkt = &self.outbuf[idx];
+        let ptype = if pkt.is_fin { ST_FIN } else { ST_DATA };
+        let h = self.my_header(ptype, pkt.seq, self.now_ms);
+        let sack_bits = self.build_sack_bits();
+        if sack_bits.is_empty() {
+            effects.datagrams.push(encode_packet(&h, &pkt.payload));
+        } else {
+            effects
+                .datagrams
+                .push(encode_packet_sack(&h, &pkt.payload, &sack_bits));
+        }
+        self.last_send_ms = self.now_ms;
+        true
+    }
+
+    fn process_ack(&mut self, h: &UtpHeader, sack: Option<&[u8]>, effects: &mut CoreEffects) {
         let cmp_seq = self.seq_nr.wrapping_sub(1);
         if seq_lt(cmp_seq, h.ack_nr)
             || seq_lt(
@@ -519,28 +828,30 @@ impl UtpCore {
             )
         {
             self.adv_wnd = h.wnd_size;
+            if let Some(bits) = sack {
+                self.process_sack(h.ack_nr, bits, effects);
+            }
             return;
         }
         let mut acked_bytes = 0usize;
-        let mut newest_acked_at = self.now_ms;
         while let Some(front) = self.outbuf.front() {
             if seq_diff(h.ack_nr, front.seq) >= ACK_MASK / 2 {
                 break;
             }
             let pkt = self.outbuf.pop_front().expect("front checked");
-            acked_bytes += HEADER_LEN + pkt.payload.len();
-            self.in_flight = self
-                .in_flight
-                .saturating_sub(HEADER_LEN + pkt.payload.len());
-            newest_acked_at = pkt.sent_at;
+            acked_bytes += self.ack_one(pkt);
+        }
+        if seq_diff(h.ack_nr, self.acked_seq_nr) < ACK_MASK / 2 {
+            self.acked_seq_nr = h.ack_nr;
+        }
+        if let Some(bits) = sack {
+            acked_bytes += self.process_sack(h.ack_nr, bits, effects);
         }
         if acked_bytes > 0 {
-            self.acked_seq_nr = h.ack_nr;
             self.num_timeouts = 0;
             self.confirmed = true;
             self.dup_acks = 0;
-            let rtt = self.now_ms.saturating_sub(newest_acked_at).max(1);
-            self.rto_ms = MIN_RTO_MS.max(rtt);
+            self.maybe_inc_acked_seq();
             let out = ledbat_adjust(
                 i32::try_from(acked_bytes).unwrap_or(i32::MAX),
                 self.last_delay_micros,
@@ -548,7 +859,7 @@ impl UtpCore {
                 self.cwnd,
                 self.slow_start,
                 self.ssthres,
-                MTU,
+                self.mtu,
             );
             self.cwnd = out.new_cwnd;
             if out.exit_slow_start {
@@ -565,28 +876,102 @@ impl UtpCore {
             if self.fin_acked && self.delivered_eof {
                 self.phase = UtpPhase::Closed;
             }
-            if self.window_left() >= MTU && !self.write_buf.is_empty() {
+            let eff_now = if self.mtu_seq == 0 {
+                self.mtu_floor
+            } else {
+                self.mtu
+            };
+            if self.window_left() >= eff_now && !self.write_buf.is_empty() {
                 effects.window_opened = true;
             }
         } else if seq_diff(h.ack_nr, self.acked_seq_nr) == 0 && !self.outbuf.is_empty() {
             self.dup_acks += 1;
-            if self.dup_acks >= DUP_ACK_LIMIT {
+            if self.dup_acks >= DUP_ACK_LIMIT
+                && self.fast_resend_seq == self.acked_seq_nr.wrapping_add(1)
+            {
                 self.dup_acks = 0;
-                let front = self.outbuf.front().expect("checked");
-                let h2 = self.my_header(
-                    if front.is_fin { ST_FIN } else { ST_DATA },
-                    front.seq,
-                    self.now_ms,
-                );
-                effects.datagrams.push(encode_packet(&h2, &front.payload));
-                self.last_send_ms = self.now_ms;
+                let target = self.acked_seq_nr.wrapping_add(1);
+                if self.resend_pkt(target, effects) {
+                    self.fast_resend_seq = target.wrapping_add(1);
+                }
             }
         }
         self.adv_wnd = h.wnd_size;
     }
 
+    fn process_sack(&mut self, peer_ack: u16, bits: &[u8], effects: &mut CoreEffects) -> usize {
+        if bits.is_empty() {
+            return 0;
+        }
+        let mut acked_bytes = 0usize;
+        let mut candidates: Vec<u16> = Vec::new();
+        if !seq_lt(peer_ack.wrapping_add(1), self.fast_resend_seq) {
+            candidates.push(peer_ack.wrapping_add(1));
+        }
+        let mut ack = peer_ack.wrapping_add(2);
+        'bits: for byte in bits {
+            for i in 0..8 {
+                if ack == self.seq_nr {
+                    break 'bits;
+                }
+                if byte & (1 << i) != 0 {
+                    if let Some(pos) = self.outbuf.iter().position(|p| p.seq == ack) {
+                        let pkt = self.outbuf.remove(pos).expect("position checked");
+                        acked_bytes += self.ack_one(pkt);
+                    } else {
+                        self.maybe_inc_acked_seq();
+                    }
+                } else if !seq_lt(ack, self.fast_resend_seq)
+                    && candidates.len() < FAST_RESEND_CANDIDATES
+                {
+                    candidates.push(ack);
+                }
+                ack = ack.wrapping_add(1);
+            }
+        }
+        if self.outbuf.is_empty() {
+            self.dup_acks = 0;
+        }
+        let mut dups = 0u32;
+        let mut last_resend = peer_ack
+            .wrapping_add(2)
+            .wrapping_add((bits.len() as u16) * 8);
+        'rev: for byte in bits.iter().rev() {
+            for i in (0..8).rev() {
+                if byte & (1 << i) != 0 {
+                    dups += 1;
+                }
+                if dups > DUP_ACK_LIMIT {
+                    break 'rev;
+                }
+                last_resend = last_resend.wrapping_sub(1);
+            }
+        }
+        if dups <= DUP_ACK_LIMIT {
+            candidates.clear();
+        }
+        while let Some(&tail) = candidates.last() {
+            if seq_lt(tail, last_resend) {
+                break;
+            }
+            candidates.pop();
+        }
+        let mut cut_cwnd = true;
+        for seq in candidates {
+            if cut_cwnd && (seq != self.mtu_seq || self.mtu_seq == 0) {
+                self.cwnd_shrink_on_loss();
+                cut_cwnd = false;
+            }
+            if self.resend_pkt(seq, effects) {
+                self.dup_acks = 0;
+                self.fast_resend_seq = seq.wrapping_add(1);
+            }
+        }
+        acked_bytes
+    }
+
     fn cwnd_shrink_on_loss(&mut self) {
-        let loss_floor = i64::from(MTU as u32) * (1 << 16);
+        let loss_floor = i64::try_from(self.mtu).unwrap_or(i64::MAX) * (1 << 16);
         self.cwnd = (self.cwnd * LOSS_MULTIPLIER / 100).max(loss_floor);
         self.ssthres = i32::try_from(self.cwnd >> 16).unwrap_or(i32::MAX);
         self.slow_start = false;
@@ -625,7 +1010,14 @@ impl UtpCore {
                 .or_insert_with(|| payload.to_vec());
         }
         let ack = self.my_header(ST_STATE, self.seq_nr, self.now_ms);
-        effects.datagrams.push(encode_packet(&ack, &[]));
+        let sack_bits = self.build_sack_bits();
+        if sack_bits.is_empty() {
+            effects.datagrams.push(encode_packet(&ack, &[]));
+        } else {
+            effects
+                .datagrams
+                .push(encode_packet_sack(&ack, &[], &sack_bits));
+        }
         self.last_send_ms = self.now_ms;
         if self.in_eof_seq.is_some_and(|e| e == self.ack_nr) {
             self.delivered_eof = true;
@@ -660,12 +1052,23 @@ impl UtpCore {
         let timeout_at = self
             .outbuf
             .front()
-            .map(|p| p.sent_at.saturating_add(self.rto_ms))
+            .map(|p| p.sent_at.saturating_add(self.current_timeout_ms()))
             .unwrap_or(u64::MAX);
         if now_ms < timeout_at {
             return effects;
         }
-        self.num_timeouts += 1;
+        let mut ignore_loss = false;
+        if self.mtu_seq != 0
+            && self.acked_seq_nr.wrapping_add(1) == self.mtu_seq
+            && self.seq_nr.wrapping_sub(1) == self.mtu_seq
+        {
+            self.mtu_ceiling = self.mtu.saturating_sub(1);
+            self.update_mtu_limits();
+            ignore_loss = true;
+        }
+        if !ignore_loss {
+            self.num_timeouts += 1;
+        }
         let max_resends = match self.phase {
             UtpPhase::SynSent => SYN_RESENDS,
             UtpPhase::FinSent => FIN_RESENDS,
@@ -678,10 +1081,16 @@ impl UtpCore {
             effects.error = Some(UtpError::Timeout);
             return effects;
         }
-        if self.phase == UtpPhase::Connected || self.phase == UtpPhase::FinSent {
-            self.cwnd_shrink_on_loss();
+        if !ignore_loss && (self.phase == UtpPhase::Connected || self.phase == UtpPhase::FinSent) {
+            if self.in_flight == 0 && (self.cwnd >> 16) >= i64::try_from(self.mtu).unwrap_or(0) {
+                self.cwnd = (self.cwnd * 2 / 3)
+                    .max(i64::try_from(self.mtu).unwrap_or(i64::MAX) * (1 << 16));
+            } else {
+                self.cwnd = i64::try_from(self.mtu).unwrap_or(i64::MAX) * (1 << 16);
+            }
+            self.slow_start = true;
         }
-        self.rto_ms = (self.rto_ms * 2).min(120_000);
+        self.mtu_seq = 0;
         let resend_window = seq_diff(self.seq_nr, self.acked_seq_nr).max(1);
         let resends: Vec<(u16, bool, Vec<u8>)> = self
             .outbuf
@@ -692,11 +1101,19 @@ impl UtpCore {
         for (seq, is_fin, payload) in resends {
             let ptype = if is_fin { ST_FIN } else { ST_DATA };
             let h = self.my_header(ptype, seq, now_ms);
-            effects.datagrams.push(encode_packet(&h, &payload));
+            let sack_bits = self.build_sack_bits();
+            if sack_bits.is_empty() {
+                effects.datagrams.push(encode_packet(&h, &payload));
+            } else {
+                effects
+                    .datagrams
+                    .push(encode_packet_sack(&h, &payload, &sack_bits));
+            }
         }
         for pkt in self.outbuf.iter_mut() {
             if seq_diff(pkt.seq, self.acked_seq_nr) <= resend_window {
                 pkt.sent_at = now_ms;
+                pkt.is_probe = false;
             }
         }
         self.last_send_ms = now_ms;
@@ -939,31 +1356,21 @@ mod tests {
     #[test]
     fn out_of_order_packets_reorder_and_ack_advances() {
         let (mut a, mut b) = handshake(1012);
-        let chunk: Vec<u8> = vec![0x41; 990];
-        a.write(&chunk);
+        let probe_chunk: Vec<u8> = vec![0x41; MTU - HEADER_LEN];
+        let chunk: Vec<u8> = vec![0x42; MTU_FLOOR_INIT - HEADER_LEN];
+        a.write(&probe_chunk);
         a.write(&chunk);
         a.write(&chunk);
         let mut effects = CoreEffects::default();
         a.flush(&mut effects);
         let w = wire(&effects);
-
-        eprintln!(
-            "DBG w={} cwnd_bytes={} adv={} infl={}",
-            w.len(),
-            a.cwnd >> 16,
-            a.adv_wnd,
-            a.in_flight
-        );
-        assert_eq!(w.len(), 3);
+        assert_eq!(w.len(), 3, "探测首包 + 两 floor 包");
         let eff_b = b.on_packet(&w[1].0, &w[1].1, 10);
         assert!(eff_b.data.is_empty());
         let eff_b = b.on_packet(&w[2].0, &w[2].1, 11);
         assert!(eff_b.data.is_empty());
         let eff_b = b.on_packet(&w[0].0, &w[0].1, 12);
-        assert_eq!(
-            eff_b.data,
-            vec![chunk.clone(), chunk.clone(), chunk.clone()]
-        );
+        assert_eq!(eff_b.data, vec![probe_chunk, chunk.clone(), chunk.clone()]);
         let acks = wire(&eff_b);
         assert_eq!(acks[0].0.ack_nr, w[2].0.seq_nr);
     }
@@ -1042,35 +1449,52 @@ mod tests {
         let (mut a, _init) = UtpCore::connect(0, 555, 1);
         let mut now = 0u64;
         for _ in 0..SYN_RESENDS {
-            now += a.rto_ms + 1;
+            now += a.current_timeout_ms() + 1;
             let tick = a.tick(now);
             assert_eq!(tick.datagrams.len(), 1, "SYN 重传");
         }
-        now += a.rto_ms * 2 + 1;
+        now += a.current_timeout_ms() + 1;
         let tick = a.tick(now);
         assert_eq!(tick.error, Some(UtpError::Timeout));
         assert_eq!(a.phase, UtpPhase::Closed);
     }
 
     #[test]
-    fn repeated_data_timeouts_terminate_and_shrink_cwnd() {
+    fn repeated_data_timeouts_reset_cwnd_and_terminate() {
         let (mut a, mut b) = handshake(1028);
         a.write(b"x");
         let mut effects = CoreEffects::default();
         a.flush(&mut effects);
-        let cwnd_before = a.cwnd;
-        let mut now = 10u64;
-        for _ in 0..NUM_RESENDS {
-            now += a.rto_ms + 1;
-            let tick = a.tick(now);
-            assert!(!tick.datagrams.is_empty());
-            for d in &tick.datagrams {
-                let (h, p) = decode_packet(d).expect("decode resend");
-                let _ = b.on_packet(&h, p, now);
+        for d in &effects.datagrams {
+            let (h, p) = decode_packet(d).expect("decode data");
+            let eff_b = b.on_packet(&h, &p, 11);
+            for d2 in &eff_b.datagrams {
+                let (h2, p2) = decode_packet(d2).expect("decode ack");
+                a.on_packet(&h2, &p2, 12);
             }
         }
-        assert!(a.cwnd < cwnd_before, "超时应收缩 cwnd");
-        now += a.rto_ms + 1;
+        let grown = a.cwnd;
+        assert!(
+            grown > i64::from(MTU as u32) * (1 << 16),
+            "成功 ack 后 cwnd 增长"
+        );
+        a.write(b"y");
+        let mut fx = CoreEffects::default();
+        a.flush(&mut fx);
+        assert!(!fx.datagrams.is_empty());
+        let mut now = 13u64;
+        for _ in 0..NUM_RESENDS {
+            now += a.current_timeout_ms() + 1;
+            let tick = a.tick(now);
+            assert!(!tick.datagrams.is_empty());
+        }
+        assert_eq!(
+            a.cwnd,
+            i64::from(a.mtu as u32) * (1 << 16),
+            "超时重置 1 MSS"
+        );
+        assert!(a.slow_start);
+        now += a.current_timeout_ms() + 1;
         let tick = a.tick(now);
         assert_eq!(tick.error, Some(UtpError::Timeout));
         assert_eq!(a.phase, UtpPhase::Closed);
@@ -1145,5 +1569,299 @@ mod tests {
         }
         assert_eq!(got.len(), payload.len(), "丢失注入下必须完整送达");
         assert_eq!(got, payload);
+    }
+
+    #[test]
+    fn sliding_average_tracks_mean_and_deviation() {
+        let mut sa = SlidingAverage::default();
+        sa.add_sample(100);
+        assert_eq!(sa.mean(), 100);
+        assert_eq!(sa.avg_deviation(), 0);
+        sa.add_sample(200);
+        assert_eq!(sa.mean(), 150);
+        assert_eq!(sa.avg_deviation(), 100);
+        assert_eq!(sa.num_samples(), 2);
+        sa.add_sample(150);
+        assert_eq!(sa.mean(), 150);
+    }
+
+    #[test]
+    fn sack_extension_codec_round_trip() {
+        let h = UtpHeader {
+            ptype: ST_STATE,
+            conn_id: 7,
+            ts_micros: 9,
+            ts_diff_micros: 11,
+            wnd_size: 5,
+            seq_nr: 3,
+            ack_nr: 2,
+        };
+        let wire = encode_packet_sack(&h, b"px", &[0b0000_0101]);
+        let dp = decode_packet_full(&wire).expect("decode full");
+        assert_eq!(dp.header, h);
+        assert_eq!(dp.sack, Some(&b"\x05"[..]));
+        assert_eq!(dp.payload, b"px");
+        let mut close_wire = vec![0u8; 20];
+        close_wire[0] = (ST_DATA << 4) | 1;
+        close_wire[1] = EXT_CLOSE_REASON;
+        close_wire.extend_from_slice(&[0, 4, 1, 2, 3, 4]);
+        close_wire.extend_from_slice(b"data");
+        let dp2 = decode_packet_full(&close_wire).expect("decode close reason");
+        assert!(dp2.sack.is_none());
+        assert_eq!(dp2.payload, b"data");
+        let mut dual_wire = vec![0u8; 20];
+        dual_wire[0] = (ST_DATA << 4) | 1;
+        dual_wire[1] = 9;
+        dual_wire.extend_from_slice(&[EXT_SACK, 1, 0xFF]);
+        dual_wire.extend_from_slice(&[0, 2, 0xAA, 0xBB]);
+        dual_wire.extend_from_slice(b"z");
+        let dp3 = decode_packet_full(&dual_wire).expect("decode dual ext");
+        assert_eq!(dp3.sack, Some(&[0xAA, 0xBB][..]));
+        assert_eq!(dp3.payload, b"z");
+    }
+
+    #[test]
+    fn receiver_carries_sack_on_out_of_order() {
+        let (mut a, mut b) = handshake(1200);
+        a.write(&[0x41u8; 1200]);
+        let mut fx = CoreEffects::default();
+        a.flush(&mut fx);
+        let w = wire(&fx);
+        assert_eq!(w.len(), 2);
+        let eff = b.on_packet(&w[1].0, &w[1].1, 10);
+        let acks = wire(&eff);
+        assert_eq!(acks.len(), 1);
+        let dp = decode_packet_full(&eff.datagrams[0]).expect("decode ack");
+        assert_eq!(dp.header.ptype, ST_STATE);
+        let bits = dp.sack.expect("乱序接收必须携带 SACK");
+        assert_eq!(dp.header.ack_nr.wrapping_add(2), w[1].0.seq_nr);
+        assert_eq!(bits[0] & 1, 1, "乱序包位图位必须置位");
+    }
+
+    #[test]
+    fn receiver_no_sack_when_in_order() {
+        let (mut a, mut b) = handshake(1202);
+        a.write(b"AB");
+        let mut fx = CoreEffects::default();
+        a.flush(&mut fx);
+        let w = wire(&fx);
+        for (h, p) in &w {
+            let eff = b.on_packet(h, p, 10);
+            let dp = decode_packet_full(&eff.datagrams[0]).expect("decode ack");
+            assert!(dp.sack.is_none(), "按序接收不得携带 SACK");
+        }
+    }
+
+    #[test]
+    fn selective_ack_removes_packet_and_counts_bytes() {
+        let (mut a, mut b) = handshake(1204);
+        a.write(&[0u8; 1200]);
+        let mut fx = CoreEffects::default();
+        a.flush(&mut fx);
+        let w = wire(&fx);
+        assert_eq!(w.len(), 2);
+        let in_flight_before = a.in_flight;
+        let eff = b.on_packet(&w[1].0, &w[1].1, 10);
+        let cwnd_before = a.cwnd;
+        let dp = decode_packet_full(&eff.datagrams[0]).expect("decode b ack");
+        let sack = dp.sack.expect("b ack 带 SACK").to_vec();
+        let mut eff_a = CoreEffects::default();
+        a.on_packet_ext(&dp.header, &[], Some(&sack), 12);
+        assert_eq!(a.outbuf.len(), 1, "被选择性 ack 的包必须移出 outbuf");
+        assert!(a.in_flight < in_flight_before);
+        assert!(a.cwnd > cwnd_before, "选择性 ack 的字节进入 ledbat");
+        assert_eq!(eff_a.error, None);
+    }
+
+    #[test]
+    fn selective_ack_triggers_fast_resend_of_gap() {
+        let (mut a, mut b) = handshake(1208);
+        a.cwnd = i64::from(a.mtu_floor as u32 * 8) * (1 << 16);
+        a.write(&[0u8; 4000]);
+        let mut fx = CoreEffects::default();
+        a.flush(&mut fx);
+        let w = wire(&fx);
+        assert!(w.len() >= 7);
+        let eff0 = b.on_packet(&w[0].0, &w[0].1, 10);
+        let acks0 = wire(&eff0);
+        a.on_packet(&acks0[0].0, &[], 11);
+        let gap_seq = w[1].0.seq_nr;
+        let mut eff_a = CoreEffects::default();
+        let mut shrink_observed = false;
+        for (h, p) in w.iter().skip(2) {
+            let eff = b.on_packet(h, p, 12);
+            for d in &eff.datagrams {
+                let dp = decode_packet_full(d).expect("decode b ack");
+                if let Some(sack) = dp.sack {
+                    let pre = a.cwnd;
+                    let mut round = CoreEffects::default();
+                    a.process_ack(&dp.header, Some(sack), &mut round);
+                    if !round.datagrams.is_empty() {
+                        assert!(
+                            a.cwnd < pre,
+                            "SACK 丢失必须收缩 cwnd：pre={} post={}",
+                            pre >> 16,
+                            a.cwnd >> 16
+                        );
+                        shrink_observed = true;
+                    }
+                    eff_a.datagrams.extend(round.datagrams);
+                }
+            }
+        }
+        assert!(shrink_observed, "必须有一轮 SACK 触发快重传");
+        let resends: Vec<u16> = eff_a
+            .datagrams
+            .iter()
+            .filter_map(|d| decode_packet(d))
+            .map(|(h, _)| h.seq_nr)
+            .collect();
+        assert!(
+            resends.contains(&gap_seq),
+            "SACK 洞必须触发快重传，实际 {resends:?}"
+        );
+        assert_eq!(a.fast_resend_seq, gap_seq.wrapping_add(1));
+    }
+
+    #[test]
+    fn selective_ack_below_dup_limit_no_resend() {
+        let (mut a, mut b) = handshake(1210);
+        a.cwnd = i64::from(a.mtu_floor as u32 * 8) * (1 << 16);
+        a.write(&[0u8; 3000]);
+        let mut fx = CoreEffects::default();
+        a.flush(&mut fx);
+        let w = wire(&fx);
+        let eff0 = b.on_packet(&w[0].0, &w[0].1, 10);
+        let acks0 = wire(&eff0);
+        a.on_packet(&acks0[0].0, &[], 11);
+        let cwnd_before = a.cwnd;
+        let outbuf_len = a.outbuf.len();
+        let eff = b.on_packet(&w[2].0, &w[2].1, 12);
+        let dp = decode_packet_full(&eff.datagrams[0]).expect("decode b ack");
+        let sack = dp.sack.expect("乱序接收带 SACK").to_vec();
+        let mut eff_a = CoreEffects::default();
+        a.process_ack(&dp.header, Some(&sack), &mut eff_a);
+        assert!(
+            eff_a.datagrams.is_empty(),
+            "dup 不足不得触发重传，实际 {:?}",
+            eff_a
+                .datagrams
+                .iter()
+                .filter_map(|d| decode_packet(d))
+                .map(|(h, _)| h.seq_nr)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(a.outbuf.len(), outbuf_len - 1, "选择 ack 仍移除包");
+        assert!(a.cwnd > cwnd_before);
+    }
+
+    #[test]
+    fn mtu_probe_ratchets_floor_on_ack() {
+        let (mut a, mut b) = handshake(1212);
+        assert_eq!(a.mtu_floor, MTU_FLOOR_INIT);
+        assert_eq!(a.mtu_ceiling, MTU_CEILING_INIT);
+        assert_eq!(a.mtu, MTU);
+        a.cwnd = i64::from(a.mtu_floor as u32 * 8) * (1 << 16);
+        a.write(&[0x55u8; 3000]);
+        let mut fx = CoreEffects::default();
+        a.flush(&mut fx);
+        let w = wire(&fx);
+        assert_eq!(a.mtu_seq, w[0].0.seq_nr, "首包必须是探测包");
+        assert_eq!(fx.datagrams[0].len(), a.mtu, "探测包尺寸 = 区间中点");
+        let eff_b = b.on_packet(&w[0].0, &w[0].1, 10);
+        let acks = wire(&eff_b);
+        a.on_packet(&acks[0].0, &[], 12);
+        assert_eq!(a.mtu_floor, MTU, "探测成功 floor 棘轮到探测尺寸");
+        assert_eq!(a.mtu, (MTU + MTU_CEILING_INIT) / 2);
+        assert_eq!(a.mtu_seq, 0);
+    }
+
+    #[test]
+    fn mtu_probe_timeout_shrinks_ceiling_without_cwnd_cut() {
+        let (mut a, mut b) = handshake(1216);
+        a.cwnd = i64::from(a.mtu_floor as u32 * 8) * (1 << 16);
+        a.write(&vec![0x55u8; a.mtu - HEADER_LEN]);
+        let mut fx = CoreEffects::default();
+        a.flush(&mut fx);
+        assert_eq!(fx.datagrams.len(), 1);
+        assert_eq!(a.mtu_seq, a.seq_nr.wrapping_sub(1));
+        let cwnd_before = a.cwnd;
+        let mut now = 11u64;
+        now += a.current_timeout_ms() + 1;
+        let tick = a.tick(now);
+        assert_eq!(tick.datagrams.len(), 1, "探测超时仍重发");
+        assert_eq!(a.num_timeouts, 0, "仅探测超时不计入重传计数");
+        assert_eq!(a.cwnd, cwnd_before, "仅探测超时不收缩 cwnd");
+        assert_eq!(a.mtu_ceiling, MTU - 1);
+        assert_eq!(a.mtu, (MTU_FLOOR_INIT + MTU - 1) / 2);
+        assert_eq!(a.mtu_seq, 0);
+        let _ = b;
+    }
+
+    #[test]
+    fn probe_loss_via_predecessor_dup_acks_shrinks_ceiling() {
+        let (mut a, mut b) = handshake(1220);
+        a.cwnd = i64::from(a.mtu_floor as u32 * 8) * (1 << 16);
+        a.write(&[0x55u8; 3000]);
+        let mut fx = CoreEffects::default();
+        a.flush(&mut fx);
+        assert_eq!(a.mtu_seq, a.seq_nr.wrapping_sub(fx.datagrams.len() as u16));
+        let probe_seq = a.mtu_seq;
+        let ceiling_before = a.mtu_ceiling;
+        let dup = UtpHeader {
+            ptype: ST_STATE,
+            conn_id: a.recv_id,
+            ts_micros: 0,
+            ts_diff_micros: 0,
+            wnd_size: RECV_BUFFER_CAP as u32,
+            seq_nr: 0,
+            ack_nr: probe_seq.wrapping_sub(1),
+        };
+        let mut resend_seen = false;
+        for i in 1..=3 {
+            let eff = a.on_packet(&dup, &[], 10 + i);
+            if !eff.datagrams.is_empty() {
+                resend_seen = true;
+            }
+        }
+        assert!(resend_seen, "三次重复 ack 触发快重传");
+        assert_eq!(a.mtu_seq, 0);
+        assert!(
+            a.mtu_ceiling < ceiling_before,
+            "探测包快重传路径必须收缩 ceiling"
+        );
+        let _ = b;
+    }
+
+    #[test]
+    fn rto_shape_syn_floor_and_backoff_cap() {
+        let (fresh, _) = UtpCore::connect(0, 99, 1);
+        assert_eq!(fresh.current_timeout_ms(), CONNECT_TIMEOUT_MS);
+        let (mut a, _b) = handshake(1224);
+        assert_eq!(a.current_timeout_ms(), MIN_RTO_MS);
+        a.num_timeouts = 1;
+        assert_eq!(a.current_timeout_ms(), MIN_RTO_MS + 1000);
+        a.num_timeouts = 3;
+        assert_eq!(a.current_timeout_ms(), MIN_RTO_MS + 4000);
+        a.num_timeouts = TIMEOUT_BACKOFF_CAP_NUM;
+        assert_eq!(a.current_timeout_ms(), MAX_TIMEOUT_MS);
+        a.rto_ms = 59_000;
+        a.num_timeouts = 2;
+        assert_eq!(a.current_timeout_ms(), MAX_TIMEOUT_MS);
+    }
+
+    #[test]
+    fn rtt_samples_smooth_into_rto_base() {
+        let (mut a, mut b) = handshake(1226);
+        a.write(b"hello");
+        let mut fx = CoreEffects::default();
+        a.flush(&mut fx);
+        let w = wire(&fx);
+        let eff_b = b.on_packet(&w[0].0, &w[0].1, 30);
+        let acks = wire(&eff_b);
+        a.on_packet(&acks[0].0, &[], 30 + 42);
+        assert_eq!(a.rtt_avg.num_samples(), 2);
+        assert_eq!(a.rtt_avg.mean(), 36);
+        assert_eq!(a.rto_ms, MIN_RTO_MS, "平滑基线受 MIN_RTO 钳制");
     }
 }

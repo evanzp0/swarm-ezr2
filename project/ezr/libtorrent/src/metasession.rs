@@ -443,7 +443,7 @@ async fn tracker_round(
                     continue;
                 };
                 tracker::announce_udp(
-                    chan,
+                    &chan,
                     host,
                     port,
                     &params,

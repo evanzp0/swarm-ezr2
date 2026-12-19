@@ -1054,3 +1054,8 @@ clone 多出历轮全部修复），begin 会话照常建立。
   ②必须显示含 `[h` 的文本时先替换 `[` 为 `〈` 再打印；③字节级对账用 python difflib 输出
   行号计数而非原文行。
 - **纪律**：看到 `ttp]` 先怀疑显示伪影，用 python `'[http]' in text` 定案，不做「修复」。
+
+## 余量移植轮六环境实测（20261219）
+- **rustup 镜像当期复测**：TUNA dist 组件 36MB/s（rsproxy CDN 307 直链 15.6MB/s）最快速齐 nightly 1.103.0-nightly；tuna dist 只存 .tar.xz（.tar.gz 404 属镜像裁剪非缺件）；rustup-init 直链 = /rustup/rustup/dist/x86_64-unknown-linux-gnu/rustup-init（脚本路径 rustup-init.sh 404，直链二进制前台装齐沿用）；manifest 日期目录 2026-11-27 在架。
+- **pip libtorrent 2.1.3.0 预装在位**（python3 -c import 可用）——live 互操作 #[ignore] 测试无需重装，0.65s 全链绿。
+- **cargo test 编译贴 600s 工具窗**：本轮 libtorrent 全量测试两次 300s/590s 超时转后台/被回收（编译 ~5-6 分钟 + 测试 6s）；纪律沿袭——`> log` 落盘 + 轮询 tail 判读，禁管道下游消费器；后台超限被杀后前台重跑无损（增量缓存保留）。

@@ -75,6 +75,7 @@ pub(super) fn spawn_tracker(
         let mut first = true;
         let mut completed_sent = false;
         let mut last_announce = tokio::time::Instant::now();
+        let mut udp_chan: Option<libtorrent::proxy::UdpChannel> = None;
         loop {
             let wait = delay.max(min_interval_secs as u64);
             tokio::select! {
@@ -136,12 +137,15 @@ pub(super) fn spawn_tracker(
                     let Some((host, port)) = udp_host_port(u) else {
                         break;
                     };
-                    let chan = match ctx.udp_socks5.as_ref() {
-                        Some(px) => libtorrent::proxy::UdpChannel::via_socks5(px).await,
-                        None => libtorrent::proxy::UdpChannel::bind_direct("0.0.0.0:0").await,
-                    };
-                    match chan {
-                        Ok(chan) => {
+                    if udp_chan.is_none() {
+                        udp_chan = match ctx.udp_socks5.as_ref() {
+                            Some(px) => libtorrent::proxy::UdpChannel::via_socks5(px).await,
+                            None => libtorrent::proxy::UdpChannel::bind_direct("0.0.0.0:0").await,
+                        }
+                        .ok();
+                    }
+                    let res = match udp_chan.as_ref() {
+                        Some(chan) => {
                             announce_udp(
                                 chan,
                                 &host,
@@ -152,8 +156,12 @@ pub(super) fn spawn_tracker(
                             )
                             .await
                         }
-                        Err(e) => Err(BtError::Io(e.to_string())),
+                        None => Err(BtError::Io("UDP 通道未建立".into())),
+                    };
+                    if matches!(res, Err(BtError::Io(_))) {
+                        udp_chan = None;
                     }
+                    res
                 }
             };
             match res {
@@ -306,7 +314,7 @@ pub(super) fn spawn_stopped_announce(
                                     libtorrent::proxy::UdpChannel::bind_direct("0.0.0.0:0").await
                                 }
                             };
-                            if let Ok(chan) = chan {
+                            if let Ok(ref chan) = chan {
                                 let _ =
                                     announce_udp(chan, &host, p, &params, udp_base, udp_retries)
                                         .await;

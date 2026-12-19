@@ -267,7 +267,11 @@ impl Socks5UdpRelay {
     }
 
     pub async fn send_to(&self, target: SocketAddr, data: &[u8]) -> Result<(), Socks5Error> {
-        let frame = frame_udp_datagram(target, data)?;
+        self.send_target(&UdpTarget::Ip(target), data).await
+    }
+
+    pub async fn send_target(&self, target: &UdpTarget, data: &[u8]) -> Result<(), Socks5Error> {
+        let frame = frame_udp_datagram_target(target, data)?;
         self.sock
             .send_to(&frame, self.relay)
             .await
@@ -290,21 +294,102 @@ impl Socks5UdpRelay {
 }
 
 pub fn frame_udp_datagram(target: SocketAddr, data: &[u8]) -> Result<Vec<u8>, Socks5Error> {
-    let mut out = Vec::with_capacity(UDP_FRAME_HEADER_MIN + data.len());
+    frame_udp_datagram_target(&UdpTarget::Ip(target), data)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UdpTarget {
+    Ip(SocketAddr),
+    Domain(String, u16),
+}
+
+pub fn frame_udp_datagram_target(target: &UdpTarget, data: &[u8]) -> Result<Vec<u8>, Socks5Error> {
+    let mut out = Vec::with_capacity(UDP_FRAME_HEADER_MIN + data.len() + 260);
     out.extend_from_slice(&[0x00, 0x00, 0x00]);
-    match target.ip() {
-        IpAddr::V4(v4) => {
-            out.push(ATYP_IPV4);
-            out.extend_from_slice(&v4.octets());
+    match target {
+        UdpTarget::Ip(sa) => {
+            match sa.ip() {
+                IpAddr::V4(v4) => {
+                    out.push(ATYP_IPV4);
+                    out.extend_from_slice(&v4.octets());
+                }
+                IpAddr::V6(v6) => {
+                    out.push(ATYP_IPV6);
+                    out.extend_from_slice(&v6.octets());
+                }
+            }
+            out.extend_from_slice(&sa.port().to_be_bytes());
         }
-        IpAddr::V6(v6) => {
-            out.push(ATYP_IPV6);
-            out.extend_from_slice(&v6.octets());
+        UdpTarget::Domain(host, port) => {
+            let bytes = host.as_bytes();
+            if bytes.is_empty() || bytes.len() > 255 {
+                return Err(Socks5Error::Protocol("UDP 帧域名长度不合法".into()));
+            }
+            out.push(ATYP_DOMAIN);
+            out.push(bytes.len() as u8);
+            out.extend_from_slice(bytes);
+            out.extend_from_slice(&port.to_be_bytes());
         }
     }
-    out.extend_from_slice(&target.port().to_be_bytes());
     out.extend_from_slice(data);
     Ok(out)
+}
+
+pub fn parse_udp_datagram_target(raw: &[u8]) -> Result<(UdpTarget, &[u8]), Socks5Error> {
+    if raw.len() < UDP_FRAME_HEADER_MIN || raw[0..3] != [0x00, 0x00, 0x00] {
+        return Err(Socks5Error::Protocol("UDP 帧头不合法".into()));
+    }
+    let atyp = raw[3];
+    let (target, addr_len) = match atyp {
+        ATYP_IPV4 => (
+            UdpTarget::Ip(SocketAddr::new(
+                IpAddr::V4(std::net::Ipv4Addr::new(raw[4], raw[5], raw[6], raw[7])),
+                0,
+            )),
+            4usize,
+        ),
+        ATYP_IPV6 => {
+            if raw.len() < 4 + 16 + 2 {
+                return Err(Socks5Error::Protocol("UDP 帧头截断".into()));
+            }
+            let mut segs = [0u16; 8];
+            for (i, seg) in segs.iter_mut().enumerate() {
+                *seg = u16::from_be_bytes([raw[4 + i * 2], raw[5 + i * 2]]);
+            }
+            (
+                UdpTarget::Ip(SocketAddr::new(
+                    IpAddr::V6(std::net::Ipv6Addr::new(
+                        segs[0], segs[1], segs[2], segs[3], segs[4], segs[5], segs[6], segs[7],
+                    )),
+                    0,
+                )),
+                16usize,
+            )
+        }
+        ATYP_DOMAIN => {
+            let len = usize::from(raw[4]);
+            if raw.len() < 5 + len + 2 {
+                return Err(Socks5Error::Protocol("UDP 帧域名截断".into()));
+            }
+            let host = String::from_utf8_lossy(&raw[5..5 + len]).to_string();
+            let port = u16::from_be_bytes([raw[5 + len], raw[6 + len]]);
+            (UdpTarget::Domain(host, port), len + 1)
+        }
+        a => return Err(Socks5Error::Protocol(format!("UDP 帧地址类型未知：{a}"))),
+    };
+    let port = u16::from_be_bytes([raw[4 + addr_len], raw[5 + addr_len]]);
+    let payload_start = 4 + addr_len + 2;
+    if raw.len() < payload_start {
+        return Err(Socks5Error::Protocol("UDP 帧头截断".into()));
+    }
+    let target = match target {
+        UdpTarget::Ip(mut sa) => {
+            sa.set_port(port);
+            UdpTarget::Ip(sa)
+        }
+        UdpTarget::Domain(host, _) => UdpTarget::Domain(host, port),
+    };
+    Ok((target, &raw[payload_start..]))
 }
 
 pub fn parse_udp_datagram(raw: &[u8]) -> Result<(SocketAddr, &[u8]), Socks5Error> {
@@ -390,13 +475,28 @@ impl UdpChannel {
     }
 
     pub async fn send_to(&self, target: SocketAddr, data: &[u8]) -> Result<(), Socks5Error> {
+        self.send_target(&UdpTarget::Ip(target), data).await
+    }
+
+    pub async fn send_target(&self, target: &UdpTarget, data: &[u8]) -> Result<(), Socks5Error> {
         match self {
-            UdpChannel::Direct(s) => s
-                .send_to(data, target)
-                .await
-                .map(|_| ())
-                .map_err(|e| Socks5Error::Io(e.to_string())),
-            UdpChannel::Relay(r) => r.send_to(target, data).await,
+            UdpChannel::Direct(s) => {
+                let resolved = match target {
+                    UdpTarget::Ip(sa) => *sa,
+                    UdpTarget::Domain(host, port) => {
+                        tokio::net::lookup_host((host.as_str(), *port))
+                            .await
+                            .map_err(|e| Socks5Error::Io(format!("域名解析失败：{e}")))?
+                            .next()
+                            .ok_or_else(|| Socks5Error::Io("域名解析无结果".into()))?
+                    }
+                };
+                s.send_to(data, resolved)
+                    .await
+                    .map(|_| ())
+                    .map_err(|e| Socks5Error::Io(e.to_string()))
+            }
+            UdpChannel::Relay(r) => r.send_target(target, data).await,
         }
     }
 
@@ -431,12 +531,15 @@ pub(crate) mod tests {
     pub(crate) struct FakeSocks5 {
         pub(crate) addr: SocketAddr,
         pub(crate) creds_seen: Arc<std::sync::Mutex<Vec<(String, String)>>>,
+        pub(crate) conns_seen: Arc<std::sync::atomic::AtomicUsize>,
     }
 
     pub(crate) async fn spawn_fake_socks5(require_auth: Option<(&str, &str)>) -> FakeSocks5 {
         let listener = tokio::net::TcpListener::bind((LOOPBACK, 0)).await.unwrap();
         let addr = listener.local_addr().unwrap();
         let creds_seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let conns_seen = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let conns_task = Arc::clone(&conns_seen);
         let creds_task = Arc::clone(&creds_seen);
         let require_owned = require_auth.map(|(u, p)| (u.to_string(), p.to_string()));
         tokio::spawn(async move {
@@ -444,6 +547,7 @@ pub(crate) mod tests {
                 let Ok((mut conn, _)) = listener.accept().await else {
                     return;
                 };
+                conns_task.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 let creds_task = Arc::clone(&creds_task);
                 let require_owned = require_owned.clone();
                 tokio::spawn(async move {
@@ -456,7 +560,11 @@ pub(crate) mod tests {
                 });
             }
         });
-        FakeSocks5 { addr, creds_seen }
+        FakeSocks5 {
+            addr,
+            creds_seen,
+            conns_seen,
+        }
     }
 
     async fn serve_fake_client(
@@ -582,8 +690,24 @@ pub(crate) mod tests {
                         Ok(v) => v,
                         Err(_) => return Ok(()),
                     };
-                    let Ok((dst, payload)) = parse_udp_datagram(&frame[..n]) else {
+                    let Ok((target, payload)) = parse_udp_datagram_target(&frame[..n]) else {
                         continue;
+                    };
+                    let dst: SocketAddr = match target {
+                        UdpTarget::Ip(sa) => sa,
+                        UdpTarget::Domain(host, port) => {
+                            if host.ends_with(".invalid") {
+                                SocketAddr::from(([127, 0, 0, 1], port))
+                            } else {
+                                match tokio::net::lookup_host((host.as_str(), port)).await {
+                                    Ok(mut it) => match it.next() {
+                                        Some(sa) => sa,
+                                        None => continue,
+                                    },
+                                    Err(_) => continue,
+                                }
+                            }
+                        }
                     };
                     let _ = udp.send_to(payload, dst).await;
                     let mut back = vec![0u8; 65536];
@@ -683,6 +807,58 @@ pub(crate) mod tests {
             username: user.map(str::to_string),
             password: pass.map(str::to_string),
         }
+    }
+
+    #[test]
+    fn frame_udp_datagram_domain_bytes_and_target_roundtrip() {
+        let frame = frame_udp_datagram_target(
+            &UdpTarget::Domain("tracker.example".into(), 6881),
+            b"payload",
+        )
+        .unwrap();
+        assert_eq!(&frame[0..4], &[0, 0, 0, ATYP_DOMAIN]);
+        assert_eq!(frame[4], 15u8);
+        assert_eq!(&frame[5..20], b"tracker.example");
+        assert_eq!(&frame[20..22], &6881u16.to_be_bytes());
+        assert_eq!(&frame[22..], b"payload");
+        let (target, rest) = parse_udp_datagram_target(&frame).unwrap();
+        assert_eq!(target, UdpTarget::Domain("tracker.example".into(), 6881));
+        assert_eq!(rest, b"payload");
+        let ip_target: SocketAddr = "127.0.0.1:9000".parse().unwrap();
+        let ip_frame = frame_udp_datagram_target(&UdpTarget::Ip(ip_target), b"x").unwrap();
+        let (t2, r2) = parse_udp_datagram_target(&ip_frame).unwrap();
+        assert_eq!(t2, UdpTarget::Ip(ip_target));
+        assert_eq!(r2, b"x");
+        assert!(frame_udp_datagram_target(&UdpTarget::Domain(String::new(), 1), b"").is_err());
+    }
+
+    #[tokio::test]
+    async fn udp_associate_channel_reused_without_new_control_conn() {
+        let fake = spawn_fake_socks5(None).await;
+        let ep = ep_of(&fake, None, None);
+        let chan = UdpChannel::via_socks5(&ep).await.unwrap();
+        let echo = tokio::net::UdpSocket::bind((LOOPBACK, 0)).await.unwrap();
+        let eport = echo.local_addr().unwrap().port();
+        for round in 0..2u32 {
+            chan.send_target(
+                &UdpTarget::Domain("echo.invalid".into(), eport),
+                format!("ping-{round}").as_bytes(),
+            )
+            .await
+            .unwrap();
+            let mut buf = [0u8; 64];
+            let (n, from) = tokio::time::timeout(Duration::from_secs(3), echo.recv_from(&mut buf))
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(&buf[..n], format!("ping-{round}").as_bytes());
+            echo.send_to(b"pong", &from).await.unwrap();
+        }
+        assert_eq!(
+            fake.conns_seen.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "ASSOCIATE 控制连接必须复用"
+        );
     }
 
     #[tokio::test]

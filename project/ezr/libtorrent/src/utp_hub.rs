@@ -11,7 +11,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::UdpSocket;
 use tokio::sync::{broadcast, mpsc, oneshot};
 
-use crate::utp::{decode_packet, CoreEffects, UtpCore, UtpPhase, ST_SYN};
+use crate::utp::{decode_packet, decode_packet_full, CoreEffects, UtpCore, UtpPhase, ST_SYN};
 
 type SessionKey = (std::net::IpAddr, u16, u16);
 type SessionMap = Arc<Mutex<HashMap<SessionKey, mpsc::Sender<HubPkt>>>>;
@@ -168,8 +168,14 @@ fn spawn_pump(
                 pkt = pkt_rx.recv() => {
                     match pkt {
                         Some(HubPkt::Packet(raw)) => {
-                            if let Some((h, payload)) = decode_packet(&raw) {
-                                let effects = core.on_packet(&h, payload, now_ms_since(start));
+                            if let Some(dp) = decode_packet_full(&raw) {
+                                let sack = dp.sack;
+                                let effects = core.on_packet_ext(
+                                    &dp.header,
+                                    dp.payload,
+                                    sack,
+                                    now_ms_since(start),
+                                );
                                 if apply_effects(&mut core, effects, &evt_tx, &shared, dst, &socket).await {
                                     done = true;
                                 }

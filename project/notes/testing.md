@@ -1789,3 +1789,10 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 - **rasterbar（pip libtorrent）live 夹具三件**：①`lt.set_piece_hashes(t, dir)` 不调则 generate 报 missing 'hash'；②`h.is_seeding()` 不存在（用 `h.status().state == lt.torrent_status.seeding`）；③listen 口取不到 → 测试侧先 TcpListener bind(0) 探口再传入固定口。文件 root 从 torrent 字典 `piece layers` 的键提取（file tree 遍历易错）。判据：python 绑定 API 名与 C++ 文档不一致是常态，先探针后定案。
 - **裸 socket 探针定性「对端不回话」**：手工握手 + 分帧（`[len u32][payload]`）+ 逐条 dump id/len/head hex——把「无响应」拆成「格式拒收（连接被断）」「静默丢弃（格式收了不回）」「逻辑不满足」三态。本轮三连用：①42B 请求 → 对端 disconnect（格式拒收）；②48B 请求 → id=22 回包 177B（通过）；③回包尾 132B 非整除 → 头部宽度 49→48 修正。报错消息（「哈希串非 32 的倍数」）直接指向修正量。
 - **环境性 FAIL 单跑复验判据沿袭**：全套件高盘压（89%）下时序抖动测试单跑恒绿 + 改动无接触面 → 判环境性不放宽断言；g_live 目标整体复跑拿绿账。
+
+## libtorrent v2.1.x 余量移植轮六（20261219，six-pack/coder）追加
+- **fake socks5 的「转发一包→等一回复」单线程模型会吞第二个客户端数据包**——reply-wait 的 recv_from 不区分来源，客户端下一包（无回包场景）被当回包转发回客户端，断言端超时假败。多包测试必须 echo 侧补 pong 驱动状态机（每收一包回一包），或改 fake 为 select 双向泵。判据：「第二条消息超时而 fake 日志显示已转发」先查 fixture 状态机假设。
+- **uTP 核心测试断言随包尺寸几何迁移**：深化后首包=探测 mid(1010)、常规包=floor(548)，包数断言按「探测+floor 序列」重推（如 3×990B 数据 = 探测 990 + 2×528 = 3 包）；写测试先心算 flush 序列（cwnd>>16 是否 >floor×3 决定首包形态）再钉数字。
+- **cwnd 收缩断言锚「触发重传的那一轮」pre/post**——慢启动期每个成功 ack 都 +线性增益，跨多轮比较会被中间增长吞掉收缩信号；正确形态 = 每轮记录 pre、process_ack 后仅在「该轮产生了重传数据报」时断言 post<pre。配套：快重传是**重发不移出** outbuf（包保留至被 ack），断言 outbuf 无该包必错。
+- **SACK 链路测试用 decode_packet_full 提取位图直调 process_ack**——经 on_packet 喂 ack 会丢 sack 参数（on_packet 硬编码 None）造成「实现了却不生效」假红；跨层参数（扩展头、旗标）的测试必须走带参入口。
+- **金样字节断言防帧函数重写回归**：`frame_udp_datagram_target(Ip)` 的 v4 帧必须与旧 frame_udp_datagram 字节恒等（含端口）——本轮缺端口缺陷被 tracker 层 txid 假错暴露，金样断言可让它在 proxy 层当场现形。
