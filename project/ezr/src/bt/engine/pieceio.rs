@@ -432,6 +432,7 @@ pub(super) fn fill_peer_slots(
             PeerAddr { ip, port },
             spec,
             peer_id,
+            shared,
             peer_tx.clone(),
             dl_flow.clone(),
         );
@@ -725,7 +726,12 @@ pub(super) fn save_bt_sidecar(path: &str, done: &HashSet<u32>) {
     let _ = sc.save(path);
 }
 
-pub(super) fn save_bt_sidecar_full(path: &str, done: &HashSet<u32>, partial: &PartialPieces) {
+pub(super) fn save_bt_sidecar_full(
+    path: &str,
+    done: &HashSet<u32>,
+    partial: &PartialPieces,
+    piece_layers: &std::collections::BTreeMap<[u8; 32], Vec<u8>>,
+) {
     let pieces = partial
         .iter()
         .filter(|(p, _)| !done.contains(p))
@@ -737,7 +743,8 @@ pub(super) fn save_bt_sidecar_full(path: &str, done: &HashSet<u32>, partial: &Pa
                 .collect(),
         })
         .collect();
-    let sc = crate::model::BtSidecar::build_full(done.iter().copied(), pieces);
+    let sc = crate::model::BtSidecar::build_full(done.iter().copied(), pieces)
+        .with_piece_layers(piece_layers);
     let _ = sc.save(path);
 }
 
@@ -913,7 +920,7 @@ mod tests {
         let mut blocks_done = BTreeMap::new();
         blocks_done.insert(0u32, vec![0xCC; 16]);
         partial.insert(0, blocks_done);
-        save_bt_sidecar_full(&path, &done, &partial);
+        save_bt_sidecar_full(&path, &done, &partial, &Default::default());
         let sc = crate::model::BtSidecar::load_full(&path).expect("sidecar 可读");
         assert_eq!(sc.done_pieces, vec![0]);
         assert_eq!(sc.partial_pieces.len(), 1, "done piece 的 partial 不导出");
@@ -1656,7 +1663,7 @@ mod tests {
         b2.insert(0u32, vec![4u8, 5, 6]);
         partial.insert(1, b1);
         partial.insert(2, b2);
-        save_bt_sidecar_full(&path_s, &done, &partial);
+        save_bt_sidecar_full(&path_s, &done, &partial, &Default::default());
         let sc = crate::model::BtSidecar::load_full(&path_s).expect("full sidecar 可回读");
         assert_eq!(sc.done_pieces, vec![1]);
         let pieces: Vec<u32> = sc.partial_pieces.iter().map(|p| p.piece).collect();

@@ -83,7 +83,32 @@ impl HolepunchMsg {
     }
 }
 
+/// libtorrent ip_helpers.cpp `is_local` 同源口径：中继臂禁止桥接本地与
+/// 非本地对端（rendezvous 接收侧静默 break，不回错误消息）。
 #[must_use]
+pub fn is_local(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let o = u32::from_be_bytes(v4.octets());
+            (o & 0xff00_0000) == 0x0a00_0000
+                || (o & 0xfff0_0000) == 0xac10_0000
+                || (o & 0xffff_0000) == 0xc0a8_0000
+                || (o & 0xffff_0000) == 0xa9fe_0000
+                || (o & 0xff00_0000) == 0x7f00_0000
+                || (o & 0xffc0_0000) == 0x6440_0000
+        }
+        IpAddr::V6(v6) => {
+            let s = v6.segments();
+            v6.is_loopback()
+                || (s[0] & 0xffc0) == 0xfe80
+                || (s[0] & 0xffc0) == 0xfec0
+                || s[0] == 0xff02
+                || s[0] == 0xff05
+                || (s[0] & 0xfe00) == 0xfc00
+        }
+    }
+}
+
 pub fn encode_holepunch(msg: &HolepunchMsg) -> Vec<u8> {
     let (msg_type, addr, port, err) = match *msg {
         HolepunchMsg::Rendezvous(a) => (MP_RENDEZVOUS, a.ip(), a.port(), 0u32),
@@ -233,6 +258,42 @@ mod tests {
         let mut bad_type = encode_holepunch(&HolepunchMsg::Connect("10.0.0.1:1".parse().unwrap()));
         bad_type[0] = 0x09;
         assert!(parse_holepunch(&bad_type).is_err());
+    }
+
+    #[test]
+    fn is_local_matches_libtorrent_ip_helpers() {
+        let local4: Vec<&str> = vec![
+            "10.0.0.1",
+            "10.255.255.255",
+            "172.16.0.1",
+            "172.31.255.255",
+            "192.168.1.1",
+            "169.254.10.10",
+            "127.0.0.1",
+            "100.64.0.1",
+            "100.127.255.255",
+        ];
+        for s in local4 {
+            assert!(is_local(s.parse().unwrap()), "{s} 应判本地");
+        }
+        for s in [
+            "8.8.8.8",
+            "172.32.0.1",
+            "100.128.0.1",
+            "192.169.0.1",
+            "11.0.0.1",
+        ] {
+            assert!(!is_local(s.parse().unwrap()), "{s} 应判非本地");
+        }
+        for s in [
+            "::1", "fe80::1", "febf::1", "fec0::1", "feff::1", "ff02::1", "ff05::1", "fc00::1",
+            "fdab::1",
+        ] {
+            assert!(is_local(s.parse().unwrap()), "{s} 应判本地");
+        }
+        for s in ["2001:db8::1", "ff0e::1", "fe00::1"] {
+            assert!(!is_local(s.parse().unwrap()), "{s} 应判非本地");
+        }
     }
 
     #[test]

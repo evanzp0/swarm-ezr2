@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use base64::Engine as _;
 pub use libtorrent::model::{
     covered_pieces_of, udp_host_port, BtFile, PeerTransport, PeerTransports, TrackerUrl,
@@ -124,6 +126,10 @@ pub struct BtSidecar {
     pub done_pieces: Vec<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub partial_pieces: Vec<BtPartialPiece>,
+    /// v2/hybrid 任务的 piece 层哈希（root hex → 层哈希串 base64）。
+    /// libtorrent fastresume 保存 merkle 树同源：重启免重取层，recheck 不空转。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub piece_layers: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -181,7 +187,54 @@ impl BtSidecar {
             version: BT_SIDECAR_VERSION,
             done_pieces: done,
             partial_pieces: partial,
+            piece_layers: None,
         }
+    }
+
+    /// v2/hybrid 任务的 piece 层哈希落 sidecar（libtorrent fastresume 同源）。
+    #[must_use]
+    pub fn with_piece_layers(
+        mut self,
+        layers: &std::collections::BTreeMap<[u8; 32], Vec<u8>>,
+    ) -> BtSidecar {
+        if layers.is_empty() {
+            return self;
+        }
+        let mut out = BTreeMap::new();
+        for (root, layer) in layers {
+            let root_hex: String = root.iter().map(|b| format!("{b:02x}")).collect();
+            out.insert(
+                root_hex,
+                base64::engine::general_purpose::STANDARD.encode(layer),
+            );
+        }
+        self.piece_layers = Some(out);
+        self
+    }
+
+    /// 还原 sidecar 内的 piece 层哈希（root hex → 层字节）。
+    #[must_use]
+    pub fn decoded_piece_layers(&self) -> std::collections::BTreeMap<[u8; 32], Vec<u8>> {
+        let mut out = BTreeMap::new();
+        for (root_hex, layer_b64) in self.piece_layers.iter().flatten() {
+            let Ok(root) = (|| {
+                let mut root = [0u8; 32];
+                if root_hex.len() != 64 {
+                    return Err(());
+                }
+                for (b, hx) in root.iter_mut().zip(root_hex.as_bytes().chunks(2)) {
+                    *b = u8::from_str_radix(std::str::from_utf8(hx).map_err(|_| ())?, 16)
+                        .map_err(|_| ())?;
+                }
+                Ok(root)
+            })() else {
+                continue;
+            };
+            if let Ok(layer) = base64::engine::general_purpose::STANDARD.decode(layer_b64) {
+                out.insert(root, layer);
+            }
+        }
+        out
     }
 
     pub fn save(&self, path: &str) -> std::io::Result<()> {
@@ -227,6 +280,46 @@ mod tests {
 
     fn sample() -> BtSidecar {
         BtSidecar::build([5, 0, 2, 2])
+    }
+
+    #[test]
+    fn piece_layers_roundtrip_and_bad_roots_dropped() {
+        let dir = tmp_dir("layers");
+        let p = format!("{dir}/tor.ezr");
+        let mut layers = std::collections::BTreeMap::new();
+        layers.insert([1u8; 32], vec![2u8; 16]);
+        layers.insert([3u8; 32], vec![4u8; 32]);
+        let sc = sample().with_piece_layers(&layers);
+        assert!(sc.piece_layers.is_some(), "非空层落 sidecar");
+        sc.save(&p).unwrap();
+        let loaded = BtSidecar::load_full(&p).expect("加载成功");
+        let decoded = loaded.decoded_piece_layers();
+        assert_eq!(decoded.len(), 2, "两条根层均还原");
+        assert_eq!(decoded.get(&[1u8; 32]), Some(&vec![2u8; 16]));
+        assert_eq!(decoded.get(&[3u8; 32]), Some(&vec![4u8; 32]));
+
+        let mut bad_layers = std::collections::BTreeMap::new();
+        bad_layers.insert([5u8; 32], vec![6u8; 16]);
+        let sc_no_layers = BtSidecar::build([0, 1]).with_piece_layers(&{
+            let empty: std::collections::BTreeMap<[u8; 32], Vec<u8>> = BTreeMap::new();
+            empty
+        });
+        assert!(
+            sc_no_layers.piece_layers.is_none(),
+            "空层不写字段（skip_serializing）"
+        );
+        let sc_bad = sample().with_piece_layers(&bad_layers);
+        sc_bad.save(&p).unwrap();
+        let loaded_bad = BtSidecar::load_full(&p).unwrap();
+        let decoded_bad = loaded_bad.decoded_piece_layers();
+        assert_eq!(decoded_bad.len(), 1);
+        let mut odd = sample().with_piece_layers(&bad_layers);
+        if let Some(map) = odd.piece_layers.as_mut() {
+            map.insert("zz-short".into(), String::new());
+        }
+        odd.save(&p).unwrap();
+        let loaded_odd = BtSidecar::load_full(&p).unwrap();
+        assert_eq!(loaded_odd.decoded_piece_layers().len(), 1, "非法根跳过");
     }
 
     #[test]

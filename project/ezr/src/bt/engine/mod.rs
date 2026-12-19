@@ -8,6 +8,7 @@ use tokio::sync::mpsc;
 use super::pieces::PieceMap;
 use super::webrtc::{RtcReady, SignalState};
 use super::{peer, BtError, BtTaskCmd};
+use crate::bt::holepunch::HolepunchError;
 use crate::bt::tracker::PeerAddr;
 use crate::engine::{BtTunables, EngineShared, Evt, Throttle};
 use crate::model::bt::{PeerTransport, TrackerUrl};
@@ -314,7 +315,7 @@ pub(crate) async fn run(
                             // 不在，自然排除。
                             let mut final_done = done.clone();
                             final_done.extend(prefilled[pi..].iter().copied());
-                            save_bt_sidecar_full(&sidecar_path, &final_done, &partial);
+                            save_bt_sidecar_full(&sidecar_path, &final_done, &partial, &spec.meta.piece_layers);
                         }
                         report_stopped(&evt_tx, id, &pmap, &done, &partial, downloaded).await;
                         leave_discovery(&shared, &spec.meta.infohash).await;
@@ -366,7 +367,7 @@ pub(crate) async fn run(
             }
         }
         // 校验期重建 sidecar（含降级的做种重启）：已验集合入库，重试/恢复不重下。
-        save_bt_sidecar_full(&sidecar_path, &done, &partial);
+        save_bt_sidecar_full(&sidecar_path, &done, &partial, &spec.meta.piece_layers);
     }
     let _ = evt_tx
         .send(Evt::BtVerified {
@@ -411,6 +412,11 @@ pub(crate) async fn run(
             .filter(|u| seen.insert(u.clone()))
             .collect()
     };
+    let alt_infohash: Option<[u8; 20]> = spec.meta.infohash_v2.map(|v2| {
+        let mut t = [0u8; 20];
+        t.copy_from_slice(&v2[..20]);
+        t
+    });
     let live: Arc<std::sync::Mutex<LiveStats>> = Arc::new(std::sync::Mutex::new(LiveStats {
         uploaded: 0,
         downloaded,
@@ -425,6 +431,7 @@ pub(crate) async fn run(
     let (mut completed_notifies, mut tr_handles) = start_tracker_pool(
         &trackers,
         spec.meta.infohash,
+        alt_infohash,
         peer_id,
         listen_port,
         shared.bt_tracker_client(spec.proxy_endpoint.as_ref()),
@@ -498,7 +505,7 @@ pub(crate) async fn run(
                 match cmd {
                     BtTaskCmd::Pause | BtTaskCmd::StopSeed => {
                         if !seeding {
-                            save_bt_sidecar_full(&sidecar_path, &done, &partial);
+                            save_bt_sidecar_full(&sidecar_path, &done, &partial, &spec.meta.piece_layers);
                         }
                         let (up, down, left) = live_snapshot(&live);
                         spawn_stopped_announce(&trackers, &spec, &peer_id, listen_port, &shared, up, down, left);
@@ -539,6 +546,7 @@ pub(crate) async fn run(
                         let (notifies, handles) = start_tracker_pool(
                             &trackers,
                             spec.meta.infohash,
+                            alt_infohash,
                             peer_id,
                             listen_port,
                             shared.bt_tracker_client(spec.proxy_endpoint.as_ref()),
@@ -564,6 +572,7 @@ pub(crate) async fn run(
                                     fails: 0,
                                     last_try: None,
                                     sources: PeerSources::TRACKER,
+                                    supports_holepunch: false,
                                 });
                             entry.sources.merge(PeerSources::TRACKER);
                         }
@@ -712,6 +721,7 @@ pub(crate) async fn run(
                             let (notifies, handles) = start_tracker_pool(
                                 &trackers,
                                 spec.meta.infohash,
+                                alt_infohash,
                                 peer_id,
                                 listen_port,
                                 shared.bt_tracker_client(spec.proxy_endpoint.as_ref()),
@@ -769,6 +779,7 @@ pub(crate) async fn run(
                                     fails: 0,
                                     last_try: None,
                                     sources: PeerSources::TRACKER,
+                                    supports_holepunch: false,
                                 });
                             entry.sources.merge(PeerSources::TRACKER);
                         }
@@ -840,6 +851,16 @@ pub(crate) async fn run(
                     .mark_peer_alive(&ready.remote_peer_id);
                 let hs_timeout = spec.tunables.handshake_timeout_secs;
                 let ih: [u8; 20] = spec.meta.infohash;
+                let alt: Option<[u8; 20]> = spec.meta.infohash_v2.map(|v2| {
+                    let mut t = [0u8; 20];
+                    t.copy_from_slice(&v2[..20]);
+                    t
+                });
+                let dial = PeerDial {
+                    infohash: ih,
+                    alt: if ready.initiator { None } else { alt },
+                    v2_upgrade: false,
+                };
                 let pid: [u8; 20] = peer_id;
                 let initiator = ready.initiator;
                 let ptx = peer_tx.clone();
@@ -848,7 +869,7 @@ pub(crate) async fn run(
                     run_peer_loop(
                         cid,
                         ready.stream,
-                        &ih,
+                        dial,
                         &pid,
                         hs_timeout,
                         initiator,
@@ -915,6 +936,9 @@ pub(crate) async fn run(
                                 if let Some(c) = candidates.get_mut(&key) {
                                     c.fails = 0;
                                     st.sources = c.sources;
+                                }
+                                if v2 {
+                                    shared.note_peer_v2(key.0, key.1);
                                 }
                             }
                             let num_pieces = pmap.num_pieces();
@@ -1054,6 +1078,11 @@ pub(crate) async fn run(
                                     c.fails = c.fails.saturating_add(1);
                                 }
                             }
+                            if reason == "连接失败" {
+                                if let Some(key) = addr_sock(&st.addr) {
+                                    holepunch_initiate(key, &mut conns, &candidates).await;
+                                }
+                            }
                         }
                         fill_peer_slots(
                             &spec, &peer_id, &peer_tx, shared.as_ref(), &mut conns,
@@ -1162,6 +1191,29 @@ pub(crate) async fn run(
                                     )))
                                     .await;
                             }
+                            if !order_cache.suspended {
+                                let claimed = claimed_blocks(&conns, &partial);
+                                let cids: Vec<usize> = conns
+                                    .iter()
+                                    .filter(|(_, st)| !st.peer_choking)
+                                    .map(|(cid, _)| *cid)
+                                    .collect();
+                                for cid in cids {
+                                    if let Some(st) = conns.get_mut(&cid) {
+                                        issue_requests(
+                                            cid,
+                                            st,
+                                            &claimed,
+                                            &pmap,
+                                            &tun,
+                                            &done,
+                                            &partial,
+                                            &mut order_cache,
+                                        )
+                                        .await;
+                                    }
+                                }
+                            }
                             if drop_bad_conn {
                                 if let Some(st) = conns.remove(&conn_id) {
                                     let _ = st.peer_out.send(PeerOut::Drop).await;
@@ -1204,7 +1256,8 @@ pub(crate) async fn run(
                                                 .iter()
                                                 .all(|&p| o.has.contains(&p));
                                             let flags = (if is_seed { 0x02u8 } else { 0 })
-                                                | if !o.inbound { 0x10u8 } else { 0 };
+                                                | if !o.inbound { 0x10u8 } else { 0 }
+                                                | if o.v2 { 0x80u8 } else { 0 };
                                             (ip, port, flags)
                                         })
                                     })
@@ -1241,6 +1294,50 @@ pub(crate) async fn run(
                         if let Some(ps) = outcome.pex {
                             if tun.use_pex && !spec.meta.private {
                                 let mut added_any = false;
+                                let hp_flagged: HashSet<(std::net::IpAddr, u16)> = ps
+                                    .added_f
+                                    .iter()
+                                    .enumerate()
+                                    .filter(|(_, f)| **f & 0x08 != 0)
+                                    .filter_map(|(i, _)| ps.added_peers().get(i).map(|p| (p.ip, p.port)))
+                                    .chain(
+                                        ps.added6_f
+                                            .iter()
+                                            .enumerate()
+                                            .filter(|(_, f)| **f & 0x08 != 0)
+                                            .filter_map(|(i, _)| {
+                                                ps.added6_peers().get(i).map(|p| (p.ip, p.port))
+                                            }),
+                                    )
+                                    .collect();
+                                if let Some(st) = conns.get_mut(&conn_id) {
+                                    for p in ps
+                                        .added_peers()
+                                        .into_iter()
+                                        .chain(ps.added6_peers())
+                                    {
+                                        st.pex_introduced.insert((p.ip, p.port));
+                                    }
+                                }
+                                let v2_flagged: HashSet<(std::net::IpAddr, u16)> = ps
+                                    .added_f
+                                    .iter()
+                                    .enumerate()
+                                    .filter(|(_, f)| **f & 0x80 != 0)
+                                    .filter_map(|(i, _)| ps.added_peers().get(i).map(|p| (p.ip, p.port)))
+                                    .chain(
+                                        ps.added6_f
+                                            .iter()
+                                            .enumerate()
+                                            .filter(|(_, f)| **f & 0x80 != 0)
+                                            .filter_map(|(i, _)| {
+                                                ps.added6_peers().get(i).map(|p| (p.ip, p.port))
+                                            }),
+                                    )
+                                    .collect();
+                                for key in &v2_flagged {
+                                    shared.note_peer_v2(key.0, key.1);
+                                }
                                 for p in ps
                                     .added_peers()
                                     .into_iter()
@@ -1273,8 +1370,12 @@ pub(crate) async fn run(
                                             fails: 0,
                                             last_try: None,
                                             sources: PeerSources::PEX,
+                                            supports_holepunch: hp_flagged.contains(&key),
                                         });
                                     entry.sources.merge(PeerSources::PEX);
+                                    if hp_flagged.contains(&key) {
+                                        entry.supports_holepunch = true;
+                                    }
                                     added_any = true;
                                 }
                                 for p in ps
@@ -1555,6 +1656,7 @@ pub(crate) async fn run(
                                 fails: 0,
                                 last_try: None,
                                 sources: PeerSources::DHT,
+                                supports_holepunch: false,
                             });
                         entry.sources.merge(PeerSources::DHT);
                     }
@@ -1574,6 +1676,7 @@ pub(crate) async fn run(
                                 fails: 0,
                                 last_try: None,
                                 sources: PeerSources::LSD,
+                                supports_holepunch: false,
                             });
                         entry.sources.merge(PeerSources::LSD);
                         // 十轮 BugB（qBt 外拨对齐）：LSD 发现的候选做种态同样立即补拨。
@@ -1673,28 +1776,45 @@ async fn holepunch_relay(
             let initiator_hp_id = conns
                 .get(&conn_id)
                 .and_then(|st| st.ext_map.get("ut_holepunch").copied());
-            let relay_hp_id = conns
-                .iter()
-                .find(|(cid, st)| {
-                    **cid != conn_id
-                        && addr_sock(&st.addr) == Some(initiator)
-                        && st.ext_map.contains_key("ut_holepunch")
-                })
-                .and_then(|(cid, _)| {
-                    conns
-                        .get(cid)
-                        .and_then(|st| st.ext_map.get("ut_holepunch").copied())
-                });
             let relay_id = conns
                 .iter()
                 .find(|(cid, st)| {
-                    **cid != conn_id
-                        && addr_sock(&st.addr) == Some((target.ip(), target.port()))
-                        && st.ext_map.contains_key("ut_holepunch")
+                    **cid != conn_id && addr_sock(&st.addr) == Some((target.ip(), target.port()))
                 })
                 .map(|(cid, _)| *cid);
-            match (relay_id, relay_hp_id, initiator_hp_id) {
-                (Some(rid), Some(rid_hp), Some(init_hp)) => {
+            let Some(init_hp) = initiator_hp_id else {
+                return;
+            };
+            let Some(rid) = relay_id else {
+                send_holepunch_error(
+                    conns,
+                    conn_id,
+                    init_hp,
+                    target,
+                    HolepunchError::NotConnected,
+                )
+                .await;
+                return;
+            };
+            if rid == conn_id {
+                send_holepunch_error(conns, conn_id, init_hp, target, HolepunchError::NoSelf).await;
+                return;
+            }
+            let relay_hp = conns
+                .get(&rid)
+                .and_then(|st| st.ext_map.get("ut_holepunch").copied());
+            let Some(rid_hp) = relay_hp else {
+                send_holepunch_error(conns, conn_id, init_hp, target, HolepunchError::NoSupport)
+                    .await;
+                return;
+            };
+            if crate::bt::holepunch::is_local(target.ip())
+                != crate::bt::holepunch::is_local(initiator.0)
+            {
+                return;
+            }
+            {
+                {
                     let to_relay = crate::bt::holepunch::encode_holepunch(
                         &crate::bt::holepunch::HolepunchMsg::Connect(std::net::SocketAddr::new(
                             initiator.0,
@@ -1723,24 +1843,6 @@ async fn holepunch_relay(
                             .ok();
                     }
                 }
-                (None, _, Some(init_hp)) => {
-                    if let Some(st) = conns.get_mut(&conn_id) {
-                        let payload = crate::bt::holepunch::encode_holepunch(
-                            &crate::bt::holepunch::HolepunchMsg::Error(
-                                target,
-                                crate::bt::holepunch::HolepunchError::NotConnected,
-                            ),
-                        );
-                        let _ = st
-                            .peer_out
-                            .try_send(PeerOut::Send(peer::PeerMsg::Extended {
-                                ext_id: init_hp,
-                                payload,
-                            }))
-                            .ok();
-                    }
-                }
-                _ => {}
             }
         }
         crate::bt::holepunch::HolepunchMsg::Connect(addr) => {
@@ -1752,6 +1854,7 @@ async fn holepunch_relay(
                         fails: 0,
                         last_try: None,
                         sources: PeerSources::PEX,
+                        supports_holepunch: false,
                     })
                     .sources
                     .merge(PeerSources::PEX);
@@ -1768,6 +1871,78 @@ async fn holepunch_relay(
             }
         }
         crate::bt::holepunch::HolepunchMsg::Error(..) => {}
+    }
+}
+
+/// BEP-55 发起侧（libtorrent peer_connection.cpp 连接失败触发同源）：
+/// 对不可达目标挑选一条已连接、m 字典声明 ut_holepunch 的连接，
+/// 向其发送 Rendezvous(target)，由中继臂完成两侧 Connect 双发。
+/// 中继臂错误回执（libtorrent write_holepunch_msg(failed, ep, err) 同源）：
+/// 经发起者连接回 Error(ep, err)。
+async fn send_holepunch_error(
+    conns: &mut HashMap<usize, ConnStat>,
+    conn_id: usize,
+    hp_id: u8,
+    target: std::net::SocketAddr,
+    err: HolepunchError,
+) {
+    if let Some(st) = conns.get_mut(&conn_id) {
+        let payload = crate::bt::holepunch::encode_holepunch(
+            &crate::bt::holepunch::HolepunchMsg::Error(target, err),
+        );
+        let _ = st
+            .peer_out
+            .try_send(PeerOut::Send(peer::PeerMsg::Extended {
+                ext_id: hp_id,
+                payload,
+            }))
+            .ok();
+    }
+}
+
+/// BEP-55 发起侧（libtorrent peer_connection.cpp on_connect_failed 同源）：
+/// 双闸门全过才发 Rendezvous(target)——① 失败对端候选带 supports_holepunch
+/// （PEX bit3 旗标）；② find_introducer 择优 = 已连接 + m 字典声明 ut_holepunch
+/// + 本连接 PEX 引入集合含目标（ut_pex_peer_store::was_introduced_by 同源）。
+///
+/// 无引入者不回退（libtorrent 无 fallback），由既有 PEX/重拨路径接管。
+async fn holepunch_initiate(
+    target: (IpAddr, u16),
+    conns: &mut HashMap<usize, ConnStat>,
+    candidates: &HashMap<(IpAddr, u16), PeerCandidate>,
+) -> bool {
+    if !candidates
+        .get(&target)
+        .is_some_and(|c| c.supports_holepunch)
+    {
+        return false;
+    }
+    let Some((cid, hp_id)) = conns.iter().find_map(|(cid, st)| {
+        if st.protocol == PeerTransport::Tcp
+            && st.peer_id.is_some()
+            && st.ext_map.contains_key("ut_holepunch")
+            && st.pex_introduced.contains(&target)
+        {
+            st.ext_map.get("ut_holepunch").map(|id| (*cid, *id))
+        } else {
+            None
+        }
+    }) else {
+        return false;
+    };
+    let payload =
+        crate::bt::holepunch::encode_holepunch(&crate::bt::holepunch::HolepunchMsg::Rendezvous(
+            std::net::SocketAddr::new(target.0, target.1),
+        ));
+    match conns.get_mut(&cid) {
+        Some(st) => st
+            .peer_out
+            .try_send(PeerOut::Send(peer::PeerMsg::Extended {
+                ext_id: hp_id,
+                payload,
+            }))
+            .is_ok(),
+        None => false,
     }
 }
 
@@ -1874,6 +2049,379 @@ mod tests {
     use crate::model::bt::PeerTransports;
     use crate::model::BtFile;
 
+    /// BEP-55 发起侧（引入者择优）：双闸门全过 → 引入者连接收 Rendezvous(target)。
+    #[tokio::test]
+    async fn holepunch_initiate_sends_rendezvous_via_introducer() {
+        use libtorrent::holepunch::{parse_holepunch, HolepunchMsg};
+        let target: (std::net::IpAddr, u16) = ("10.9.9.9".parse().unwrap(), 6881);
+        let mut conns = HashMap::new();
+        let mut candidates = HashMap::new();
+        let (out_tx, mut out_rx) = mpsc::channel(4);
+        let (out_tx_d, mut out_rx_d) = mpsc::channel(4);
+        let target_key = (std::net::IpAddr::from([10, 9, 9, 9]), 6881u16);
+        let mut cand = PeerCandidate {
+            fails: 1,
+            last_try: None,
+            sources: PeerSources::PEX,
+            supports_holepunch: true,
+        };
+        cand.supports_holepunch = true;
+        candidates.insert(target_key, cand);
+        let mut relay = new_conn_stat("10.0.0.9:51413".into());
+        relay.peer_id = Some([1u8; 20]);
+        relay.peer_out = out_tx;
+        relay.ext_map.insert("ut_holepunch".into(), 4u8);
+        relay.pex_introduced.insert(target_key);
+        conns.insert(7, relay);
+        let mut capable_but_not_introducer = new_conn_stat("10.0.0.8:51413".into());
+        capable_but_not_introducer.peer_id = Some([4u8; 20]);
+        capable_but_not_introducer.peer_out = out_tx_d;
+        capable_but_not_introducer
+            .ext_map
+            .insert("ut_holepunch".into(), 5u8);
+        conns.insert(8, capable_but_not_introducer);
+        let sent = holepunch_initiate(target, &mut conns, &candidates).await;
+        assert!(sent, "双闸门全过应经引入者发送");
+        let got = tokio::time::timeout(Duration::from_secs(2), out_rx.recv())
+            .await
+            .expect("引入者应收到出站消息")
+            .expect("通道不应关闭");
+        match got {
+            PeerOut::Send(peer::PeerMsg::Extended { ext_id, payload }) => {
+                assert_eq!(ext_id, 4u8, "ext_id 取引入者 m 字典声明的 ut_holepunch id");
+                match parse_holepunch(&payload).expect("载荷可解析") {
+                    HolepunchMsg::Rendezvous(addr) => {
+                        assert_eq!(
+                            addr,
+                            std::net::SocketAddr::from(target),
+                            "Rendezvous 目标 = 失败候选端点"
+                        );
+                    }
+                    other => panic!("期望 Rendezvous，实际 {other:?}"),
+                }
+            }
+            other => panic!("期望 Extended 消息，实际 {other:?}"),
+        }
+        let other_msg = tokio::time::timeout(Duration::from_millis(150), out_rx_d.recv()).await;
+        assert!(
+            other_msg.is_err(),
+            "未引入目标的连接不得被选为中继（find_introducer 择优）"
+        );
+    }
+
+    #[tokio::test]
+    async fn holepunch_initiate_gates_and_no_fallback() {
+        let target: (std::net::IpAddr, u16) = ("10.9.9.9".parse().unwrap(), 6881);
+        let target_key = (std::net::IpAddr::from([10, 9, 9, 9]), 6881u16);
+        let mut conns = HashMap::new();
+        let mut candidates = HashMap::new();
+        let (out_tx, mut out_rx) = mpsc::channel(4);
+        let mut relay = new_conn_stat("10.0.0.9:51413".into());
+        relay.peer_id = Some([1u8; 20]);
+        relay.peer_out = out_tx;
+        relay.ext_map.insert("ut_holepunch".into(), 4u8);
+        relay.pex_introduced.insert(target_key);
+        conns.insert(7, relay);
+        candidates.insert(
+            target_key,
+            PeerCandidate {
+                fails: 0,
+                last_try: None,
+                sources: PeerSources::TRACKER,
+                supports_holepunch: false,
+            },
+        );
+        let sent = holepunch_initiate(target, &mut conns, &candidates).await;
+        assert!(
+            !sent,
+            "失败候选无 supports_holepunch 旗标（tracker 来源）不发"
+        );
+        let no_flag = tokio::time::timeout(Duration::from_millis(150), out_rx.recv()).await;
+        assert!(no_flag.is_err(), "闸门拒绝时零出站消息");
+        candidates.insert(
+            target_key,
+            PeerCandidate {
+                fails: 0,
+                last_try: None,
+                sources: PeerSources::PEX,
+                supports_holepunch: true,
+            },
+        );
+        let sent2 = holepunch_initiate(target, &mut conns, &candidates).await;
+        assert!(sent2, "旗标在位且引入者命中 → 发送");
+        let got = tokio::time::timeout(Duration::from_secs(2), out_rx.recv())
+            .await
+            .expect("应收到出站消息")
+            .expect("通道不应关闭");
+        assert!(matches!(got, PeerOut::Send(peer::PeerMsg::Extended { .. })));
+        conns.get_mut(&7).unwrap().pex_introduced.clear();
+        let sent3 = holepunch_initiate(target, &mut conns, &candidates).await;
+        assert!(!sent3, "无引入者（引入集合缺目标）不回退到任一能力连接");
+        let absent =
+            holepunch_initiate(("10.8.8.8".parse().unwrap(), 6881), &mut conns, &candidates).await;
+        assert!(!absent, "候选缺席不发");
+    }
+
+    /// 中继臂守卫（libtorrent rendezvous handler 同源）：目标未声明能力 →
+    /// Error(NoSupport) 回发起者；本地/非本地桥接 → 静默。
+    #[tokio::test]
+    async fn holepunch_relay_guards_no_support_and_local_bridge() {
+        use libtorrent::holepunch::{parse_holepunch, HolepunchMsg};
+        let meta = gap_meta(&[0u8; 64], 64);
+        let files = vec![BtFile {
+            path: "gap112.bin".into(),
+            size: 64,
+            selected: true,
+        }];
+        let spec = gap_spec(meta, files, "/tmp/bep55-relay-guards");
+        let shared = crate::engine::shared_for_tests();
+
+        let target_key = (std::net::IpAddr::from([10, 0, 0, 77]), 6881u16);
+        let mut conns = HashMap::new();
+        let mut candidates = HashMap::new();
+        let mut next_conn = 100usize;
+        let (init_tx, mut init_rx) = mpsc::channel(4);
+        let mut originator = new_conn_stat("10.0.0.9:51413".into());
+        originator.peer_id = Some([1u8; 20]);
+        originator.peer_out = init_tx;
+        originator.ext_map.insert("ut_holepunch".into(), 4u8);
+        conns.insert(11, originator);
+        let (tgt_tx, mut tgt_rx) = mpsc::channel(4);
+        let mut plain_target = new_conn_stat("10.0.0.77:6881".into());
+        plain_target.peer_id = Some([2u8; 20]);
+        plain_target.peer_out = tgt_tx;
+        conns.insert(12, plain_target);
+
+        holepunch_relay(
+            crate::bt::holepunch::HolepunchMsg::Rendezvous(std::net::SocketAddr::from(target_key)),
+            11,
+            &mut conns,
+            &mut candidates,
+            &mut next_conn,
+            &spec,
+            &mpsc::channel(4).0,
+            shared.as_ref(),
+            &gap_dl_flow(),
+        )
+        .await;
+        let err = tokio::time::timeout(Duration::from_secs(2), init_rx.recv())
+            .await
+            .expect("发起者应收到错误回执")
+            .expect("通道不应关闭");
+        match err {
+            PeerOut::Send(peer::PeerMsg::Extended { ext_id, payload }) => {
+                assert_eq!(ext_id, 4u8);
+                match parse_holepunch(&payload).expect("载荷可解析") {
+                    HolepunchMsg::Error(addr, e) => {
+                        assert_eq!(addr, std::net::SocketAddr::from(target_key));
+                        assert_eq!(e, libtorrent::holepunch::HolepunchError::NoSupport);
+                    }
+                    other => panic!("期望 Error，实际 {other:?}"),
+                }
+            }
+            other => panic!("期望 Extended，实际 {other:?}"),
+        }
+        let quiet = tokio::time::timeout(Duration::from_millis(150), tgt_rx.recv()).await;
+        assert!(quiet.is_err(), "无能力目标连接不得收到 Connect");
+
+        let (nl_tx, mut nl_rx) = mpsc::channel(4);
+        let mut nonlocal_target = new_conn_stat("8.8.8.8:6881".into());
+        nonlocal_target.peer_id = Some([5u8; 20]);
+        nonlocal_target.peer_out = nl_tx;
+        nonlocal_target.ext_map.insert("ut_holepunch".into(), 7u8);
+        conns.insert(13, nonlocal_target);
+        holepunch_relay(
+            crate::bt::holepunch::HolepunchMsg::Rendezvous(std::net::SocketAddr::from((
+                std::net::IpAddr::from([8, 8, 8, 8]),
+                6881u16,
+            ))),
+            11,
+            &mut conns,
+            &mut candidates,
+            &mut next_conn,
+            &spec,
+            &mpsc::channel(4).0,
+            shared.as_ref(),
+            &gap_dl_flow(),
+        )
+        .await;
+        let bridged_err = tokio::time::timeout(Duration::from_millis(200), init_rx.recv()).await;
+        assert!(
+            bridged_err.is_err(),
+            "本地发起者 × 非本地目标桥接禁止（静默无回执）"
+        );
+        let bridged_quiet = tokio::time::timeout(Duration::from_millis(150), nl_rx.recv()).await;
+        assert!(bridged_quiet.is_err(), "桥接禁止时非本地目标零消息");
+    }
+
+    #[tokio::test]
+    async fn holepunch_relay_double_send_connect_on_capable_target() {
+        use libtorrent::holepunch::HolepunchMsg;
+        let meta = gap_meta(&[0u8; 64], 64);
+        let files = vec![BtFile {
+            path: "gap112.bin".into(),
+            size: 64,
+            selected: true,
+        }];
+        let spec = gap_spec(meta, files, "/tmp/bep55-relay-dual");
+        let shared = crate::engine::shared_for_tests();
+        let target_key = (std::net::IpAddr::from([10, 0, 0, 77]), 6881u16);
+        let mut conns = HashMap::new();
+        let mut candidates = HashMap::new();
+        let mut next_conn = 100usize;
+        let (init_tx, mut init_rx) = mpsc::channel(4);
+        let mut originator = new_conn_stat("10.0.0.9:51413".into());
+        originator.peer_id = Some([1u8; 20]);
+        originator.peer_out = init_tx;
+        originator.ext_map.insert("ut_holepunch".into(), 4u8);
+        conns.insert(11, originator);
+        let (tgt_tx, mut tgt_rx) = mpsc::channel(4);
+        let mut capable_target = new_conn_stat("10.0.0.77:6881".into());
+        capable_target.peer_id = Some([2u8; 20]);
+        capable_target.peer_out = tgt_tx;
+        capable_target.ext_map.insert("ut_holepunch".into(), 6u8);
+        conns.insert(12, capable_target);
+        holepunch_relay(
+            HolepunchMsg::Rendezvous(std::net::SocketAddr::from(target_key)),
+            11,
+            &mut conns,
+            &mut candidates,
+            &mut next_conn,
+            &spec,
+            &mpsc::channel(4).0,
+            shared.as_ref(),
+            &gap_dl_flow(),
+        )
+        .await;
+        let to_target = tokio::time::timeout(Duration::from_secs(2), tgt_rx.recv())
+            .await
+            .expect("目标端应收到 Connect(发起者)")
+            .expect("通道不应关闭");
+        assert!(matches!(
+            to_target,
+            PeerOut::Send(peer::PeerMsg::Extended { ext_id: 6, .. })
+        ));
+        let to_initiator = tokio::time::timeout(Duration::from_secs(2), init_rx.recv())
+            .await
+            .expect("发起者应收到 Connect(目标)")
+            .expect("通道不应关闭");
+        match to_initiator {
+            PeerOut::Send(peer::PeerMsg::Extended { ext_id, payload }) => {
+                assert_eq!(ext_id, 4u8);
+                match libtorrent::holepunch::parse_holepunch(&payload).unwrap() {
+                    HolepunchMsg::Connect(addr) => {
+                        assert_eq!(addr, std::net::SocketAddr::from(target_key));
+                    }
+                    other => panic!("期望 Connect，实际 {other:?}"),
+                }
+            }
+            other => panic!("期望 Extended，实际 {other:?}"),
+        }
+    }
+
+    /// 引入者择优全链 e2e：PEX 引入（0x08 旗标）→ 候选拨号失败 →
+    /// find_introducer 命中 → 引入者连接收 Rendezvous(目标)。
+    #[tokio::test(flavor = "multi_thread")]
+    pub(crate) async fn engine_pex_introduction_rendezvous_e2e() {
+        let piece_len = 16 * 1024;
+        let data: Vec<u8> = (0..64 * 1024usize).map(|i| (i % 251) as u8).collect();
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-bep55e2e");
+        let save_dir = dir.to_string_lossy().into_owned();
+        let meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
+        let ih = meta.infohash;
+
+        let closed_port_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let closed_port = closed_port_listener.local_addr().unwrap().port();
+        drop(closed_port_listener);
+
+        let (port_tx, mut port_rx) = tokio::sync::mpsc::unbounded_channel();
+        let tracker_port = fake_udp_tracker_report_engine_port(1, port_tx).await;
+
+        let ih_clone = ih;
+        let a_task = tokio::spawn(async move {
+            let engine_port = tokio::time::timeout(Duration::from_secs(8), port_rx.recv())
+                .await
+                .expect("引擎端口应在 8s 内上报")
+                .expect("通道不应关闭");
+            let mut sock = TcpStream::connect(("127.0.0.1", engine_port))
+                .await
+                .expect("拨入引擎监听");
+            let mut out = Vec::new();
+            out.push(19u8);
+            out.extend_from_slice(b"BitTorrent protocol");
+            out.extend_from_slice(&[0, 0, 0, 0, 0, 0x10, 0, 0x04u8]);
+            out.extend_from_slice(&ih_clone);
+            out.extend_from_slice(b"-QX7777-pexintro0000");
+            sock.write_all(&out).await.expect("握手写出");
+            let mut echo = [0u8; 68];
+            sock.read_exact(&mut echo).await.expect("引擎握手回读");
+            let m: std::collections::BTreeMap<&str, u8> = [("ut_pex", 2u8), ("ut_holepunch", 4u8)]
+                .into_iter()
+                .collect();
+            let eh = peer::ext_handshake_payload(&m, 51413, 250, None, false);
+            let mut frame = Vec::new();
+            frame.extend_from_slice(&((2 + eh.len()) as u32).to_be_bytes());
+            frame.push(20u8);
+            frame.push(0u8);
+            frame.extend_from_slice(&eh);
+            sock.write_all(&frame).await.expect("ext 握手写出");
+            let target =
+                std::net::SocketAddr::from((std::net::IpAddr::from([127, 0, 0, 1]), closed_port));
+            let mut ps = peer::PexState::default();
+            ps.added
+                .extend(peer::compact_peer_bytes(target.ip(), target.port()));
+            ps.added_f.push(0x08u8);
+            let payload = peer::encode_ut_pex(&ps);
+            let mut frame2 = Vec::new();
+            frame2.extend_from_slice(&((2 + payload.len()) as u32).to_be_bytes());
+            frame2.push(20u8);
+            frame2.push(2u8);
+            frame2.extend_from_slice(&payload);
+            sock.write_all(&frame2).await.expect("PEX 引入写出");
+            let deadline = std::time::Instant::now() + Duration::from_secs(10);
+            loop {
+                let remain = deadline.saturating_duration_since(std::time::Instant::now());
+                assert!(remain > Duration::ZERO, "等待 Rendezvous 超时");
+                let m = tokio::time::timeout(remain, peer::read_msg(&mut sock))
+                    .await
+                    .expect("消息读取超时")
+                    .expect("消息解码失败");
+                if let peer::PeerMsg::Extended { ext_id, payload } = m {
+                    if ext_id == 4 {
+                        match libtorrent::holepunch::parse_holepunch(&payload)
+                            .expect("holepunch 载荷可解析")
+                        {
+                            libtorrent::holepunch::HolepunchMsg::Rendezvous(addr) => {
+                                assert_eq!(addr, target, "Rendezvous 目标 = PEX 引入端点");
+                                return;
+                            }
+                            other => panic!("期望 Rendezvous，实际 {other:?}"),
+                        }
+                    }
+                }
+            }
+        });
+
+        let files = vec![BtFile {
+            path: "bep55.bin".into(),
+            size: data.len() as u64,
+            selected: true,
+        }];
+        let mut spec = gap_spec(meta, files, &save_dir);
+        spec.trackers = vec![format!("udp://127.0.0.1:{tracker_port}/announce")];
+        let (evt_tx, _evt_rx) = mpsc::channel(64);
+        let (_cmd_tx, cmd_rx) = mpsc::channel::<BtTaskCmd>(8);
+        let shared = crate::engine::shared_for_tests();
+        let engine_handle = tokio::spawn(run(spec, shared, cmd_rx, evt_tx));
+
+        tokio::time::timeout(Duration::from_secs(15), a_task)
+            .await
+            .expect("e2e 未在时限内完成")
+            .expect("peer A 任务 panic");
+        engine_handle.abort();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     pub(crate) fn make_meta(data: &[u8], piece_len: usize, tracker: &str) -> TorrentMeta {
         let mut pieces = Vec::new();
         for chunk in data.chunks(piece_len) {
@@ -1955,6 +2503,118 @@ mod tests {
         let sock = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
         let port = sock.local_addr().unwrap().port();
         tokio::spawn(fake_udp_tracker_serve(sock, seeder_port, None));
+        port
+    }
+
+    /// v2-only seeder fixture：以 v2 截断 hash 握手 + reserved v2 支持位，
+    /// 同时服务数据块（Request）与 hash 层（HashRequest → Hashes），
+    /// 消除「hash fetch 无端到端验证」的 fixture 缺口（BEP-52 语义实测锚）。
+    pub(crate) async fn fake_seeder_v2(
+        data: Vec<u8>,
+        piece_len: usize,
+        infohash: [u8; 20],
+        root: [u8; 32],
+        layer: Vec<u8>,
+    ) -> u16 {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut hs = [0u8; 68];
+            sock.read_exact(&mut hs).await.unwrap();
+            assert_eq!(&hs[1..20], b"BitTorrent protocol");
+            assert_eq!(&hs[28..48], &infohash);
+            let mut resp = Vec::new();
+            resp.push(19);
+            resp.extend_from_slice(b"BitTorrent protocol");
+            resp.extend_from_slice(&[0, 0, 0, 0, 0x10, 0, 0, 0x10u8]);
+            resp.extend_from_slice(&infohash);
+            resp.extend_from_slice(b"-QX7777-v2seederpeer");
+            sock.write_all(&resp).await.unwrap();
+            let n = data.len().div_ceil(piece_len);
+            let mut bf = vec![0u8; n.div_ceil(8)];
+            for i in 0..n {
+                bf[i / 8] |= 0x80 >> (i % 8);
+            }
+            let mut frame = Vec::new();
+            frame.extend_from_slice(&((1 + bf.len()) as u32).to_be_bytes());
+            frame.push(5);
+            frame.extend_from_slice(&bf);
+            sock.write_all(&frame).await.unwrap();
+            sock.write_all(&[0, 0, 0, 1, 1]).await.unwrap();
+            loop {
+                match peer::read_msg(&mut sock).await {
+                    Ok(peer::PeerMsg::HashRequest {
+                        root: req_root,
+                        base,
+                        index,
+                        length,
+                        proof,
+                    }) => {
+                        if req_root != root || base != 0 || proof != 0 {
+                            let _ = sock
+                                .write_all(&peer::encode_msg(&peer::PeerMsg::HashReject {
+                                    root: req_root,
+                                    base,
+                                    index,
+                                    length,
+                                    proof,
+                                }))
+                                .await;
+                            continue;
+                        }
+                        let leaf_lo = (index as usize).min(layer.len() / 32);
+                        let leaf_hi =
+                            ((index as usize + length as usize).max(leaf_lo)).min(layer.len() / 32);
+                        let slice = layer[leaf_lo * 32..leaf_hi * 32].to_vec();
+                        if slice.is_empty() {
+                            let _ = sock
+                                .write_all(&peer::encode_msg(&peer::PeerMsg::HashReject {
+                                    root: req_root,
+                                    base,
+                                    index,
+                                    length,
+                                    proof,
+                                }))
+                                .await;
+                            continue;
+                        }
+                        let _ = sock
+                            .write_all(&peer::encode_msg(&peer::PeerMsg::Hashes {
+                                root: req_root,
+                                base,
+                                index,
+                                length: (leaf_hi - leaf_lo) as u32,
+                                proof: 0,
+                                hashes: slice,
+                            }))
+                            .await;
+                    }
+                    Ok(peer::PeerMsg::Request {
+                        index,
+                        begin,
+                        length,
+                    }) => {
+                        let off = index as usize * piece_len + begin as usize;
+                        let end = (off + length as usize).min(data.len());
+                        let blk = data[off..end].to_vec();
+                        let mut f = Vec::new();
+                        f.extend_from_slice(&((9 + blk.len()) as u32).to_be_bytes());
+                        f.push(7);
+                        f.extend_from_slice(&index.to_be_bytes());
+                        f.extend_from_slice(&begin.to_be_bytes());
+                        f.extend_from_slice(&blk);
+                        if sock.write_all(&f).await.is_err() {
+                            return;
+                        }
+                    }
+                    Ok(peer::PeerMsg::Interested) => {}
+                    Ok(peer::PeerMsg::KeepAlive) => {}
+                    Ok(_) => {}
+                    Err(_) => return,
+                }
+            }
+        });
         port
     }
 
@@ -2315,6 +2975,230 @@ mod tests {
             }
         });
         port
+    }
+
+    /// v2-only 任务端到端：哈希层缺失 → hash fetch（fixture seeder 供层）→
+    /// 数据下载 → V2Verify 逐块校验 → 落盘完成（上轮「hash fetch 无端到端验证」销项）。
+    /// seeder fixture 隔离验证：v2 握手 + HashRequest → Hashes 层切片语义。
+    #[tokio::test(flavor = "multi_thread")]
+    pub(crate) async fn fake_seeder_v2_serves_handshake_and_layer() {
+        use libtorrent::merkle::build_layer;
+        let piece_len = 16 * 1024;
+        let data: Vec<u8> = (0..64 * 1024usize).map(|i| (i % 13 + 7) as u8).collect();
+        let (root, layer) = build_layer(&data, piece_len as u32);
+        let ih = [7u8; 20];
+        let port = fake_seeder_v2(data.clone(), piece_len, ih, root, layer.clone()).await;
+        let mut sock = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let ok = peer::handshake_dual(
+            &mut sock,
+            &ih,
+            None,
+            b"-QZ0000-clientclient",
+            true,
+            true,
+            true,
+            5,
+        )
+        .await
+        .expect("seeder 握手完成");
+        assert!(peer::supports_v2(&ok.reserved), "seeder 声明 v2 支持位");
+        let mut n = 0;
+        let mut got_unchoke = false;
+        let mut hashes_msg = None;
+        while n < 6 {
+            let m = tokio::time::timeout(Duration::from_secs(2), peer::read_msg(&mut sock))
+                .await
+                .expect("消息读取超时")
+                .expect("消息解码失败");
+            n += 1;
+            match m {
+                peer::PeerMsg::Bitfield(_) => {
+                    let _ = sock
+                        .write_all(&peer::encode_msg(&peer::PeerMsg::Interested))
+                        .await;
+                }
+                peer::PeerMsg::Unchoke => {
+                    got_unchoke = true;
+                    break;
+                }
+                peer::PeerMsg::HashRequest { .. } => panic!("seeder 不应收到请求回显"),
+                peer::PeerMsg::Block { .. } => {}
+                peer::PeerMsg::KeepAlive => {}
+                peer::PeerMsg::Extended { .. } => {}
+                other => {
+                    hashes_msg = Some(other);
+                    break;
+                }
+            }
+        }
+        assert!(got_unchoke, "seeder 握手后 unchoke 在位");
+        let _ = sock
+            .write_all(&peer::encode_msg(&peer::PeerMsg::HashRequest {
+                root,
+                base: 0,
+                index: 0,
+                length: 4,
+                proof: 0,
+            }))
+            .await;
+        loop {
+            let m = tokio::time::timeout(Duration::from_secs(2), peer::read_msg(&mut sock))
+                .await
+                .expect("层应答读取超时")
+                .expect("层应答解码失败");
+            match m {
+                peer::PeerMsg::Hashes {
+                    root: r,
+                    base,
+                    index,
+                    hashes,
+                    ..
+                } => {
+                    assert_eq!(r, root);
+                    assert_eq!(base, 0);
+                    assert_eq!(index, 0);
+                    assert_eq!(hashes, layer, "Hashes 层切片与 build_layer 全层一致");
+                    break;
+                }
+                peer::PeerMsg::Block { .. } => {}
+                peer::PeerMsg::KeepAlive => {}
+                _ => {}
+            }
+        }
+        let _ = hashes_msg;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    pub(crate) async fn engine_v2_only_hash_fetch_then_download_e2e() {
+        use libtorrent::merkle::build_layer;
+        let piece_len = 16 * 1024;
+        let data: Vec<u8> = (0..64 * 1024usize).map(|i| (i % 13 + 7) as u8).collect();
+        let (root, layer) = build_layer(&data, piece_len as u32);
+        let info = bencode_dict_from_test_info(&data, piece_len, &root);
+        let mut meta = crate::bt::metainfo::TorrentMeta::from_info_bytes(&info)
+            .expect("v2-only 无层磁力组装形态可解析");
+        assert!(
+            meta.v2_verify.is_none(),
+            "fixture 无层，校验器应缺席（hash fetch 前提）"
+        );
+        let truncated_v2 = {
+            let mut t = [0u8; 20];
+            t.copy_from_slice(&meta.infohash_v2.unwrap()[..20]);
+            t
+        };
+
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-v2e2e");
+        let save_dir = dir.to_string_lossy().into_owned();
+        let seeder_port =
+            fake_seeder_v2(data.clone(), piece_len, truncated_v2, root, layer.clone()).await;
+        let log: Arc<std::sync::Mutex<Vec<[u8; 20]>>> = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let tracker_port = fake_udp_tracker_logging(seeder_port, log.clone()).await;
+
+        meta.announce = Some(format!("udp://127.0.0.1:{tracker_port}/announce"));
+        meta.announce_list
+            .push(format!("udp://127.0.0.1:{tracker_port}/announce"));
+        let files = vec![BtFile {
+            path: "v2e2e.bin".into(),
+            size: data.len() as u64,
+            selected: true,
+        }];
+        let mut spec = gap_spec(meta, files, &save_dir);
+        spec.id = 88;
+        spec.name = "v2e2e.bin".into();
+        spec.trackers = vec![format!("udp://127.0.0.1:{tracker_port}/announce")];
+        let (evt_tx, mut evt_rx) = mpsc::channel(256);
+        let (_cmd_tx, cmd_rx) = mpsc::channel::<BtTaskCmd>(8);
+        let shared = crate::engine::shared_for_tests();
+        let engine_handle = tokio::spawn(run(spec, shared, cmd_rx, evt_tx));
+
+        let mut fetch_toast = false;
+        let mut ready_toast = false;
+        let mut done_seen = false;
+        let deadline = std::time::Instant::now() + Duration::from_secs(25);
+        loop {
+            let remain = deadline.saturating_duration_since(std::time::Instant::now());
+            let Some(evt) = tokio::time::timeout(remain, evt_rx.recv())
+                .await
+                .ok()
+                .flatten()
+            else {
+                panic!(
+                    "超时：fetch_toast={fetch_toast} ready_toast={ready_toast} done={done_seen}"
+                );
+            };
+            match evt {
+                Evt::Toast(msg) => {
+                    if msg.contains("v2 哈希层缺失") {
+                        fetch_toast = true;
+                    }
+                    if msg.contains("v2 哈希层就绪") {
+                        ready_toast = true;
+                    }
+                }
+                Evt::BtDone { id, total } => {
+                    assert_eq!(id, 88);
+                    assert_eq!(total, data.len() as u64);
+                    done_seen = true;
+                }
+                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                _ => {}
+            }
+            if done_seen && ready_toast {
+                break;
+            }
+        }
+        assert!(fetch_toast, "hash fetch 启动通报在位");
+        let out = std::fs::read(format!("{save_dir}/v2e2e.bin")).unwrap();
+        assert_eq!(out, data, "v2-only 产物与 seeder 数据逐字节一致");
+        engine_handle.abort();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    pub(crate) async fn engine_hybrid_task_announces_both_infohashes() {
+        let piece_len = 16 * 1024;
+        let data: Vec<u8> = (0..64 * 1024usize).map(|i| (i % 251) as u8).collect();
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-hybrid-ann");
+        let save_dir = dir.to_string_lossy().into_owned();
+
+        let meta = gap_hybrid_meta(&data, piece_len);
+        let v1 = meta.infohash;
+        let v2 = gap_v2_truncated(&meta);
+        assert_ne!(v1, v2);
+        let seeder_port = fake_seeder(data.clone(), piece_len, v1).await;
+        let log: Arc<std::sync::Mutex<Vec<[u8; 20]>>> = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let tracker_port = fake_udp_tracker_logging(seeder_port, log.clone()).await;
+
+        let mut spec_meta = meta.clone();
+        spec_meta.announce = Some(format!("udp://127.0.0.1:{tracker_port}/announce"));
+        let files = vec![BtFile {
+            path: "gap112.bin".into(),
+            size: data.len() as u64,
+            selected: true,
+        }];
+        let mut spec = gap_spec(spec_meta, files, &save_dir);
+        spec.trackers = vec![format!("udp://127.0.0.1:{tracker_port}/announce")];
+        let (evt_tx, mut evt_rx) = mpsc::channel(256);
+        let (_cmd_tx, cmd_rx) = mpsc::channel::<BtTaskCmd>(8);
+        let shared = crate::engine::shared_for_tests();
+        let engine_handle = tokio::spawn(run(spec, shared, cmd_rx, evt_tx));
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        loop {
+            if log.lock().unwrap().contains(&v1) && log.lock().unwrap().contains(&v2) {
+                break;
+            }
+            if std::time::Instant::now() > deadline {
+                let seen = log.lock().unwrap().len();
+                panic!("双 hash announce 未达（v1={v1:?} v2={v2:?} 已见 {seen} 条）");
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        engine_handle.abort();
+        let _ = evt_rx.recv().await;
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -6063,6 +6947,56 @@ mod tests {
         TorrentMeta::parse(&encode(&BValue::Dict(root))).unwrap()
     }
 
+    fn bencode_dict_from_test_info(data: &[u8], piece_len: usize, root: &[u8; 32]) -> Vec<u8> {
+        let _ = data;
+        let mut info = BTreeMap::new();
+        info.insert(b"name".to_vec(), BValue::Bytes(b"v2e2e.bin".to_vec()));
+        info.insert(b"piece length".to_vec(), BValue::Int(piece_len as i64));
+        info.insert(b"meta version".to_vec(), BValue::Int(2));
+        let mut inner = BTreeMap::new();
+        inner.insert(b"length".to_vec(), BValue::Int(64 * 1024));
+        inner.insert(b"pieces root".to_vec(), BValue::Bytes(root.to_vec()));
+        let leaf = BValue::Dict(std::iter::once((Vec::new(), BValue::Dict(inner))).collect());
+        let mut tree = BTreeMap::new();
+        tree.insert(b"v2e2e.bin".to_vec(), leaf);
+        info.insert(b"file tree".to_vec(), BValue::Dict(tree));
+        encode(&BValue::Dict(info))
+    }
+
+    pub(crate) fn gap_hybrid_meta(data: &[u8], piece_len: usize) -> TorrentMeta {
+        use libtorrent::merkle::build_layer;
+        let mut pieces = Vec::new();
+        for chunk in data.chunks(piece_len) {
+            let mut h = Sha1::new();
+            h.update(chunk);
+            pieces.extend_from_slice(&h.finalize());
+        }
+        let (root, layer) = build_layer(data, piece_len as u32);
+        let mut inner = BTreeMap::new();
+        inner.insert(b"length".to_vec(), BValue::Int(data.len() as i64));
+        inner.insert(b"pieces root".to_vec(), BValue::Bytes(root.to_vec()));
+        let leaf = BValue::Dict(std::iter::once((Vec::new(), BValue::Dict(inner))).collect());
+        let mut tree = BTreeMap::new();
+        tree.insert(b"gap112.bin".to_vec(), leaf);
+        let mut info = BTreeMap::new();
+        info.insert(b"name".to_vec(), BValue::Bytes(b"gap112.bin".to_vec()));
+        info.insert(b"piece length".to_vec(), BValue::Int(piece_len as i64));
+        info.insert(b"meta version".to_vec(), BValue::Int(2));
+        info.insert(b"length".to_vec(), BValue::Int(data.len() as i64));
+        info.insert(b"pieces".to_vec(), BValue::Bytes(pieces));
+        info.insert(b"file tree".to_vec(), BValue::Dict(tree));
+        let mut layers = BTreeMap::new();
+        layers.insert(root.to_vec(), BValue::Bytes(layer));
+        let mut root_dict = BTreeMap::new();
+        root_dict.insert(b"piece layers".to_vec(), BValue::Dict(layers));
+        root_dict.insert(
+            b"announce".to_vec(),
+            BValue::Bytes(b"http://127.0.0.1:1/announce".to_vec()),
+        );
+        root_dict.insert(b"info".to_vec(), BValue::Dict(info));
+        TorrentMeta::parse(&encode(&BValue::Dict(root_dict))).unwrap()
+    }
+
     pub(crate) fn gap_spec(
         meta: TorrentMeta,
         files: Vec<BtFile>,
@@ -6103,6 +7037,13 @@ mod tests {
         hs.extend_from_slice(infohash);
         hs.extend_from_slice(remote_id);
         hs
+    }
+
+    pub(crate) fn gap_v2_truncated(meta: &TorrentMeta) -> [u8; 20] {
+        let v2 = meta.infohash_v2.expect("fixture 须有 v2 hash");
+        let mut t = [0u8; 20];
+        t.copy_from_slice(&v2[..20]);
+        t
     }
 
     pub(crate) fn gap_announce_ctx() -> AnnounceCtx {

@@ -131,7 +131,7 @@ impl App {
                         .and_then(|b| crate::bt::metainfo::TorrentMeta::parse(&b).ok())
                 }
             });
-        let Some(meta) = meta else {
+        let Some(mut meta) = meta else {
             let t = &mut self.tasks[idx];
             t.state = TaskState::Failed;
             t.fail_kind = Some(FailKind::Fatal);
@@ -150,6 +150,15 @@ impl App {
             let t = &self.tasks[idx];
             crate::model::namegen::sidecar_path_of(&t.save_dir, &t.name)
         };
+        // BEP-52 重启免重取层（libtorrent fastresume 保存 merkle 树同源）：
+        // sidecar 内有 v2 piece 层则先恢复并重建 v2 校验器，recheck 不再因
+        // 层缺失空转失败（上轮登记的 v2-only 重启 recheck 窗口销项）。
+        if meta.meta_version != crate::bt::metainfo::MetaVersion::V1 {
+            if let Some(sc) = crate::model::BtSidecar::load_full(&sidecar_path) {
+                let layers = sc.decoded_piece_layers();
+                meta.restore_piece_layers(&layers);
+            }
+        }
         let recheck_all = !seeding
             && self.tasks[idx].downloaded > 0
             && !std::path::Path::new(&sidecar_path).exists();

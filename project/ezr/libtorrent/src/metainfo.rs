@@ -547,6 +547,40 @@ impl TorrentMeta {
         })
     }
 
+    /// 重启侧 piece 层恢复（libtorrent fastresume 保存 merkle 树同源）：
+    /// 把 sidecar/restored 层写入 meta 并按需重建 v2 校验器；根不匹配或层
+    /// 校验失败返回 false（恢复失败走原 hash fetch 路径）。
+    pub fn restore_piece_layers(
+        &mut self,
+        layers: &std::collections::BTreeMap<[u8; 32], Vec<u8>>,
+    ) -> bool {
+        if self.meta_version == MetaVersion::V1 || layers.is_empty() {
+            return false;
+        }
+        let known: std::collections::HashSet<[u8; 32]> = self
+            .v2_tree_files
+            .iter()
+            .filter_map(|(_, _, r)| *r)
+            .collect();
+        let mut restored = self.piece_layers.clone();
+        for (root, layer) in layers {
+            if known.contains(root) {
+                restored.insert(*root, layer.clone());
+            }
+        }
+        if restored == self.piece_layers {
+            return false;
+        }
+        match V2Verify::new(&self.v2_tree_files, &restored, self.piece_length) {
+            Ok(v) => {
+                self.piece_layers = restored;
+                self.v2_verify = Some(v);
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
     #[must_use]
     pub fn verify_piece(&self, piece: u32, buf: &[u8]) -> bool {
         match self.meta_version {
@@ -1088,6 +1122,60 @@ mod tests {
         let m2 = TorrentMeta::from_info_bytes(&m.info_bytes).unwrap();
         assert_eq!(m2.meta_version, MetaVersion::V2);
         assert_eq!(m2.infohash, m.infohash);
+    }
+
+    #[test]
+    fn restore_piece_layers_rebuilds_v2_verify_and_rejects_forgery() {
+        use crate::merkle::build_layer;
+        let file_len: usize = 50000;
+        let piece_len = 16384u32;
+        let file_data: Vec<u8> = (0..file_len).map(|i| i as u8).collect();
+        let (root, layer) = build_layer(&file_data, piece_len);
+        let info = dict(&[
+            ("name", BValue::Bytes(b"v2file".to_vec())),
+            ("piece length", BValue::Int(i64::from(piece_len))),
+            ("meta version", BValue::Int(2)),
+            (
+                "file tree",
+                dict(&[("v2file", v2_file_leaf(file_len as u64, Some(&root)))]),
+            ),
+        ]);
+        let mut m =
+            TorrentMeta::from_info_bytes(&encode(&info)).expect("宽松模式：无层磁力组装形态可解析");
+        assert!(m.v2_verify.is_none(), "缺层组装形态无校验器");
+        let mut wrong_root_layers = std::collections::BTreeMap::new();
+        wrong_root_layers.insert([9u8; 32], layer.clone());
+        assert!(
+            !m.restore_piece_layers(&wrong_root_layers),
+            "未知根的层条目不采纳"
+        );
+        let mut forged = layer.clone();
+        forged[0] ^= 1;
+        let mut forged_layers = std::collections::BTreeMap::new();
+        forged_layers.insert(root, forged);
+        assert!(
+            !m.restore_piece_layers(&forged_layers),
+            "根重建失败的伪造层不采纳"
+        );
+        assert!(m.v2_verify.is_none(), "伪造恢复后仍无校验器");
+        let mut layers = std::collections::BTreeMap::new();
+        layers.insert(root, layer);
+        assert!(m.restore_piece_layers(&layers), "合法层恢复成功");
+        assert!(m.v2_verify.is_some(), "恢复后校验器在位");
+        let pl = piece_len as usize;
+        let n = file_len.div_ceil(pl);
+        for p in 0..n as u32 {
+            let lo = p as usize * pl;
+            let hi = ((p as usize + 1) * pl).min(file_len);
+            assert!(
+                m.verify_piece(p, &file_data[lo..hi]),
+                "piece {p} 恢复层校验通过"
+            );
+        }
+        let mut bad = file_data.clone();
+        bad[10] ^= 1;
+        let lo = 0;
+        assert!(!m.verify_piece(0, &bad[lo..pl]), "坏数据拒绝");
     }
 
     #[test]

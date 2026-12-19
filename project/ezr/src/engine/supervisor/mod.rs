@@ -424,6 +424,7 @@ pub(super) mod tests {
             host_limits: Arc::new(super::super::hosts::HostLimits::default()),
             blacklist: std::sync::Mutex::new(std::collections::HashSet::new()),
             blacklist_file: None,
+            v2_peers: std::sync::Mutex::new(std::collections::HashSet::new()),
             upload_read_permits: Arc::new(tokio::sync::Semaphore::new(
                 crate::model::config::DEFAULT_UPLOAD_READ_CONCURRENCY,
             )),

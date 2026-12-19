@@ -191,6 +191,7 @@ pub(super) fn spawn_tracker(
 pub(super) fn start_tracker_pool(
     trackers: &[TrackerUrl],
     infohash: [u8; 20],
+    alt_infohash: Option<[u8; 20]>,
     peer_id: [u8; 20],
     port: u16,
     client: reqwest::Client,
@@ -227,6 +228,29 @@ pub(super) fn start_tracker_pool(
             udp_socks5: udp_socks5.clone(),
         };
         handles.push(spawn_tracker(url.clone(), ctx, tr_tx.clone()));
+        if let Some(v2ih) = alt_infohash {
+            let ctx_v2 = AnnounceCtx {
+                infohash: v2ih,
+                peer_id,
+                port,
+                client: client.clone(),
+                numwant: tun.tracker_numwant,
+                live: live.clone(),
+                completed_notify: completed_notify.clone(),
+                reannounce_notify: Arc::clone(reannounce_notify),
+                backoff_start_secs: tun.tracker_backoff_start_secs,
+                backoff_cap_secs: tun.tracker_backoff_cap_secs,
+                udp_base_timeout_secs: tun.udp_base_timeout_secs,
+                udp_retries: tun.udp_retries,
+                signals: Arc::clone(signals),
+                rtc_tx: rtc_tx.clone(),
+                transports: tun.transports,
+                rtc_retry_base_secs: tun.peer_retry_base_secs,
+                rtc_retry_cap_secs: tun.peer_retry_cap_secs,
+                udp_socks5: udp_socks5.clone(),
+            };
+            handles.push(spawn_tracker(url.clone(), ctx_v2, tr_tx.clone()));
+        }
         notifies.push(completed_notify);
     }
     (notifies, handles)
@@ -245,38 +269,48 @@ pub(super) fn spawn_stopped_announce(
     let client = shared.bt_tracker_client(spec.proxy_endpoint.as_ref());
     let udp_socks5 = crate::engine::bt_socks5_endpoint(spec.proxy_endpoint.as_ref());
     let urls = trackers.to_vec();
-    let ih = spec.meta.infohash;
     let pid = *peer_id;
     let udp_base = spec.tunables.udp_base_timeout_secs;
     let udp_retries = spec.tunables.udp_retries;
+    let mut ihs = vec![spec.meta.infohash];
+    if let Some(v2) = spec.meta.infohash_v2 {
+        let mut t = [0u8; 20];
+        t.copy_from_slice(&v2[..20]);
+        ihs.push(t);
+    }
     tokio::spawn(async move {
         for url in urls {
-            let params = AnnounceParams {
-                infohash: ih,
-                peer_id: pid,
-                port,
-                uploaded,
-                downloaded,
-                left,
-                event: Some(TrackerEvent::Stopped),
-                numwant: 0,
-            };
-            match &url {
-                TrackerUrl::Http(u) => {
-                    let _ = announce_http(u, &params, &client).await;
-                }
-                TrackerUrl::Ws(u) => {
-                    let _ = announce_ws(u, &params, &[], None).await;
-                }
-                TrackerUrl::Udp(u) => {
-                    if let Some((host, p)) = udp_host_port(u) {
-                        let chan = match udp_socks5.as_ref() {
-                            Some(px) => libtorrent::proxy::UdpChannel::via_socks5(px).await,
-                            None => libtorrent::proxy::UdpChannel::bind_direct("0.0.0.0:0").await,
-                        };
-                        if let Ok(chan) = chan {
-                            let _ =
-                                announce_udp(chan, &host, p, &params, udp_base, udp_retries).await;
+            for ih in &ihs {
+                let params = AnnounceParams {
+                    infohash: *ih,
+                    peer_id: pid,
+                    port,
+                    uploaded,
+                    downloaded,
+                    left,
+                    event: Some(TrackerEvent::Stopped),
+                    numwant: 0,
+                };
+                match &url {
+                    TrackerUrl::Http(u) => {
+                        let _ = announce_http(u, &params, &client).await;
+                    }
+                    TrackerUrl::Ws(u) => {
+                        let _ = announce_ws(u, &params, &[], None).await;
+                    }
+                    TrackerUrl::Udp(u) => {
+                        if let Some((host, p)) = udp_host_port(u) {
+                            let chan = match udp_socks5.as_ref() {
+                                Some(px) => libtorrent::proxy::UdpChannel::via_socks5(px).await,
+                                None => {
+                                    libtorrent::proxy::UdpChannel::bind_direct("0.0.0.0:0").await
+                                }
+                            };
+                            if let Ok(chan) = chan {
+                                let _ =
+                                    announce_udp(chan, &host, p, &params, udp_base, udp_retries)
+                                        .await;
+                            }
                         }
                     }
                 }
@@ -670,6 +704,7 @@ pub(super) fn spawn_outgoing_peer(
     p: PeerAddr,
     spec: &crate::engine::BtSpec,
     peer_id: &[u8; 20],
+    shared: &crate::engine::EngineShared,
     tx: mpsc::Sender<(usize, PeerIn)>,
     dl_flow: Arc<DlFlow>,
 ) {
@@ -678,6 +713,20 @@ pub(super) fn spawn_outgoing_peer(
     let connect_timeout = spec.tunables.connect_timeout_secs;
     let handshake_timeout = spec.tunables.handshake_timeout_secs;
     let socks5 = crate::engine::bt_socks5_endpoint(spec.proxy_endpoint.as_ref());
+    let has_v2 = meta.infohash_v2.is_some();
+    let v2_dial = has_v2 && shared.peer_supports_v2(p.ip, p.port);
+    let dial = super::peerwire::PeerDial {
+        infohash: match (v2_dial, meta.infohash_v2) {
+            (true, Some(v2)) => {
+                let mut t = [0u8; 20];
+                t.copy_from_slice(&v2[..20]);
+                t
+            }
+            _ => meta.infohash,
+        },
+        alt: None,
+        v2_upgrade: has_v2 && !v2_dial,
+    };
     tokio::spawn(async move {
         let addr = format!("{}:{}", p.ip, p.port);
         let sock = match socks5.as_ref() {
@@ -733,7 +782,7 @@ pub(super) fn spawn_outgoing_peer(
         run_peer_loop(
             conn_id,
             sock,
-            &meta.infohash,
+            dial,
             &pid,
             handshake_timeout,
             true,
@@ -756,19 +805,19 @@ pub(super) fn spawn_incoming_peer(
     let meta = spec.meta.clone();
     let pid = *peer_id;
     let hs_timeout = spec.tunables.handshake_timeout_secs;
+    let alt = meta.infohash_v2.map(|v2| {
+        let mut t = [0u8; 20];
+        t.copy_from_slice(&v2[..20]);
+        t
+    });
+    let dial = super::peerwire::PeerDial {
+        infohash: meta.infohash,
+        alt,
+        v2_upgrade: false,
+    };
     tokio::spawn(async move {
         let _ = sock.set_nodelay(true);
-        run_peer_loop(
-            conn_id,
-            sock,
-            &meta.infohash,
-            &pid,
-            hs_timeout,
-            false,
-            tx,
-            dl_flow,
-        )
-        .await;
+        run_peer_loop(conn_id, sock, dial, &pid, hs_timeout, false, tx, dl_flow).await;
         let _ = addr;
     });
 }
@@ -948,6 +997,7 @@ mod tests {
                 fails: 5,
                 last_try: Some(std::time::Instant::now() - Duration::from_millis(1100)),
                 sources: PeerSources::TRACKER,
+                supports_holepunch: false,
             },
         );
         let mut next_conn = 0usize;
@@ -988,6 +1038,7 @@ mod tests {
                 fails: 5,
                 last_try: Some(std::time::Instant::now()),
                 sources: PeerSources::TRACKER,
+                supports_holepunch: false,
             },
         );
         let mut next_conn = 0usize;
@@ -1028,6 +1079,7 @@ mod tests {
                 fails: 0,
                 last_try: None,
                 sources: PeerSources::TRACKER,
+                supports_holepunch: false,
             },
         );
         let mut next_conn = 0usize;
@@ -1068,6 +1120,7 @@ mod tests {
                 fails: 0,
                 last_try: None,
                 sources: PeerSources::TRACKER,
+                supports_holepunch: false,
             },
         );
         let mut next_conn = 0usize;
@@ -1218,6 +1271,7 @@ mod tests {
             },
             &spec,
             &GAP112_PEER_ID,
+            &crate::engine::shared_for_tests(),
             tx,
             gap_dl_flow(),
         );
@@ -1261,6 +1315,7 @@ mod tests {
             },
             &spec,
             &GAP112_PEER_ID,
+            &crate::engine::shared_for_tests(),
             tx,
             gap_dl_flow(),
         );
@@ -1384,6 +1439,7 @@ mod tests {
             },
             &spec,
             &GAP112_PEER_ID,
+            &crate::engine::shared_for_tests(),
             tx,
             gap_dl_flow(),
         );
@@ -1395,5 +1451,223 @@ mod tests {
             matches!(got, (_, PeerIn::Connected { peer_id, .. }) if peer_id == GAP112_REMOTE_ID);
         assert!(ok, "出连握手完成应上报 Connected 且对端 peer_id 回填");
         serve.abort();
+    }
+
+    #[tokio::test]
+    async fn bep52_outgoing_dials_v1_with_upgrade_bit_then_v2_hash_after_note() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let meta = gap_hybrid_meta(&[0u8; 32 * 1024], 16 * 1024);
+        let v1 = meta.infohash;
+        let v2 = gap_v2_truncated(&meta);
+        assert_ne!(v1, v2, "hybrid 双 hash 应不同");
+        let seen = Arc::new(std::sync::Mutex::new(Vec::<([u8; 20], [u8; 8])>::new()));
+        let seen_clone = seen.clone();
+        let serve = tokio::spawn(async move {
+            for _ in 0..2 {
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    return;
+                };
+                let mut hs = [0u8; 68];
+                if sock.read_exact(&mut hs).await.is_err() {
+                    return;
+                }
+                seen_clone.lock().expect("seen 锁").push((
+                    <[u8; 20]>::try_from(&hs[28..48]).expect("ih"),
+                    <[u8; 8]>::try_from(&hs[20..28]).expect("res"),
+                ));
+                let reply_ih = {
+                    let (ih, _res) = *seen_clone.lock().expect("seen 锁").last().expect("已记录");
+                    ih
+                };
+                let _ = sock
+                    .write_all(&gap_hs_bytes(&reply_ih, &GAP112_REMOTE_ID))
+                    .await;
+            }
+        });
+        let files = vec![BtFile {
+            path: "gap112.bin".into(),
+            size: 32 * 1024,
+            selected: true,
+        }];
+        let spec = gap_spec(meta, files, "/tmp/bep52-outgoing");
+        let shared = crate::engine::shared_for_tests();
+        let (tx, mut rx) = mpsc::channel(8);
+        spawn_outgoing_peer(
+            7,
+            PeerAddr {
+                ip: "127.0.0.1".parse().unwrap(),
+                port,
+            },
+            &spec,
+            &GAP112_PEER_ID,
+            &shared,
+            tx.clone(),
+            gap_dl_flow(),
+        );
+        let got = tokio::time::timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .expect("第一次出连握手事件未达")
+            .expect("通道关闭");
+        assert!(
+            matches!(got, (_, PeerIn::Connected { .. })),
+            "v1 hash + 升级位首连应成功"
+        );
+        let (ih1, res1) = *seen.lock().expect("seen 锁").first().expect("已记录");
+        assert_eq!(ih1, v1, "未标记 v2 的对端首连用 v1 hash 拨号");
+        assert_eq!(
+            res1[7] & 0x10,
+            0x10,
+            "hybrid 任务以 v1 拨号须声明 v2 升级位"
+        );
+        serve.abort();
+
+        let listener2 = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port2 = listener2.local_addr().unwrap().port();
+        shared.note_peer_v2("127.0.0.1".parse().unwrap(), port2);
+        let seen2 = Arc::new(std::sync::Mutex::new(Vec::<([u8; 20], [u8; 8])>::new()));
+        let seen2_clone = seen2.clone();
+        let serve2 = tokio::spawn(async move {
+            let Ok((mut sock, _)) = listener2.accept().await else {
+                return;
+            };
+            let mut hs = [0u8; 68];
+            if sock.read_exact(&mut hs).await.is_err() {
+                return;
+            }
+            seen2_clone.lock().expect("seen 锁").push((
+                <[u8; 20]>::try_from(&hs[28..48]).expect("ih"),
+                <[u8; 8]>::try_from(&hs[20..28]).expect("res"),
+            ));
+            let _ = sock.write_all(&gap_hs_bytes(&v2, &GAP112_REMOTE_ID)).await;
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        });
+        let (tx2, mut rx2) = mpsc::channel(8);
+        spawn_outgoing_peer(
+            8,
+            PeerAddr {
+                ip: "127.0.0.1".parse().unwrap(),
+                port: port2,
+            },
+            &spec,
+            &GAP112_PEER_ID,
+            &shared,
+            tx2,
+            gap_dl_flow(),
+        );
+        let got2 = tokio::time::timeout(Duration::from_secs(3), rx2.recv())
+            .await
+            .expect("第二次出连握手事件未达")
+            .expect("通道关闭");
+        assert!(
+            matches!(got2, (_, PeerIn::Connected { .. })),
+            "标记 v2 后 v2 截断 hash 拨号应握手成功"
+        );
+        let (ih2, res2) = *seen2.lock().expect("seen 锁").first().expect("已记录");
+        assert_eq!(ih2, v2, "已声明 v2 的对端出连升级用 v2 截断 hash");
+        assert_eq!(res2[7] & 0x10, 0, "v2 hash 拨号不再重复声明升级位");
+        serve2.abort();
+    }
+
+    #[tokio::test]
+    async fn bep52_inbound_v2_hash_handshake_attaches_hybrid() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let meta = gap_hybrid_meta(&[0u8; 32 * 1024], 16 * 1024);
+        let v2 = gap_v2_truncated(&meta);
+        let files = vec![BtFile {
+            path: "gap112.bin".into(),
+            size: 32 * 1024,
+            selected: true,
+        }];
+        let spec = gap_spec(meta, files, "/tmp/bep52-inbound");
+        let (tx, mut rx) = mpsc::channel(8);
+        let keep = tokio::spawn(async move {
+            let mut cli = tokio::net::TcpStream::connect(addr).await.unwrap();
+            let mut out = Vec::new();
+            out.push(19u8);
+            out.extend_from_slice(b"BitTorrent protocol");
+            out.extend_from_slice(&[0, 0, 0, 0, 0x10, 0, 0, 0x10u8]);
+            out.extend_from_slice(&v2);
+            out.extend_from_slice(&GAP112_REMOTE_ID);
+            let _ = cli.write_all(&out).await;
+            tokio::time::sleep(Duration::from_secs(4)).await;
+            drop(cli);
+        });
+        let accepted = tokio::time::timeout(Duration::from_secs(3), listener.accept())
+            .await
+            .expect("接受入连超时")
+            .expect("accept 失败");
+        spawn_incoming_peer(
+            9,
+            accepted.0,
+            accepted.1,
+            &spec,
+            &GAP112_PEER_ID,
+            tx,
+            gap_dl_flow(),
+        );
+        let got = tokio::time::timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .expect("入站握手事件未达")
+            .expect("通道关闭");
+        let ok = matches!(
+            got,
+            (_, PeerIn::Connected { v2: true, peer_id, .. }) if peer_id == GAP112_REMOTE_ID
+        );
+        assert!(ok, "v2 截断 hash 入站握手应归属混合任务且标记 v2");
+        keep.abort();
+    }
+
+    #[tokio::test]
+    async fn bep52_v1_only_task_rejects_v2_claiming_inbound() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let meta = gap_meta(&[0u8; 64], 64);
+        assert!(meta.infohash_v2.is_none(), "gap_meta 应为 v1-only");
+        let v1 = meta.infohash;
+        let files = vec![BtFile {
+            path: "gap112.bin".into(),
+            size: 64,
+            selected: true,
+        }];
+        let spec = gap_spec(meta, files, "/tmp/bep52-v1reject");
+        let (tx, mut rx) = mpsc::channel(8);
+        let keep = tokio::spawn(async move {
+            let mut cli = tokio::net::TcpStream::connect(addr).await.unwrap();
+            let mut out = Vec::new();
+            out.push(19u8);
+            out.extend_from_slice(b"BitTorrent protocol");
+            out.extend_from_slice(&[0, 0, 0, 0, 0x10, 0, 0, 0x10u8]);
+            out.extend_from_slice(&v1);
+            out.extend_from_slice(&GAP112_REMOTE_ID);
+            let _ = cli.write_all(&out).await;
+            let mut echo = [0u8; 68];
+            let _ = cli.read_exact(&mut echo).await;
+            tokio::time::sleep(Duration::from_secs(4)).await;
+            drop(cli);
+        });
+        let accepted = tokio::time::timeout(Duration::from_secs(3), listener.accept())
+            .await
+            .expect("接受入连超时")
+            .expect("accept 失败");
+        spawn_incoming_peer(
+            10,
+            accepted.0,
+            accepted.1,
+            &spec,
+            &GAP112_PEER_ID,
+            tx,
+            gap_dl_flow(),
+        );
+        let got = tokio::time::timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .expect("入站握手事件未达")
+            .expect("通道关闭");
+        assert!(
+            matches!(got, (_, PeerIn::Closed { reason }) if reason.contains("invalid infohash")),
+            "v1-only 任务 + 对端声明 v2 应按 libtorrent invalid_info_hash 断开"
+        );
+        keep.abort();
     }
 }

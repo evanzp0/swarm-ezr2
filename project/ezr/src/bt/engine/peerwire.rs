@@ -21,6 +21,19 @@ pub(super) const BAD_PIECE_BAN_THRESHOLD: u32 = 3;
 
 pub(super) const INVALID_REQUEST_BAN_THRESHOLD: u32 = 3;
 
+/// 握手 hash 计划（BEP-52/libtorrent bt_peer_connection.cpp 同源）：
+/// - `infohash`：出站 = 实际拨号 hash（混合任务对已声明 v2 的对端用 v2 截断 hash，
+///   其余用 v1 hash；v2-only 任务恒为截断 v2 hash）；入站 = 任务主 hash；
+/// - `alt`：入站备选 hash（混合任务的 v2 截断 hash，session_impl find_torrent
+///   双 hash 归属同任务同源）；出站恒 None（echo 必须等于拨号 hash）；
+/// - `v2_upgrade`：出站以 v1 hash 拨号但本端支持 v2（reserved[7] |= 0x10 声明升级）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct PeerDial {
+    pub infohash: [u8; 20],
+    pub alt: Option<[u8; 20]>,
+    pub v2_upgrade: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum BanKind {
     Leech,
@@ -31,7 +44,7 @@ pub(super) enum BanKind {
 pub(super) async fn run_peer_loop<S>(
     conn_id: usize,
     mut sock: S,
-    infohash: &[u8; 20],
+    dial: PeerDial,
     peer_id: &[u8; 20],
     handshake_timeout_secs: u64,
     initiator: bool,
@@ -42,12 +55,14 @@ pub(super) async fn run_peer_loop<S>(
 {
     let (out_tx, mut out_rx) = mpsc::channel::<PeerOut>(64);
 
-    let hs = peer::handshake(
+    let hs = peer::handshake_dual(
         &mut sock,
-        infohash,
+        &dial.infohash,
+        dial.alt.as_ref(),
         peer_id,
         initiator,
         true,
+        dial.v2_upgrade,
         handshake_timeout_secs,
     )
     .await;
@@ -65,10 +80,23 @@ pub(super) async fn run_peer_loop<S>(
                     .await;
                 return;
             }
+            let peer_claims_v2 = peer::supports_v2(&ok.reserved);
+            if !initiator && dial.alt.is_none() && peer_claims_v2 {
+                let _ = sock.shutdown().await;
+                let _ = tx
+                    .send((
+                        conn_id,
+                        PeerIn::Closed {
+                            reason: "invalid infohash".into(),
+                        },
+                    ))
+                    .await;
+                return;
+            }
             let client = crate::bt::peer_id::client_display(None, &ok.peer_id);
             let ext_metadata = ok.reserved[5] & 0x10 != 0;
             let fast = ok.reserved[7] & 0x04 != 0;
-            let v2 = peer::supports_v2(&ok.reserved);
+            let v2 = ok.v2_matched || peer_claims_v2;
             if tx
                 .send((
                     conn_id,

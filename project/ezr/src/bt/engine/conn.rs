@@ -107,6 +107,9 @@ pub(super) struct ConnStat {
     pub(super) bad_pieces: u32,
     pub(super) invalid_requests: u32,
     pub(super) v2: bool,
+    /// 本连接经 PEX 喂给我们的对端集合（libtorrent ut_pex_peer_store::m_peers
+    /// 同源）：find_introducer 按「该连接引入过失败目标」择优选中继。
+    pub(super) pex_introduced: HashSet<(IpAddr, u16)>,
 }
 
 impl ConnStat {
@@ -123,6 +126,9 @@ pub(super) struct PeerCandidate {
     pub(super) fails: u32,
     pub(super) last_try: Option<std::time::Instant>,
     pub(super) sources: PeerSources,
+    /// PEX 旗标 bit3（0x08，libtorrent peer_list.cpp 同源）：该对端声明支持
+    /// ut_holepunch——出连失败触发 rendezvous 的前置闸门。
+    pub(super) supports_holepunch: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -300,6 +306,7 @@ pub(super) fn new_conn_stat_with(addr: String, protocol: PeerTransport) -> ConnS
         inbound: false,
         fast: false,
         v2: false,
+        pex_introduced: HashSet::new(),
         ext_map: HashMap::new(),
         pex_hello_sent: false,
         allowed_fast: HashSet::new(),

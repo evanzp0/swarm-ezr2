@@ -19,6 +19,20 @@ const PSTR: &[u8; 19] = b"BitTorrent protocol";
 pub struct HandshakeOk {
     pub reserved: [u8; 8],
     pub peer_id: [u8; 20],
+    /// 入站侧：对端握手用的是备选 hash（混合任务的 v2 截断 hash）。
+    pub v2_matched: bool,
+}
+
+#[must_use]
+pub const fn with_v2_support(mut reserved: [u8; 8]) -> [u8; 8] {
+    reserved[7] |= 0x10;
+    reserved
+}
+
+/// libtorrent bt_peer_connection.cpp 解析侧同源：reserved[7] & 0x10 = 对端声明 v2 支持。
+#[must_use]
+pub const fn supports_v2(reserved: &[u8; 8]) -> bool {
+    reserved[7] & 0x10 != 0
 }
 
 #[must_use]
@@ -33,19 +47,6 @@ pub const fn reserved_bits(ext_metadata: bool, fast: bool) -> [u8; 8] {
     r
 }
 
-/// BEP-52 升级路径：发起连接时置 reserved 末字节的第 4 高位（0x08），
-/// 声明「同时支持 v2 infohash」，对端可回新 infohash 升级连接。
-#[must_use]
-pub const fn with_v2_support(mut reserved: [u8; 8]) -> [u8; 8] {
-    reserved[7] |= 0x08;
-    reserved
-}
-
-#[must_use]
-pub const fn supports_v2(reserved: &[u8; 8]) -> bool {
-    reserved[7] & 0x08 != 0
-}
-
 pub async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
     io: &mut S,
     infohash: &[u8; 20],
@@ -54,10 +55,42 @@ pub async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
     fast: bool,
     timeout_secs: u64,
 ) -> Result<HandshakeOk, BtError> {
+    handshake_dual(
+        io,
+        infohash,
+        None,
+        peer_id,
+        ext_metadata,
+        fast,
+        false,
+        timeout_secs,
+    )
+    .await
+}
+
+/// 出/入站共用握手（libtorrent bt_peer_connection.cpp 同源口径）：
+/// - `alt` 入站侧备选 hash（混合任务的 v2 截断 hash）：对端握手 hash 命中主或备均接受，
+///   `HandshakeOk.v2_matched` = 命中的是备选（session_impl find_torrent 双 hash 归属同源）；
+/// - `v2_upgrade` 出站侧：本端以 v1 hash 拨号但支持 v2（reserved[7] |= 0x10 声明升级）。
+#[allow(clippy::too_many_arguments)]
+pub async fn handshake_dual<S: AsyncRead + AsyncWrite + Unpin>(
+    io: &mut S,
+    infohash: &[u8; 20],
+    alt: Option<&[u8; 20]>,
+    peer_id: &[u8; 20],
+    ext_metadata: bool,
+    fast: bool,
+    v2_upgrade: bool,
+    timeout_secs: u64,
+) -> Result<HandshakeOk, BtError> {
+    let mut reserved = reserved_bits(ext_metadata, fast);
+    if v2_upgrade {
+        reserved = with_v2_support(reserved);
+    }
     let mut out = Vec::with_capacity(68);
     out.push(19);
     out.extend_from_slice(PSTR);
-    out.extend_from_slice(&reserved_bits(ext_metadata, fast));
+    out.extend_from_slice(&reserved);
     out.extend_from_slice(infohash);
     out.extend_from_slice(peer_id);
 
@@ -81,14 +114,19 @@ pub async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
         io.read_exact(&mut reserved).await?;
         let mut their_infohash = [0u8; 20];
         io.read_exact(&mut their_infohash).await?;
+        let mut v2_matched = false;
         if &their_infohash != infohash {
-            return Err(BtError::Peer("握手 infohash 不匹配".into()));
+            match alt {
+                Some(a) if their_infohash == *a => v2_matched = true,
+                _ => return Err(BtError::Peer("握手 infohash 不匹配".into())),
+            }
         }
         let mut their_peer_id = [0u8; 20];
         io.read_exact(&mut their_peer_id).await?;
         Ok(HandshakeOk {
             reserved,
             peer_id: their_peer_id,
+            v2_matched,
         })
     };
     match tokio::time::timeout(Duration::from_secs(timeout_secs), exchange).await {
@@ -1169,6 +1207,156 @@ mod tests {
         assert!(supports_v2(&v2));
         assert!(v2[7] & 0x04 != 0, "fast 位保留");
         assert_eq!(v2[5], 0x10, "ext 位保留");
+    }
+
+    #[test]
+    fn reserved_v2_bit_matches_libtorrent_0x10() {
+        let base = reserved_bits(false, false);
+        let v2 = with_v2_support(base);
+        assert_eq!(v2[7], 0x10, "libtorrent write_handshake：*(ptr+7) |= 0x10");
+        assert!(
+            !supports_v2(&[0, 0, 0, 0, 0, 0, 0, 0x08]),
+            "旧 0x08 位非 v2 支持位"
+        );
+    }
+
+    #[tokio::test]
+    async fn handshake_dual_accepts_alt_v2_hash() {
+        let (mut a, mut b) = duplex(128);
+        let ih = [3u8; 20];
+        let alt = [4u8; 20];
+        let server_pid = [9u8; 20];
+        let alt_copy = alt;
+        let handle = tokio::spawn(async move {
+            handshake_dual(
+                &mut a,
+                &ih,
+                Some(&alt_copy),
+                &[6u8; 20],
+                true,
+                false,
+                false,
+                DEFAULT_HANDSHAKE_TIMEOUT_SECS,
+            )
+            .await
+        });
+        mock_peer_handshake(&mut b, reserved_bits(true, false), alt, server_pid)
+            .await
+            .unwrap();
+        let ok = tokio::time::timeout(DUR5, handle)
+            .await
+            .expect("握手应在超时保护内完成")
+            .unwrap()
+            .unwrap();
+        assert!(
+            ok.v2_matched,
+            "对端回 v2 截断 hash 应命中备选并标记 v2_matched"
+        );
+        assert_eq!(ok.peer_id, server_pid);
+    }
+
+    #[tokio::test]
+    async fn handshake_dual_accepts_primary_hash_not_marked_v2() {
+        let (mut a, mut b) = duplex(128);
+        let ih = [3u8; 20];
+        let alt = [4u8; 20];
+        let server_pid = [9u8; 20];
+        let alt_copy = alt;
+        let handle = tokio::spawn(async move {
+            handshake_dual(
+                &mut a,
+                &ih,
+                Some(&alt_copy),
+                &[6u8; 20],
+                false,
+                false,
+                false,
+                DEFAULT_HANDSHAKE_TIMEOUT_SECS,
+            )
+            .await
+        });
+        mock_peer_handshake(&mut b, reserved_bits(false, false), ih, server_pid)
+            .await
+            .unwrap();
+        let ok = tokio::time::timeout(DUR5, handle)
+            .await
+            .expect("握手应在超时保护内完成")
+            .unwrap()
+            .unwrap();
+        assert!(!ok.v2_matched, "命中主 hash（v1）不应标记 v2_matched");
+    }
+
+    #[tokio::test]
+    async fn handshake_dual_rejects_third_hash() {
+        let (mut a, mut b) = duplex(128);
+        let ih = [3u8; 20];
+        let alt = [4u8; 20];
+        let alt_copy = alt;
+        let handle = tokio::spawn(async move {
+            handshake_dual(
+                &mut a,
+                &ih,
+                Some(&alt_copy),
+                &[6u8; 20],
+                false,
+                false,
+                false,
+                DEFAULT_HANDSHAKE_TIMEOUT_SECS,
+            )
+            .await
+        });
+        mock_peer_handshake(&mut b, reserved_bits(false, false), [7u8; 20], [8u8; 20])
+            .await
+            .unwrap();
+        let res = tokio::time::timeout(DUR5, handle).await.unwrap().unwrap();
+        let err = res.expect_err("第三方 hash 应拒绝");
+        assert!(err.to_string().contains("infohash"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn handshake_dual_writes_v2_upgrade_reserved_bit_outbound() {
+        let (mut a, mut b) = duplex(128);
+        let ih = [3u8; 20];
+        let handle = tokio::spawn(async move {
+            handshake_dual(
+                &mut a,
+                &ih,
+                None,
+                &[6u8; 20],
+                true,
+                true,
+                true,
+                DEFAULT_HANDSHAKE_TIMEOUT_SECS,
+            )
+            .await
+        });
+        let mut head = [0u8; 28];
+        b.read_exact(&mut head).await.unwrap();
+        assert_eq!(head[0], 19);
+        assert_eq!(&head[1..20], &PSTR[..]);
+        assert_eq!(
+            head[20..28],
+            with_v2_support(reserved_bits(true, true))[..],
+            "ext+fast 基础位 + v2 升级声明位"
+        );
+        assert_eq!(head[27] & 0x10, 0x10, "v2 升级声明位在 reserved[7]");
+        assert_eq!(head[27] & 0x04, 0x04, "fast 位并存");
+        let mut client_ih = [0u8; 20];
+        b.read_exact(&mut client_ih).await.unwrap();
+        let mut out = Vec::with_capacity(68);
+        out.push(19);
+        out.extend_from_slice(&PSTR[..]);
+        out.extend_from_slice(&reserved_bits(true, true));
+        out.extend_from_slice(&ih);
+        out.extend_from_slice(&[9u8; 20]);
+        b.write_all(&out).await.unwrap();
+        b.flush().await.unwrap();
+        let ok = tokio::time::timeout(DUR5, handle)
+            .await
+            .expect("握手应在超时保护内完成")
+            .unwrap()
+            .unwrap();
+        assert!(!ok.v2_matched, "出站主 hash 命中不标记");
     }
 
     #[test]

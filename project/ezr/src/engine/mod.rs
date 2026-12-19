@@ -244,6 +244,7 @@ pub(crate) struct EngineShared {
     host_limits: Arc<hosts::HostLimits>,
     blacklist: std::sync::Mutex<HashSet<IpAddr>>,
     blacklist_file: Option<std::path::PathBuf>,
+    v2_peers: std::sync::Mutex<HashSet<(IpAddr, u16)>>,
     upload_read_permits: Arc<tokio::sync::Semaphore>,
     bt_listener_std: std::net::TcpListener,
     bt_listener: std::sync::OnceLock<Arc<tokio::net::TcpListener>>,
@@ -301,6 +302,23 @@ impl EngineShared {
         self.blacklist.lock().expect("BT 黑名单锁").contains(&ip)
     }
 
+    /// BEP-52 升级路径（libtorrent peer_entry.protocol_v2 同源口径）：
+    /// 连接层探测到对端声明/使用 v2（reserved[7]&0x10 或以 v2 截断 hash 握手）
+    /// 记入 v2 对端集，混合任务对该端点的后续出连升级用 v2 截断 hash 拨号。
+    pub(crate) fn note_peer_v2(&self, ip: IpAddr, port: u16) {
+        self.v2_peers
+            .lock()
+            .expect("v2 对端集锁")
+            .insert((ip, port));
+    }
+
+    pub(crate) fn peer_supports_v2(&self, ip: IpAddr, port: u16) -> bool {
+        self.v2_peers
+            .lock()
+            .expect("v2 对端集锁")
+            .contains(&(ip, port))
+    }
+
     pub(crate) fn bt_tracker_client(
         &self,
         ep: Option<&crate::model::ProxyEndpoint>,
@@ -337,6 +355,7 @@ impl EngineShared {
             host_limits: Arc::new(hosts::HostLimits::default()),
             blacklist: std::sync::Mutex::new(std::collections::HashSet::new()),
             blacklist_file: None,
+            v2_peers: std::sync::Mutex::new(std::collections::HashSet::new()),
             upload_read_permits: Arc::new(tokio::sync::Semaphore::new(
                 crate::model::config::DEFAULT_UPLOAD_READ_CONCURRENCY,
             )),
@@ -500,6 +519,7 @@ impl EngineHandle {
             host_limits: Arc::new(hosts::HostLimits::default()),
             blacklist: std::sync::Mutex::new(seed),
             blacklist_file: crate::model::config::ezr_dir().map(|d| d.join("blacklist.yaml")),
+            v2_peers: std::sync::Mutex::new(std::collections::HashSet::new()),
             upload_read_permits: Arc::new(tokio::sync::Semaphore::new(cfg.upload_read_concurrency)),
             bt_listener_std: listener,
             bt_listener: std::sync::OnceLock::new(),
@@ -862,6 +882,7 @@ pub(crate) fn shared_for_tests() -> Arc<EngineShared> {
         host_limits: Arc::new(hosts::HostLimits::default()),
         blacklist: std::sync::Mutex::new(HashSet::new()),
         blacklist_file: None,
+        v2_peers: std::sync::Mutex::new(std::collections::HashSet::new()),
         upload_read_permits: Arc::new(tokio::sync::Semaphore::new(
             crate::model::config::DEFAULT_UPLOAD_READ_CONCURRENCY,
         )),
@@ -927,6 +948,7 @@ mod main_loop_tests {
             host_limits: Arc::new(hosts::HostLimits::default()),
             blacklist: std::sync::Mutex::new(HashSet::new()),
             blacklist_file: None,
+            v2_peers: std::sync::Mutex::new(std::collections::HashSet::new()),
             upload_read_permits: Arc::new(tokio::sync::Semaphore::new(
                 crate::model::config::DEFAULT_UPLOAD_READ_CONCURRENCY,
             )),
