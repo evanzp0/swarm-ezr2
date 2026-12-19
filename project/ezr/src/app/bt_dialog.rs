@@ -132,7 +132,13 @@ impl App {
             proxy_sel: self.default_proxy_sel,
             task_name: meta.name.clone(),
             torrent: TextInput::with_value(source),
-            bt_tree: super::bt_tree::bt_build_tree(&files),
+            bt_tree: super::bt_tree::bt_build_tree(
+                &files
+                    .iter()
+                    .filter(|f| !f.is_pad_file())
+                    .cloned()
+                    .collect::<Vec<_>>(),
+            ),
             trackers: trackers_buf(&trackers_prefill),
             ..Dialog::blank()
         });
@@ -178,7 +184,13 @@ impl App {
             focus: Dialog::bt_list_focus(DialogKind::ModifyBt),
             task_name: name,
             task_id: Some(id),
-            bt_tree: super::bt_tree::bt_build_tree(&files),
+            bt_tree: super::bt_tree::bt_build_tree(
+                &files
+                    .iter()
+                    .filter(|f| !f.is_pad_file())
+                    .cloned()
+                    .collect::<Vec<_>>(),
+            ),
             bt_prog_files: files.clone(),
             trackers: trackers_buf(&trackers_text),
             ..Dialog::blank()
@@ -714,6 +726,8 @@ impl App {
                 .map(|f| libtorrent::metainfo::TorrentFile {
                     path: f.path.clone(),
                     length: f.size,
+                    attrs: Default::default(),
+                    symlink_target: None,
                 })
                 .collect::<Vec<_>>(),
             &files_tree_order,
@@ -898,7 +912,11 @@ fn files_in_metainfo_order(
         .map(|f| BtFile {
             path: f.path.clone(),
             size: f.length,
-            selected: sel.get(f.path.as_str()).copied().unwrap_or(true),
+            selected: if f.is_pad_file() {
+                false
+            } else {
+                sel.get(f.path.as_str()).copied().unwrap_or(true)
+            },
         })
         .collect()
 }
@@ -1225,6 +1243,115 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    fn pad_meta_fixture() -> (TorrentMeta, Vec<u8>) {
+        let d1: Vec<u8> = (0..40_000u32).map(|i| (i % 191) as u8).collect();
+        let d2: Vec<u8> = (0..30_000u32).map(|i| (i % 223) as u8).collect();
+        let input = libtorrent::mktorrent::MktInput {
+            name: "ptor".into(),
+            version: libtorrent::metainfo::MetaVersion::V1,
+            piece_len: 64 * 1024,
+            announce: Some("udp://127.0.0.1:1/ann".into()),
+            announce_list: vec![],
+            private: false,
+            optimize_alignment: true,
+            files: vec![
+                libtorrent::mktorrent::MktFile {
+                    rel: "a.bin".into(),
+                    data: d1,
+                },
+                libtorrent::mktorrent::MktFile {
+                    rel: "b.bin".into(),
+                    data: d2,
+                },
+            ],
+        };
+        let out = libtorrent::mktorrent::build(&input).unwrap();
+        (out.meta, out.bytes)
+    }
+
+    #[tokio::test]
+    async fn bep47_add_dialog_tree_excludes_pad_and_confirm_marks_unselected() {
+        let (meta, bytes) = pad_meta_fixture();
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bep47-dlg");
+        let tor = dir.join("pad.torrent");
+        std::fs::write(&tor, &bytes).unwrap();
+        let mut app = make_app("bep47add");
+        app.open_add_bt_dialog_with(&tor.to_string_lossy(), &meta);
+        let d = app.dialog.as_ref().expect("添加对话框应打开");
+        let flatten = d.bt_flatten();
+        assert_eq!(flatten.len(), 2, "树文件条目不含 pad");
+        assert!(flatten.iter().all(|f| !f.is_pad_file()));
+        app.dlg_confirm_add_bt(false);
+        let t = app
+            .tasks
+            .iter()
+            .find(|t| t.protocol.is_bt())
+            .expect("任务已建");
+        let bt = t.bt.as_ref().unwrap();
+        assert_eq!(bt.files.len(), 3, "落库文件表保留 pad 条目（字节布局需要）");
+        let pad = bt.files.iter().find(|f| f.is_pad_file()).unwrap();
+        assert!(!pad.selected, "pad 条目强制未选（不可选择、不下载）");
+        assert_eq!(pad.size, 25_536);
+        assert_eq!(t.total, 70_000, "任务总量 = 真实文件字节（pad 不计入）");
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn bep47_modify_dialog_tree_excludes_pad_but_prog_keeps_full_list() {
+        let (meta, _bytes) = pad_meta_fixture();
+        let mut app = make_app("bep47mod");
+        let mut t = Task::new_queued(
+            4701,
+            "ptor".into(),
+            Protocol::Bt,
+            "/tmp/pad.torrent".into(),
+            crate::model::testenv::uniq_tmp_dir("ezr-bep47-mod-save")
+                .to_string_lossy()
+                .into_owned(),
+            4,
+            3,
+            None,
+            crate::model::ProxyChoice::Direct,
+            crate::model::unix_now(),
+        );
+        t.total = 70_000;
+        t.bt = Some(crate::model::BtTaskData {
+            source: "/tmp/pad.torrent".into(),
+            trackers: vec![],
+            piece_length: meta.piece_length,
+            files: meta
+                .files
+                .iter()
+                .map(|f| BtFile {
+                    path: f.path.clone(),
+                    size: f.length,
+                    selected: !f.is_pad_file(),
+                })
+                .collect(),
+            ..crate::model::BtTaskData::default()
+        });
+        app.tasks.push(t);
+        app.selected = 0;
+        app.open_modify_bt_dialog();
+        let d = app.dialog.as_ref().expect("修改对话框应打开");
+        let flatten = d.bt_flatten();
+        assert_eq!(flatten.len(), 2, "修改树文件条目排除 pad");
+        assert!(flatten.iter().all(|f| !f.is_pad_file()));
+        assert_eq!(
+            d.bt_prog_files.len(),
+            3,
+            "bt_prog_files 保留全量（与引擎 bt_file_bytes 对齐）"
+        );
+        let map = d.bt_progress_map(&app.tasks);
+        assert_eq!(map.len(), 3, "进度映射覆盖全量文件表");
+        assert!(
+            map.iter().any(|(p, v)| p.contains(".pad") && *v == 0),
+            "pad 条目进度恒 0"
+        );
+        app.shutdown().await;
+    }
+
     #[test]
     fn files_in_metainfo_order_maps_selection_by_path() {
         let meta_files: Vec<libtorrent::metainfo::TorrentFile> =
@@ -1233,6 +1360,8 @@ mod tests {
                 .map(|(p, l)| libtorrent::metainfo::TorrentFile {
                     path: (*p).into(),
                     length: *l,
+                    attrs: Default::default(),
+                    symlink_target: None,
                 })
                 .collect();
         let tree_flatten = [

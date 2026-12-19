@@ -1,78 +1,83 @@
 # 交接（handoff）
 
-> 流程：six-pack　当前节点：**six-pack/coder（20261219 轮十：BT TCP 监听 v6 双栈 + 入站 v6 peer 全链——crate 334P / mission v1.78 不变 / 规格三层不动（代码先行，spec 后补债沿袭登记））**
-> 路径：specifier（20261217 锁值同步）✓ → coder（20261218 crate 化轮）✓ → coder（20261218 余量移植轮）✓ → coder（20261219 轮二）✓ → coder（20261219 轮三）✓ → coder（20261219 轮四）✓ → coder（20261219 轮五）✓ → coder（20261219 轮六）✓ → coder（20261219 轮七）✓ → coder（20261219 轮八）✓ → coder（20261219 轮九）✓ → **coder（本轮，20261219 余量移植轮十）**
-> 会话：six-pack-coder-20261219-10（上游交接 = project/handoff.md 轮九产物 + 操作者 chat 指令「执行 six-pack/coder，授权直接移植 qBittorrent v5.3.1 和 libtorrent v2.1.x 代码，用 rust 编写；如果还没移植完，则继续移植，代码先行，spec 后补，并解决遗留问题」；ezr 不需要兼容旧版本沿袭）
-> 环境：nightly 1.103.0（rust-toolchain.toml 钉 channel=nightly，开工复核 clippy 全目标分块 0 警告基线）；rustup 经 rsproxy 前台装齐（本轮 TUNA rustup-init 连续 404 后回退，rsproxy 直链 + 双变量一次装齐；CARGO_HOME/RUSTUP_HOME 默认 ~/.cargo、~/.rustup，PATH/镜像注入脚本 project/ezr/scripts/env.sh）；测试输出一律重定向日志后读取；pip libtorrent 2.1.3.0 经 aliyun 镜像重装于 /home/z/.venv（live 测试 PATH 前置 venv bin）；核心锚点已沉淀 notes。
+> 流程：six-pack　当前节点：**six-pack/coder（20261219 轮十一：BEP-47 padding files 与扩展文件属性完整面移植 + uTP/hub 遗留自行裁决——crate 342P / mission v1.78 不变 / 规格三层不动（代码先行，spec 后补债沿袭登记））**
+> 路径：specifier（20261217 锁值同步）✓ → coder（20261218 crate 化轮）✓ → coder（20261218 余量移植轮）✓ → coder（20261219 轮二～轮十）✓ → **coder（本轮，20261219 轮十一）**
+> 会话：six-pack-coder-20261219-11（上游交接 = project/handoff.md 轮十产物 + 操作者 chat 指令「执行 six-pack/coder，授权直接移植 qtorrent v5.3.1 和 libtorrent v2.1.x 代码，用 rust 编写；把剩下的没移植的全部移植完，代码先行，spec 后补，并解决遗留问题（uTP 简化登记/hub 隧道偏差/padding 完整面三项自行决策）」；ezr 不需要兼容旧版本沿袭）
+> 环境：nightly 1.103.0（rust-toolchain.toml 钉 channel=nightly，clippy 分块 0 警告基线复核）；rustup 经 rsproxy 前台装齐；pip libtorrent 2.1.3.0 + pyte 经 aliyun 重装于 /home/z/.venv（本轮 venv ML 包裁剪后 pyte 需补装）；测试输出一律重定向日志后读取；磁盘三次 100%（ENOSPC 414 假红）分层清理后完成全量；核心锚点已沉淀 notes。
 
 ## 一、产物历史完成情况
 
 ### 项目与需求
-- ezr：Rust TUI 下载器（HTTP 动态分段引擎 MDM 移植 + BT 引擎 + TUI）。需求权威 = `mission.md`（v1.78）+ `mission/phase-01.md` + `phase-02.md`（v1.28）+ `phase-03.md`（v1.4）+ `phase-04.md`（v0.1 计划登记稿——BEP-29/socks5 条款轮五至轮九落地、BEP-47 为下一个余量移植面）+ `phase-05.md`；ezr 不做旧版本兼容（操作者钦定沿袭）。
+- ezr：Rust TUI 下载器（HTTP 动态分段引擎 MDM 移植 + BT 引擎 + TUI）。需求权威 = `mission.md`（v1.78）+ `mission/phase-01.md` + `phase-02.md`（v1.28）+ `phase-03.md`（v1.4）+ `phase-04.md`（v0.1 计划登记稿——BEP-29 uTP 轮五至轮九落地、**BEP-47 本轮全链落地，phase-04 钦定计划全部销项**）+ `phase-05.md`；ezr 不做旧版本兼容（操作者钦定沿袭）。
 - ezr-demo：仓内 TUI 界面演示原型（镜像参照物）。本轮零改动。
-- 前轮链条：specifier（20261217）✓ → coder（20261218 crate 化轮）✓ → coder（20261218 余量移植轮）✓ → coder（20261219 轮二：BEP-52 发起侧 + v2-only 磁力 + mktorrent）✓ → coder（20261219 轮三：hybrid 融合 + sidecar 落层 + rendezvous 发起侧）✓ → coder（20261219 轮四：rendezvous 引入者择优 + 中继三守卫）✓ → coder（20261219 轮五：uTP 全链 + PEX RC_2_1 对齐 + rasterbar 互操作销项）✓ → coder（20261219 轮六：uTP SACK/RTT-RTO/MTU 探测 + socks5 UDP 复用与域名代理）✓ → coder（20261219 轮七：uTP 双基线/Nagle + ASSOCIATE keepalive）✓ → coder（20261219 轮八：UDP hub socks5 透传）✓ → coder（20261219 轮九：uTP hub v6 双栈 + DHT 出站 v6 化 + 边界 piece 申领序）✓ → **coder（本轮：轮十）**。
+- 前轮链条：specifier（20261217）✓ → coder（20261218 crate 化轮）✓ → coder（20261218 余量移植轮）✓ → coder（20261219 轮二：BEP-52 发起侧 + v2-only 磁力 + mktorrent）✓ → coder（轮三：hybrid 融合 + sidecar 落层 + rendezvous 发起侧）✓ → coder（轮四：rendezvous 择优 + 中继守卫）✓ → coder（轮五：uTP 全链 + PEX RC_2_1 对齐 + rasterbar 互操作）✓ → coder（轮六：uTP SACK/RTT-RTO/MTU + socks5 UDP）✓ → coder（轮七：uTP 双基线/Nagle + keepalive）✓ → coder（轮八：UDP hub socks5 透传）✓ → coder（轮九：uTP hub v6 双栈 + DHT 出站 v6 + 申领序）✓ → coder（轮十：BT TCP 监听 v6 双栈）✓ → **coder（本轮：轮十一）**。
 
 ### 产物总账
 | 节点 | 产物 | 完成情况 | 验证状态 |
 |---|---|---|---|
-| 历轮至 20261219 第九轮 | phase-01/02/05 规格三层 + 产品端全量实现 + MDM 引擎 + 加固测试族 + libtorrent crate（20+ 模块）+ BEP-52 全链 + v2-only 磁力 + mktorrent v2/hybrid + hybrid 双 swarm 融合 + sidecar 落层/恢复 + rendezvous 全链 + uTP（BEP-29）全链 + PEX 发送侧 RC_2_1 对齐 + uTP SACK/RTT-RTO/MTU 探测棘轮 + socks5 UDP ASSOCIATE 复用/域名代理/控制 keepalive + uTP 双基线（timestamp_history 20 桶/漂移补偿/3 样本环）+ Nagle 三锚点 + UDP hub socks5 透传 + 真实 rasterbar v2-only 互操作 e2e + UtpGate 双栈化（v4/v6 族路由/V6ONLY 共存）+ DHT 出站 v6 化 + 边界 piece 选中段优先申领 | 已交付（历轮 handoff 归档） | 331P（crate）+ 1609P（bin）+ 集成 2854P（轮九基线，含 bin） |
-| **coder（本轮，20261219 轮十）** | **①BT TCP 监听 v6 双栈化（销轮九「BT TCP 监听 0.0.0.0-only」登记边界）**：bind_bt_listener 三元组化（v4 必选 + v6 Option + warnings）+ crate 新增 listen.rs `bind_tcp_v6_only`（socket2 IPV6+STREAM set_only_v6(true) 绑 [::]:同端口，与轮九 bind_udp_v6_only 同构；v6 失败静默 None 沿「IPv6 失败静默」口径，v4 回退随机端口后 v6 跟随实际端口）+ EngineShared bt_listener6_std/bt_listener6 双字段 + bt_listener6() 访问器（构造点 5 处同步：start/for_test/shared_for_tests/shared_free/supervisor test_shared）；**②accept_either 双臂受理**：run 循环 TCP 臂改 accept_either(&v4, v6.as_deref())（Some 时 tokio::select! 双 accept、None 直连 v4；TcpListener::accept 取消安全），入站 v6 peer 全链零改动受益（spawn_incoming_peer/同 IP 去重/黑名单/ConnStat 按 SocketAddr/IpAddr 天然族无关，v6 地址显示 [::1]:p 直达并发面板）；**③shared_for_tests 挂 v6 同端口监听**（v4 测试端口 → bind_tcp_v6_only 同端口，e2e 可拨 [::1]，旧测试零改动全绿）；**④测试 +6 唯一**（crate 331→334：bind_tcp_v6_only 同端口共存/V6ONLY 拒 v4 connect_timeout 确定性 RST/端口占用 None；bin 1609→1612：bind_bt_listener_dual_stack_same_port + accept_either_serves_v4_and_v6_same_port + engine_tcp_inbound_v6_handshake_e2e——g_live #[path] 双挂载再计 3），既有测试零删除 | 已交付 | 见下验证证据 |
+| 历轮至 20261219 第十轮 | phase-01/02/05 规格三层 + 产品端全量实现 + MDM 引擎 + 加固测试族 + libtorrent crate（20+ 模块）+ BEP-52 全链 + v2-only 磁力 + mktorrent v2/hybrid + hybrid 融合 + rendezvous 全链 + uTP（BEP-29）全链深化 + PEX 对齐 + socks5 UDP/hub 透传 + v6 双栈全链（TCP/uTP/DHT） | 已交付（历轮 handoff 归档） | 334P（crate）+ 1612P（bin）+ 集成 2860P（轮十基线，含 bin） |
+| **coder（本轮，20261219 轮十一）** | **①BEP-47 读侧**：crate metainfo FileAttrs{pad,symlink,hidden,executable,readonly}（attr 字符串逐字符解析：v1 files 条目 + 单文件 info 级 + v2 file tree 叶；'r' 旗标解析保留零行为登记；未知字符忽略）+ symlink path 解析（相对种子根目标）+ TorrentFile/V2TreeFile 携 attrs/symlink_target（V2TreeFile 三元组→结构体，解构点 7 处迁移）+ **v2 pad 叶完全透明**（V2Verify 跳过且不推进 acc：不占 v2 地址空间/免 pieces root/不入校验器；hybrid 一致性两侧按 is_pad_file 过滤）+ TorrentMeta::verify_zero_piece（pad-only piece v1 全零哈希）+ TorrentFile::is_pad_file（attrs.p ∥ .pad/ 路径段超集）；**②传输/校验侧**：PieceMap pad 旗标（BtFile 零字段增量：new/new_v2 路径判定、for_meta 与 meta.files 同下标对齐 attrs）+ write_plan 跳 pad + covered = selected∥pad（v1 布局；v2 布局 pad 不贡献覆盖）+ selected_total 排除 pad + real_file_spans/pad_only_spans/is_pad_only/pad_only_pieces + claim_visit_begins 跳 pad-only 块（不申领不下载）+ assemble_piece 合成零块组装（on_block/sidecar 恢复同源；零块不进 partial 不落 sidecar）+ endgame_active 跳 pad-only 块 + upload_read_plan UploadSrc::File\|Zeros（pad 区间零段免读盘，Zeros 臂计入 filled）+ read_piece_from_disk 零初始化（pad 区以零参与校验天然成立）+ 引擎启动 pad_only_pieces ∩ verify_zero_piece 预填（失败不预填 → 永不完成 = BEP-47 不一致种子语义）；**③选择树**：添加/修改 BT 对话框 bt_build_tree 输入过滤 pad（树整行排除）+ files_in_metainfo_order pad 强制 selected=false + bt_prog_files 保全量（与引擎 bt_file_bytes 下标对齐）+ 任务总量 = 真实文件字节；**④建种侧**：MktInput.optimize_alignment（v1 对齐插入 .pad/<pad_len> + attr "p"，默认开 = qBt「优化对齐」锚；hybrid 恒插 = BEP-52 跨格式强制；v2 恒无；空文件前不插 pad = RC_2_1 fe.size>0 锚）+ ezr-mktorrent --no-optimize-alignment；**⑤遗留自行裁决登记**（见「遗留受限项」：uTP 简化定案 + hub 隧道实现定义定案） | 已交付 | 见下验证证据 |
 
 ### 遗留受限项（当前有效）
-- **spec 后补债（沿袭，归 Specifier 轮收口）**：phase-04 详述条款未建档；features/qa 未同步 uTP 全链 + PEX 旗标新语义（0x10-outgoing 退役/0x04-utp/0x80 屏蔽——qa/15 现行断言已过时）+ hash 消息 48B u32（qa/16 相关断言已过时）+ 协议列 uTP + PeerTransports utp 键模板裁量 + SACK/RTT-RTO/MTU 探测行为面 + UDP tracker 域名代理语义 + Nagle 扣留时序 + 双基线/漂移补偿行为面 + hub socks5 透传行为面（隧道激活/黑洞/源过滤三态）+ 退避重连时序 + 首任务代理 first-wins 语义 + hub v6 双栈行为面（族路由/V6ONLY 共存/v4-only 降级丢弃）+ DHT out_v6 出站语义 + 边界 piece 申领序行为面 + **本轮新增面：BT TCP 监听双栈行为面（V6ONLY 同端口共存/双臂受理/入站 v6 全链/[::1] 地址显示）**——Specifier 轮统一收口。
-- **BEP-47 未移植（phase-04 钦定计划在案，本轮核实为下一个余量移植面）**：padding files 与扩展文件属性完整面未落地——现状仅 `is_pad_path`（metainfo.rs:151）识别 `.pad/` 路径段用于 hybrid v1/v2 大小序列一致性与 mktorrent 测试；缺读侧（v1 files / v2 file tree 的 attr 'p'/'l'/'h'/'x'/'r' 解析、padding 区不落盘只以零参与 v1 校验、v2 padding 叶 pieces root 空语义、选择树排除 padding）与建种侧（mktorrent 对齐插入 .pad，qBt 5.3.1「优化对齐」默认语义锚）。
-- **hub 隧道实现定义偏差（沿袭登记）**：隧道代理取首个 BT 任务的 socks5 代理（进程级单例 first-wins，后续不同代理共享首隧道）；proxy_peer_connections/proxy_tracker_connections 两旋钮未建模（取 libtorrent 默认同真口径）；send_local_ep 未建模（恒 0.0.0.0:0）；BND 0.0.0.0 解析为代理 IP（轮六口径，严格优于 RC_2_1 本尊）；BND v6 接受（RC_2_1 不支持的超集）。
-- **uTP 简化登记（沿袭）**：DF 位未置（跨平台 dontfrag 不可移植——与 rasterbar TORRENT_HAS_DONT_FRAGMENT 未定义形态同构）；选择性 ack/timestamp 解码全支持；delay-base 校正进 RTO 按 RC_2_1 源码口径不建议（已按源码落地漂移补偿）；Nagle 无 set_nagle(false) 运行时开关（与 qBt/libtorrent 默认一致）。
-- 沿袭未动：demo 镜像漂移两处（v1.77 登记）；QA fixture 可执行化（「先试 uTP 回退 TCP」「PEX 旗标新语义」「协议列 uTP」接线归 QA 轮）；LSD 多播端到端沙箱受限；PTY verify 家族沿袭失败（不修）；引擎编排层下沉 libtorrent（需先解耦 EngineShared/sidecar/testenv）；**4 config 键（bt.super_seeding/anonymous_mode/upnp/natpmp）产品端已全接线、缺口仅在授权模板文档侧——归 Specifier 轮**。
+- **spec 后补债（沿袭，归 Specifier 轮收口）**：phase-04 详述条款未建档（BEP-29 轮五至轮九 + **BEP-47 本轮行为面**——attrs 解析/pad 透明/树排除/不申领不落盘/优化对齐语义）；features/qa 未同步 uTP 全链 + PEX 旗标新语义（qa/15 过时）+ hash 消息 48B（qa/16 相关断言过时）+ 协议列 uTP + PeerTransports utp 键模板裁量 + SACK/RTT-RTO/MTU 探测 + UDP tracker 域名代理 + Nagle 扣留时序 + 双基线/漂移 + hub 透传三态 + 退避重连 + first-wins + hub v6 双栈 + DHT out_v6 + 申领序 + BT TCP 双栈 + **本轮新增面：BEP-47 行为面（attr 五旗标/pad 零校验/树排除/优化对齐）**——Specifier 轮统一收口。
+- **BEP-47 实现定义值登记（本轮新 D 值，代码与测试为锚）**：①pad 判定 = attrs.p ∥ `.pad/` 路径段（超集：路径形态 pad 恒零参与，第三方无 attr 旧种子兼容）；②v2 pad 叶不占 v2 地址空间（BEP-52 canonical 树无 pad 叶，第三方 pad 叶透明容忍）；③' r' readonly 与 symlink/hidden/executable 解析暴露但落盘语义未建模（libtorrent 完成时 chmod/建符号链接行为未移植——登记为非建模边界，无对应 config/UI 面）；④pad-only piece 恒不存在于合规种子（pad < piece_len 不变式），pad_only_pieces/verify_zero_piece 为畸形种子防御态；⑤hybrid 恒对齐（optimize_alignment 不作用）、v2 恒无 pad、v1 默认 optimize_alignment=true（CLI --no-optimize-alignment 关闭）。
+- **uTP 简化登记（本轮操作者授权自行裁决：定案维持）**：DF 位未置（跨平台 dontfrag 不可移植——与 rasterbar TORRENT_HAS_DONT_FRAGMENT 未定义形态同构）；Nagle 无 set_nagle(false) 运行时开关（与 qBt/libtorrent 默认一致）；uTP 简化登记其余项（选择性 ack/timestamp 全解码、delay-base 校正不进 RTO 按源码口径）沿袭。此三项由「沿袭登记」转为**定案**（操作者 20261219 chat「自行决策即可」授权），后续轮不再回滚。
+- **hub 隧道实现定义偏差（本轮操作者授权自行裁决：定案维持，随 config 全局代理键 Specifier 轮复核）**：socks5 隧道代理进程级 first-wins（首个 BT 任务的代理建立单例隧道，后续不同代理共享首隧道）；proxy_peer_connections/proxy_tracker_connections 两旋钮未建模（= libtorrent 默认同真口径：隧道建立即全量代理 peer 与 tracker UDP）；send_local_ep 未建模（恒 0.0.0.0:0）；BND 0.0.0.0 解析为代理 IP（轮六口径，严格优于 RC_2_1 本尊）；BND v6 接受（超集）。裁决理由：两旋钮在 libtorrent 默认即全开，ezr 现行为与默认同真一致；改建模需新增 config 全局代理键面（归 Specifier 轮与模板修订一并裁决）。
+- 沿袭未动：demo 镜像漂移两处（v1.77 登记）；QA fixture 可执行化（「先试 uTP 回退 TCP」「PEX 旗标新语义」「协议列 uTP」接线归 QA 轮）；LSD 多播端到端沙箱受限；PTY verify 家族沿袭失败（不修）；引擎编排层下沉 libtorrent（需先解耦 EngineShared/sidecar/testenv）；4 config 键（bt.super_seeding/anonymous_mode/upnp/natpmp）产品端已全接线、缺口仅在授权模板文档侧——归 Specifier 轮。
 - 工具链：cargo 须 PATH 注入（project/ezr/scripts/env.sh：PATH + RUSTUP_DIST_SERVER/RUSTUP_UPDATE_ROOT=rsproxy）。
-- **环境新纪律（本轮，详见 notes/environment.md 轮十）**：①被杀后台任务的文件写入不可信——长编译一律前台 ≤595s 分块逐目标跑，被杀段产物视为零、续跑前复核新鲜度；②nightly 1.103 target 新布局（无 deps/、无 .fingerprint，产物在 build/<hash>/out/）；③pip libtorrent 包未随 venv 存活需重装（aliyun 镜像，live 测试 PATH 前置 venv bin）；④磁盘峰值 92%（root fs 9.9G），控峰 = CARGO_PROFILE_TEST_DEBUG=0 + 逐目标跑完即删测试二进制。
+- **环境纪律（沿袭 + 本轮新增，详见 notes/environment.md 轮十一）**：①被杀任务/执行器重启的段产物视为零、前台 ≤595s 分块跑；②nightly 1.103 target 新布局（产物在 build/<hash>/out/）；③磁盘 9.9G 盘 100% 三连——ENOSPC 使 bin 全量 414 假红，分层清理（target/build+deps 全删 1.9G、my-project 备份副本 target/ 535M、venv 无关 ML 包 ~2.5G）后余量 ≥1.8G 才稳跑；④venv 裁剪后 pyte/wcwidth 需 aliyun pip 补装（libtorrent 2.1.3.0 存活）。
 - **工具显示伪影纪律（沿袭）**：bash 通道回显吞 `[m` 形态序列——文件内容核对必须 Read/python 布尔断言。
 - **rm -rf 纪律（沿袭）**：rm -rf 自己 cwd 会杀死后续命令 spawn（testing.md 条目）。
-- **测试输出纪律（沿袭）**：cargo test 编译贴 600s 工具窗——一律 `> log` 落盘 + 轮询 tail，禁管道下游消费器；长编译前台分块跑 cargo 按 target/ 续接（本轮细化：被杀段产物不可信）。
+- **测试输出纪律（沿袭）**：cargo test 编译贴 600s 工具窗——一律 `> log` 落盘 + 轮询 tail，禁管道下游消费器；长编译前台分块跑。
 - 本轮无 blocked 事项。
 
 ### 实现定义值登记
-- 本轮无新 D 值（规格三层未动——代码先行授权）；行为面以代码与测试为锚：
-  - 双栈锚点：`libtorrent/src/listen.rs`（bind_tcp_v6_only：socket2 set_only_v6 + listen(128)）+ `src/engine/mod.rs`（bind_bt_listener 三元组/bt_listener6 访问器/EngineShared 双字段/构造点 5 处）+ `src/bt/engine/mod.rs`（accept_either 双臂受理/run TCP 臂）。
-  - 测试锚点：crate +3（bind_tcp_v6_only_coexists_with_v4_same_port / bind_tcp_v6_only_rejects_v4_clients / bind_tcp_v6_only_returns_none_when_port_taken）+ bin +3（bind_bt_listener_dual_stack_same_port / accept_either_serves_v4_and_v6_same_port / engine_tcp_inbound_v6_handshake_e2e——g_live #[path] 双挂载再计 3）。
+- 本轮新 D 值见「遗留受限项」BEP-47 实现定义值登记五条（规格三层未动——代码先行授权）；行为面以代码与测试为锚：
+  - 读侧锚点：`libtorrent/src/metainfo.rs`（FileAttrs::parse/encode、parse_attr_of/parse_symlink_target、V2Verify::new 透明跳过、verify_zero_piece、TorrentFile::is_pad_file）。
+  - 传输锚点：`libtorrent/src/pieces.rs`（pad 旗标/real_file_spans/pad_only_spans/is_pad_only/pad_only_pieces/write_plan 排除）+ `src/bt/engine/pieceio.rs`（pad_only_blocks/assemble_piece/claim 跳过/endgame 跳过/UploadSrc::Zeros）+ `src/bt/engine/mod.rs`（pad 预填 + 预填循环短路）+ `libtorrent/src/model.rs`（covered_pieces_of pad 贡献覆盖）。
+  - 建种锚点：`libtorrent/src/mktorrent.rs`（want_pads 三版本分派 + attr p + fe.size>0 门）+ `src/bin/ezr-mktorrent.rs`（--no-optimize-alignment）。
+  - UI 锚点：`src/app/bt_dialog.rs`（两对话框树过滤 + files_in_metainfo_order 强制未选）。
+  - 测试锚点：crate +8（attrs 解析/编码往返、v1 attr 解析、symlink path、v2 pad 叶透明、hybrid attr pad 一致性、verify_zero_piece、v1 优化对齐插 pad、v1 关闭对齐无 pad）+ bin +8（pieceio 5：claim 跳过/组装零填充不落盘/write_plan 与 selected_total/upload 零段/endgame 跳过；engine e2e 1：v1 pad 种子下载全链 BtDone total=70000 + .pad 不存在 + 逐字节一致；dialog 2：添加树排除+确认落库 pad 未选+总量 70000、修改树排除+bt_prog_files 全量对齐）。
 
 ## 二、当前产出情况
 
 ### 本会话产物清单
-1. `project/ezr/libtorrent/src/listen.rs`（新）：bind_tcp_v6_only + 测试 3 件。
-2. `project/ezr/libtorrent/src/lib.rs`：pub mod listen 注册。
-3. `project/ezr/src/engine/mod.rs`：EngineShared 双字段 + bt_listener6() 访问器 + start 接线 + bind_bt_listener 三元组化 + for_test/shared_for_tests（挂 v6）/shared_free 构造点 + listener_tests 新增 1 件、既有 3 件三元组适配。
-4. `project/ezr/src/engine/supervisor/mod.rs`：test_shared_with_dl_rate 构造点同步。
-5. `project/ezr/src/bt/engine/mod.rs`：accept_either 助手 + run 循环 TCP 臂改造 + 测试 2 件（双族受理单测 + TCP 入站 v6 e2e）。
-6. `project/ezr/scripts/env.sh`（新）：PATH/镜像注入脚本（环境重建）。
-7. `project/notes/architecture.md` +4 条、`testing.md` +3 条、`environment.md` +4 条、`INDEX.md` 轮十条目。
-8. `project/handoff.md`：本文件。
-9. 调试探针零残留；既有测试零删除。
+1. `project/ezr/libtorrent/src/metainfo.rs`：FileAttrs + attr/symlink 解析（v1 files/单文件/v2 叶）+ V2TreeFile 结构体 + V2Verify pad 透明 + verify_zero_piece + 测试 6 件。
+2. `project/ezr/libtorrent/src/pieces.rs`：PieceMap pad 旗标 + new_with_pad/new_v2_with_pad/for_meta 对齐 + write_plan 排除 + real_file_spans/pad_only_spans/is_pad_only/pad_only_pieces + selected_total 排除。
+3. `project/ezr/libtorrent/src/model.rs`：BtFile::is_pad_file + covered_pieces_of pad 贡献覆盖（v1）。
+4. `project/ezr/libtorrent/src/mktorrent.rs`：MktInput.optimize_alignment + want_pads 三版本分派 + pad 条目 attr p + fe.size>0 门 + 测试 2 新增 2 修订。
+5. `project/ezr/src/bt/engine/pieceio.rs`：claim_visit_begins 跳 pad-only 块 + pad_only_blocks/assemble_piece + on_block/restore 组装换装 + endgame_active 跳过 + UploadSrc::File|Zeros + read_upload_blocks 零段计账 + 测试 5 件。
+6. `project/ezr/src/bt/engine/mod.rs`：pad_only_pieces 预填 + 预填循环 is_pad_only 短路 + HashFetch init/v2_tree_files 结构体适配 + engine_bep47_v1_pad_download_e2e（bep47_e2e_tests 模块）。
+7. `project/ezr/src/bt/engine/peerwire.rs`：v2_tree_files 解构点适配 ×2。
+8. `project/ezr/src/app/bt_dialog.rs`：两对话框树过滤 + files_in_metainfo_order 强制未选 + TorrentFile 字面量适配 + 测试 2 件。
+9. `project/ezr/src/bin/ezr-mktorrent.rs`：--no-optimize-alignment 接线 + 用法行 + CLI 测试 pad 断言。
+10. `project/notes/architecture.md` +8 条、`testing.md` +3 条、`environment.md` +3 条、`INDEX.md` 轮十一条目。
+11. `project/handoff.md`：本文件。
+12. 调试探针零残留；既有测试零删除（两处旧断言按上游锚点修订：v1 直列改显式关闭对齐、hybrid 空文件 pad 数 2→1）。
 
 ### 验证证据
 | 验证项 | 结果 | 命令/方法（cwd = swarm-ezr2/project/ezr，可复现） |
 |---|---|---|
 | cargo fmt | **PASS CLEAN** | `cargo fmt --all -- --check` |
 | clippy 全目标 | **PASS 0 警告 0 错误**（分块口径逐目标：`-p libtorrent --all-targets` / `--bin ezr` / 小 bins ×3 / `--test hardening_g_main --test hardening_g_proxy` / `--test hardening_g_live`，各段 EXIT=0） | `CARGO_INCREMENTAL=0 cargo clippy <目标>` |
-| libtorrent 全量测试 | **PASS 334P/0F/3I（6.27s；3I=live 网络三件套沿袭 #[ignore]）**（331→334 = +3 全在 crate listen.rs，零删除） | `CARGO_INCREMENTAL=0 cargo test -p libtorrent --lib > log 2>&1` |
-| ezr 全量测试 | **PASS 1612P/0F/1I（217.81s；1I=live 互操作沿袭 #[ignore]）**——基线 1609 +3，其余零变化 | `CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 cargo test --bin ezr > log 2>&1` |
-| 集成测试目标 | **PASS 合计 2860P/0F（bin 1612 + fixture 46 + mktorrent 1 + proxy 24 + hardening_g_live 1174 + main 2 + proxy-bin 1）**——g_live 1171→1174 = 新测试 #[path] 双挂载计入（合法双计形态） | `CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 cargo test --tests`（本轮逐目标跑 + 逐目标删二进制控盘） |
-| live rasterbar 互操作回归 | **PASS（0.65s）**——双栈化后 v2-only 全链（hash fetch→层就绪→下载→merkle→逐字节一致）不回归 | `PATH="$HOME/.venv/bin:$PATH" cargo test --bin ezr engine_rasterbar_live -- --ignored --nocapture`（pip libtorrent 2.1.3.0） |
-| v6 全链单测 | **PASS 六件**：bind_tcp_v6_only 与 v4 同端口共存；V6ONLY 拒 v4 客户端（connect_timeout 确定性 RST）；端口被占返回 None；bind_bt_listener 双栈同端口；accept_either v4+v6 同端口双族受理；TCP 入站 v6 e2e（[::1] 拨入→握手 echo→BtConns 行 I 旗标/TCP/[::1]） | `cargo test -p libtorrent --lib listen::` 等 6 名 |
+| libtorrent 全量测试 | **PASS 342P/0F/3I（6.28s；3I=live 网络三件套沿袭 #[ignore]）**（334→342 = +8 全在 attrs/pad 读侧与 mktorrent 对齐，零删除） | `CARGO_INCREMENTAL=0 cargo test -p libtorrent --lib > log 2>&1` |
+| ezr 全量测试 | **PASS 1620P/0F/1I（217.15s；1I=live 互操作沿袭 #[ignore]）**——基线 1612 +8，其余零变化 | `CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 cargo test --bin ezr > log 2>&1` |
+| 集成测试目标 | **PASS 全绿：fixture 46P + mktorrent 1P + proxy 24P + hardening_g_main 2P + hardening_g_proxy 1P + hardening_g_live 1182P/1I**——g_live 1174→1182 = 新测试 #[path] 双挂载计入（合法双计形态）；集成合计 2860→2876 = +16（bin +8 与 g_live +8 双计） | `CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 cargo test --test <目标>`（本轮逐目标跑控盘） |
+| live rasterbar 互操作回归 | **PASS（0.65s）**——BEP-47 后 v2-only 全链不回归 | `PATH="$HOME/.venv/bin:$PATH" cargo test --bin ezr engine_rasterbar_live -- --ignored --nocapture`（pip libtorrent 2.1.3.0） |
+| BEP-47 行为面单测 | **PASS 八件**：pad-only 块不申领（piece 0 begins=[0,16384,32768]，块 [49152,65536) 跳过）；组装零填充 + 写盘跳 pad + .pad 不落盘 + 逐字节一致；write_plan 排除 + selected_total=70000；upload pad 区间纯零段 + 混合块 7232 实字节 + 25536 零；endgame 跳 pad-only 块；v1 优化对齐插 pad attr p 路径 name/.pad/<len>；v1 关闭对齐无 pad；e2e 全链（BtDone total=70000 + .pad 不存在 + a/b 逐字节一致） | `cargo test --bin ezr bep47` 等 8 名 |
 
 ### 对账口径
-- **测试账目迁移**：上轮基线 crate 331P + bin 1609P + 集成 2854P（含 bin）；本轮 crate 334P（+3）+ bin 1612P（+3）+ 集成 2860P（+6 = 3 件 src 测试在 bin 与 g_live #[path] 双挂载各计，合法双计形态）——**净增唯一测试 6 件，总账 +9**；产品端行为面变化 = BT TCP 监听从「v4-only」改「双栈（v6 可用）」+ 入站 v6 peer 全链可达；直连 v4 路径字节级不变（全部既有 e2e/镜像绿）。
-- **行为面 = 操作者 chat 授权轴**：「继续移植，并解决遗留问题」→ 轮九移交建议 coder 可续项第一项（BT TCP 监听 v6 双栈 + 入站 v6 peer 全链）全销项；TCP 与 UDP 双栈语义同构（V6ONLY 双 socket 同端口，单双栈 socket 形态沿轮九裁决不采纳）；规格三层（mission/phase/features/qa 文档）本轮零改动，APS dry-check 无义务——spec 后补债在遗留受限项逐项登记。
+- **测试账目迁移**：上轮基线 crate 334P + bin 1612P + 集成 2860P（含 bin）；本轮 crate 342P（+8）+ bin 1620P（+8）+ g_live 1182P（+8 双挂载）+ 小 bins/主 proxy 不变（46/1/24/2/1）——**净增唯一测试 16 件，总账 +24**；既有测试零删除，两处旧断言按上游锚点修订（v1 直列前提翻转改显式关闭、hybrid 空文件 pad 数按 RC_2_1 fe.size>0 修正）。产品端行为面变化 = BEP-47 全链：attr 五旗标解析、pad 区不申领不落盘以零校验、选择树排除、mktorrent v1 优化对齐；直连无 pad 种子路径字节级不变（全部既有 e2e/镜像绿）。
+- **行为面 = 操作者 chat 授权轴**：「把剩下的没移植的全部移植完，并解决遗留问题（三项自行决策）」→ phase-04 钦定计划最后余量面（BEP-47）全销项 + uTP/hub 两项遗留由「沿袭登记」转定案。规格三层（mission/phase/features/qa 文档）本轮零改动，APS dry-check 无义务——spec 后补债在遗留受限项逐项登记。
 - **版本链**：libtorrent v0.1.0 不变（crate 版本号未 bump，功能增量以测试锚为准）；ezr v0.1.0 不变；文档版本链本轮不动。
-- **协议权威**：TCP 监听双栈与 libtorrent listen_interfaces 双 socket（0.0.0.0:port,[::]:port）口径同构（RC_2_1 listen_socket_manager 双族 socket 形态）；V6ONLY 置位为同端口共存前提（Linux bindv6only=0 默认下 [::]:p 与 0.0.0.0:p 重叠），与轮九 UDP 权威锚（udp_socket.cpp 族路由）同一判据家族；v6 绑定失败静默降级 v4-only 沿「IPv6 失败静默」既定口径。
+- **协议权威**：BEP-47 原文（bittorrent.org：attr 字符集 p/l/h/x、pad 内容零参与 piece 哈希、[".pad","N"] 推荐路径、未知字符忽略、l 需 symlink path、感知客户端不申请 pad 区间但必须服务此类请求）+ libtorrent RC_2_1 源码锚（create_torrent.cpp canonicalize/add_pad_file `.pad/%PRId64` + fe.size>0、get_file_attrs p/h/x/l、file tree 构建跳 pad；torrent_info.cpp L339-349 attr 解析）+ qBittorrent torrentcreator.cpp L240（isAlignmentOptimized → optimize_alignment 旗标）。
 
 ### 待办与待批（未决项）
 - 无 blocked。移交建议如下，另「遗留受限项」各条为已登记非阻塞项（CHAT 已同步详述）。
-- 待批（非阻塞，供操作者裁决）：hub 隧道代理 first-wins 与 ezr 任务级命名代理模型张力沿袭待批（建议随 config 全局代理键一并裁决）——轮九待批项①（BT TCP 监听双栈）已随本轮销项。
+- 待批：无新待批项——uTP 简化与 hub 隧道两项已按操作者「自行决策即可」授权**定案**（维持现行为，裁决理由与复核条件见遗留受限项）；phase-04 建档等规格类事项归 Specifier 轮。
 
 ### 移交建议
-- **six-pack/coder（可续，优先建议）**：BEP-47 余量移植（phase-04 钦定计划在案）——读侧（metainfo attr 'p'/'l'/'h'/'x'/'r' 解析 v1 files + v2 file tree、padding 区零参与校验不落盘、选择树排除 padding）+ 建种侧（mktorrent 对齐插入 .pad，qBt「优化对齐」语义锚）。
-- 其后 **six-pack/specifier**：spec 后补债收口——phase-04 建档（uTP 全链 + SACK/RTO/MTU/Nagle/双基线 + hub 透传三态/退避时序/first-wins + 轮九 v6 双栈/DHT out_v6/申领序 + **本轮 BT TCP 双栈行为面**）+ features/qa 修订面（PEX 旗标新语义翻转 qa/15、hash 消息 48B 翻转 qa/16 相关断言、PeerTransports utp 键、4 config 键授权模板收录）。
-- 或 **six-pack/QA**（新判据接线：v6 行为面端到端、先试 uTP 回退 TCP、PEX 新旗标、协议列 uTP）；或 cleaner/architect/hardender 常规加固链。
+- **six-pack/specifier（优先建议）**：spec 后补债统一收口——phase-04 建档（uTP 全链 + BEP-47 行为面 + hub 透传/first-wins/双栈/DHT out_v6/申领序/BT TCP 双栈）+ features/qa 修订面（PEX 旗标新语义翻转 qa/15、hash 消息 48B 翻转 qa/16、PeerTransports utp 键、4 config 键授权模板收录、BEP-47 attr/pad 行为面）+ config 全局代理键裁决（hub first-wins/两旋钮/send_local_ep 随之复核）。
+- 其后 **six-pack/QA**（新判据接线：BEP-47 行为面端到端、v6 行为面、先试 uTP 回退 TCP、PEX 新旗标、协议列 uTP）；或 cleaner/architect/hardender 常规加固链。
 
 By coder.

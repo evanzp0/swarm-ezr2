@@ -22,6 +22,7 @@ pub struct MktInput {
     pub announce_list: Vec<String>,
     pub private: bool,
     pub files: Vec<MktFile>,
+    pub optimize_alignment: bool,
 }
 
 pub struct MktOutput {
@@ -154,11 +155,16 @@ pub fn build(input: &MktInput) -> Result<MktOutput, BtError> {
         .collect();
 
     let pl = u64::from(input.piece_len);
+    let want_pads = match input.version {
+        MetaVersion::V2 => false,
+        MetaVersion::V1 => input.optimize_alignment,
+        MetaVersion::Hybrid => true,
+    };
     let mut pads: Vec<u64> = Vec::new();
     let mut stream: Vec<u8> = Vec::new();
     let mut acc = 0u64;
     for (i, (rel, size, _segs)) in ordered.iter().enumerate() {
-        if i > 0 && input.version == MetaVersion::Hybrid && !acc.is_multiple_of(pl) {
+        if i > 0 && want_pads && *size > 0 && !acc.is_multiple_of(pl) {
             let pad = pl - acc % pl;
             pads.push(pad);
             stream.resize(stream.len() + pad as usize, 0u8);
@@ -222,7 +228,7 @@ pub fn build(input: &MktInput) -> Result<MktOutput, BtError> {
             let mut fl: Vec<BValue> = Vec::new();
             let mut pad_iter = pads.iter();
             for (i, (_rel, size, segs)) in ordered.iter().enumerate() {
-                if i > 0 && input.version == MetaVersion::Hybrid {
+                if i > 0 && want_pads && *size > 0 {
                     if let Some(&pad) = pad_iter.next() {
                         let mut m = BTreeMap::new();
                         m.insert(b"length".to_vec(), BValue::Int(pad as i64));
@@ -233,6 +239,7 @@ pub fn build(input: &MktInput) -> Result<MktOutput, BtError> {
                                 BValue::Bytes(pad.to_string().into_bytes()),
                             ]),
                         );
+                        m.insert(b"attr".to_vec(), BValue::Bytes(b"p".to_vec()));
                         fl.push(BValue::Dict(m));
                     }
                 }
@@ -296,6 +303,7 @@ mod tests {
             announce: Some("http://t/ann".into()),
             announce_list: vec!["udp://t2:6969".into()],
             private: false,
+            optimize_alignment: true,
             files: files
                 .into_iter()
                 .map(|(rel, data)| MktFile {
@@ -326,13 +334,11 @@ mod tests {
     fn v1_multi_files_list_round_trip() {
         let d1 = data_of(100, 2);
         let d2 = data_of(150, 3);
-        let out = build(&input(
-            MV::V1,
-            vec![("b.bin", d2.clone()), ("a/1.bin", d1.clone())],
-        ))
-        .unwrap();
+        let mut i = input(MV::V1, vec![("b.bin", d2.clone()), ("a/1.bin", d1.clone())]);
+        i.optimize_alignment = false;
+        let out = build(&i).unwrap();
         let m = &out.meta;
-        assert_eq!(m.files.len(), 2, "v1 无 pad，两文件直列");
+        assert_eq!(m.files.len(), 2, "v1 关闭优化对齐 = BEP-3 直列形态");
         assert_eq!(m.files[0].path, "root/a/1.bin", "树序");
         assert_eq!(m.files[1].path, "root/b.bin");
         let mut stream = Vec::new();
@@ -465,8 +471,11 @@ mod tests {
         ))
         .unwrap();
         let m = &out.meta;
-        let pad_count = m.files.iter().filter(|f| is_pad_path(&f.path)).count();
-        assert_eq!(pad_count, 2, "树序 a→c→empty：c 前与 empty 前各一块 pad");
+        let pads: Vec<&crate::metainfo::TorrentFile> =
+            m.files.iter().filter(|f| is_pad_path(&f.path)).collect();
+        assert_eq!(pads.len(), 1, "树序 a→c→empty：仅未对齐非空文件 c 前一块 pad（RC_2_1 add_pad_file fe.size>0 锚点：空文件前不插 pad）");
+        assert_eq!(pads[0].length, 16_384 - 20_000 % 16_384);
+        assert!(pads[0].attrs.pad, "pad 条目必须携带 attr p（BEP-47）");
         let zero = m
             .files
             .iter()
@@ -478,6 +487,70 @@ mod tests {
             1,
             "空文件入 v2 树（无 pieces root）"
         );
+    }
+
+    #[test]
+    fn v1_optimize_alignment_pads_unaligned_files_with_attr_p() {
+        let d1 = data_of(40_000, 21);
+        let d2 = data_of(30_000, 22);
+        let out = build(&input(
+            MV::V1,
+            vec![("a.bin", d1.clone()), ("b.bin", d2.clone())],
+        ))
+        .unwrap();
+        let m = &out.meta;
+        assert_eq!(m.meta_version, MV::V1);
+        let pads: Vec<&crate::metainfo::TorrentFile> =
+            m.files.iter().filter(|f| f.is_pad_file()).collect();
+        assert_eq!(pads.len(), 1, "a.bin 40000 未对齐 → 一块 pad");
+        assert_eq!(pads[0].length, 16_384 - 40_000 % 16_384);
+        assert!(
+            pads[0].path.starts_with("root/.pad/"),
+            "pad 路径 = name/.pad/<pad_len>（BEP-47 推荐形态）"
+        );
+        assert!(pads[0].attrs.pad, "v1 pad 条目 attr p");
+        let mut acc = 0u64;
+        for f in &m.files {
+            if f.is_pad_file() {
+                assert!(f.attrs.pad);
+                acc += f.length;
+            } else {
+                assert_eq!(acc % 16_384, 0, "文件起点 piece 对齐");
+                acc += f.length;
+            }
+        }
+        let mut stream: Vec<u8> = Vec::new();
+        for f in &m.files {
+            if f.is_pad_file() {
+                stream.resize(stream.len() + f.length as usize, 0u8);
+            } else {
+                let d = if f.path.ends_with("a.bin") { &d1 } else { &d2 };
+                stream.extend_from_slice(d);
+            }
+        }
+        for (p, chunk) in stream.chunks(16 * 1024).enumerate() {
+            assert!(m.verify_piece(p as u32, chunk), "v1 piece {p} 校验");
+        }
+    }
+
+    #[test]
+    fn v1_without_optimize_alignment_has_no_pads() {
+        let d1 = data_of(40_000, 23);
+        let d2 = data_of(30_000, 24);
+        let mut i = input(MV::V1, vec![("a.bin", d1.clone()), ("b.bin", d2.clone())]);
+        i.optimize_alignment = false;
+        let out = build(&i).unwrap();
+        let m = &out.meta;
+        assert!(
+            m.files.iter().all(|f| !f.is_pad_file()),
+            "v1 关闭优化对齐 = BEP-3 直列形态"
+        );
+        let mut stream = Vec::new();
+        stream.extend_from_slice(&d1);
+        stream.extend_from_slice(&d2);
+        for (p, chunk) in stream.chunks(16 * 1024).enumerate() {
+            assert!(m.verify_piece(p as u32, chunk));
+        }
     }
 
     #[test]

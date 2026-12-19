@@ -1821,3 +1821,8 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 - **双挂载对账（+3 唯一 = bin +3 / g_live +3 / 总账 +9）**：本轮新增测试全在 src（crate listen.rs 3 件 + engine/mod.rs listener_tests 1 件 + bt/engine tests 2 件）——crate 无挂载单计、src 件 bin 与 g_live 双计；净增唯一 6，账面 crate 331→334、bin 1609→1612、g_live 1171→1174、集成合计 2854→2860，既有测试零删除。
 - **V6ONLY 拒绝断言用内核确定性而非超时窗**：bind_tcp_v6_only_rejects_v4_clients 用 std TcpStream::connect_timeout(127.0.0.1) 断言 Err（V6ONLY socket 无 v4 监听 → 内核 RST，确定性），不用 accept 超时窗（负断言 + 超时 = 慢且 flake）；同端口共存正断言（v6 local_addr 端口 == v4 端口）与占用负断言（v6 占位后 bind None）构成三态覆盖。
 - **e2e 改族镜像法**：uTP 入站 e2e → TCP 入站 v6 e2e 只换传输载体（UtpHub::connect(dst) → TcpStream::connect("[::1]:p")），断言面逐项保留（echo 握手 28..48==ih + BtConns 行 protocol=="TCP" + flags 'I' + addr 含 "[::1]"）；shared_for_tests 附加 v6 监听后旧测试零改动全绿 = 双栈化对 v4 路径零扰动的行为锚。
+
+## coder 轮十一（20261219）追加
+- **pad 行为测试必须 piece_len > 块长（16KiB）才显形**：REQUEST_BLOCK_LEN=16KiB 且 pad 直接续接真实数据尾 ⇒ piece_len==块长时 pad 永远混在含真实字节的块里，claim 跳过/零填充路径全不可达；夹具用 piece_len=64KiB + a.bin=40000（pad [40000..65536) 跨块 3 全 pad）才打到 pad-only 块三挂点。e2e 用 mktorrent build 现造种子（两次 build 换 announce，info 不含 announce → infohash 恒等）+ fake_seeder 喂含 pad 零的整流，断言 BtDone total=选中字节 + .pad 目录不存在 + 两文件逐字节一致。
+- **手写 bencode 夹具改 BValue 构造**：嵌套 file tree 手写字节串三连失败（键序、闭合计数、32B 二进制根嵌入），换 dict()/BValue::Dict + bencode_dict_from_parts 一次过——32 字节二进制串绝不出现在手写 ASCII 字面量里。
+- **断言面三处翻转向前兼容零回退**：v1 直列测试改 optimize_alignment=false 显式关闭（旧行为可复现而非删除）；hybrid 空文件 pad 断言改 1 块（RC_2_1 fe.size>0 锚，空文件前不插 pad）；crate 测试 bool 断言全量 assert! 化（clippy bool_assert_comparison/const_is_empty 三型机械修）。

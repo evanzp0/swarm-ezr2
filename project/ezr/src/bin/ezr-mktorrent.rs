@@ -20,9 +20,11 @@ fn main() {
     let mut files: Vec<PathBuf> = Vec::new();
     let mut name_flag: Option<String> = None;
     let mut version = MetaVersion::V1;
+    let mut optimize_alignment = true;
     while let Some(a) = args.next() {
         match a.as_str() {
             "--out" => out = args.next().map(PathBuf::from),
+            "--no-optimize-alignment" => optimize_alignment = false,
             "--name" => name_flag = args.next(),
             "--piece-len" => {
                 piece_len = args
@@ -49,7 +51,7 @@ fn main() {
     }
     let Some(out) = out else {
         eprintln!(
-            "用法：ezr-mktorrent --out <x.torrent> [--version v1|v2|hybrid] [--piece-len N] [--announce url] [--name root] <file>..."
+            "用法：ezr-mktorrent --out <x.torrent> [--version v1|v2|hybrid] [--piece-len N] [--announce url] [--name root] [--no-optimize-alignment] <file>..."
         );
         std::process::exit(2);
     };
@@ -83,6 +85,7 @@ fn main() {
         announce: announces.first().cloned(),
         announce_list: announces.clone(),
         private: false,
+        optimize_alignment,
         files: files
             .iter()
             .zip(&rels)
@@ -126,6 +129,7 @@ mod tests {
             announce: Some("udp://127.0.0.1:1/ann".into()),
             announce_list: vec![],
             private: false,
+            optimize_alignment: true,
             files: vec![
                 MktFile {
                     rel: "in-a.bin".into(),
@@ -144,6 +148,13 @@ mod tests {
         assert!(text.contains("12:piece lengthi16384e"), "piece length 段");
         assert!(text.contains("6:pieces"), "pieces 段");
         assert!(text.contains("8:announce"), "announce 段");
+        assert!(text.contains("4:.pad"), "优化对齐：v1 多文件插入 pad 条目");
+        assert!(text.contains("4:attr1:p"), "pad 条目携带 attr p（BEP-47）");
+        let meta = libtorrent::metainfo::TorrentMeta::parse(&bytes).unwrap();
+        assert_eq!(meta.files.len(), 3, "a.bin + pad + b.bin");
+        let pad = meta.files.iter().find(|f| f.is_pad_file()).unwrap();
+        assert_eq!(pad.length, 16_384 - 50_000 % 16_384);
+        assert_eq!(pad.attrs.pad, true);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

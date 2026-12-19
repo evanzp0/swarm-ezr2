@@ -1,6 +1,16 @@
 use crate::metainfo::{MetaVersion, TorrentMeta};
 use crate::model::BtFile;
 
+fn pad_flags(files: &[BtFile], meta_flags: Option<&[bool]>) -> Vec<bool> {
+    files
+        .iter()
+        .enumerate()
+        .map(|(i, f)| {
+            f.is_pad_file() || meta_flags.and_then(|m| m.get(i).copied()).unwrap_or(false)
+        })
+        .collect()
+}
+
 #[derive(Clone, Debug)]
 pub struct PieceMap {
     pub piece_length: u32,
@@ -9,6 +19,7 @@ pub struct PieceMap {
     covered: Vec<u32>,
     total_all: u64,
     v2: bool,
+    pad: Vec<bool>,
 }
 
 impl PieceMap {
@@ -27,6 +38,7 @@ impl PieceMap {
             covered: crate::model::covered_pieces_of(files, piece_length),
             total_all: acc,
             v2: false,
+            pad: pad_flags(files, None),
         }
     }
 
@@ -48,16 +60,55 @@ impl PieceMap {
             covered: crate::model::covered_pieces_of_v2(files, piece_length),
             total_all: acc,
             v2: true,
+            pad: pad_flags(files, None),
         }
     }
 
     #[must_use]
     pub fn for_meta(files: &[BtFile], meta: &TorrentMeta) -> PieceMap {
-        if meta.meta_version == MetaVersion::V2 {
-            PieceMap::new_v2(files, meta.piece_length)
+        let pad = if files.len() == meta.files.len() {
+            Some(
+                files
+                    .iter()
+                    .zip(meta.files.iter())
+                    .map(|(bf, mf)| bf.is_pad_file() || mf.is_pad_file())
+                    .collect::<Vec<bool>>(),
+            )
         } else {
-            PieceMap::new(files, meta.piece_length)
+            None
+        };
+        if meta.meta_version == MetaVersion::V2 {
+            PieceMap::new_v2_with_pad(files, meta.piece_length, pad)
+        } else {
+            PieceMap::new_with_pad(files, meta.piece_length, pad)
         }
+    }
+
+    #[must_use]
+    fn new_with_pad(files: &[BtFile], piece_length: u32, pad: Option<Vec<bool>>) -> PieceMap {
+        let mut m = PieceMap::new(files, piece_length);
+        if let Some(p) = pad {
+            if p.len() == m.files.len() {
+                m.pad = p;
+            }
+        }
+        m
+    }
+
+    #[must_use]
+    fn new_v2_with_pad(files: &[BtFile], piece_length: u32, pad: Option<Vec<bool>>) -> PieceMap {
+        let mut m = PieceMap::new_v2(files, piece_length);
+        if let Some(p) = pad {
+            if p.len() == m.files.len() {
+                m.pad = p;
+            }
+        }
+        m
+    }
+
+    #[must_use]
+    pub fn is_pad_file(&self, idx: usize) -> bool {
+        self.pad.get(idx).copied().unwrap_or(false)
     }
 
     #[must_use]
@@ -87,8 +138,9 @@ impl PieceMap {
     pub fn selected_total(&self) -> u64 {
         self.files
             .iter()
-            .filter(|f| f.selected)
-            .map(|f| f.size)
+            .enumerate()
+            .filter(|(i, f)| f.selected && !self.is_pad_file(*i))
+            .map(|(_, f)| f.size)
             .sum()
     }
 
@@ -134,7 +186,7 @@ impl PieceMap {
         let p_end = p_start + self.piece_len(piece);
         let mut out = Vec::new();
         for (i, f) in self.files.iter().enumerate() {
-            if !f.selected || f.size == 0 {
+            if !f.selected || f.size == 0 || self.is_pad_file(i) {
                 continue;
             }
             let f_start = self.file_offsets[i];
@@ -146,6 +198,71 @@ impl PieceMap {
             }
         }
         out
+    }
+
+    /// piece 内全部「非 pad 文件」段（piece 相对 (begin,len)，任意勾选态）。
+    /// pad-only 块判定底座：块与所有 real 段都不相交 → 该块恒为零内容。
+    #[must_use]
+    pub fn real_file_spans(&self, piece: u32) -> Vec<(u64, u64)> {
+        let pl = u64::from(self.piece_length).max(1);
+        let p_start = u64::from(piece) * pl;
+        let p_end = p_start + self.piece_len(piece);
+        let mut out = Vec::new();
+        for (i, f) in self.files.iter().enumerate() {
+            if f.size == 0 || self.is_pad_file(i) {
+                continue;
+            }
+            let f_start = self.file_offsets[i];
+            let f_end = f_start + f.size;
+            let lo = p_start.max(f_start);
+            let hi = p_end.min(f_end);
+            if lo < hi {
+                out.push((lo - p_start, hi - lo));
+            }
+        }
+        out
+    }
+
+    /// piece 的 pad-only 区间（piece 相对）：与全部 real 段都不相交的子区间。
+    /// BEP-47：pad 区内容恒为零、不落盘、不申领不下载。
+    #[must_use]
+    pub fn pad_only_spans(&self, piece: u32) -> Vec<(u64, u64)> {
+        let plen = self.piece_len(piece);
+        let real = self.real_file_spans(piece);
+        if real.is_empty() {
+            return Vec::new();
+        }
+        let mut real = real;
+        real.sort_by_key(|&(s, l)| (s, l));
+        let mut out = Vec::new();
+        let mut cursor = 0u64;
+        for (s, l) in real {
+            if s > cursor {
+                out.push((cursor, s - cursor));
+            }
+            cursor = cursor.max(s + l);
+        }
+        if cursor < plen {
+            out.push((cursor, plen - cursor));
+        }
+        out
+    }
+
+    /// piece 是否完全由 pad 区构成（v1/hybrid 布局）：恒为零内容、启动即预填
+    /// done（verify_zero_piece 校验 v1 层哈希），不申领不落盘不上传读盘。
+    #[must_use]
+    pub fn is_pad_only(&self, piece: u32) -> bool {
+        self.covers(piece) && self.real_file_spans(piece).is_empty()
+    }
+
+    /// 全部 pad-only piece（升序）。
+    #[must_use]
+    pub fn pad_only_pieces(&self) -> Vec<u32> {
+        self.covered
+            .iter()
+            .copied()
+            .filter(|&p| self.is_pad_only(p))
+            .collect()
     }
 
     #[must_use]

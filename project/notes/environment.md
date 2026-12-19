@@ -1080,3 +1080,8 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - **被杀后台任务的文件写入不可信（新形态）**：超时自动转后台的工具命令被 10min 限时杀死后，其运行期写入的 target 产物随之失效（touch 改动文件后 clippy 全量重查复现），且取消后子进程一度存活续跑，造成「Finished 17.71s」假绿与新旧进程锁/CPU 争抢拖慢（三连 10min 超时实锤，僵尸清后同 check 仅 12s）——纪律：长编译一律前台 ≤595s 分块逐目标跑（每段完整结束才落盘可信），被杀段产物视为零，续跑前必须复核新鲜度。
 - **pip libtorrent 未随 venv 存活（venv 在、包丢）**：/home/z/.venv/bin/python3 需重装（aliyun 镜像 libtorrent==2.1.3.0 一次过）；live 测试跑法 = PATH 前置 /home/z/.venv/bin（harness 以裸 python3 调用）。
 - **nightly 1.103 target 新布局**：target/debug 无 deps/、无 .fingerprint，产物全在 build/<crate-hash>/out/——按旧布局探产物会误判缓存丢失；磁盘全程 74%→92% 峰值（root fs 9.9G），控峰 = CARGO_PROFILE_TEST_DEBUG=0 + 逐目标跑完即删测试二进制，g_live 构建前余量 ≥1G。
+
+## coder 轮十一（20261219）追加
+- **执行器中途重启杀长命令（新形态）**：cargo test 全量编译贴窗时 executor 重启（"The executor in environment local restarted"），cwd 复位到会话根——沿「被杀段产物视为零」纪律重跑即可，无残留损坏（INC=0 前提）。
+- **磁盘 100% 三连（ENOSPC 414 假红）**：bin 全量 414 失败全是 testenv 建目录 StorageFull 非代码回归；分层清理 = target/debug/build+deps 全删（1.9G）+ my-project 备份工作区副本里的 target/ 缓存（535M）+ venv 无关 ML 包裁剪（nvidia/catboost/aspose 等 ~2.5G，保 libtorrent/pyte/wcwidth）——pyte 随裁剪丢失需 aliyun pip 重装；清理后余量 1.8G 才稳跑全量（bin 编译期峰值 ~1.5G）。
+- **备份副本清理边界**：/home/z/my-project/swarm-ezr2 是历轮 complete 后的归档复制品，其 target/ 属可再生构建缓存可直接删；project/ 源码与归档 tar.gz 不动（操作者备份纪律）。

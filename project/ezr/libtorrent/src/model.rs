@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::metainfo::is_pad_path;
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BtFile {
     pub path: String,
@@ -7,12 +9,19 @@ pub struct BtFile {
     pub selected: bool,
 }
 
+impl BtFile {
+    #[must_use]
+    pub fn is_pad_file(&self) -> bool {
+        is_pad_path(&self.path)
+    }
+}
+
 pub fn covered_pieces_of(files: &[BtFile], piece_length: u32) -> Vec<u32> {
     let pl = u64::from(piece_length).max(1);
     let mut acc = 0u64;
     let mut set = std::collections::BTreeSet::new();
     for f in files {
-        if f.selected && f.size > 0 {
+        if (f.selected || f.is_pad_file()) && f.size > 0 {
             let first = acc / pl;
             let last = (acc + f.size - 1) / pl;
             for p in first..=last {

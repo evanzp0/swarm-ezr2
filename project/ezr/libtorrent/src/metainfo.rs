@@ -7,10 +7,83 @@ use crate::bencode::{self, BValue};
 use crate::error::BtError;
 use crate::merkle::MerkleFile;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FileAttrs {
+    pub pad: bool,
+    pub symlink: bool,
+    pub hidden: bool,
+    pub executable: bool,
+    pub readonly: bool,
+}
+
+impl FileAttrs {
+    #[must_use]
+    pub fn parse(attr: &str) -> FileAttrs {
+        let mut out = FileAttrs::default();
+        for c in attr.chars() {
+            match c {
+                'p' => out.pad = true,
+                'l' => out.symlink = true,
+                'h' => out.hidden = true,
+                'x' => out.executable = true,
+                'r' => out.readonly = true,
+                _ => {}
+            }
+        }
+        out
+    }
+
+    #[must_use]
+    pub fn encode(self) -> String {
+        let mut s = String::new();
+        if self.pad {
+            s.push('p');
+        }
+        if self.symlink {
+            s.push('l');
+        }
+        if self.hidden {
+            s.push('h');
+        }
+        if self.executable {
+            s.push('x');
+        }
+        if self.readonly {
+            s.push('r');
+        }
+        s
+    }
+}
+
+#[derive(Clone, Debug)]
 pub struct TorrentFile {
     pub path: String,
     pub length: u64,
+    pub attrs: FileAttrs,
+    pub symlink_target: Option<String>,
+}
+
+impl TorrentFile {
+    #[must_use]
+    pub fn is_pad_file(&self) -> bool {
+        self.attrs.pad || is_pad_path(&self.path)
+    }
+}
+
+fn parse_attr_of(f: &BValue) -> FileAttrs {
+    f.get_str("attr").map(FileAttrs::parse).unwrap_or_default()
+}
+
+fn parse_symlink_target(f: &BValue) -> Option<String> {
+    let segs = f.get("symlink path").and_then(BValue::as_list)?;
+    let mut parts = Vec::with_capacity(segs.len());
+    for s in segs {
+        parts.push(s.as_str()?.to_string());
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    Some(parts.join("/"))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,7 +104,21 @@ impl MetaVersion {
     }
 }
 
-pub type V2TreeFile = (String, u64, Option<[u8; 32]>);
+#[derive(Clone, Debug)]
+pub struct V2TreeFile {
+    pub path: String,
+    pub length: u64,
+    pub root: Option<[u8; 32]>,
+    pub attrs: FileAttrs,
+    pub symlink_target: Option<String>,
+}
+
+impl V2TreeFile {
+    #[must_use]
+    pub fn is_pad_file(&self) -> bool {
+        self.attrs.pad || is_pad_path(&self.path)
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct V2FileEntry {
@@ -56,31 +143,30 @@ impl V2Verify {
     ) -> Result<V2Verify, BtError> {
         let mut entries = Vec::new();
         let mut acc = 0u64;
-        for (path, size, root) in files {
-            let start = acc;
-            if *size > 0 {
-                acc = (start + size).div_ceil(u64::from(piece_len)) * u64::from(piece_len);
-            }
-            if *size == 0 {
+        for tf in files {
+            if tf.length == 0 || tf.is_pad_file() {
                 continue;
             }
-            let Some(root) = root else {
-                return Err(BtError::Meta(format!("v2 文件 {path} 缺 pieces root")));
+            let start = acc;
+            acc = (start + tf.length).div_ceil(u64::from(piece_len)) * u64::from(piece_len);
+            let Some(root) = tf.root else {
+                return Err(BtError::Meta(format!("v2 文件 {} 缺 pieces root", tf.path)));
             };
-            let layer_bytes = match layers.get(root) {
+            let layer_bytes = match layers.get(&root) {
                 Some(b) => b.clone(),
-                None if *size <= u64::from(piece_len) => root.to_vec(),
+                None if tf.length <= u64::from(piece_len) => root.to_vec(),
                 None => {
                     return Err(BtError::Meta(format!(
-                        "piece layers 缺文件 {path} 根对应条目"
+                        "piece layers 缺文件 {} 根对应条目",
+                        tf.path
                     )))
                 }
             };
-            let tree = MerkleFile::from_parts(*root, &layer_bytes, *size, piece_len)?;
+            let tree = MerkleFile::from_parts(root, &layer_bytes, tf.length, piece_len)?;
             entries.push(V2FileEntry {
-                path: path.clone(),
+                path: tf.path.clone(),
                 start,
-                size: *size,
+                size: tf.length,
                 start_piece: (start / u64::from(piece_len)) as u32,
                 tree,
             });
@@ -203,7 +289,13 @@ fn walk_file_tree(
             parts.extend(prefix.iter().cloned());
             parts.join("/")
         };
-        out.push((path, length as u64, root));
+        out.push(V2TreeFile {
+            path,
+            length: length as u64,
+            root,
+            attrs: parse_attr_of(f),
+            symlink_target: parse_symlink_target(f),
+        });
         return Ok(());
     }
     for (k, v) in entries {
@@ -327,6 +419,8 @@ fn build_meta_core(root: &BValue, info: &BValue, strict_layers: bool) -> Result<
             vec![TorrentFile {
                 path: name.clone(),
                 length: len as u64,
+                attrs: parse_attr_of(info),
+                symlink_target: parse_symlink_target(info),
             }],
             if meta_version == MetaVersion::V2 {
                 MetaVersion::Hybrid
@@ -356,6 +450,8 @@ fn build_meta_core(root: &BValue, info: &BValue, strict_layers: bool) -> Result<
             out.push(TorrentFile {
                 path: parts.join("/"),
                 length: length as u64,
+                attrs: parse_attr_of(f),
+                symlink_target: parse_symlink_target(f),
             });
         }
         if out.is_empty() {
@@ -389,9 +485,11 @@ fn build_meta_core(root: &BValue, info: &BValue, strict_layers: bool) -> Result<
 
     let v2_files: Vec<TorrentFile> = v2_tree_files
         .iter()
-        .map(|(p, l, _)| TorrentFile {
-            path: p.clone(),
-            length: *l,
+        .map(|tf| TorrentFile {
+            path: tf.path.clone(),
+            length: tf.length,
+            attrs: tf.attrs,
+            symlink_target: tf.symlink_target.clone(),
         })
         .collect();
 
@@ -406,7 +504,7 @@ fn build_meta_core(root: &BValue, info: &BValue, strict_layers: bool) -> Result<
         _ => {
             let synthesizable = v2_tree_files
                 .iter()
-                .all(|(_, size, _)| *size <= u64::from(piece_length));
+                .all(|tf| tf.length <= u64::from(piece_length) || tf.is_pad_file());
             if !strict_layers && piece_layers.is_empty() && !synthesizable {
                 None
             } else {
@@ -418,10 +516,14 @@ fn build_meta_core(root: &BValue, info: &BValue, strict_layers: bool) -> Result<
     if meta_version == MetaVersion::Hybrid {
         let v1_non_pad: Vec<u64> = files
             .iter()
-            .filter(|f| !is_pad_path(&f.path))
+            .filter(|f| !f.is_pad_file())
             .map(|f| f.length)
             .collect();
-        let v2_sizes: Vec<u64> = v2_files.iter().map(|f| f.length).collect();
+        let v2_sizes: Vec<u64> = v2_files
+            .iter()
+            .filter(|f| !f.is_pad_file())
+            .map(|f| f.length)
+            .collect();
         if v1_non_pad != v2_sizes {
             return Err(BtError::Meta("hybrid 种子 v1/v2 文件大小序列不一致".into()));
         }
@@ -557,11 +659,8 @@ impl TorrentMeta {
         if self.meta_version == MetaVersion::V1 || layers.is_empty() {
             return false;
         }
-        let known: std::collections::HashSet<[u8; 32]> = self
-            .v2_tree_files
-            .iter()
-            .filter_map(|(_, _, r)| *r)
-            .collect();
+        let known: std::collections::HashSet<[u8; 32]> =
+            self.v2_tree_files.iter().filter_map(|tf| tf.root).collect();
         let mut restored = self.piece_layers.clone();
         for (root, layer) in layers {
             if known.contains(root) {
@@ -605,6 +704,23 @@ impl TorrentMeta {
             h.update(buf);
             h.finalize().as_slice() == expect
         })
+    }
+
+    /// pad-only piece 校验（BEP-47：padding 内容恒为零）：v1 层 SHA-1 对全零
+    /// 缓冲；hybrid 的 v2 层不含 pad 叶（树跳过），v2 侧无义务。v2-only 无
+    /// v1 pieces 恒 false（pad-only piece 在 v2 层不可校验，不预填）。
+    #[must_use]
+    pub fn verify_zero_piece(&self, piece: u32) -> bool {
+        match self.meta_version {
+            MetaVersion::V1 | MetaVersion::Hybrid => {
+                let pl = u64::from(self.piece_length);
+                let total: u64 = self.files.iter().map(|f| f.length).sum();
+                let start = u64::from(piece) * pl;
+                let len = (total - start).min(pl) as usize;
+                self.verify_piece_v1(piece, &vec![0u8; len])
+            }
+            MetaVersion::V2 => false,
+        }
     }
 
     #[cfg(test)]
@@ -1210,10 +1326,10 @@ mod tests {
         ]);
         let m = TorrentMeta::parse(&bytes).unwrap();
         assert_eq!(m.v2_tree_files.len(), 2);
-        assert_eq!(m.v2_tree_files[0].0, "mft/a/1.bin");
-        assert_eq!(m.v2_tree_files[0].2, Some(r1));
-        assert_eq!(m.v2_tree_files[1].0, "mft/b.bin");
-        assert_eq!(m.v2_tree_files[1].2, Some(r2));
+        assert_eq!(m.v2_tree_files[0].path, "mft/a/1.bin");
+        assert_eq!(m.v2_tree_files[0].root, Some(r1));
+        assert_eq!(m.v2_tree_files[1].path, "mft/b.bin");
+        assert_eq!(m.v2_tree_files[1].root, Some(r2));
     }
 
     #[test]
@@ -1322,5 +1438,290 @@ mod tests {
         let padded: Vec<u8> = fx.file_data[..30000].to_vec();
         assert!(v.verify_piece(0, &padded[0..16384], false));
         assert!(!v.verify_piece(0, &[0u8; 100], false), "长度不匹配拒绝");
+    }
+
+    fn attr_encode(s: &str) -> BValue {
+        BValue::Bytes(s.as_bytes().to_vec())
+    }
+
+    #[test]
+    fn file_attrs_parse_and_encode_roundtrip() {
+        let a = FileAttrs::parse("phxl");
+        assert!(a.pad && a.symlink && a.hidden && a.executable);
+        assert!(!a.readonly);
+        let r = FileAttrs::parse("r");
+        assert!(r.readonly && !r.pad && !r.hidden);
+        let unknown = FileAttrs::parse("qz?");
+        assert_eq!(unknown, FileAttrs::default(), "未知字符忽略（BEP-47）");
+        for s in ["p", "l", "h", "x", "r", "phxl", "hx", "px"] {
+            assert_eq!(FileAttrs::parse(s).encode(), {
+                let mut v = FileAttrs::default();
+                for c in s.chars() {
+                    match c {
+                        'p' => v.pad = true,
+                        'l' => v.symlink = true,
+                        'h' => v.hidden = true,
+                        'x' => v.executable = true,
+                        'r' => v.readonly = true,
+                        _ => {}
+                    }
+                }
+                v.encode()
+            });
+        }
+    }
+
+    #[test]
+    fn v1_files_attr_p_l_h_x_r_parsed() {
+        let pieces = [0u8; 20];
+        let mut buf = Vec::new();
+        buf.extend_from_slice(b"d4:infod5:filesl");
+        buf.extend_from_slice(b"d4:attri1ee");
+        buf.clear();
+        buf.extend_from_slice(b"d4:infod5:filesl");
+        buf.extend_from_slice(b"d4:attr4:phxl6:lengthi5e4:pathl3:sub5:a.txtee");
+        buf.extend_from_slice(b"d4:attr1:x6:lengthi7e4:pathl5:b.binee");
+        buf.extend_from_slice(b"e4:name3:tor12:piece lengthi16384e6:pieces20:");
+        buf.extend_from_slice(&pieces);
+        buf.push(b'e');
+        buf.push(b'e');
+        let m = TorrentMeta::parse(&buf).unwrap();
+        assert!(m.files[0].attrs.pad && m.files[0].attrs.symlink && m.files[0].attrs.hidden);
+        assert!(m.files[0].attrs.executable);
+        assert!(m.files[1].attrs.executable && !m.files[1].attrs.pad);
+        assert!(m.files[0].is_pad_file(), "attr p 即 pad，无论路径形态");
+    }
+
+    #[test]
+    fn v1_symlink_path_parsed() {
+        let pieces = [0u8; 20];
+        let mut buf = Vec::new();
+        buf.extend_from_slice(b"d4:infod5:filesl");
+        buf.extend_from_slice(b"d4:attr1:l6:lengthi0e4:pathl4:linke12:symlink pathl3:sub5:a.txtee");
+        buf.extend_from_slice(b"e4:name3:tor12:piece lengthi16384e6:pieces20:");
+        buf.extend_from_slice(&pieces);
+        buf.push(b'e');
+        buf.push(b'e');
+        let m = TorrentMeta::parse(&buf).unwrap();
+        assert!(m.files[0].attrs.symlink);
+        assert_eq!(
+            m.files[0].symlink_target.as_deref(),
+            Some("sub/a.txt"),
+            "symlink path = 相对种子根目录的目标"
+        );
+    }
+
+    #[test]
+    fn v2_tree_attr_parsed_and_pad_leaf_without_root_tolerated() {
+        let pl = 16384u32;
+        let file_data = vec![7u8; 20_000];
+        let (root_a, layer) = crate::merkle::build_layer(&file_data, pl);
+        let tree = BValue::Dict(
+            [
+                (
+                    b"a.bin".to_vec(),
+                    BValue::Dict(
+                        std::iter::once((
+                            Vec::new(),
+                            BValue::Dict(
+                                [
+                                    (b"length".to_vec(), BValue::Int(20_000)),
+                                    (b"pieces root".to_vec(), BValue::Bytes(root_a.to_vec())),
+                                    (b"attr".to_vec(), attr_encode("x")),
+                                ]
+                                .into_iter()
+                                .collect(),
+                            ),
+                        ))
+                        .collect(),
+                    ),
+                ),
+                (
+                    b".pad".to_vec(),
+                    BValue::Dict(
+                        std::iter::once((
+                            b"9152".to_vec(),
+                            BValue::Dict(
+                                std::iter::once((
+                                    Vec::new(),
+                                    BValue::Dict(
+                                        [
+                                            (b"length".to_vec(), BValue::Int(9_152)),
+                                            (b"attr".to_vec(), attr_encode("p")),
+                                        ]
+                                        .into_iter()
+                                        .collect(),
+                                    ),
+                                ))
+                                .collect(),
+                            ),
+                        ))
+                        .collect(),
+                    ),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+        );
+        let info = dict(&[
+            ("name", BValue::Bytes(b"mt".to_vec())),
+            ("piece length", BValue::Int(16384)),
+            ("meta version", BValue::Int(2)),
+            ("file tree", tree),
+        ]);
+        let mut layers_map = BTreeMap::new();
+        layers_map.insert(root_a, layer);
+        let layers_bv = BValue::Dict(
+            layers_map
+                .iter()
+                .map(|(k, v)| (k.to_vec(), BValue::Bytes(v.clone())))
+                .collect(),
+        );
+        let bytes = bencode_dict_from_parts(&[
+            (b"piece layers".to_vec(), layers_bv),
+            (b"info".to_vec(), info),
+        ]);
+        let m = TorrentMeta::parse(&bytes).unwrap();
+        assert_eq!(m.v2_tree_files.len(), 2, "pad 叶入树（解析保留）");
+        let pad_tf = m
+            .v2_tree_files
+            .iter()
+            .find(|tf| tf.is_pad_file())
+            .expect("attr p 叶被识别");
+        assert_eq!(pad_tf.path, "mt/.pad/9152");
+        assert!(pad_tf.root.is_none(), "pad 叶无 pieces root（BEP-47/52）");
+        assert_eq!(
+            m.v2_verify.as_ref().unwrap().files.len(),
+            1,
+            "pad 叶不入 v2 校验器"
+        );
+        assert!(
+            m.verify_piece(0, &file_data[0..16_384]),
+            "非 pad piece 校验不受 pad 叶影响"
+        );
+    }
+
+    #[test]
+    fn hybrid_v1_attr_pad_excluded_from_consistency_check() {
+        let leaf = |len: i64, root: [u8; 32]| {
+            BValue::Dict(
+                std::iter::once((
+                    Vec::new(),
+                    BValue::Dict(
+                        [
+                            (b"length".to_vec(), BValue::Int(len)),
+                            (b"pieces root".to_vec(), BValue::Bytes(root.to_vec())),
+                        ]
+                        .into_iter()
+                        .collect(),
+                    ),
+                ))
+                .collect(),
+            )
+        };
+        let pad_leaf = BValue::Dict(
+            std::iter::once((
+                Vec::new(),
+                BValue::Dict(
+                    [
+                        (b"length".to_vec(), BValue::Int(3)),
+                        (b"attr".to_vec(), attr_encode("p")),
+                    ]
+                    .into_iter()
+                    .collect(),
+                ),
+            ))
+            .collect(),
+        );
+        let tree = BValue::Dict(
+            [
+                (b"a.bin".to_vec(), leaf(5, [0u8; 32])),
+                (
+                    b".pad".to_vec(),
+                    BValue::Dict(std::iter::once((b"512".to_vec(), pad_leaf)).collect()),
+                ),
+                (b"b.bin".to_vec(), leaf(7, [1u8; 32])),
+            ]
+            .into_iter()
+            .collect(),
+        );
+        let files = BValue::List(vec![
+            BValue::Dict(
+                [
+                    (b"length".to_vec(), BValue::Int(5)),
+                    (
+                        b"path".to_vec(),
+                        BValue::List(vec![BValue::Bytes(b"a.bin".to_vec())]),
+                    ),
+                ]
+                .into_iter()
+                .collect(),
+            ),
+            BValue::Dict(
+                [
+                    (b"attr".to_vec(), attr_encode("p")),
+                    (b"length".to_vec(), BValue::Int(3)),
+                    (
+                        b"path".to_vec(),
+                        BValue::List(vec![
+                            BValue::Bytes(b".pad".to_vec()),
+                            BValue::Bytes(b"512".to_vec()),
+                        ]),
+                    ),
+                ]
+                .into_iter()
+                .collect(),
+            ),
+            BValue::Dict(
+                [
+                    (b"length".to_vec(), BValue::Int(7)),
+                    (
+                        b"path".to_vec(),
+                        BValue::List(vec![BValue::Bytes(b"b.bin".to_vec())]),
+                    ),
+                ]
+                .into_iter()
+                .collect(),
+            ),
+        ]);
+        let info = dict(&[
+            ("name", BValue::Bytes(b"tor".to_vec())),
+            ("piece length", BValue::Int(16384)),
+            ("meta version", BValue::Int(2)),
+            ("files", files),
+            ("file tree", tree),
+            ("pieces", BValue::Bytes(vec![0u8; 20])),
+        ]);
+        let bytes = bencode_dict_from_parts(&[(b"info".to_vec(), info)]);
+        let m = TorrentMeta::parse(&bytes).unwrap();
+        assert_eq!(m.meta_version, MetaVersion::Hybrid);
+        assert_eq!(m.files.len(), 3, "pad 条目保留");
+        let pad = m.files.iter().find(|f| f.is_pad_file()).unwrap();
+        assert_eq!(pad.length, 3);
+        assert_eq!(
+            m.v2_verify.as_ref().unwrap().files.len(),
+            2,
+            "v2 校验器只含非 pad 文件"
+        );
+    }
+
+    #[test]
+    fn verify_zero_piece_matches_zero_piece_hash() {
+        let data = vec![0u8; 16_384];
+        let mut h = Sha1::new();
+        h.update(&data);
+        let zero_hash = h.finalize();
+        let mut pieces = Vec::new();
+        pieces.extend_from_slice(&zero_hash);
+        let mut buf = Vec::new();
+        buf.extend_from_slice(b"d4:infod5:filesl");
+        buf.extend_from_slice(b"d4:attr1:p6:lengthi16384e4:pathl4:.pad5:16384ee");
+        buf.extend_from_slice(b"e4:name3:tor12:piece lengthi16384e6:pieces20:");
+        buf.extend_from_slice(&pieces);
+        buf.push(b'e');
+        buf.push(b'e');
+        let m = TorrentMeta::parse(&buf).unwrap();
+        assert!(m.verify_zero_piece(0), "pad-only piece 全零哈希对账");
+        assert!(!m.verify_zero_piece(1), "越界 piece 走 v1 恒 false 臂");
     }
 }

@@ -88,7 +88,7 @@ pub(super) async fn restore_sidecar_partial(
         if blocks.is_empty() {
             continue;
         }
-        if let Some(buf) = assemble_contiguous(&blocks, plen) {
+        if let Some(buf) = assemble_piece(&blocks, pmap, piece) {
             if verify_piece(&buf, meta, piece)
                 && write_piece_to_files(files_handles, pmap, piece, &buf).await
             {
@@ -130,8 +130,16 @@ pub(super) fn endgame_active(
             return true;
         }
         let plen = pmap.piece_len(p) as usize;
+        let pad_blocks: HashSet<u32> = pad_only_blocks(pmap, p, plen)
+            .into_iter()
+            .map(|(b, _)| b)
+            .collect();
         let mut begin = 0usize;
         while begin < plen {
+            if pad_blocks.contains(&(begin as u32)) {
+                begin += REQUEST_BLOCK_LEN as usize;
+                continue;
+            }
             if !claimed.contains(&(p, begin as u32)) {
                 return false;
             }
@@ -196,6 +204,7 @@ fn claim_visit_begins(pmap: &PieceMap, piece: u32, plen: usize) -> Vec<usize> {
         .iter()
         .map(|&(_, _, s, l)| (s as usize, l as usize))
         .collect();
+    let real: Vec<(u64, u64)> = pmap.real_file_spans(piece);
     let mut selected_first = Vec::new();
     let mut rest = Vec::new();
     let mut begin = 0usize;
@@ -203,13 +212,47 @@ fn claim_visit_begins(pmap: &PieceMap, piece: u32, plen: usize) -> Vec<usize> {
         let end = begin + block;
         if block_touches_selected(&segs, begin, end) {
             selected_first.push(begin);
-        } else {
+        } else if real.iter().any(|&(s, l)| {
+            u64::try_from(begin).is_ok_and(|b| b < s + l)
+                && s < u64::try_from(end).unwrap_or(u64::MAX)
+        }) {
             rest.push(begin);
         }
         begin = end;
     }
     selected_first.extend(rest);
     selected_first
+}
+
+fn pad_only_blocks(pmap: &PieceMap, piece: u32, plen: usize) -> Vec<(u32, usize)> {
+    let block = REQUEST_BLOCK_LEN as usize;
+    let real: Vec<(u64, u64)> = pmap.real_file_spans(piece);
+    let mut out = Vec::new();
+    let mut begin = 0usize;
+    while begin < plen {
+        let end = (begin + block).min(plen);
+        if !real.iter().any(|&(s, l)| {
+            u64::try_from(begin).is_ok_and(|b| b < s + l)
+                && s < u64::try_from(end).unwrap_or(u64::MAX)
+        }) {
+            out.push((begin as u32, end - begin));
+        }
+        begin += block;
+    }
+    out
+}
+
+pub(super) fn assemble_piece(
+    blocks: &BTreeMap<u32, Vec<u8>>,
+    pmap: &PieceMap,
+    piece: u32,
+) -> Option<Vec<u8>> {
+    let plen = pmap.piece_len(piece) as usize;
+    let mut eff = blocks.clone();
+    for (begin, len) in pad_only_blocks(pmap, piece, plen) {
+        eff.entry(begin).or_insert_with(|| vec![0u8; len]);
+    }
+    assemble_contiguous(&eff, plen)
 }
 
 pub(super) async fn request_blocks_of_piece(
@@ -638,11 +681,10 @@ pub(super) async fn on_block(
         return None;
     }
 
-    let plen = pmap.piece_len(index) as usize;
     let assembled = {
         let entry = partial.entry(index).or_default();
         entry.insert(begin, data);
-        assemble_contiguous(entry, plen)
+        assemble_piece(entry, pmap, index)
     };
 
     if let Some(buf) = assembled {
@@ -797,7 +839,19 @@ pub(super) fn bitfield_bytes(done: &HashSet<u32>, num_pieces: u32) -> Vec<u8> {
     v
 }
 
-pub(super) type UploadSeg = (String, u64, usize, usize);
+#[derive(Debug)]
+pub(super) enum UploadSrc {
+    File {
+        path: String,
+        off: u64,
+        dst: usize,
+        n: usize,
+    },
+    Zeros {
+        dst: usize,
+        n: usize,
+    },
+}
 
 pub(super) fn upload_read_plan(
     pmap: &PieceMap,
@@ -805,7 +859,7 @@ pub(super) fn upload_read_plan(
     piece: u32,
     begin: u32,
     len: usize,
-) -> Option<Vec<UploadSeg>> {
+) -> Option<Vec<UploadSrc>> {
     let plen = pmap.piece_len(piece) as usize;
     let begin = begin as usize;
     if begin + len > plen {
@@ -826,25 +880,43 @@ pub(super) fn upload_read_plan(
         let dst = (o_lo - lo) as usize;
         let n = (o_hi - o_lo) as usize;
         let rel = &pmap.files.get(fi)?.path;
-        plan.push((
-            file_abs_path(save_dir, rel),
-            off_in_file + (o_lo - seg_lo),
+        plan.push(UploadSrc::File {
+            path: file_abs_path(save_dir, rel),
+            off: off_in_file + (o_lo - seg_lo),
             dst,
             n,
-        ));
+        });
+    }
+    for (s, l) in pmap.pad_only_spans(piece) {
+        let seg_lo = p_start + s;
+        let seg_hi = seg_lo + l;
+        let o_lo = lo.max(seg_lo);
+        let o_hi = hi.min(seg_hi);
+        if o_lo >= o_hi {
+            continue;
+        }
+        plan.push(UploadSrc::Zeros {
+            dst: (o_lo - lo) as usize,
+            n: (o_hi - o_lo) as usize,
+        });
     }
     Some(plan)
 }
 
-pub(super) async fn read_upload_blocks(plan: Vec<UploadSeg>, len: usize) -> Option<Vec<u8>> {
+pub(super) async fn read_upload_blocks(plan: Vec<UploadSrc>, len: usize) -> Option<Vec<u8>> {
     let mut buf = vec![0u8; len];
     let mut filled = 0usize;
-    for (path, off, dst, n) in plan {
-        let mut fh = tokio::fs::File::open(&path).await.ok()?;
-        use tokio::io::{AsyncReadExt, AsyncSeekExt, SeekFrom};
-        fh.seek(SeekFrom::Start(off)).await.ok()?;
-        fh.read_exact(&mut buf[dst..dst + n]).await.ok()?;
-        filled += n;
+    for src in plan {
+        match src {
+            UploadSrc::File { path, off, dst, n } => {
+                let mut fh = tokio::fs::File::open(&path).await.ok()?;
+                use tokio::io::{AsyncReadExt, AsyncSeekExt, SeekFrom};
+                fh.seek(SeekFrom::Start(off)).await.ok()?;
+                fh.read_exact(&mut buf[dst..dst + n]).await.ok()?;
+                filled += n;
+            }
+            UploadSrc::Zeros { n, .. } => filled += n,
+        }
     }
     if filled == len {
         Some(buf)
@@ -1840,6 +1912,165 @@ mod tests {
                 Ok(Some(PeerOut::Send(peer::PeerMsg::Request { index: 0, .. })))
             ),
             "解除后恢复请求，实际 {got:?}"
+        );
+    }
+    fn pad_meta() -> (TorrentMeta, Vec<BtFile>, Vec<u8>) {
+        let d1: Vec<u8> = (0..40_000u32).map(|i| (i % 191) as u8).collect();
+        let d2: Vec<u8> = (0..30_000u32).map(|i| (i % 223) as u8).collect();
+        let input = libtorrent::mktorrent::MktInput {
+            name: "ptor".into(),
+            version: crate::bt::metainfo::MetaVersion::V1,
+            piece_len: 64 * 1024,
+            announce: Some("udp://127.0.0.1:1/ann".into()),
+            announce_list: vec![],
+            private: false,
+            optimize_alignment: true,
+            files: vec![
+                libtorrent::mktorrent::MktFile {
+                    rel: "a.bin".into(),
+                    data: d1.clone(),
+                },
+                libtorrent::mktorrent::MktFile {
+                    rel: "b.bin".into(),
+                    data: d2.clone(),
+                },
+            ],
+        };
+        let out = libtorrent::mktorrent::build(&input).unwrap();
+        let meta = out.meta;
+        let files: Vec<BtFile> = meta
+            .files
+            .iter()
+            .map(|f| BtFile {
+                path: f.path.clone(),
+                size: f.length,
+                selected: !f.is_pad_file(),
+            })
+            .collect();
+        let mut stream = Vec::new();
+        for f in &meta.files {
+            if f.is_pad_file() {
+                stream.resize(stream.len() + f.length as usize, 0u8);
+            } else if f.path.ends_with("a.bin") {
+                stream.extend_from_slice(&d1);
+            } else {
+                stream.extend_from_slice(&d2);
+            }
+        }
+        (meta, files, stream)
+    }
+
+    #[test]
+    fn bep47_pad_only_blocks_skipped_in_claim() {
+        let (meta, files, _stream) = pad_meta();
+        let pmap = PieceMap::for_meta(&files, &meta);
+        assert_eq!(pmap.num_pieces(), 2, "95536B / 64KiB = 2 piece");
+        let pad_file_idx = files.iter().position(|f| f.is_pad_file()).unwrap();
+        assert_eq!(files[pad_file_idx].path, "ptor/.pad/25536");
+        assert_eq!(files[pad_file_idx].size, 25_536);
+        let begins = claim_visit_begins(&pmap, 0, pmap.piece_len(0) as usize);
+        assert_eq!(
+            begins,
+            vec![0, 16_384, 32_768],
+            "piece 0 = a[0..40000)+pad[40000..65536)：块 [49152,65536) 全在 pad → 不申领"
+        );
+        assert!(
+            pmap.pad_only_pieces().is_empty(),
+            "pad < piece_len ⇒ 无 pad-only piece（防畸形形态保留）"
+        );
+    }
+
+    #[tokio::test]
+    async fn bep47_assembly_zero_fills_pad_and_download_without_pad_disk() {
+        let (meta, files, stream) = pad_meta();
+        let pmap = PieceMap::for_meta(&files, &meta);
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bep47-assemble");
+        let save_dir = dir.to_string_lossy().into_owned();
+        let mut handles: HashMap<usize, tokio::fs::File> = HashMap::new();
+        for (i, f) in files.iter().enumerate() {
+            if f.selected {
+                handles.insert(i, open_selected_file_handle(&save_dir, f).await.unwrap());
+            }
+        }
+        let piece0 = &stream[0..64 * 1024];
+        assert!(verify_piece(piece0, &meta, 0));
+        assert!(
+            write_piece_to_files(&mut handles, &pmap, 0, piece0).await,
+            "pad 段无句柄 → write_plan 跳过，写盘成功"
+        );
+        let piece1 = &stream[64 * 1024..];
+        assert!(verify_piece(piece1, &meta, 1));
+        assert!(write_piece_to_files(&mut handles, &pmap, 1, piece1).await);
+        let a = std::fs::read(format!("{save_dir}/ptor/a.bin")).unwrap();
+        let b = std::fs::read(format!("{save_dir}/ptor/b.bin")).unwrap();
+        assert_eq!(a, &stream[0..40_000], "a.bin 落盘内容");
+        assert_eq!(b, &stream[65_536..], "b.bin 落盘内容");
+        assert!(
+            !std::path::Path::new(&format!("{save_dir}/ptor/.pad/25536")).exists(),
+            "pad 文件不落盘"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn bep47_write_plan_excludes_pad_files_and_selected_total_counts_real_only() {
+        let (meta, files, _stream) = pad_meta();
+        let pmap = PieceMap::for_meta(&files, &meta);
+        assert_eq!(pmap.selected_total(), 70_000, "selected 总量不含 pad 字节");
+        assert_eq!(
+            selected_bytes_of_piece(&pmap, 0),
+            40_000,
+            "piece 0 选中字节 = a.bin 段（pad 不计入 downloaded 口径）"
+        );
+        assert_eq!(selected_bytes_of_piece(&pmap, 1), 30_000);
+        let plan0 = pmap.write_plan(0);
+        assert!(plan0.iter().all(|&(fi, ..)| !pmap.is_pad_file(fi)));
+    }
+
+    #[tokio::test]
+    async fn bep47_upload_serves_pad_ranges_as_zeros_without_disk() {
+        let (meta, files, stream) = pad_meta();
+        let pmap = PieceMap::for_meta(&files, &meta);
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bep47-upload");
+        let save_dir = dir.to_string_lossy().into_owned();
+        for f in files.iter().filter(|f| f.selected) {
+            let body = if f.path.ends_with("a.bin") {
+                &stream[0..40_000]
+            } else {
+                &stream[65_536..]
+            };
+            let abs = file_abs_path(&save_dir, &f.path);
+            std::fs::create_dir_all(std::path::Path::new(&abs).parent().unwrap()).unwrap();
+            std::fs::write(&abs, body).unwrap();
+        }
+        let plan =
+            upload_read_plan(&pmap, &save_dir, 0, 49_152, 16_384).expect("pad 区间可出读盘计划");
+        let zeros_only = matches!(&plan[..], [UploadSrc::Zeros { dst: 0, n: 16_384 }]);
+        assert!(zeros_only, "pad-only 块上传计划 = 纯零段，实际 {plan:?}");
+        let out = read_upload_blocks(plan, 16_384).await.unwrap();
+        assert!(out.iter().all(|&b| b == 0), "pad 区间上传恒为零");
+        let plan2 =
+            upload_read_plan(&pmap, &save_dir, 0, 32_768, 32_768).expect("混合区间可出计划");
+        let mut expect = vec![0u8; 32_768];
+        expect[..7_232].copy_from_slice(&stream[32_768..40_000]);
+        let got = read_upload_blocks(plan2, 32_768).await.unwrap();
+        assert_eq!(got, expect, "混合块 = a 尾 7232 实字节 + pad 25536 零");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn bep47_endgame_skips_pad_only_blocks() {
+        let (meta, files, _stream) = pad_meta();
+        let pmap = PieceMap::for_meta(&files, &meta);
+        let mut claimed: HashSet<(u32, u32)> = HashSet::new();
+        for b in [0u32, 16_384, 32_768] {
+            claimed.insert((0, b));
+        }
+        claimed.insert((1, 0));
+        claimed.insert((1, 16_384));
+        assert!(
+            endgame_active(&claimed, &pmap, &HashSet::new()),
+            "两 piece 实块全部在飞、pad-only 块永不申领 → endgame 不被 pad 卡死"
         );
     }
 }

@@ -61,22 +61,23 @@ impl HashFetch {
         let mut specs = BTreeMap::new();
         let mut sinks = BTreeMap::new();
         let mut layers = meta.piece_layers.clone();
-        for (_path, size, root) in &meta.v2_tree_files {
-            let Some(root) = root else {
+        for tf in &meta.v2_tree_files {
+            let Some(root) = tf.root else {
                 continue;
             };
-            if *size == 0 || layers.contains_key(root) {
+            if tf.length == 0 || layers.contains_key(&root) {
                 continue;
             }
-            if *size <= u64::from(meta.piece_length) {
-                layers.insert(*root, root.to_vec());
+            if tf.length <= u64::from(meta.piece_length) {
+                layers.insert(root, root.to_vec());
                 continue;
             }
-            if let Ok(sink) = libtorrent::hashfetch::LayerSink::new(*root, *size, meta.piece_length)
+            if let Ok(sink) =
+                libtorrent::hashfetch::LayerSink::new(root, tf.length, meta.piece_length)
             {
-                sinks.insert(*root, sink);
-                specs.insert(*root, (*size, meta.piece_length));
-                roots.push(*root);
+                sinks.insert(root, sink);
+                specs.insert(root, (tf.length, meta.piece_length));
+                roots.push(root);
             }
         }
         if sinks.is_empty() {
@@ -263,6 +264,14 @@ pub(crate) async fn run(
     let mut done: HashSet<u32> = HashSet::new();
     let mut partial: PartialPieces = HashMap::new();
     let mut downloaded: u64 = 0;
+    // BEP-47：pad-only piece 恒为零内容、不落盘不申领——启动即零哈希预填
+    //（校验失败 = 种子自不一致，不预填 → 永不完成，与 BEP-47 不一致种子
+    // 「无法完成下载」语义同构）。
+    for &p in &pmap.pad_only_pieces() {
+        if spec.meta.verify_zero_piece(p) {
+            done.insert(p);
+        }
+    }
     let sidecar_path = crate::model::namegen::sidecar_path_of(&spec.save_dir, &spec.name);
     // 预填集合（十轮 BugD）：① 声明做种 → 全部 covered piece（重启重校验）；
     // ② 下载态但有 sidecar → sidecar 已验集；③ 下载态无 sidecar 但任务声称
@@ -300,7 +309,7 @@ pub(crate) async fn run(
         }
     }
     for (pi, &p) in prefilled.iter().enumerate() {
-        if !pmap.covers(p) {
+        if !pmap.covers(p) || pmap.is_pad_only(p) {
             continue;
         }
         // 跨界 piece（选中段不足以拼满整块）的未选区字节从未落盘，SHA-1
@@ -8930,8 +8939,8 @@ mod seeding_tests {
             let r = meta
                 .v2_tree_files
                 .iter()
-                .find(|(p, _, _)| p.ends_with("big.bin"))
-                .and_then(|(_, _, r)| r.as_ref())
+                .find(|tf| tf.path.ends_with("big.bin"))
+                .and_then(|tf| tf.root.as_ref())
                 .copied()
                 .unwrap();
             let (_, l) = build_layer(&d1, 16 * 1024);
@@ -8968,8 +8977,8 @@ mod seeding_tests {
         let big_root = meta
             .v2_tree_files
             .iter()
-            .find(|(p, _, _)| p.ends_with("big.bin"))
-            .and_then(|(_, _, r)| r.as_ref())
+            .find(|tf| tf.path.ends_with("big.bin"))
+            .and_then(|tf| tf.root.as_ref())
             .copied()
             .unwrap();
         let mut hf = HashFetch::init(&meta).unwrap();
@@ -8988,5 +8997,129 @@ mod seeding_tests {
         );
         let fresh = hf.sinks[&big_root].next_chunk();
         assert_eq!(fresh, Some(chunk), "重置后从头再取");
+    }
+}
+
+#[cfg(test)]
+mod bep47_e2e_tests {
+    use std::time::Duration;
+
+    use tokio::sync::mpsc;
+
+    use super::run;
+    use super::tests::*;
+    use crate::bt::BtTaskCmd;
+    use crate::engine::Evt;
+
+    #[tokio::test]
+    async fn engine_bep47_v1_pad_download_e2e() {
+        let d1: Vec<u8> = (0..40_000u32).map(|i| (i % 191) as u8).collect();
+        let d2: Vec<u8> = (0..30_000u32).map(|i| (i % 223) as u8).collect();
+        let mk = |announce: String| libtorrent::mktorrent::MktInput {
+            name: "ptor".into(),
+            version: crate::bt::metainfo::MetaVersion::V1,
+            piece_len: 64 * 1024,
+            announce: Some(announce),
+            announce_list: vec![],
+            private: false,
+            optimize_alignment: true,
+            files: vec![
+                libtorrent::mktorrent::MktFile {
+                    rel: "a.bin".into(),
+                    data: d1.clone(),
+                },
+                libtorrent::mktorrent::MktFile {
+                    rel: "b.bin".into(),
+                    data: d2.clone(),
+                },
+            ],
+        };
+        let meta0 = libtorrent::mktorrent::build(&mk("udp://placeholder:1/ann".into()))
+            .unwrap()
+            .meta;
+        let mut stream = Vec::new();
+        for f in &meta0.files {
+            if f.is_pad_file() {
+                stream.resize(stream.len() + f.length as usize, 0u8);
+            } else if f.path.ends_with("a.bin") {
+                stream.extend_from_slice(&d1);
+            } else {
+                stream.extend_from_slice(&d2);
+            }
+        }
+        let seeder_port = fake_seeder(stream, 64 * 1024, meta0.infohash).await;
+        let tracker_port = fake_udp_tracker(seeder_port).await;
+        let meta = libtorrent::mktorrent::build(&mk(format!("udp://127.0.0.1:{tracker_port}/ann")))
+            .unwrap()
+            .meta;
+        assert_eq!(
+            meta.infohash, meta0.infohash,
+            "announce 不入 info → 同 hash"
+        );
+        let files: Vec<crate::model::BtFile> = meta
+            .files
+            .iter()
+            .map(|f| crate::model::BtFile {
+                path: f.path.clone(),
+                size: f.length,
+                selected: !f.is_pad_file(),
+            })
+            .collect();
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bep47-e2e");
+        let save_dir = dir.to_string_lossy().into_owned();
+        let spec = crate::engine::BtSpec {
+            id: 47,
+            source: "/tmp/e2e-bep47-pad.torrent".into(),
+            meta: meta.clone(),
+            save_dir: save_dir.clone(),
+            name: "ptor".into(),
+            files: files.clone(),
+            trackers: vec![format!("udp://127.0.0.1:{tracker_port}/ann")],
+            concurrency: 2,
+            proxy_endpoint: None,
+            seeding: false,
+            recheck_all: false,
+            trusted_done: Vec::new(),
+            upload_paused: false,
+            max_download_speed: 0,
+            max_upload_speed: 0,
+            tunables: Default::default(),
+            sequential: false,
+        };
+        let (evt_tx, mut evt_rx) = mpsc::channel(256);
+        let (cmd_tx, cmd_rx) = mpsc::channel::<BtTaskCmd>(8);
+        let shared = crate::engine::shared_for_tests();
+        let h = tokio::spawn(run(spec, shared, cmd_rx, evt_tx));
+        let deadline = std::time::Instant::now() + Duration::from_secs(40);
+        loop {
+            let remain = deadline.saturating_duration_since(std::time::Instant::now());
+            let Some(evt) = tokio::time::timeout(remain, evt_rx.recv())
+                .await
+                .ok()
+                .flatten()
+            else {
+                panic!("pad 种子下载未在期限内完成");
+            };
+            match evt {
+                Evt::BtDone { id, total } => {
+                    assert_eq!(id, 47);
+                    assert_eq!(total, 70_000, "BtDone total = 选中真实字节（pad 不计入）");
+                    break;
+                }
+                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                _ => {}
+            }
+        }
+        let _ = cmd_tx.send(BtTaskCmd::Cancel).await;
+        let _ = h.await;
+        let a = std::fs::read(format!("{save_dir}/ptor/a.bin")).unwrap();
+        let b = std::fs::read(format!("{save_dir}/ptor/b.bin")).unwrap();
+        assert_eq!(a, d1, "a.bin 逐字节一致");
+        assert_eq!(b, d2, "b.bin 逐字节一致");
+        assert!(
+            !dir.join("ptor/.pad").exists() && !dir.join("ptor/.pad/25536").exists(),
+            "pad 文件不落盘"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -2450,7 +2450,7 @@ mod tests {
         let root = *spec_meta
             .v2_tree_files
             .first()
-            .and_then(|(_, _, r)| r.as_ref())
+            .and_then(|tf| tf.root.as_ref())
             .unwrap();
         let spec = crate::engine::BtSpec {
             meta: spec_meta,
@@ -2501,7 +2501,7 @@ mod tests {
         let root = *spec_meta
             .v2_tree_files
             .first()
-            .and_then(|(_, _, r)| r.as_ref())
+            .and_then(|tf| tf.root.as_ref())
             .unwrap();
         spec_meta.piece_layers.clear();
         let spec = crate::engine::BtSpec {
