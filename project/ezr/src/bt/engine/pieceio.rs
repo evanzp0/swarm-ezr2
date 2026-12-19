@@ -385,7 +385,9 @@ pub(super) fn fill_peer_slots(
     next_conn: &mut usize,
     dl_flow: &Arc<DlFlow>,
 ) {
-    if !spec.tunables.transports.allows(PeerTransport::Tcp) {
+    if !spec.tunables.transports.allows(PeerTransport::Tcp)
+        && !spec.tunables.transports.allows(PeerTransport::Utp)
+    {
         return;
     }
     // 端点级（ip:port）去重：候选 = tracker/PEX 给出的 ip:listen，连接 = 出连
@@ -427,9 +429,14 @@ pub(super) fn fill_peer_slots(
             c.last_try = Some(std::time::Instant::now());
         }
         let (ip, port) = key;
+        let supports_utp = candidates
+            .get(&key)
+            .map(|c| c.supports_utp)
+            .unwrap_or(false);
         spawn_outgoing_peer(
             *next_conn,
             PeerAddr { ip, port },
+            supports_utp,
             spec,
             peer_id,
             shared,

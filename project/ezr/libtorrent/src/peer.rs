@@ -171,25 +171,25 @@ pub enum PeerMsg {
     AllowedFast(u32),
     HashRequest {
         root: [u8; 32],
-        base: u8,
+        base: u32,
         index: u32,
         length: u32,
-        proof: u8,
+        proof: u32,
     },
     Hashes {
         root: [u8; 32],
-        base: u8,
+        base: u32,
         index: u32,
         length: u32,
-        proof: u8,
+        proof: u32,
         hashes: Vec<u8>,
     },
     HashReject {
         root: [u8; 32],
-        base: u8,
+        base: u32,
         index: u32,
         length: u32,
-        proof: u8,
+        proof: u32,
     },
     Extended {
         ext_id: u8,
@@ -218,30 +218,34 @@ fn frame(id: u8, payload: &[u8]) -> Vec<u8> {
     out
 }
 
-fn hash_req_payload(root: &[u8; 32], base: u8, index: u32, length: u32, proof: u8) -> Vec<u8> {
-    let mut out = Vec::with_capacity(42);
+/// BEP-52 hash 消息定长头（libtorrent RC_2_1 bt_peer_connection.cpp 线上口径，
+/// read_msg 已剥 msg_id）：root32 + base u32 + index u32 + count u32 + proof u32
+/// = 48 字节——base/proof 线宽 u32（live rasterbar 2.1.3 互操作实测锚定；
+/// BEP-52 文本的 u8 宽度与 qBt 引擎实现不一致，以真实对端为准）。
+fn hash_req_payload(root: &[u8; 32], base: u32, index: u32, length: u32, proof: u32) -> Vec<u8> {
+    let mut out = Vec::with_capacity(48);
     out.extend_from_slice(root);
-    out.push(base);
+    out.extend_from_slice(&base.to_be_bytes());
     out.extend_from_slice(&index.to_be_bytes());
     out.extend_from_slice(&length.to_be_bytes());
-    out.push(proof);
+    out.extend_from_slice(&proof.to_be_bytes());
     out
 }
 
-type HashReqFields = ([u8; 32], u8, u32, u32, u8);
+type HashReqFields = ([u8; 32], u32, u32, u32, u32);
 
 fn parse_hash_req(payload: &[u8]) -> Option<HashReqFields> {
-    if payload.len() != 42 {
+    if payload.len() != 48 {
         return None;
     }
     let mut root = [0u8; 32];
     root.copy_from_slice(&payload[0..32]);
     Some((
         root,
-        payload[32],
-        be32(&payload[33..37]),
-        be32(&payload[37..41]),
-        payload[41],
+        be32(&payload[32..36]),
+        be32(&payload[36..40]),
+        be32(&payload[40..44]),
+        be32(&payload[44..48]),
     ))
 }
 
@@ -430,7 +434,7 @@ pub fn decode_msg(buf: &[u8]) -> Result<PeerMsg, BtError> {
         }
         21 | 23 => {
             let Some((root, base, index, length, proof)) = parse_hash_req(payload) else {
-                return Err(BtError::Peer("hash 请求载荷应 42 字节".into()));
+                return Err(BtError::Peer("hash 请求载荷应 48 字节".into()));
             };
             Ok(if id == 21 {
                 PeerMsg::HashRequest {
@@ -451,13 +455,13 @@ pub fn decode_msg(buf: &[u8]) -> Result<PeerMsg, BtError> {
             })
         }
         22 => {
-            if payload.len() < 42 {
-                return Err(BtError::Peer("hashes 载荷头应 42 字节".into()));
+            if payload.len() < 48 {
+                return Err(BtError::Peer("hashes 载荷头应 48 字节".into()));
             }
-            let Some((root, base, index, length, proof)) = parse_hash_req(&payload[..42]) else {
+            let Some((root, base, index, length, proof)) = parse_hash_req(&payload[..48]) else {
                 return Err(BtError::Peer("hashes 载荷头非法".into()));
             };
-            let hashes = payload[42..].to_vec();
+            let hashes = payload[48..].to_vec();
             if hashes.is_empty() || hashes.len() % 32 != 0 {
                 return Err(BtError::Peer("hashes 哈希串非 32 的倍数".into()));
             }
@@ -1151,7 +1155,7 @@ mod tests {
         };
         let enc = encode_msg(&req);
         assert_eq!(&enc[4], &21);
-        assert_eq!(enc.len(), 5 + 42);
+        assert_eq!(enc.len(), 5 + 48);
         assert_eq!(decode_msg(&enc).unwrap(), req);
         let reject = PeerMsg::HashReject {
             root,

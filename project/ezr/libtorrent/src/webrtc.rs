@@ -557,6 +557,7 @@ mod tests {
         assert!(t.allows(PeerTransport::WebRtc));
         let only_tcp = PeerTransports {
             tcp: true,
+            utp: false,
             webrtc: false,
         };
         assert!(only_tcp.allows(PeerTransport::Tcp));

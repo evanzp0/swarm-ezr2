@@ -543,11 +543,12 @@ fn peer_connection_protocol_val(
         let t = e.trim();
         let Some(norm) = crate::model::bt::PeerTransport::parse(t) else {
             return Err(format!(
-                "键 {key}：{t:?}（未知值，应为 tcp / webrtc，拒绝启动）"
+                "键 {key}：{t:?}（未知值，应为 tcp / utp / webrtc，拒绝启动）"
             ));
         };
         let norm = match norm {
             crate::model::bt::PeerTransport::Tcp => "tcp".to_string(),
+            crate::model::bt::PeerTransport::Utp => "utp".to_string(),
             crate::model::bt::PeerTransport::WebRtc => "webrtc".to_string(),
         };
         if !seen.insert(norm.clone()) {
@@ -557,7 +558,7 @@ fn peer_connection_protocol_val(
     }
     if out.is_empty() {
         return Err(format!(
-            "键 {key}：[]（应为去重后 1–2 项的 tcp / webrtc，拒绝启动）"
+            "键 {key}：[]（应为去重后 1–3 项的 tcp / utp / webrtc，拒绝启动）"
         ));
     }
     Ok(out)

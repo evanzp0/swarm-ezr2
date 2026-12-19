@@ -702,6 +702,7 @@ pub(super) async fn ws_process_response(
 pub(super) fn spawn_outgoing_peer(
     conn_id: usize,
     p: PeerAddr,
+    supports_utp: bool,
     spec: &crate::engine::BtSpec,
     peer_id: &[u8; 20],
     shared: &crate::engine::EngineShared,
@@ -713,6 +714,17 @@ pub(super) fn spawn_outgoing_peer(
     let connect_timeout = spec.tunables.connect_timeout_secs;
     let handshake_timeout = spec.tunables.handshake_timeout_secs;
     let socks5 = crate::engine::bt_socks5_endpoint(spec.proxy_endpoint.as_ref());
+    let utp_hub = if supports_utp
+        && spec
+            .tunables
+            .transports
+            .allows(libtorrent::model::PeerTransport::Utp)
+        && socks5.is_none()
+    {
+        shared.utp_hub()
+    } else {
+        None
+    };
     let has_v2 = meta.infohash_v2.is_some();
     let v2_dial = has_v2 && shared.peer_supports_v2(p.ip, p.port);
     let dial = super::peerwire::PeerDial {
@@ -726,9 +738,30 @@ pub(super) fn spawn_outgoing_peer(
         },
         alt: None,
         v2_upgrade: has_v2 && !v2_dial,
+        v2: v2_dial || meta.meta_version == libtorrent::metainfo::MetaVersion::V2,
     };
     tokio::spawn(async move {
         let addr = format!("{}:{}", p.ip, p.port);
+        if let Some(hub) = utp_hub {
+            let dst = std::net::SocketAddr::new(p.ip, p.port);
+            if let Ok(Ok(stream)) =
+                tokio::time::timeout(Duration::from_secs(4), hub.connect(dst)).await
+            {
+                run_peer_loop(
+                    conn_id,
+                    stream,
+                    dial,
+                    &pid,
+                    handshake_timeout,
+                    true,
+                    true,
+                    tx,
+                    dl_flow,
+                )
+                .await;
+                return;
+            }
+        }
         let sock = match socks5.as_ref() {
             Some(px) => {
                 match tokio::time::timeout(
@@ -786,6 +819,7 @@ pub(super) fn spawn_outgoing_peer(
             &pid,
             handshake_timeout,
             true,
+            false,
             tx,
             dl_flow,
         )
@@ -793,15 +827,17 @@ pub(super) fn spawn_outgoing_peer(
     });
 }
 
-pub(super) fn spawn_incoming_peer(
+pub(super) fn spawn_incoming_peer<S>(
     conn_id: usize,
-    sock: TcpStream,
+    sock: S,
     addr: std::net::SocketAddr,
     spec: &crate::engine::BtSpec,
     peer_id: &[u8; 20],
     tx: mpsc::Sender<(usize, PeerIn)>,
     dl_flow: Arc<DlFlow>,
-) {
+) where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+{
     let meta = spec.meta.clone();
     let pid = *peer_id;
     let hs_timeout = spec.tunables.handshake_timeout_secs;
@@ -814,10 +850,13 @@ pub(super) fn spawn_incoming_peer(
         infohash: meta.infohash,
         alt,
         v2_upgrade: false,
+        v2: false,
     };
     tokio::spawn(async move {
-        let _ = sock.set_nodelay(true);
-        run_peer_loop(conn_id, sock, dial, &pid, hs_timeout, false, tx, dl_flow).await;
+        run_peer_loop(
+            conn_id, sock, dial, &pid, hs_timeout, false, false, tx, dl_flow,
+        )
+        .await;
         let _ = addr;
     });
 }
@@ -908,6 +947,7 @@ mod tests {
             rtc_tx: mpsc::channel(4).0,
             transports: PeerTransports {
                 tcp: true,
+                utp: false,
                 webrtc: false,
             },
             rtc_retry_base_secs: 5,
@@ -998,6 +1038,7 @@ mod tests {
                 last_try: Some(std::time::Instant::now() - Duration::from_millis(1100)),
                 sources: PeerSources::TRACKER,
                 supports_holepunch: false,
+                supports_utp: false,
             },
         );
         let mut next_conn = 0usize;
@@ -1039,6 +1080,7 @@ mod tests {
                 last_try: Some(std::time::Instant::now()),
                 sources: PeerSources::TRACKER,
                 supports_holepunch: false,
+                supports_utp: false,
             },
         );
         let mut next_conn = 0usize;
@@ -1080,6 +1122,7 @@ mod tests {
                 last_try: None,
                 sources: PeerSources::TRACKER,
                 supports_holepunch: false,
+                supports_utp: false,
             },
         );
         let mut next_conn = 0usize;
@@ -1121,6 +1164,7 @@ mod tests {
                 last_try: None,
                 sources: PeerSources::TRACKER,
                 supports_holepunch: false,
+                supports_utp: false,
             },
         );
         let mut next_conn = 0usize;
@@ -1269,6 +1313,7 @@ mod tests {
                 ip: "127.0.0.1".parse().unwrap(),
                 port: peer_port,
             },
+            false,
             &spec,
             &GAP112_PEER_ID,
             &crate::engine::shared_for_tests(),
@@ -1313,6 +1358,7 @@ mod tests {
                 ip: "127.0.0.1".parse().unwrap(),
                 port,
             },
+            false,
             &spec,
             &GAP112_PEER_ID,
             &crate::engine::shared_for_tests(),
@@ -1437,6 +1483,7 @@ mod tests {
                 ip: "127.0.0.1".parse().unwrap(),
                 port,
             },
+            false,
             &spec,
             &GAP112_PEER_ID,
             &crate::engine::shared_for_tests(),
@@ -1499,6 +1546,7 @@ mod tests {
                 ip: "127.0.0.1".parse().unwrap(),
                 port,
             },
+            false,
             &spec,
             &GAP112_PEER_ID,
             &shared,
@@ -1549,6 +1597,7 @@ mod tests {
                 ip: "127.0.0.1".parse().unwrap(),
                 port: port2,
             },
+            false,
             &spec,
             &GAP112_PEER_ID,
             &shared,

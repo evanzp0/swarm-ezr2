@@ -900,6 +900,46 @@ fn bind_udp_v4(port: u16, warnings: &mut Vec<String>) -> Option<StdUdp> {
 }
 
 impl DhtHandle {
+    /// 共享 socket 模式：uTP hub 拥有 listen_port UDP 收包并分流（非 uTP 形态
+    /// 数据报经 pkt_rx 转投 DHT）；本服务仅经 send_v4 发送（try_clone 出的发送
+    /// 句柄），不再自绑 v4 收包。v6 仍自绑（uTP hub 本轮仅 v4）。
+    pub fn start_shared(
+        entries: Vec<String>,
+        port: u16,
+        pkt_rx: std::sync::mpsc::Receiver<(Vec<u8>, SocketAddr)>,
+        send_v4: StdUdp,
+    ) -> (Option<DhtHandle>, Vec<String>) {
+        let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<DhtCmd>();
+        let shared = Arc::new(Mutex::new(DhtStats::default()));
+        let warnings = Vec::new();
+        let v4_port = send_v4.local_addr().ok().map(|a| a.port()).unwrap_or(port);
+        let sock_v6 = StdUdp::bind(("::", v4_port)).ok();
+        let service = DhtService {
+            cmd_rx,
+            table: RoutingTable::default(),
+            self_id: random_node_id(),
+            subscriptions: HashMap::new(),
+            pending: HashMap::new(),
+            next_tid: 1,
+            tokens: TokenRing::new(),
+            peer_store: HashMap::new(),
+            rate: RateLimiter::new(),
+            out_budget: OutBudget::new(RESPONSE_RATE_LIMIT_BPS),
+            sock_v4: Some(send_v4),
+            sock_v6,
+            pkt_rx: Some(pkt_rx),
+            router_addrs: Vec::new(),
+            entries,
+            stats: Arc::clone(&shared),
+            last_tick: Instant::now(),
+            last_table_refresh: Instant::now(),
+            last_sample: Instant::now(),
+            last_bootstrap: Instant::now(),
+        };
+        std::thread::spawn(move || service.run());
+        (Some(DhtHandle { shared, cmd_tx }), warnings)
+    }
+
     pub fn start(entries: Vec<String>, port: u16) -> (Option<DhtHandle>, Vec<String>) {
         let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<DhtCmd>();
         let shared = Arc::new(Mutex::new(DhtStats::default()));
@@ -928,6 +968,7 @@ impl DhtHandle {
             out_budget: OutBudget::new(RESPONSE_RATE_LIMIT_BPS),
             sock_v4,
             sock_v6,
+            pkt_rx: None,
             router_addrs: Vec::new(),
             entries,
             stats: Arc::clone(&shared),
@@ -979,6 +1020,7 @@ struct DhtService {
     out_budget: OutBudget,
     sock_v4: Option<StdUdp>,
     sock_v6: Option<StdUdp>,
+    pkt_rx: Option<std::sync::mpsc::Receiver<(Vec<u8>, SocketAddr)>>,
     entries: Vec<String>,
     router_addrs: Vec<SocketAddr>,
     stats: Arc<Mutex<DhtStats>>,
@@ -1398,7 +1440,11 @@ impl DhtService {
     fn pump_sockets(&mut self) {
         let mut events: Vec<(Vec<u8>, SocketAddr)> = Vec::new();
         let mut buf = [0u8; MAX_DATAGRAM];
-        if let Some(s) = self.sock_v4.as_ref() {
+        if let Some(rx) = self.pkt_rx.as_ref() {
+            while let Ok(evt) = rx.try_recv() {
+                events.push(evt);
+            }
+        } else if let Some(s) = self.sock_v4.as_ref() {
             let _ = s.set_nonblocking(true);
             while let Ok((n, src)) = s.recv_from(&mut buf) {
                 events.push((buf[..n].to_vec(), src));
@@ -1733,6 +1779,7 @@ mod tests {
     fn mk_service(entries: Vec<String>) -> DhtService {
         let sock = StdUdp::bind(("127.0.0.1", 0)).expect("测试套接字");
         DhtService {
+            pkt_rx: None,
             cmd_rx: std::sync::mpsc::channel::<DhtCmd>().1,
             table: RoutingTable::default(),
             self_id: random_node_id(),

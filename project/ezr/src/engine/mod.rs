@@ -248,6 +248,9 @@ pub(crate) struct EngineShared {
     upload_read_permits: Arc<tokio::sync::Semaphore>,
     bt_listener_std: std::net::TcpListener,
     bt_listener: std::sync::OnceLock<Arc<tokio::net::TcpListener>>,
+    bt_udp_std: std::sync::Mutex<Option<std::net::UdpSocket>>,
+    bt_udp: std::sync::OnceLock<Option<Arc<libtorrent::utp_hub::UtpHub>>>,
+    dht_fwd_tx: Option<std::sync::mpsc::Sender<(Vec<u8>, std::net::SocketAddr)>>,
     pub(crate) dht: Option<crate::bt::dht::DhtHandle>,
     pub(crate) lsd: Option<crate::bt::lsd::LsdHandle>,
 }
@@ -267,6 +270,39 @@ impl EngineShared {
 
     pub(crate) fn host_limits(&self) -> &Arc<hosts::HostLimits> {
         &self.host_limits
+    }
+
+    /// 进程级 uTP hub：uTP 与 DHT 共享 listen_port 的 UDP socket（libtorrent
+    /// 单 socket 多路复用口径），hub 收包后按首字节形态分流——uTP 头形态进
+    /// 会话表，其余（KRPC 'd' 等）转发 dht_fwd_tx。
+    #[allow(clippy::option_if_let_else)]
+    pub(crate) fn utp_hub(&self) -> Option<Arc<libtorrent::utp_hub::UtpHub>> {
+        self.bt_udp
+            .get_or_init(|| {
+                let std_sock = self.bt_udp_std.lock().ok()?.take()?;
+                std_sock.set_nonblocking(true).ok()?;
+                match tokio::net::UdpSocket::from_std(std_sock) {
+                    Ok(sock) => Some(libtorrent::utp_hub::UtpHub::start(
+                        sock,
+                        self.dht_fwd_tx.clone(),
+                    )),
+                    Err(_) => None,
+                }
+            })
+            .clone()
+    }
+
+    /// 测试/观测用：uTP/DHT 共享 UDP socket 的实际绑定端口
+    ///（生产与 TCP 监听同口；测试环境独立随机口）。
+    #[cfg(test)]
+    pub(crate) fn bt_udp_port(&self) -> u16 {
+        self.bt_udp_std
+            .lock()
+            .expect("uTP socket 锁")
+            .as_ref()
+            .and_then(|s| s.local_addr().ok())
+            .map(|a| a.port())
+            .unwrap_or(0)
     }
 
     pub(crate) fn bt_listener(&self) -> Arc<tokio::net::TcpListener> {
@@ -361,6 +397,11 @@ impl EngineShared {
             )),
             bt_listener_std: std::net::TcpListener::bind("127.0.0.1:0").unwrap(),
             bt_listener: std::sync::OnceLock::new(),
+            bt_udp_std: std::sync::Mutex::new(Some(
+                std::net::UdpSocket::bind("127.0.0.1:0").unwrap(),
+            )),
+            bt_udp: std::sync::OnceLock::new(),
+            dht_fwd_tx: None,
             dht: None,
             lsd: None,
         }
@@ -395,6 +436,10 @@ pub(crate) fn tunables_from_config(
         .peer_connection_protocol
         .iter()
         .any(|s| PeerTransport::parse(s) == Some(PeerTransport::Tcp));
+    let utp = cfg
+        .peer_connection_protocol
+        .iter()
+        .any(|s| PeerTransport::parse(s) == Some(PeerTransport::Utp));
     let webrtc = cfg
         .peer_connection_protocol
         .iter()
@@ -417,7 +462,7 @@ pub(crate) fn tunables_from_config(
         tracker_backoff_cap_secs: cfg.tracker_backoff_cap_secs,
         udp_base_timeout_secs: cfg.udp_base_timeout_secs,
         udp_retries: cfg.udp_retries,
-        transports: crate::model::bt::PeerTransports { tcp, webrtc },
+        transports: crate::model::bt::PeerTransports { tcp, utp, webrtc },
         use_dht: cfg.bt_use_dht && !cfg.bt_anonymous_mode,
         use_pex: cfg.bt_use_pex && !cfg.bt_anonymous_mode,
         use_lsd: cfg.bt_use_lsd && !cfg.bt_anonymous_mode,
@@ -496,8 +541,22 @@ impl EngineHandle {
         let actual_port = listener.local_addr().map(|a| a.port()).unwrap_or(0);
         let (seed, mut blacklist_warnings) = load_blacklist_seed();
         startup_warnings.append(&mut blacklist_warnings);
+        let bt_udp_std = bind_bt_udp(actual_port);
+        let (dht_fwd_tx, dht_fwd_rx) =
+            std::sync::mpsc::channel::<(Vec<u8>, std::net::SocketAddr)>();
         let (dht, mut dht_warnings) = if cfg.bt_use_dht && !cfg.bt_anonymous_mode {
-            crate::bt::dht::DhtHandle::start(cfg.dht_entries.clone(), actual_port)
+            match bt_udp_std.try_clone() {
+                Ok(send_v4) => crate::bt::dht::DhtHandle::start_shared(
+                    cfg.dht_entries.clone(),
+                    actual_port,
+                    dht_fwd_rx,
+                    send_v4,
+                ),
+                Err(e) => {
+                    startup_warnings.push(format!("uTP/DHT 共享 socket 克隆失败：{e}"));
+                    crate::bt::dht::DhtHandle::start(cfg.dht_entries.clone(), actual_port)
+                }
+            }
         } else {
             (None, Vec::new())
         };
@@ -523,6 +582,9 @@ impl EngineHandle {
             upload_read_permits: Arc::new(tokio::sync::Semaphore::new(cfg.upload_read_concurrency)),
             bt_listener_std: listener,
             bt_listener: std::sync::OnceLock::new(),
+            bt_udp_std: std::sync::Mutex::new(Some(bt_udp_std)),
+            bt_udp: std::sync::OnceLock::new(),
+            dht_fwd_tx: Some(dht_fwd_tx),
             dht,
             lsd,
         });
@@ -566,6 +628,18 @@ impl EngineHandle {
 
     pub(crate) fn lsd(&self) -> Option<crate::bt::lsd::LsdHandle> {
         self.shared.as_ref().and_then(|s| s.lsd.clone())
+    }
+}
+
+/// uTP/DHT 共享 UDP socket：优先与 TCP 监听同端口（libtorrent 单口多路复用），
+/// 失败回退随机口（入站 uTP 可达性退化为口不可广播，出站会话不受影响）。
+fn bind_bt_udp(port: u16) -> std::net::UdpSocket {
+    match std::net::UdpSocket::bind(("0.0.0.0", port)) {
+        Ok(s) => s,
+        Err(_) => match std::net::UdpSocket::bind(("0.0.0.0", 0)) {
+            Ok(s) => s,
+            Err(_) => std::net::UdpSocket::bind(("127.0.0.1", 0)).expect("uTP UDP socket 绑定失败"),
+        },
     }
 }
 
@@ -888,6 +962,11 @@ pub(crate) fn shared_for_tests() -> Arc<EngineShared> {
         )),
         bt_listener_std: test_listener(),
         bt_listener: std::sync::OnceLock::new(),
+        bt_udp_std: std::sync::Mutex::new(Some(
+            std::net::UdpSocket::bind("127.0.0.1:0").expect("测试 UDP 绑定失败"),
+        )),
+        bt_udp: std::sync::OnceLock::new(),
+        dht_fwd_tx: None,
         dht: None,
         lsd: None,
     })
@@ -954,6 +1033,11 @@ mod main_loop_tests {
             )),
             bt_listener_std: test_listener(),
             bt_listener: std::sync::OnceLock::new(),
+            bt_udp_std: std::sync::Mutex::new(Some(
+                std::net::UdpSocket::bind("127.0.0.1:0").expect("测试 UDP 绑定失败"),
+            )),
+            bt_udp: std::sync::OnceLock::new(),
+            dht_fwd_tx: None,
             dht: None,
             lsd: None,
         }

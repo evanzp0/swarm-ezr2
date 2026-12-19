@@ -2150,12 +2150,17 @@ proptest! {
     #[test]
     fn prop_peer_transports_allows_is_field_projection(
         tcp in prop::bool::ANY,
+        utp in prop::bool::ANY,
         webrtc in prop::bool::ANY,
     ) {
-        let pt = PeerTransports { tcp, webrtc };
+        let pt = PeerTransports { tcp, utp, webrtc };
         prop_assert_eq!(
-            (pt.allows(PeerTransport::Tcp), pt.allows(PeerTransport::WebRtc)),
-            (tcp, webrtc),
+            (
+                pt.allows(PeerTransport::Tcp),
+                pt.allows(PeerTransport::Utp),
+                pt.allows(PeerTransport::WebRtc)
+            ),
+            (tcp, utp, webrtc),
             "allows 是字段投影"
         );
     }

@@ -32,6 +32,12 @@ pub(super) struct PeerDial {
     pub infohash: [u8; 20],
     pub alt: Option<[u8; 20]>,
     pub v2_upgrade: bool,
+    /// 本连接拨号 hash 为 v2 截断 hash（libtorrent protocol_v2 同源）：
+    /// v2-only 任务恒 true；hybrid 对已声明 v2 的对端升级重拨 true；
+    /// v1 初拨 false。v2 归属以此为准——reserved[7] 0x10 在 lt 仅是
+    /// 「hybrid 中 v1 对端的升级声明」（bt_peer_connection.cpp 同源），
+    /// v2-only 拨号对端不会置位。
+    pub v2: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,6 +54,7 @@ pub(super) async fn run_peer_loop<S>(
     peer_id: &[u8; 20],
     handshake_timeout_secs: u64,
     initiator: bool,
+    utp: bool,
     tx: mpsc::Sender<(usize, PeerIn)>,
     dl_flow: Arc<DlFlow>,
 ) where
@@ -81,6 +88,7 @@ pub(super) async fn run_peer_loop<S>(
                 return;
             }
             let peer_claims_v2 = peer::supports_v2(&ok.reserved);
+            let dial_v2 = dial.v2;
             if !initiator && dial.alt.is_none() && peer_claims_v2 {
                 let _ = sock.shutdown().await;
                 let _ = tx
@@ -96,7 +104,7 @@ pub(super) async fn run_peer_loop<S>(
             let client = crate::bt::peer_id::client_display(None, &ok.peer_id);
             let ext_metadata = ok.reserved[5] & 0x10 != 0;
             let fast = ok.reserved[7] & 0x04 != 0;
-            let v2 = ok.v2_matched || peer_claims_v2;
+            let v2 = dial_v2 || ok.v2_matched || peer_claims_v2;
             if tx
                 .send((
                     conn_id,
@@ -107,6 +115,7 @@ pub(super) async fn run_peer_loop<S>(
                         ext_metadata,
                         fast,
                         v2,
+                        utp,
                     },
                 ))
                 .await
@@ -278,7 +287,7 @@ pub(super) struct PeerMsgOutcome {
 #[derive(Clone, Debug)]
 pub(super) struct HashesIn {
     pub(super) root: [u8; 32],
-    pub(super) base: u8,
+    pub(super) base: u32,
     pub(super) index: u32,
     pub(super) hashes: Vec<u8>,
 }
@@ -568,6 +577,9 @@ pub(super) async fn handle_peer_msg(
             if ext_id == 0 {
                 if let Some(eh) = peer::parse_ext_handshake(&payload) {
                     out.ext_handshake = true;
+                    if eh.p.is_some() {
+                        st.listen_port = eh.p;
+                    }
                     for (name, id) in eh.m {
                         if id == 0 {
                             st.ext_map.remove(&name);
@@ -627,6 +639,8 @@ pub(super) async fn handle_peer_msg(
                         }
                         peer::UtMetadata::Data { .. } | peer::UtMetadata::Reject(_) => {}
                     }
+                } else if payload.len() > 500 * 1024 {
+                    out.ban = Some(BanKind::Protocol);
                 } else if let Some(ps) = peer::parse_ut_pex(&payload) {
                     out.pex = Some(ps);
                 } else if let Ok(hp) = crate::bt::holepunch::parse_holepunch(&payload) {
@@ -2495,7 +2509,7 @@ mod tests {
             ..superseed_spec_shell()
         };
         for (base, proof, why) in [
-            (0u8, 0u8, "层条目缺席"),
+            (0u32, 0u32, "层条目缺席"),
             (1, 0, "base 非层粒度"),
             (0, 2, "带 proof 请求"),
         ] {

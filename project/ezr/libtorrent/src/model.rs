@@ -105,6 +105,7 @@ pub fn udp_host_port(url: &str) -> Option<(String, u16)> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PeerTransport {
     Tcp,
+    Utp,
     WebRtc,
 }
 
@@ -114,6 +115,7 @@ impl PeerTransport {
         let lower = s.trim().to_ascii_lowercase();
         match lower.as_str() {
             "tcp" => Some(PeerTransport::Tcp),
+            "utp" | "µtp" => Some(PeerTransport::Utp),
             "webrtc" => Some(PeerTransport::WebRtc),
             _ => None,
         }
@@ -123,6 +125,7 @@ impl PeerTransport {
     pub fn label(self) -> &'static str {
         match self {
             PeerTransport::Tcp => "TCP",
+            PeerTransport::Utp => "uTP",
             PeerTransport::WebRtc => "WebRTC",
         }
     }
@@ -131,6 +134,7 @@ impl PeerTransport {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PeerTransports {
     pub tcp: bool,
+    pub utp: bool,
     pub webrtc: bool,
 }
 
@@ -138,6 +142,7 @@ impl Default for PeerTransports {
     fn default() -> Self {
         Self {
             tcp: true,
+            utp: true,
             webrtc: true,
         }
     }
@@ -148,6 +153,7 @@ impl PeerTransports {
     pub fn allows(self, t: PeerTransport) -> bool {
         match t {
             PeerTransport::Tcp => self.tcp,
+            PeerTransport::Utp => self.utp,
             PeerTransport::WebRtc => self.webrtc,
         }
     }

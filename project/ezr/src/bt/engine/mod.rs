@@ -104,7 +104,7 @@ impl HashFetch {
         self.asked.retain(|_, (cid, _)| *cid != conn_id);
     }
 
-    fn feed(&mut self, root: [u8; 32], base: u8, index: u32, hashes: &[u8]) -> FeedOutcome {
+    fn feed(&mut self, root: [u8; 32], base: u32, index: u32, hashes: &[u8]) -> FeedOutcome {
         if !self.sinks.contains_key(&root) {
             return FeedOutcome::UnknownRoot;
         }
@@ -459,9 +459,9 @@ pub(crate) async fn run(
     let (mut dht_rx, dht_active) = subscribe_discovery_dht(&shared, &spec, &tun);
     let (mut lsd_rx, lsd_active) = subscribe_discovery_lsd(&shared, &spec, &tun);
     let _ = (dht_active, lsd_active);
+    let mut utp_rx = shared.utp_hub().map(|h| h.subscribe());
 
-    let mut pex_pending_add: Vec<(std::net::IpAddr, u16, u8)> = Vec::new();
-    let mut pex_pending_drop: Vec<(std::net::IpAddr, u16)> = Vec::new();
+    let mut pex_old_peers: HashSet<(std::net::IpAddr, u16)> = HashSet::new();
     let mut last_pex_out = std::time::Instant::now();
     let pex_active = tun.use_pex && !spec.meta.private;
 
@@ -573,6 +573,7 @@ pub(crate) async fn run(
                                     last_try: None,
                                     sources: PeerSources::TRACKER,
                                     supports_holepunch: false,
+                                    supports_utp: false,
                                 });
                             entry.sources.merge(PeerSources::TRACKER);
                         }
@@ -780,6 +781,7 @@ pub(crate) async fn run(
                                     last_try: None,
                                     sources: PeerSources::TRACKER,
                                     supports_holepunch: false,
+                                    supports_utp: false,
                                 });
                             entry.sources.merge(PeerSources::TRACKER);
                         }
@@ -814,6 +816,7 @@ pub(crate) async fn run(
                     && inbound_admitted(&conns, sock_key, spec.concurrency.max(1) + 8)
                     && !shared.is_blacklisted(addr.ip())
                 {
+                    let _ = stream.set_nodelay(true);
                     spawn_incoming_peer(
                         next_conn,
                         stream,
@@ -829,6 +832,41 @@ pub(crate) async fn run(
                     next_conn += 1;
                 } else {
                     drop(stream);
+                }
+            }
+            accepted = async {
+                match utp_rx.as_mut() {
+                    Some(rx) => rx.recv().await.ok(),
+                    None => std::future::pending().await,
+                }
+            } => {
+                if let Some(claimed) = accepted {
+                    let Some(stream) = claimed.claim() else {
+                        continue;
+                    };
+                    let peer = stream.peer_addr();
+                    let sock_key = (peer.ip(), peer.port());
+                    if spec.tunables.transports.allows(PeerTransport::Utp)
+                        && inbound_admitted(&conns, sock_key, spec.concurrency.max(1) + 8)
+                        && !shared.is_blacklisted(peer.ip())
+                    {
+                        spawn_incoming_peer(
+                            next_conn,
+                            stream,
+                            peer,
+                            &spec,
+                            &peer_id,
+                            peer_tx.clone(),
+                            dl_flow.clone(),
+                        );
+                        let mut inc = new_conn_stat_with(
+                            format!("{}:{}", sock_key.0, sock_key.1),
+                            PeerTransport::Utp,
+                        );
+                        inc.inbound = true;
+                        conns.insert(next_conn, inc);
+                        next_conn += 1;
+                    }
                 }
             }
             Some(ready) = rtc_rx.recv() => {
@@ -860,6 +898,7 @@ pub(crate) async fn run(
                     infohash: ih,
                     alt: if ready.initiator { None } else { alt },
                     v2_upgrade: false,
+                    v2: false,
                 };
                 let pid: [u8; 20] = peer_id;
                 let initiator = ready.initiator;
@@ -873,6 +912,7 @@ pub(crate) async fn run(
                         &pid,
                         hs_timeout,
                         initiator,
+                        false,
                         ptx,
                         flow,
                     )
@@ -889,6 +929,7 @@ pub(crate) async fn run(
                         ext_metadata,
                         fast,
                         v2,
+                        utp,
                     } => {
                         // 同一 peer_id（同一客户端实例）只保留一条连接：
                         // 出连 + 入连双通道并存会导致并发 panel 同 IP 两行、
@@ -911,6 +952,9 @@ pub(crate) async fn run(
                             st.peer_out = out;
                             st.fast = fast;
                             st.v2 = v2;
+                            if utp {
+                                st.protocol = PeerTransport::Utp;
+                            }
                             if let Ok(path) = std::env::var("EZR_QAPROBE") {
                                 if let Ok(mut lf) = std::fs::OpenOptions::new()
                                     .create(true)
@@ -1048,11 +1092,6 @@ pub(crate) async fn run(
                             hf.drop_conn_state(conn_id);
                         }
                         if let Some(st) = conns.remove(&conn_id) {
-                            if pex_active && st.peer_id.is_some() && st.protocol == PeerTransport::Tcp {
-                                if let Some((ip, port)) = addr_sock(&st.addr) {
-                                    pex_pending_drop.push((ip, port));
-                                }
-                            }
                             for &p in st.has.iter().filter(|&p| pmap.covers(*p)).collect::<Vec<_>>() {
                                 order_cache.peer_lost(p);
                             }
@@ -1247,18 +1286,16 @@ pub(crate) async fn run(
                                     .filter(|(cid, o)| {
                                         **cid != conn_id
                                             && o.peer_id.is_some()
-                                            && o.protocol == PeerTransport::Tcp
+                                            && pex_eligible_port(o).is_some()
                                     })
                                     .filter_map(|(_, o)| {
-                                        addr_sock(&o.addr).map(|(ip, port)| {
-                                            let is_seed = pmap
-                                                .covered_pieces()
-                                                .iter()
-                                                .all(|&p| o.has.contains(&p));
-                                            let flags = (if is_seed { 0x02u8 } else { 0 })
-                                                | if !o.inbound { 0x10u8 } else { 0 }
-                                                | if o.v2 { 0x80u8 } else { 0 };
-                                            (ip, port, flags)
+                                        pex_eligible_port(o).map(|port| {
+                                            let ip = addr_sock(&o.addr)
+                                                .map(|(ip, _)| ip)
+                                                .unwrap_or(std::net::IpAddr::V4(
+                                                    std::net::Ipv4Addr::UNSPECIFIED,
+                                                ));
+                                            (ip, port, pex_flags_of(o, &pmap))
                                         })
                                     })
                                     .collect();
@@ -1293,6 +1330,43 @@ pub(crate) async fn run(
                         }
                         if let Some(ps) = outcome.pex {
                             if tun.use_pex && !spec.meta.private {
+                                let pex_flood = conns.get_mut(&conn_id).is_some_and(|st| {
+                                    st.pex_recv_hist.push_back(std::time::Instant::now());
+                                    while st.pex_recv_hist.len() > 10 {
+                                        st.pex_recv_hist.pop_front();
+                                    }
+                                    let flood = st.pex_recv_hist.len() == 10
+                                        && st
+                                            .pex_recv_hist
+                                            .front()
+                                            .is_some_and(|t| t.elapsed() < Duration::from_secs(60));
+                                    if flood {
+                                        st.pex_recv_hist.clear();
+                                    } else {
+                                        for p in ps
+                                            .added_peers()
+                                            .iter()
+                                            .chain(ps.added6_peers().iter())
+                                        {
+                                            st.pex_introduced.insert((p.ip, p.port));
+                                        }
+                                    }
+                                    flood
+                                });
+                                if pex_flood {
+                                    ban_and_drop(
+                                        &mut conns,
+                                        &mut candidates,
+                                        &mut order_cache,
+                                        &pmap,
+                                        conn_id,
+                                        &shared,
+                                        &evt_tx,
+                                        BanKind::Protocol,
+                                    )
+                                    .await;
+                                    continue;
+                                }
                                 let mut added_any = false;
                                 let hp_flagged: HashSet<(std::net::IpAddr, u16)> = ps
                                     .added_f
@@ -1310,40 +1384,36 @@ pub(crate) async fn run(
                                             }),
                                     )
                                     .collect();
-                                if let Some(st) = conns.get_mut(&conn_id) {
-                                    for p in ps
-                                        .added_peers()
-                                        .into_iter()
-                                        .chain(ps.added6_peers())
-                                    {
-                                        st.pex_introduced.insert((p.ip, p.port));
-                                    }
-                                }
-                                let v2_flagged: HashSet<(std::net::IpAddr, u16)> = ps
+                                let utp_flagged: HashSet<(std::net::IpAddr, u16)> = ps
                                     .added_f
                                     .iter()
                                     .enumerate()
-                                    .filter(|(_, f)| **f & 0x80 != 0)
+                                    .filter(|(_, f)| **f & 0x04 != 0)
                                     .filter_map(|(i, _)| ps.added_peers().get(i).map(|p| (p.ip, p.port)))
                                     .chain(
                                         ps.added6_f
                                             .iter()
                                             .enumerate()
-                                            .filter(|(_, f)| **f & 0x80 != 0)
+                                            .filter(|(_, f)| **f & 0x04 != 0)
                                             .filter_map(|(i, _)| {
                                                 ps.added6_peers().get(i).map(|p| (p.ip, p.port))
                                             }),
                                     )
                                     .collect();
-                                for key in &v2_flagged {
-                                    shared.note_peer_v2(key.0, key.1);
-                                }
+                                let sender_local = conns
+                                    .get(&conn_id)
+                                    .and_then(|st| addr_sock(&st.addr))
+                                    .map(|(ip, _)| crate::bt::holepunch::is_local(ip))
+                                    .unwrap_or(false);
                                 for p in ps
                                     .added_peers()
                                     .into_iter()
                                     .chain(ps.added6_peers())
                                 {
                                     if shared.is_blacklisted(p.ip) {
+                                        continue;
+                                    }
+                                    if crate::bt::holepunch::is_local(p.ip) && !sender_local {
                                         continue;
                                     }
                                     let key = (p.ip, p.port);
@@ -1371,10 +1441,14 @@ pub(crate) async fn run(
                                             last_try: None,
                                             sources: PeerSources::PEX,
                                             supports_holepunch: hp_flagged.contains(&key),
+                                            supports_utp: utp_flagged.contains(&key),
                                         });
                                     entry.sources.merge(PeerSources::PEX);
                                     if hp_flagged.contains(&key) {
                                         entry.supports_holepunch = true;
+                                    }
+                                    if utp_flagged.contains(&key) {
+                                        entry.supports_utp = true;
                                     }
                                     added_any = true;
                                 }
@@ -1593,22 +1667,57 @@ pub(crate) async fn run(
                     .await;
                     let _ = evt_tx.send(Evt::BtDone { id, total: pmap.selected_total() }).await;
                 }
-                if pex_active
-                    && (!pex_pending_add.is_empty() || !pex_pending_drop.is_empty())
-                    && last_pex_out.elapsed() >= Duration::from_secs(60)
-                {
+                if pex_active && last_pex_out.elapsed() >= Duration::from_secs(60) {
                     last_pex_out = std::time::Instant::now();
+                    let eligible: Vec<(std::net::IpAddr, u16, u8)> = conns
+                        .values()
+                        .filter(|o| o.peer_id.is_some())
+                        .filter_map(|o| {
+                            pex_eligible_port(o).map(|port| {
+                                let ip = addr_sock(&o.addr)
+                                    .map(|(ip, _)| ip)
+                                    .unwrap_or(std::net::IpAddr::V4(
+                                        std::net::Ipv4Addr::UNSPECIFIED,
+                                    ));
+                                (ip, port, pex_flags_of(o, &pmap))
+                            })
+                        })
+                        .take(100)
+                        .collect();
+                    let current: HashSet<(std::net::IpAddr, u16)> =
+                        eligible.iter().map(|(ip, port, _)| (*ip, *port)).collect();
                     let mut ps = peer::PexState::default();
-                    for (ip, port, flags) in pex_pending_add.drain(..).take(50) {
-                        ps.added.extend(peer::compact_peer_bytes(ip, port));
-                        ps.added_f.push(flags);
+                    let mut added_n = 0usize;
+                    for (ip, port, flags) in &eligible {
+                        if pex_old_peers.contains(&(*ip, *port)) {
+                            continue;
+                        }
+                        added_n += 1;
+                        match ip {
+                            std::net::IpAddr::V4(_) => {
+                                ps.added.extend(peer::compact_peer_bytes(*ip, *port));
+                                ps.added_f.push(*flags);
+                            }
+                            std::net::IpAddr::V6(_) => {
+                                ps.added6.extend(peer::compact_peer_bytes(*ip, *port));
+                                ps.added6_f.push(*flags);
+                            }
+                        }
                     }
-                    for (ip, port) in pex_pending_drop.drain(..).take(50) {
-                        ps.dropped.extend(peer::compact_peer_bytes(ip, port));
+                    for (ip, port) in pex_old_peers.difference(&current) {
+                        match ip {
+                            std::net::IpAddr::V4(_) => {
+                                ps.dropped.extend(peer::compact_peer_bytes(*ip, *port));
+                            }
+                            std::net::IpAddr::V6(_) => {
+                                ps.dropped6.extend(peer::compact_peer_bytes(*ip, *port));
+                            }
+                        }
                     }
-                    if !ps.added.is_empty() || !ps.dropped.is_empty() {
+                    pex_old_peers = current;
+                    if added_n > 0 || !ps.dropped.is_empty() || !ps.dropped6.is_empty() {
                         for st in conns.values_mut() {
-                            if st.protocol == PeerTransport::Tcp && st.peer_id.is_some() {
+                            if st.peer_id.is_some() && st.ext_map.contains_key("ut_pex") {
                                 if let Some(&pex_id) = st.ext_map.get("ut_pex") {
                                     let _ = st
                                         .peer_out
@@ -1657,6 +1766,7 @@ pub(crate) async fn run(
                                 last_try: None,
                                 sources: PeerSources::DHT,
                                 supports_holepunch: false,
+                                supports_utp: false,
                             });
                         entry.sources.merge(PeerSources::DHT);
                     }
@@ -1677,6 +1787,7 @@ pub(crate) async fn run(
                                 last_try: None,
                                 sources: PeerSources::LSD,
                                 supports_holepunch: false,
+                                supports_utp: false,
                             });
                         entry.sources.merge(PeerSources::LSD);
                         // 十轮 BugB（qBt 外拨对齐）：LSD 发现的候选做种态同样立即补拨。
@@ -1855,6 +1966,7 @@ async fn holepunch_relay(
                         last_try: None,
                         sources: PeerSources::PEX,
                         supports_holepunch: false,
+                        supports_utp: false,
                     })
                     .sources
                     .merge(PeerSources::PEX);
@@ -1965,6 +2077,35 @@ fn addr_sock(addr: &str) -> Option<(IpAddr, u16)> {
     Some((host.parse().ok()?, port.parse().ok()?))
 }
 
+/// PEX 转发端口口径（libtorrent ut_pex.cpp tick 同源）：出连用已验证的
+/// 拨号端口；入连用对端扩展握手 p 声明的监听端口，未声明（received_listen_port
+/// == false）者不转发（send_peer 资格闸门）。
+fn pex_eligible_port(o: &ConnStat) -> Option<u16> {
+    addr_sock(&o.addr).and_then(
+        |(_, port)| {
+            if o.inbound {
+                o.listen_port
+            } else {
+                Some(port)
+            }
+        },
+    )
+}
+
+/// PEX added.f 旗标（libtorrent ut_pex.cpp tick 构建时计算同源）：
+/// 0x02 seed | 0x04 uTP | 0x08 holepunch；0x01 encryption（无加密面）与
+/// 0x10/0x80（非 lt 线上语义）不再置位——0x80 为 lt 内部旗标，接收端强制屏蔽。
+fn pex_flags_of(o: &ConnStat, pmap: &crate::bt::pieces::PieceMap) -> u8 {
+    let is_seed = pmap.covered_pieces().iter().all(|&p| o.has.contains(&p));
+    (if is_seed { 0x02u8 } else { 0 })
+        | (if o.protocol == PeerTransport::Utp {
+            0x04
+        } else {
+            0
+        })
+        | (u8::from(o.ext_map.contains_key("ut_holepunch")) * 0x08)
+}
+
 async fn report_fail(evt_tx: &mpsc::Sender<Evt>, id: u32, e: BtError) {
     let _ = evt_tx
         .send(Evt::BtFailed {
@@ -2064,6 +2205,7 @@ mod tests {
             last_try: None,
             sources: PeerSources::PEX,
             supports_holepunch: true,
+            supports_utp: false,
         };
         cand.supports_holepunch = true;
         candidates.insert(target_key, cand);
@@ -2129,6 +2271,7 @@ mod tests {
                 last_try: None,
                 sources: PeerSources::TRACKER,
                 supports_holepunch: false,
+                supports_utp: false,
             },
         );
         let sent = holepunch_initiate(target, &mut conns, &candidates).await;
@@ -2145,6 +2288,7 @@ mod tests {
                 last_try: None,
                 sources: PeerSources::PEX,
                 supports_holepunch: true,
+                supports_utp: false,
             },
         );
         let sent2 = holepunch_initiate(target, &mut conns, &candidates).await;
@@ -2418,6 +2562,400 @@ mod tests {
             .await
             .expect("e2e 未在时限内完成")
             .expect("peer A 任务 panic");
+        engine_handle.abort();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// uTP seeder fixture：UtpHub accept → BT 握手/位图/Unchoke → Request→Piece
+    /// 全服务（与 fake_seeder 同语义，传输层换 uTP/BEP-29）。
+    pub(crate) async fn fake_utp_seeder(
+        data: Vec<u8>,
+        piece_len: usize,
+        infohash: [u8; 20],
+    ) -> u16 {
+        let sock = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let port = sock.local_addr().unwrap().port();
+        let hub = libtorrent::utp_hub::UtpHub::start(sock, None);
+        let mut acceptor = hub.subscribe();
+        tokio::spawn(async move {
+            let claimed = acceptor.recv().await.expect("uTP 入连");
+            let mut sock = claimed.claim().expect("认领 uTP 流");
+            let mut hs = [0u8; 68];
+            sock.read_exact(&mut hs).await.expect("读 BT 握手");
+            assert_eq!(&hs[1..20], b"BitTorrent protocol");
+            assert_eq!(&hs[28..48], &infohash);
+            let mut resp = Vec::new();
+            resp.push(19);
+            resp.extend_from_slice(b"BitTorrent protocol");
+            resp.extend_from_slice(&[0u8; 8]);
+            resp.extend_from_slice(&infohash);
+            resp.extend_from_slice(b"-QX7777-utpseeder000");
+            sock.write_all(&resp).await.expect("握手回写");
+            let n = data.len().div_ceil(piece_len);
+            let mut bf = vec![0u8; n.div_ceil(8)];
+            for i in 0..n {
+                bf[i / 8] |= 0x80 >> (i % 8);
+            }
+            let mut frame = Vec::new();
+            frame.extend_from_slice(&((1 + bf.len()) as u32).to_be_bytes());
+            frame.push(5);
+            frame.extend_from_slice(&bf);
+            sock.write_all(&frame).await.expect("位图写出");
+            sock.write_all(&[0, 0, 0, 1, 1])
+                .await
+                .expect("unchoke 写出");
+            loop {
+                match peer::read_msg(&mut sock).await {
+                    Ok(peer::PeerMsg::Request {
+                        index,
+                        begin,
+                        length,
+                    }) => {
+                        let off = index as usize * piece_len + begin as usize;
+                        let end = (off + length as usize).min(data.len());
+                        let blk = data[off..end].to_vec();
+                        let mut f = Vec::new();
+                        f.extend_from_slice(&((9 + blk.len()) as u32).to_be_bytes());
+                        f.push(7);
+                        f.extend_from_slice(&index.to_be_bytes());
+                        f.extend_from_slice(&begin.to_be_bytes());
+                        f.extend_from_slice(&blk);
+                        if sock.write_all(&f).await.is_err() {
+                            return;
+                        }
+                    }
+                    Ok(peer::PeerMsg::Interested) => {}
+                    Ok(peer::PeerMsg::KeepAlive) => {}
+                    Ok(_) => {}
+                    Err(_) => return,
+                }
+            }
+        });
+        port
+    }
+
+    /// uTP 出连全链 e2e（操作者钦定 phase-04 口径「先试 uTP 失败回退 TCP」）：
+    /// peer A 经 BEP-10 声明 ut_pex 并 PEX 引入 uTP seeder（added.f 0x04）→
+    /// 引擎候选取 supports_utp → 出连 uTP 握手 → 全量下载完成，产物逐字节一致，
+    /// 并发面板协议列 uTP。
+    #[tokio::test(flavor = "multi_thread")]
+    pub(crate) async fn engine_utp_pex_dial_download_e2e() {
+        let piece_len = 16 * 1024;
+        let data: Vec<u8> = (0..64 * 1024usize).map(|i| (i % 251) as u8).collect();
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-utpe2e");
+        let save_dir = dir.to_string_lossy().into_owned();
+        let meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
+        let ih = meta.infohash;
+
+        let seeder_port = fake_utp_seeder(data.clone(), piece_len, ih).await;
+        let (port_tx, mut port_rx) = tokio::sync::mpsc::unbounded_channel();
+        let tracker_port = fake_udp_tracker_report_engine_port(1, port_tx).await;
+
+        let ih_clone = ih;
+        let a_task = tokio::spawn(async move {
+            let engine_port = tokio::time::timeout(Duration::from_secs(8), port_rx.recv())
+                .await
+                .expect("引擎端口应在 8s 内上报")
+                .expect("通道不应关闭");
+            let mut sock = TcpStream::connect(("127.0.0.1", engine_port))
+                .await
+                .expect("拨入引擎监听");
+            let mut out = Vec::new();
+            out.push(19u8);
+            out.extend_from_slice(b"BitTorrent protocol");
+            out.extend_from_slice(&[0, 0, 0, 0, 0, 0x10, 0, 0]);
+            out.extend_from_slice(&ih_clone);
+            out.extend_from_slice(b"-QX7777-utpintro0000");
+            sock.write_all(&out).await.expect("握手写出");
+            let mut echo = [0u8; 68];
+            sock.read_exact(&mut echo).await.expect("引擎握手回读");
+            let m: std::collections::BTreeMap<&str, u8> = [("ut_pex", 2u8)].into_iter().collect();
+            let eh = peer::ext_handshake_payload(&m, 51413, 250, None, false);
+            let mut frame = Vec::new();
+            frame.extend_from_slice(&((2 + eh.len()) as u32).to_be_bytes());
+            frame.push(20u8);
+            frame.push(0u8);
+            frame.extend_from_slice(&eh);
+            sock.write_all(&frame).await.expect("ext 握手写出");
+            let target =
+                std::net::SocketAddr::from((std::net::IpAddr::from([127, 0, 0, 1]), seeder_port));
+            let mut ps = peer::PexState::default();
+            ps.added
+                .extend(peer::compact_peer_bytes(target.ip(), target.port()));
+            ps.added_f.push(0x04u8);
+            let payload = peer::encode_ut_pex(&ps);
+            let mut frame2 = Vec::new();
+            frame2.extend_from_slice(&((2 + payload.len()) as u32).to_be_bytes());
+            frame2.push(20u8);
+            frame2.push(2u8);
+            frame2.extend_from_slice(&payload);
+            sock.write_all(&frame2).await.expect("PEX uTP 引入写出");
+            let deadline = std::time::Instant::now() + Duration::from_secs(30);
+            loop {
+                let remain = deadline.saturating_duration_since(std::time::Instant::now());
+                assert!(remain > Duration::ZERO, "等待引擎位图超时");
+                let m = tokio::time::timeout(remain, peer::read_msg(&mut sock))
+                    .await
+                    .expect("消息读取超时")
+                    .expect("消息解码失败");
+                if let peer::PeerMsg::Bitfield(_) = m {
+                    return;
+                }
+            }
+        });
+
+        let files = vec![BtFile {
+            path: "utpe2e.bin".into(),
+            size: data.len() as u64,
+            selected: true,
+        }];
+        let mut spec = gap_spec(meta, files, &save_dir);
+        spec.id = 91;
+        spec.name = "utpe2e.bin".into();
+        spec.trackers = vec![format!("udp://127.0.0.1:{tracker_port}/announce")];
+        spec.tunables.transports.utp = true;
+        let (evt_tx, mut evt_rx) = mpsc::channel(256);
+        let (_cmd_tx, cmd_rx) = mpsc::channel::<BtTaskCmd>(8);
+        let shared = crate::engine::shared_for_tests();
+        let engine_handle = tokio::spawn(run(spec, shared, cmd_rx, evt_tx));
+
+        let mut done_seen = false;
+        let mut utp_row = false;
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        loop {
+            let remain = deadline.saturating_duration_since(std::time::Instant::now());
+            let Some(evt) = tokio::time::timeout(remain, evt_rx.recv())
+                .await
+                .ok()
+                .flatten()
+            else {
+                panic!("超时：done={done_seen} utp_row={utp_row}");
+            };
+            match evt {
+                Evt::BtDone { id, total } => {
+                    assert_eq!(id, 91);
+                    assert_eq!(total, data.len() as u64);
+                    done_seen = true;
+                }
+                Evt::BtConns { conns, .. } => {
+                    if conns.iter().any(|c| c.protocol == "uTP") {
+                        utp_row = true;
+                    }
+                }
+                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                _ => {}
+            }
+            if done_seen && utp_row {
+                break;
+            }
+        }
+        tokio::time::timeout(Duration::from_secs(15), a_task)
+            .await
+            .expect("peer A 任务未在时限内完成")
+            .expect("peer A panic");
+        let out = std::fs::read(format!("{save_dir}/utpe2e.bin")).unwrap();
+        assert_eq!(out, data, "uTP 下载产物与 seeder 数据逐字节一致");
+        engine_handle.abort();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// uTP 入站 e2e：外部 uTP 拨入引擎共享 UDP 口 → 引擎认领 → BT 握手双向
+    /// 完成，并发面板出现入站 uTP 行。
+    #[tokio::test(flavor = "multi_thread")]
+    pub(crate) async fn engine_utp_inbound_handshake_e2e() {
+        let piece_len = 16 * 1024;
+        let data: Vec<u8> = (0..32 * 1024usize).map(|i| (i % 199) as u8).collect();
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-utpin");
+        let save_dir = dir.to_string_lossy().into_owned();
+        let meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
+        let ih = meta.infohash;
+
+        let files = vec![BtFile {
+            path: "utpin.bin".into(),
+            size: data.len() as u64,
+            selected: true,
+        }];
+        let mut spec = gap_spec(meta, files, &save_dir);
+        spec.id = 92;
+        spec.tunables.transports.utp = true;
+        let shared = crate::engine::shared_for_tests();
+        let udp_port = shared.bt_udp_port();
+        let (evt_tx, mut evt_rx) = mpsc::channel(256);
+        let (_cmd_tx, cmd_rx) = mpsc::channel::<BtTaskCmd>(8);
+        let engine_handle = tokio::spawn(run(spec, shared, cmd_rx, evt_tx));
+
+        let leecher = tokio::spawn(async move {
+            let sock = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+            let hub = libtorrent::utp_hub::UtpHub::start(sock, None);
+            let dst =
+                std::net::SocketAddr::from((std::net::IpAddr::from([127, 0, 0, 1]), udp_port));
+            let mut stream = hub.connect(dst).await.expect("uTP 拨入引擎");
+            let mut out = Vec::new();
+            out.push(19u8);
+            out.extend_from_slice(b"BitTorrent protocol");
+            out.extend_from_slice(&[0, 0, 0, 0, 0, 0x10, 0, 0]);
+            out.extend_from_slice(&ih);
+            out.extend_from_slice(b"-QX7777-utpleecher00");
+            stream.write_all(&out).await.expect("握手写出");
+            let mut echo = [0u8; 68];
+            tokio::time::timeout(Duration::from_secs(10), stream.read_exact(&mut echo))
+                .await
+                .expect("引擎握手回读超时")
+                .expect("引擎握手读取失败");
+            assert_eq!(&echo[1..20], b"BitTorrent protocol");
+            assert_eq!(&echo[28..48], &ih);
+        });
+
+        let mut utp_inbound_row = false;
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        loop {
+            let remain = deadline.saturating_duration_since(std::time::Instant::now());
+            let Some(evt) = tokio::time::timeout(remain, evt_rx.recv())
+                .await
+                .ok()
+                .flatten()
+            else {
+                panic!("超时：utp_inbound_row={utp_inbound_row}");
+            };
+            if let Evt::BtConns { conns, .. } = evt {
+                if conns
+                    .iter()
+                    .any(|c| c.protocol == "uTP" && c.flags.contains('I'))
+                {
+                    utp_inbound_row = true;
+                }
+                if utp_inbound_row {
+                    break;
+                }
+            }
+        }
+        tokio::time::timeout(Duration::from_secs(10), leecher)
+            .await
+            .expect("leecher 任务未在时限内完成")
+            .expect("leecher panic");
+        engine_handle.abort();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    /// 真实 rasterbar（libtorrent 2.1.3，qBt 引擎本体）v2-only 互操作 live 测试：
+    /// python harness 建种 → SeedPeers 直喂候选 → 引擎 v2 截断 hash 拨号 →
+    /// BEP-9 元数据免交换（info_bytes 直供）→ BEP-52 hash fetch（真实对端
+    /// 服务 Hashes）→ 下载 → merkle 校验 → 产物逐字节一致。
+    /// 运行：cargo test --bin ezr engine_rasterbar_live -- --ignored --nocapture
+    /// （依赖 pip libtorrent ≥2.0；全套件默认跳过）
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "live 网络互操作：需 pip libtorrent（沙箱 rasterbar 2.1.3）"]
+    pub(crate) async fn engine_rasterbar_live_v2only_interop() {
+        let data: Vec<u8> = (0..64 * 1024usize).map(|i| (i % 251) as u8).collect();
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-lt-live");
+        let save_dir = dir.to_string_lossy().into_owned();
+        std::fs::write(format!("{save_dir}/probe.bin"), &data).unwrap();
+        let ready_path = format!("{save_dir}/ready.json");
+
+        let reserve = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = reserve.local_addr().unwrap().port();
+        drop(reserve);
+
+        let script = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../harness/rasterbar_seeder.py"
+        );
+        let mut py = std::process::Command::new("python3")
+            .args([
+                script,
+                &ready_path,
+                &format!("{save_dir}/probe.bin"),
+                "v2only",
+                &port.to_string(),
+            ])
+            .spawn()
+            .expect("python rasterbar seeder 启动失败（需 pip libtorrent）");
+
+        let mut ready_raw = None;
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        while std::time::Instant::now() < deadline {
+            if let Ok(bytes) = std::fs::read(&ready_path) {
+                ready_raw = Some(bytes);
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let ready_raw = ready_raw.expect("rasterbar seeder 未在 20s 内就绪");
+        let ready: serde_json::Value = serde_json::from_slice(&ready_raw).unwrap();
+        let seeder_port = ready["port"].as_u64().unwrap() as u16;
+        let info_bytes = {
+            use base64::Engine as _;
+            let b64 = ready["info_b64"].as_str().unwrap();
+            base64::engine::general_purpose::STANDARD
+                .decode(b64)
+                .unwrap()
+        };
+        let meta = TorrentMeta::from_info_bytes(&info_bytes)
+            .expect("rasterbar 生成的 v2-only info dict 应可解析");
+        assert!(
+            meta.infohash_v2.is_some(),
+            "v2-only 建种必须给出 v2 infohash"
+        );
+        let expected_v2: [u8; 20] = {
+            let hex = ready["v2_hex"].as_str().unwrap();
+            let mut t = [0u8; 20];
+            for (i, b) in t.iter_mut().enumerate() {
+                *b = u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).unwrap();
+            }
+            t
+        };
+        assert_eq!(
+            meta.infohash, expected_v2,
+            "ezr 的 v2 截断 hash = rasterbar sha256 前 20B"
+        );
+
+        let files = vec![BtFile {
+            path: "probe.bin".into(),
+            size: data.len() as u64,
+            selected: true,
+        }];
+        let mut spec = gap_spec(meta, files, &save_dir);
+        spec.id = 97;
+        spec.name = "probe.bin".into();
+        spec.trackers = vec!["udp://127.0.0.1:1/announce".into()];
+        let (evt_tx, mut evt_rx) = mpsc::channel(256);
+        let (cmd_tx, cmd_rx) = mpsc::channel::<BtTaskCmd>(8);
+        let shared = crate::engine::shared_for_tests();
+        let engine_handle = tokio::spawn(run(spec, shared, cmd_rx, evt_tx));
+        cmd_tx
+            .send(BtTaskCmd::SeedPeers(vec![PeerAddr {
+                ip: IpAddr::from([127, 0, 0, 1]),
+                port: seeder_port,
+            }]))
+            .await
+            .expect("SeedPeers 下发");
+
+        let mut done_seen = false;
+        let deadline = std::time::Instant::now() + Duration::from_secs(60);
+        loop {
+            let remain = deadline.saturating_duration_since(std::time::Instant::now());
+            let Some(evt) = tokio::time::timeout(remain, evt_rx.recv())
+                .await
+                .ok()
+                .flatten()
+            else {
+                break;
+            };
+            match evt {
+                Evt::BtDone { id, total } => {
+                    assert_eq!(id, 97);
+                    assert_eq!(total, data.len() as u64);
+                    done_seen = true;
+                    break;
+                }
+                Evt::BtFailed { reason, .. } => panic!("live 互操作意外失败：{reason}"),
+                _ => {}
+            }
+        }
+        assert!(done_seen, "60s 内未完成真实 rasterbar v2-only 下载");
+        let out = std::fs::read(format!("{save_dir}/probe.bin")).unwrap();
+        assert_eq!(out, data, "真实 rasterbar 对端产物逐字节一致");
+        let _ = py.kill();
+        let _ = py.wait();
         engine_handle.abort();
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -7064,6 +7602,7 @@ mod tests {
             rtc_tx: mpsc::channel(4).0,
             transports: PeerTransports {
                 tcp: true,
+                utp: false,
                 webrtc: false,
             },
             rtc_retry_base_secs: 5,
@@ -7900,12 +8439,21 @@ mod seeding_tests {
     }
 
     fn ext_handshake_frame(m: &[(&str, u8)]) -> Vec<u8> {
+        ext_handshake_frame_with_port(m, None)
+    }
+
+    /// 带 p（listen port）字段的扩展握手帧：入连 PEX 转发资格
+    /// （libtorrent ut_pex.cpp send_peer received_listen_port 同源）。
+    fn ext_handshake_frame_with_port(m: &[(&str, u8)], listen_port: Option<u16>) -> Vec<u8> {
         let mut inner = BTreeMap::new();
         for (k, id) in m {
             inner.insert(k.as_bytes().to_vec(), BValue::Int(i64::from(*id)));
         }
         let mut outer = BTreeMap::new();
         outer.insert(b"m".to_vec(), BValue::Dict(inner));
+        if let Some(p) = listen_port {
+            outer.insert(b"p".to_vec(), BValue::Int(i64::from(p)));
+        }
         let payload = encode(&BValue::Dict(outer));
         let mut out = (payload.len() as u32 + 2).to_be_bytes().to_vec();
         out.push(20);
@@ -8058,7 +8606,11 @@ mod seeding_tests {
         bt_handshake_with_engine(&mut sock_b, &meta.infohash, "-QX7777-leecherpeerB")
             .await
             .unwrap();
-        let b_port = sock_b.local_addr().unwrap().port();
+        // B 声明监听口（received_listen_port）：入连无 p 声明不具 PEX 转发资格
+        // （libtorrent ut_pex.cpp send_peer 同源，RC_2_1 轮五对齐）。
+        let b_listen = 51413u16;
+        let eh_b = ext_handshake_frame_with_port(&[("ut_metadata", 1)], Some(b_listen));
+        sock_b.write_all(&eh_b).await.unwrap();
         tokio::time::sleep(Duration::from_millis(400)).await;
 
         let eh = ext_handshake_frame(&[("ut_metadata", 1), ("ut_pex", 9)]);
@@ -8087,9 +8639,9 @@ mod seeding_tests {
         assert!(
             added.contains(&PeerAddr {
                 ip: IpAddr::from([127, 0, 0, 1]),
-                port: b_port,
+                port: b_listen,
             }),
-            "首条全量 PEX 应含另一活跃连接 B（{b_port}），实际 {added:?}"
+            "首条全量 PEX 应含已声明监听口的连接 B（{b_listen}），实际 {added:?}"
         );
         drop(sock_a);
         drop(sock_b);

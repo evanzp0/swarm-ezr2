@@ -35,6 +35,8 @@ pub mod superseed;
 pub mod tracker;
 pub mod tunables;
 pub mod upnp;
+pub mod utp;
+pub mod utp_hub;
 pub mod webrtc;
 
 pub use error::BtError;

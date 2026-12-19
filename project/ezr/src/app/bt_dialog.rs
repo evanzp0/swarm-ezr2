@@ -252,12 +252,17 @@ impl App {
                         .peer_connection_protocol
                         .iter()
                         .any(|s| PeerTransport::parse(s) == Some(PeerTransport::Tcp));
+                    let utp = self
+                        .cfg
+                        .peer_connection_protocol
+                        .iter()
+                        .any(|s| PeerTransport::parse(s) == Some(PeerTransport::Utp));
                     let webrtc = self
                         .cfg
                         .peer_connection_protocol
                         .iter()
                         .any(|s| PeerTransport::parse(s) == Some(PeerTransport::WebRtc));
-                    crate::model::bt::PeerTransports { tcp, webrtc }
+                    crate::model::bt::PeerTransports { tcp, utp, webrtc }
                 },
             },
             sequential: bt.is_some_and(|b| b.sequential),

@@ -60,6 +60,7 @@ pub(super) enum PeerIn {
         ext_metadata: bool,
         fast: bool,
         v2: bool,
+        utp: bool,
     },
     Msg(peer::PeerMsg),
     Closed {
@@ -80,6 +81,12 @@ pub(super) struct ConnStat {
     pub(super) protocol: PeerTransport,
     pub(super) client: String,
     pub(super) peer_id: Option<[u8; 20]>,
+    /// 对端扩展握手 p 字段声明的监听端口（入连 PEX 转发资格与端口口径，
+    /// libtorrent ut_pex.cpp send_peer / tick pi->port 同源）。
+    pub(super) listen_port: Option<u16>,
+    /// 收到的 ut_pex 消息时刻环形窗（容量 10）：60s 窗内第 11 条即判洪泛
+    /// （libtorrent ut_pex_peer_plugin m_last_pex 环 + too_frequent_pex 同源）。
+    pub(super) pex_recv_hist: std::collections::VecDeque<std::time::Instant>,
     pub(super) has: HashSet<u32>,
     pub(super) inflight: HashMap<(u32, u32), (u32, std::time::Instant)>,
     pub(super) peer_choking: bool,
@@ -129,6 +136,10 @@ pub(super) struct PeerCandidate {
     /// PEX 旗标 bit3（0x08，libtorrent peer_list.cpp 同源）：该对端声明支持
     /// ut_holepunch——出连失败触发 rendezvous 的前置闸门。
     pub(super) supports_holepunch: bool,
+    /// PEX 旗标 bit2（0x04，pex_flags.hpp pex_utp 同源）：该对端声明支持 uTP
+    /// ——出连「先试 uTP（UDP），失败回退 TCP」（操作者钦定 phase-04 口径）
+    /// 与 holepunch Connect 直连传输选择的前置。
+    pub(super) supports_utp: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -298,6 +309,8 @@ pub(super) fn new_conn_stat_with(addr: String, protocol: PeerTransport) -> ConnS
         protocol,
         client: String::new(),
         peer_id: None,
+        listen_port: None,
+        pex_recv_hist: std::collections::VecDeque::new(),
         has: HashSet::new(),
         inflight: HashMap::new(),
         peer_choking: true,

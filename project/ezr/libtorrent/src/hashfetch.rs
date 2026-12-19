@@ -13,9 +13,11 @@ pub enum FeedError {
 }
 
 #[must_use]
-pub fn piece_granule(piece_len: u32) -> u8 {
+/// 块层之上的层数偏移（libtorrent hash_request base 同语义：
+/// level_size = num_leafs >> base；0 = 块/叶层本身）。
+pub fn piece_granule(piece_len: u32) -> u32 {
     let blocks = (piece_len / V2_BLOCK_LEN).max(1);
-    blocks.trailing_zeros() as u8
+    blocks.trailing_zeros()
 }
 
 fn next_pow2_u32(n: u32) -> u32 {
@@ -75,7 +77,7 @@ impl LayerSink {
     }
 
     #[must_use]
-    pub fn granule(&self) -> u8 {
+    pub fn granule(&self) -> u32 {
         piece_granule(self.piece_len)
     }
 
@@ -103,7 +105,7 @@ impl LayerSink {
             .is_some_and(|(start, _)| self.tries.get(&start).copied().unwrap_or(0) >= STALL_TRIES)
     }
 
-    pub fn feed(&mut self, base: u8, index: u32, hashes: &[u8]) -> Result<(), FeedError> {
+    pub fn feed(&mut self, base: u32, index: u32, hashes: &[u8]) -> Result<(), FeedError> {
         if base != self.granule() {
             return Err(FeedError::BadBase);
         }

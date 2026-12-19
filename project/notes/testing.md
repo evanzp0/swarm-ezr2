@@ -1781,3 +1781,11 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 - **引入者择优三态测法**：①候选带 0x08 旗标 + 连接 pex_introduced 含目标 → 该连接收 Rendezvous 且「能力相同但未引入目标」的连接零消息（择优证明）；②tracker 来源候选无旗标 → 不发（旗标闸门）；③引入集合清空 → 不发且不回退（fallback 撤除证明）。单测直调 holepunch_initiate（构造 ConnStat/PeerCandidate），全链由 engine_pex_introduction_rendezvous_e2e 补验。
 - **BEP-10 e2e 的 peer 侧帧模板**（三次字节级踩坑后的定式）：握手 68B（peer_id 恰 20）→ `frame = [len=2+payload][20][ext_id][payload]`（ext 握手 ext_id=0、PEX 用对端 m 字典声明的 id）→ reserved[5]=0x10 声明 BEP-10（byte5！byte4 是错位）、fast 位 byte7=0x04。引擎事件流探针（pex-in/hp-initiate/frame-head）定位顺序：先 fixture 字节、再消息 id、再帧长、最后才查引擎逻辑。**判据：e2e 挂死先在 reader 层放 frame-prefix/frame-head 探针看线上字节——五个失败表象（超时/超长/id0 载荷/ext_id=100/early eof）全是 fixture 字节错位，引擎逻辑无辜**。
 - **测试进程内双端 read_msg 探针共用一个 QAPROBE 文件**：引擎 reader 与测试 peer loop 都走 crate read_msg，frame-prefix 交织出现——按「conn-connected 前后 + 帧长特征（ext-hs 70/107、unchoke 1、have 5）」区分归属，勿按时间戳猜。**判据：同进程双端日志先按帧特征分角色再归因**。
+
+## libtorrent v2.1.x 余量移植轮五（20261219，six-pack/coder）追加
+- **fixture 握手字节长度是隐形杀手：peer_id 必须 20 字节**——手写握手少 1 字节（如 "-QX7777-utpintro000" 19B）→ 发出 67B，引擎 read_exact(68) 会吞掉下一帧的**首字节**（长度前缀高位 0x00）→ 握手「成功」（peer_id 混入 0x00）→ 流错位 → 后续所有帧解析失败/静默丢——表现为「连接建立但消息永不到达」。判据：fixture 的 peer_id 写完用 python 数一遍；「握手 echo 到了但消息不到」先查字节长度再查逻辑。
+- **cargo test 捕获 stderr：通过测试的 eprintln 不可见**——调试插桩在 PASS 测试里静默（只 FAILED 测试回显输出），分层排查必须 `-- --nocapture`；「探针没打印」≠「代码没执行」。配套分层插桩法：wire 层（hub dispatch/accept）→ 引擎层（arm 触发）→ 拨号层（spawn 参数）逐层 eprintln 二分定位，取证后即拆。
+- **tokio mpsc::Sender 无 poll_ready**——AsyncWrite::poll_write 里用 `try_send`（Full → 挂 waker 于共享槽，pump 每轮 tick/事件后无条件 wake 重试；Closed → BrokenPipe）。泛型 S 上的 set_nodelay 不可直调（TcpStream 特有）——上移到调用点（TCP 臂）执行。
+- **rasterbar（pip libtorrent）live 夹具三件**：①`lt.set_piece_hashes(t, dir)` 不调则 generate 报 missing 'hash'；②`h.is_seeding()` 不存在（用 `h.status().state == lt.torrent_status.seeding`）；③listen 口取不到 → 测试侧先 TcpListener bind(0) 探口再传入固定口。文件 root 从 torrent 字典 `piece layers` 的键提取（file tree 遍历易错）。判据：python 绑定 API 名与 C++ 文档不一致是常态，先探针后定案。
+- **裸 socket 探针定性「对端不回话」**：手工握手 + 分帧（`[len u32][payload]`）+ 逐条 dump id/len/head hex——把「无响应」拆成「格式拒收（连接被断）」「静默丢弃（格式收了不回）」「逻辑不满足」三态。本轮三连用：①42B 请求 → 对端 disconnect（格式拒收）；②48B 请求 → id=22 回包 177B（通过）；③回包尾 132B 非整除 → 头部宽度 49→48 修正。报错消息（「哈希串非 32 的倍数」）直接指向修正量。
+- **环境性 FAIL 单跑复验判据沿袭**：全套件高盘压（89%）下时序抖动测试单跑恒绿 + 改动无接触面 → 判环境性不放宽断言；g_live 目标整体复跑拿绿账。

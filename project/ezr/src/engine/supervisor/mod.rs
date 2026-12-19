@@ -430,6 +430,11 @@ pub(super) mod tests {
             )),
             bt_listener_std: std::net::TcpListener::bind("127.0.0.1:0").unwrap(),
             bt_listener: std::sync::OnceLock::new(),
+            bt_udp_std: std::sync::Mutex::new(Some(
+                std::net::UdpSocket::bind("127.0.0.1:0").unwrap(),
+            )),
+            bt_udp: std::sync::OnceLock::new(),
+            dht_fwd_tx: None,
             dht: None,
             lsd: None,
         })
