@@ -68,6 +68,7 @@ pub(super) async fn run_peer_loop<S>(
             let client = crate::bt::peer_id::client_display(None, &ok.peer_id);
             let ext_metadata = ok.reserved[5] & 0x10 != 0;
             let fast = ok.reserved[7] & 0x04 != 0;
+            let v2 = peer::supports_v2(&ok.reserved);
             if tx
                 .send((
                     conn_id,
@@ -77,6 +78,7 @@ pub(super) async fn run_peer_loop<S>(
                         out: out_tx,
                         ext_metadata,
                         fast,
+                        v2,
                     },
                 ))
                 .await
@@ -241,6 +243,16 @@ pub(super) struct PeerMsgOutcome {
     pub(super) pex: Option<peer::PexState>,
     pub(super) ext_handshake: bool,
     pub(super) holepunch: Option<crate::bt::holepunch::HolepunchMsg>,
+    pub(super) hashes: Option<HashesIn>,
+    pub(super) hash_reject: Option<[u8; 32]>,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct HashesIn {
+    pub(super) root: [u8; 32],
+    pub(super) base: u8,
+    pub(super) index: u32,
+    pub(super) hashes: Vec<u8>,
 }
 
 pub(super) async fn handle_peer_msg(
@@ -266,6 +278,8 @@ pub(super) async fn handle_peer_msg(
         pex: None,
         ext_handshake: false,
         holepunch: None,
+        hashes: None,
+        hash_reject: None,
     };
     let Some(st) = conns.get_mut(&conn_id) else {
         return out;
@@ -599,20 +613,68 @@ pub(super) async fn handle_peer_msg(
             length,
             proof,
         } => {
-            send(
-                conn_id,
-                st,
-                peer::PeerMsg::HashReject {
-                    root,
-                    base,
-                    index,
-                    length,
-                    proof,
-                },
-            )
-            .await;
+            let granule = libtorrent::hashfetch::piece_granule(spec.meta.piece_length);
+            let layer = if base == granule && proof == 0 && length > 0 {
+                spec.meta.piece_layers.get(&root)
+            } else {
+                None
+            };
+            let served = layer.and_then(|bytes| {
+                let off = index as usize * 32;
+                (off < bytes.len()).then(|| {
+                    let end = (off + length as usize * 32).min(bytes.len());
+                    bytes[off..end].to_vec()
+                })
+            });
+            match served {
+                Some(hashes) => {
+                    send(
+                        conn_id,
+                        st,
+                        peer::PeerMsg::Hashes {
+                            root,
+                            base,
+                            index,
+                            length,
+                            proof,
+                            hashes,
+                        },
+                    )
+                    .await;
+                }
+                None => {
+                    send(
+                        conn_id,
+                        st,
+                        peer::PeerMsg::HashReject {
+                            root,
+                            base,
+                            index,
+                            length,
+                            proof,
+                        },
+                    )
+                    .await;
+                }
+            }
         }
-        peer::PeerMsg::Hashes { .. } | peer::PeerMsg::HashReject { .. } => {}
+        peer::PeerMsg::Hashes {
+            root,
+            base,
+            index,
+            hashes,
+            ..
+        } => {
+            out.hashes = Some(HashesIn {
+                root,
+                base,
+                index,
+                hashes,
+            });
+        }
+        peer::PeerMsg::HashReject { root, .. } => {
+            out.hash_reject = Some(root);
+        }
         peer::PeerMsg::Unknown(..) => {
             out.ban = Some(BanKind::Protocol);
         }
@@ -2311,6 +2373,161 @@ mod tests {
                 assert_eq!(index, 0, "无 super-seed 状态时正常服务");
             }
             other_evt => panic!("期望 Block，实际 {other_evt:?}"),
+        }
+    }
+    fn v2_meta_fixture(file_len: usize, piece_len: usize) -> TorrentMeta {
+        use libtorrent::merkle::build_layer;
+        let data: Vec<u8> = (0..file_len).map(|i| (i % 233) as u8).collect();
+        let (root, layer) = build_layer(&data, piece_len as u32);
+        let mut inner = BTreeMap::new();
+        inner.insert(b"length".to_vec(), BValue::Int(file_len as i64));
+        inner.insert(b"pieces root".to_vec(), BValue::Bytes(root.to_vec()));
+        let leaf = BValue::Dict(std::iter::once((Vec::new(), BValue::Dict(inner))).collect());
+        let mut tree = BTreeMap::new();
+        tree.insert(b"v2f.bin".to_vec(), leaf);
+        let mut info = BTreeMap::new();
+        info.insert(b"name".to_vec(), BValue::Bytes(b"v2f.bin".to_vec()));
+        info.insert(b"piece length".to_vec(), BValue::Int(piece_len as i64));
+        info.insert(b"meta version".to_vec(), BValue::Int(2));
+        info.insert(b"file tree".to_vec(), BValue::Dict(tree));
+        let mut layers = BTreeMap::new();
+        layers.insert(root.to_vec(), BValue::Bytes(layer.clone()));
+        let mut root_dict = BTreeMap::new();
+        root_dict.insert(b"piece layers".to_vec(), BValue::Dict(layers));
+        root_dict.insert(b"info".to_vec(), BValue::Dict(info));
+        TorrentMeta::parse(&encode(&BValue::Dict(root_dict))).unwrap()
+    }
+
+    #[tokio::test]
+    pub(crate) async fn hash_request_served_from_piece_layers() {
+        let piece_len = 16 * 1024;
+        let file_len = 50_000usize;
+        let spec_meta = v2_meta_fixture(file_len, piece_len);
+        let granule = libtorrent::hashfetch::piece_granule(spec_meta.piece_length);
+        assert_eq!(granule, 0, "16KiB piece → 叶层即 piece 层");
+        let root = *spec_meta
+            .v2_tree_files
+            .first()
+            .and_then(|(_, _, r)| r.as_ref())
+            .unwrap();
+        let spec = crate::engine::BtSpec {
+            meta: spec_meta,
+            ..superseed_spec_shell()
+        };
+        let mut st = new_conn_stat("10.0.0.9:999".into());
+        st.am_choking = false;
+        let (tx, mut rx) = mpsc::channel(8);
+        st.peer_out = tx;
+        let mut conns = HashMap::from([(1usize, st)]);
+        handle_peer_msg(
+            1,
+            peer::PeerMsg::HashRequest {
+                root,
+                base: granule,
+                index: 0,
+                length: 4,
+                proof: 0,
+            },
+            &mut conns,
+            &PieceMap::new(&spec.files, spec.meta.piece_length),
+            &spec,
+            &BtTunables::default(),
+            Arc::new(tokio::sync::Semaphore::new(8)),
+            &test_ul(),
+            &test_ul(),
+            &mut HashSet::new(),
+            &mut 0u64,
+            &mut HashMap::new(),
+            &mut HashMap::new(),
+            &mut PieceOrderCache::new(),
+            false,
+            &mut None,
+        )
+        .await;
+        let got = tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await;
+        match got {
+            Ok(Some(PeerOut::Send(peer::PeerMsg::Hashes { hashes, .. }))) => {
+                assert_eq!(hashes.len(), 4 * 32, "整层 4 个哈希（50000/16384 上取整）");
+            }
+            other => panic!("期望 Hashes 应答，实际 {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    pub(crate) async fn hash_request_rejects_absent_layer_and_bad_base() {
+        let mut spec_meta = v2_meta_fixture(50_000, 16 * 1024);
+        let root = *spec_meta
+            .v2_tree_files
+            .first()
+            .and_then(|(_, _, r)| r.as_ref())
+            .unwrap();
+        spec_meta.piece_layers.clear();
+        let spec = crate::engine::BtSpec {
+            meta: spec_meta,
+            ..superseed_spec_shell()
+        };
+        for (base, proof, why) in [
+            (0u8, 0u8, "层条目缺席"),
+            (1, 0, "base 非层粒度"),
+            (0, 2, "带 proof 请求"),
+        ] {
+            let mut st = new_conn_stat("10.0.0.9:999".into());
+            st.am_choking = false;
+            let (tx, mut rx) = mpsc::channel(8);
+            st.peer_out = tx;
+            let mut conns = HashMap::from([(1usize, st)]);
+            handle_peer_msg(
+                1,
+                peer::PeerMsg::HashRequest {
+                    root,
+                    base,
+                    index: 0,
+                    length: 4,
+                    proof,
+                },
+                &mut conns,
+                &PieceMap::new(&spec.files, spec.meta.piece_length),
+                &spec,
+                &BtTunables::default(),
+                Arc::new(tokio::sync::Semaphore::new(8)),
+                &test_ul(),
+                &test_ul(),
+                &mut HashSet::new(),
+                &mut 0u64,
+                &mut HashMap::new(),
+                &mut HashMap::new(),
+                &mut PieceOrderCache::new(),
+                false,
+                &mut None,
+            )
+            .await;
+            let got = tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await;
+            match got {
+                Ok(Some(PeerOut::Send(peer::PeerMsg::HashReject { .. }))) => {}
+                other => panic!("{why}：期望 HashReject，实际 {other:?}"),
+            }
+        }
+    }
+
+    fn superseed_spec_shell() -> crate::engine::BtSpec {
+        crate::engine::BtSpec {
+            id: 0,
+            source: String::new(),
+            meta: v2_meta_fixture(1, 16 * 1024),
+            save_dir: "/tmp/ezr-shell".into(),
+            name: "shell".into(),
+            files: Vec::new(),
+            trackers: vec![],
+            concurrency: 1,
+            proxy_endpoint: None,
+            seeding: false,
+            recheck_all: false,
+            trusted_done: Vec::new(),
+            upload_paused: false,
+            max_download_speed: 0,
+            max_upload_speed: 0,
+            tunables: Default::default(),
+            sequential: false,
         }
     }
 }

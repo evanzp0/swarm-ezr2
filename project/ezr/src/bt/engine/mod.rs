@@ -32,6 +32,183 @@ const LEECH_MIN_ALIVE_SECS: u64 = 120;
 
 static LOOP_N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
+const HASH_REQ_TIMEOUT_SECS: u64 = 10;
+
+struct HashFetch {
+    roots: Vec<[u8; 32]>,
+    specs: BTreeMap<[u8; 32], (u64, u32)>,
+    sinks: BTreeMap<[u8; 32], libtorrent::hashfetch::LayerSink>,
+    asked: BTreeMap<[u8; 32], (usize, std::time::Instant)>,
+    refused: BTreeMap<[u8; 32], HashSet<usize>>,
+}
+
+#[derive(Debug)]
+enum FeedOutcome {
+    Layer(Vec<u8>),
+    Continue,
+    BadPeer,
+    UnknownRoot,
+}
+
+impl HashFetch {
+    fn init(meta: &crate::bt::metainfo::TorrentMeta) -> Option<HashFetch> {
+        use crate::bt::metainfo::MetaVersion;
+        if meta.meta_version == MetaVersion::V1 || meta.v2_verify.is_some() {
+            return None;
+        }
+        let mut roots = Vec::new();
+        let mut specs = BTreeMap::new();
+        let mut sinks = BTreeMap::new();
+        let mut layers = meta.piece_layers.clone();
+        for (_path, size, root) in &meta.v2_tree_files {
+            let Some(root) = root else {
+                continue;
+            };
+            if *size == 0 || layers.contains_key(root) {
+                continue;
+            }
+            if *size <= u64::from(meta.piece_length) {
+                layers.insert(*root, root.to_vec());
+                continue;
+            }
+            if let Ok(sink) = libtorrent::hashfetch::LayerSink::new(*root, *size, meta.piece_length)
+            {
+                sinks.insert(*root, sink);
+                specs.insert(*root, (*size, meta.piece_length));
+                roots.push(*root);
+            }
+        }
+        if sinks.is_empty() {
+            return None;
+        }
+        Some(HashFetch {
+            roots,
+            specs,
+            sinks,
+            asked: BTreeMap::new(),
+            refused: BTreeMap::new(),
+        })
+    }
+
+    fn pending(&self) -> bool {
+        !self.sinks.is_empty()
+    }
+
+    fn note_refused(&mut self, root: [u8; 32], conn_id: usize) {
+        self.refused.entry(root).or_default().insert(conn_id);
+        self.asked.remove(&root);
+    }
+
+    fn drop_conn_state(&mut self, conn_id: usize) {
+        self.asked.retain(|_, (cid, _)| *cid != conn_id);
+    }
+
+    fn feed(&mut self, root: [u8; 32], base: u8, index: u32, hashes: &[u8]) -> FeedOutcome {
+        if !self.sinks.contains_key(&root) {
+            return FeedOutcome::UnknownRoot;
+        }
+        let (complete, stalled) = {
+            let sink = self.sinks.get_mut(&root).expect("sink 在场");
+            if sink.feed(base, index, hashes).is_err() {
+                return FeedOutcome::BadPeer;
+            }
+            (sink.is_complete(), !sink.is_complete() && sink.stalled())
+        };
+        self.asked.remove(&root);
+        if complete {
+            let sink = self.sinks.remove(&root).expect("sink 在场");
+            self.roots.retain(|r| *r != root);
+            match sink.into_layer() {
+                Ok(layer) => FeedOutcome::Layer(layer),
+                Err(_) => {
+                    self.reset_sink(root);
+                    FeedOutcome::BadPeer
+                }
+            }
+        } else if stalled {
+            self.reset_sink(root);
+            FeedOutcome::BadPeer
+        } else {
+            FeedOutcome::Continue
+        }
+    }
+
+    fn reset_sink(&mut self, root: [u8; 32]) {
+        let Some(&(file_len, piece_len)) = self.specs.get(&root) else {
+            return;
+        };
+        if let Ok(sink) = libtorrent::hashfetch::LayerSink::new(root, file_len, piece_len) {
+            self.sinks.insert(root, sink);
+            if !self.roots.contains(&root) {
+                self.roots.push(root);
+            }
+        }
+    }
+
+    fn all_done(&self) -> bool {
+        self.sinks.is_empty()
+    }
+}
+
+async fn hash_drive(hf: &mut HashFetch, conns: &mut HashMap<usize, ConnStat>) {
+    if !hf.pending() {
+        return;
+    }
+    let now = std::time::Instant::now();
+    let timed_out: Vec<[u8; 32]> = hf
+        .asked
+        .iter()
+        .filter(|(_, (_, at))| now.duration_since(*at).as_secs() >= HASH_REQ_TIMEOUT_SECS)
+        .map(|(r, _)| *r)
+        .collect();
+    for root in timed_out {
+        hf.asked.remove(&root);
+    }
+    let v2_conns: Vec<usize> = conns
+        .iter()
+        .filter(|(_, st)| st.v2)
+        .map(|(cid, _)| *cid)
+        .collect();
+    if v2_conns.is_empty() {
+        return;
+    }
+    for root in hf.roots.clone() {
+        if hf.asked.contains_key(&root) {
+            continue;
+        }
+        let refused = hf.refused.get(&root);
+        let Some(&cid) = v2_conns
+            .iter()
+            .find(|cid| refused.is_none_or(|set| !set.contains(cid)))
+        else {
+            continue;
+        };
+        let Some(sink) = hf.sinks.get(&root) else {
+            continue;
+        };
+        let Some((index, length)) = sink.next_chunk() else {
+            continue;
+        };
+        let base = sink.granule();
+        if let Some(st) = conns.get_mut(&cid) {
+            let _ = st
+                .peer_out
+                .send(PeerOut::Send(peer::PeerMsg::HashRequest {
+                    root,
+                    base,
+                    index,
+                    length,
+                    proof: 0,
+                }))
+                .await;
+        }
+        if let Some(sink) = hf.sinks.get_mut(&root) {
+            sink.note_issued(index);
+        }
+        hf.asked.insert(root, (cid, now));
+    }
+}
+
 pub(crate) async fn run(
     mut spec: crate::engine::BtSpec,
     shared: Arc<EngineShared>,
@@ -42,6 +219,14 @@ pub(crate) async fn run(
     let tun: BtTunables = spec.tunables.clone();
     let peer_id = super::peer_id::session_peer_id();
     let mut pmap = Arc::new(PieceMap::for_meta(&spec.files, &spec.meta));
+    let mut hash_fetch: Option<HashFetch> = HashFetch::init(&spec.meta);
+    if hash_fetch.is_some() && spec.meta.meta_version == crate::bt::metainfo::MetaVersion::V2 {
+        let _ = evt_tx
+            .send(Evt::Toast(format!(
+                "🔑 任务 {id}：v2 哈希层缺失，正在从对端获取 piece 哈希（下载将待哈希就绪后开始）"
+            )))
+            .await;
+    }
 
     let mut files_handles: HashMap<usize, tokio::fs::File> = HashMap::new();
     for (i, f) in pmap.files.iter().enumerate() {
@@ -281,6 +466,8 @@ pub(crate) async fn run(
     let mut optimistic_cursor: usize = 0;
     let mut order_cache = PieceOrderCache::new();
     order_cache.sequential = spec.sequential;
+    order_cache.suspended =
+        hash_fetch.is_some() && spec.meta.meta_version == crate::bt::metainfo::MetaVersion::V2;
     let mut last_emit = std::time::Instant::now();
 
     loop {
@@ -680,6 +867,7 @@ pub(crate) async fn run(
                         out,
                         ext_metadata,
                         fast,
+                        v2,
                     } => {
                         // 同一 peer_id（同一客户端实例）只保留一条连接：
                         // 出连 + 入连双通道并存会导致并发 panel 同 IP 两行、
@@ -701,6 +889,7 @@ pub(crate) async fn run(
                             st.peer_id = Some(peer_id);
                             st.peer_out = out;
                             st.fast = fast;
+                            st.v2 = v2;
                             if let Ok(path) = std::env::var("EZR_QAPROBE") {
                                 if let Ok(mut lf) = std::fs::OpenOptions::new()
                                     .create(true)
@@ -823,10 +1012,16 @@ pub(crate) async fn run(
                         let _ = evt_tx
                             .send(Evt::BtConns { id, conns: views, availability })
                             .await;
+                        if let Some(hf) = hash_fetch.as_mut() {
+                            hash_drive(hf, &mut conns).await;
+                        }
                     }
                     PeerIn::Closed { reason } => {
                         if let Some(ss) = superseed.as_mut() {
                             ss.release(u64::try_from(conn_id).unwrap_or(0));
+                        }
+                        if let Some(hf) = hash_fetch.as_mut() {
+                            hf.drop_conn_state(conn_id);
                         }
                         if let Some(st) = conns.remove(&conn_id) {
                             if pex_active && st.peer_id.is_some() && st.protocol == PeerTransport::Tcp {
@@ -916,6 +1111,79 @@ pub(crate) async fn run(
                                 &dl_flow,
                             )
                             .await;
+                        }
+                        if let Some(h) = outcome.hashes {
+                            let mut drop_bad_conn = false;
+                            let mut completed_layer: Option<Vec<u8>> = None;
+                            let mut fetch_aborted = false;
+                            if let Some(hf) = hash_fetch.as_mut() {
+                                match hf.feed(h.root, h.base, h.index, &h.hashes) {
+                                    FeedOutcome::Layer(layer) => completed_layer = Some(layer),
+                                    FeedOutcome::BadPeer => drop_bad_conn = true,
+                                    FeedOutcome::UnknownRoot => {
+                                        drop_bad_conn = !spec.meta.piece_layers.contains_key(&h.root);
+                                    }
+                                    FeedOutcome::Continue => {}
+                                }
+                            }
+                            if let Some(layer) = completed_layer {
+                                spec.meta.piece_layers.insert(h.root, layer);
+                                let all_done = hash_fetch
+                                    .as_ref()
+                                    .is_some_and(|hf| hf.all_done());
+                                if all_done {
+                                    match crate::bt::metainfo::V2Verify::new(
+                                        &spec.meta.v2_tree_files,
+                                        &spec.meta.piece_layers,
+                                        spec.meta.piece_length,
+                                    ) {
+                                        Ok(v) => {
+                                            spec.meta.v2_verify = Some(v);
+                                            hash_fetch = None;
+                                            order_cache.suspended = false;
+                                            let _ = evt_tx
+                                                .send(Evt::Toast(format!(
+                                                    "✅ 任务 {id}：v2 哈希层就绪，piece 校验启用"
+                                                )))
+                                                .await;
+                                        }
+                                        Err(_) => {
+                                            fetch_aborted = true;
+                                        }
+                                    }
+                                }
+                            }
+                            if fetch_aborted {
+                                hash_fetch = None;
+                                order_cache.suspended = false;
+                                let _ = evt_tx
+                                    .send(Evt::Toast(format!(
+                                        "⚠ 任务 {id}：v2 哈希层组装失败，校验停用"
+                                    )))
+                                    .await;
+                            }
+                            if drop_bad_conn {
+                                if let Some(st) = conns.remove(&conn_id) {
+                                    let _ = st.peer_out.send(PeerOut::Drop).await;
+                                    for &p in st
+                                        .has
+                                        .iter()
+                                        .filter(|&p| pmap.covers(*p))
+                                        .collect::<Vec<_>>()
+                                    {
+                                        order_cache.peer_lost(p);
+                                    }
+                                    if let Some(key) = addr_sock(&st.addr) {
+                                        candidates.remove(&key);
+                                    }
+                                }
+                            }
+                        }
+                        if let Some(root) = outcome.hash_reject {
+                            if let Some(hf) = hash_fetch.as_mut() {
+                                hf.note_refused(root, conn_id);
+                                hash_drive(hf, &mut conns).await;
+                            }
                         }
                         if outcome.ext_handshake && pex_active {
                             let hello_due = conns.get(&conn_id).is_some_and(|st| {
@@ -1179,6 +1447,9 @@ pub(crate) async fn run(
                         )
                         .await;
                     }
+                }
+                if let Some(hf) = hash_fetch.as_mut() {
+                    hash_drive(hf, &mut conns).await;
                 }
                 {
                     let mut st = live.lock().expect("live stats 锁");
@@ -6971,5 +7242,132 @@ mod seeding_tests {
         drop(sock);
         engine_handle.abort();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+    fn v2_two_file_meta() -> crate::bt::metainfo::TorrentMeta {
+        use libtorrent::merkle::build_layer;
+
+        use crate::bt::bencode::{encode, BValue};
+        let d1: Vec<u8> = (0..50_000usize).map(|i| (i % 173) as u8).collect();
+        let d2: Vec<u8> = (0..100usize).map(|i| (i % 11) as u8).collect();
+        let (r1, _l1) = build_layer(&d1, 16 * 1024);
+        let (r2, _l2) = build_layer(&d2, 16 * 1024);
+        fn leaf(root: Option<&[u8; 32]>, len: u64) -> crate::bt::bencode::BValue {
+            use crate::bt::bencode::BValue;
+            let mut inner = BTreeMap::new();
+            inner.insert(b"length".to_vec(), BValue::Int(len as i64));
+            if let Some(r) = root {
+                inner.insert(b"pieces root".to_vec(), BValue::Bytes(r.to_vec()));
+            }
+            BValue::Dict(std::iter::once((Vec::new(), BValue::Dict(inner))).collect())
+        }
+        let mut tree = BTreeMap::new();
+        tree.insert(b"big.bin".to_vec(), leaf(Some(&r1), 50_000));
+        tree.insert(b"tiny.bin".to_vec(), leaf(Some(&r2), 100));
+        let mut info = BTreeMap::new();
+        info.insert(b"name".to_vec(), BValue::Bytes(b"m".to_vec()));
+        info.insert(b"piece length".to_vec(), BValue::Int(16 * 1024));
+        info.insert(b"meta version".to_vec(), BValue::Int(2));
+        info.insert(b"file tree".to_vec(), BValue::Dict(tree));
+        crate::bt::metainfo::TorrentMeta::from_info_bytes(&encode(&BValue::Dict(info))).unwrap()
+    }
+
+    #[test]
+    fn hash_fetch_init_synthesizes_single_piece_and_tracks_multi() {
+        let meta = v2_two_file_meta();
+        assert!(meta.v2_verify.is_none(), "宽松解析无层条目 → verify 待建");
+        let hf = HashFetch::init(&meta).expect("多 piece 文件需取哈希");
+        assert_eq!(hf.sinks.len(), 1, "仅 big.bin 需网络取层");
+        assert_eq!(hf.roots.len(), 1);
+        assert!(hf.pending());
+        assert!(!hf.all_done());
+    }
+
+    #[test]
+    fn hash_fetch_init_skips_when_verify_present() {
+        let mut meta = v2_two_file_meta();
+        meta.v2_verify = Some(crate::bt::metainfo::V2Verify::default());
+        assert!(HashFetch::init(&meta).is_none());
+        assert!(HashFetch::init(&v1_meta_shell()).is_none());
+    }
+
+    fn v1_meta_shell() -> crate::bt::metainfo::TorrentMeta {
+        use crate::bt::bencode::{encode, BValue};
+        let mut info = BTreeMap::new();
+        info.insert(b"name".to_vec(), BValue::Bytes(b"a".to_vec()));
+        info.insert(b"length".to_vec(), BValue::Int(1));
+        info.insert(b"piece length".to_vec(), BValue::Int(16 * 1024));
+        info.insert(b"pieces".to_vec(), BValue::Bytes(vec![0u8; 20]));
+        let mut root_dict = BTreeMap::new();
+        root_dict.insert(b"info".to_vec(), BValue::Dict(info));
+        crate::bt::metainfo::TorrentMeta::parse(&encode(&BValue::Dict(root_dict))).unwrap()
+    }
+
+    #[test]
+    fn hash_fetch_feed_completes_layer_then_all_done() {
+        use libtorrent::merkle::build_layer;
+        let meta = v2_two_file_meta();
+        let d1: Vec<u8> = (0..50_000usize).map(|i| (i % 173) as u8).collect();
+        let (root, layer) = {
+            let r = meta
+                .v2_tree_files
+                .iter()
+                .find(|(p, _, _)| p.ends_with("big.bin"))
+                .and_then(|(_, _, r)| r.as_ref())
+                .copied()
+                .unwrap();
+            let (_, l) = build_layer(&d1, 16 * 1024);
+            (r, l)
+        };
+        let mut hf = HashFetch::init(&meta).unwrap();
+        assert!(matches!(hf.feed(root, 9, 0, &layer), FeedOutcome::BadPeer));
+        let out = hf.feed(root, 0, 0, &layer);
+        match out {
+            FeedOutcome::Layer(got) => assert_eq!(got, layer),
+            other => panic!("期望整层产出，实际 {other:?}"),
+        }
+        assert!(hf.all_done(), "唯一 sink 完成 → all_done");
+        assert!(matches!(
+            hf.feed(root, 0, 0, &layer),
+            FeedOutcome::UnknownRoot
+        ));
+        let v = crate::bt::metainfo::V2Verify::new(
+            &meta.v2_tree_files,
+            &{
+                let mut m = meta.piece_layers.clone();
+                m.insert(root, layer);
+                m
+            },
+            16 * 1024,
+        )
+        .expect("层齐后 verify 可建");
+        assert_eq!(v.files.len(), 2, "big.bin + tiny.bin（tiny 层由根合成）");
+    }
+
+    #[test]
+    fn hash_fetch_refusal_and_stall_reset() {
+        let meta = v2_two_file_meta();
+        let big_root = meta
+            .v2_tree_files
+            .iter()
+            .find(|(p, _, _)| p.ends_with("big.bin"))
+            .and_then(|(_, _, r)| r.as_ref())
+            .copied()
+            .unwrap();
+        let mut hf = HashFetch::init(&meta).unwrap();
+        hf.note_refused(big_root, 7);
+        assert!(hf.refused[&big_root].contains(&7));
+        assert!(!hf.asked.contains_key(&big_root));
+        hf.drop_conn_state(7);
+        let chunk = hf.sinks[&big_root].next_chunk().unwrap();
+        for _ in 0..libtorrent::hashfetch::STALL_TRIES {
+            hf.sinks.get_mut(&big_root).unwrap().note_issued(chunk.0);
+        }
+        let _ = hf.feed(big_root, 0, 0, &[0u8; 32]);
+        assert!(
+            hf.sinks.contains_key(&big_root) && hf.roots.contains(&big_root),
+            "停滞根重置后仍可换连接重试"
+        );
+        let fresh = hf.sinks[&big_root].next_chunk();
+        assert_eq!(fresh, Some(chunk), "重置后从头再取");
     }
 }

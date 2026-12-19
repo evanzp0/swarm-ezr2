@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sha1::{Digest, Sha1};
+use sha2::Sha256;
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpStream;
 use tokio::sync::mpsc;
@@ -56,6 +57,7 @@ struct ShardState {
 #[derive(Clone, Debug)]
 pub struct MetaSessionSpec {
     pub btih: [u8; 20],
+    pub btv2: Option<[u8; 32]>,
     pub trackers: Vec<String>,
     pub listen_port: u16,
     pub tun: BtTunables,
@@ -297,6 +299,7 @@ async fn session_loop(
             let evt2 = evt_tx.clone();
             let abort2 = Arc::clone(&abort);
             let ih = spec.btih;
+            let bv2 = spec.btv2;
             let pid = peer_id;
             let hs_timeout = spec.tun.handshake_timeout_secs;
             let (ip, port) = key;
@@ -307,6 +310,7 @@ async fn session_loop(
                         ip,
                         port,
                         ih,
+                        bv2,
                         pid,
                         hs_timeout,
                         evt2,
@@ -353,10 +357,7 @@ async fn session_loop(
             assemble(&s.got, t)
         });
         if let Some(info_bytes) = assembled_from {
-            let mut h = Sha1::new();
-            h.update(&info_bytes);
-            let digest: [u8; 20] = h.finalize().into();
-            if digest == spec.btih {
+            if digest_matches(&info_bytes, spec.btv2, &spec.btih) {
                 if let Ok(meta) = TorrentMeta::from_info_bytes(&info_bytes) {
                     let _ = evt_tx.send(MetaEvent::Ready(Box::new(meta))).await;
                 }
@@ -386,6 +387,23 @@ fn assemble(got: &HashMap<u32, Vec<u8>>, total: usize) -> Option<Vec<u8>> {
         out.extend_from_slice(piece);
     }
     Some(out)
+}
+
+fn digest_matches(info_bytes: &[u8], btv2: Option<[u8; 32]>, btih: &[u8; 20]) -> bool {
+    match btv2 {
+        Some(btv2) => {
+            let mut h = Sha256::new();
+            h.update(info_bytes);
+            let d32: [u8; 32] = h.finalize().into();
+            d32 == btv2 && d32[..20] == btih[..]
+        }
+        None => {
+            let mut h = Sha1::new();
+            h.update(info_bytes);
+            let digest: [u8; 20] = h.finalize().into();
+            &digest == btih
+        }
+    }
 }
 
 async fn tracker_round(
@@ -447,6 +465,7 @@ async fn pull_from_peer(
     ip: IpAddr,
     port: u16,
     infohash: [u8; 20],
+    btv2: Option<[u8; 32]>,
     peer_id: [u8; 20],
     handshake_timeout_secs: u64,
     evt: mpsc::Sender<MetaEvent>,
@@ -609,10 +628,7 @@ async fn pull_from_peer(
                                     })
                                     .await;
                                 if let Some(bytes) = bytes {
-                                    let mut h = Sha1::new();
-                                    h.update(&bytes);
-                                    let digest: [u8; 20] = h.finalize().into();
-                                    if digest == infohash {
+                                    if digest_matches(&bytes, btv2, &infohash) {
                                         if let Ok(meta) = TorrentMeta::from_info_bytes(&bytes) {
                                             assembled = Some(meta);
                                         }
@@ -671,6 +687,7 @@ mod tests {
     fn metasession_spec_structurally_has_no_proxy_field() {
         let spec = MetaSessionSpec {
             btih: [1u8; 20],
+            btv2: None,
             trackers: vec!["udp://127.0.0.1:17905".into()],
             listen_port: 6881,
             tun: BtTunables::default(),
@@ -716,6 +733,7 @@ mod tests {
     async fn session_abort_terminates_loop() {
         let spec = MetaSessionSpec {
             btih: [7u8; 20],
+            btv2: None,
             trackers: vec![],
             listen_port: 0,
             tun: BtTunables::default(),
@@ -853,6 +871,7 @@ mod tests {
 
         let spec = MetaSessionSpec {
             btih,
+            btv2: None,
             trackers: vec![],
             listen_port: 0,
             tun: BtTunables::default(),
@@ -904,6 +923,7 @@ mod tests {
 
         let spec = MetaSessionSpec {
             btih,
+            btv2: None,
             trackers: vec![],
             listen_port: 0,
             tun: BtTunables::default(),
@@ -957,6 +977,7 @@ mod tests {
 
         let spec = MetaSessionSpec {
             btih,
+            btv2: None,
             trackers: vec![],
             listen_port: 0,
             tun: BtTunables::default(),
@@ -1028,6 +1049,7 @@ mod tests {
                 std::net::IpAddr::from([127, 0, 0, 1]),
                 port,
                 [0u8; 20],
+                None,
                 [0u8; 20],
                 5,
                 evt_tx,
@@ -1097,6 +1119,7 @@ mod tests {
     async fn discovered_pool_survives_abort_for_engine_handoff() {
         let spec = MetaSessionSpec {
             btih: [0x5a; 20],
+            btv2: None,
             trackers: vec![],
             listen_port: 0,
             tun: BtTunables::default(),
@@ -1158,6 +1181,7 @@ mod tests {
         let dht = dht.expect("dht");
         let spec = MetaSessionSpec {
             btih,
+            btv2: None,
             trackers: vec![],
             listen_port: 6881,
             tun: BtTunables::default(),
@@ -1401,5 +1425,37 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn digest_matches_dispatches_by_version() {
+        use sha2::{Digest as _, Sha256 as _};
+
+        use crate::bencode::{encode, BValue};
+        let info = crate::bencode::BValue::Dict(
+            [
+                ("meta version".as_bytes().to_vec(), BValue::Int(2)),
+                ("name".as_bytes().to_vec(), BValue::Bytes(b"v".to_vec())),
+                ("piece length".as_bytes().to_vec(), BValue::Int(16384)),
+            ]
+            .into_iter()
+            .collect(),
+        );
+        let info_bytes = encode(&info);
+        let mut h = Sha256::new();
+        h.update(&info_bytes);
+        let d32: [u8; 32] = h.finalize().into();
+        let mut t = [0u8; 20];
+        t.copy_from_slice(&d32[..20]);
+        assert!(digest_matches(&info_bytes, Some(d32), &t));
+        assert!(!digest_matches(&info_bytes, Some(d32), &[2u8; 20]));
+        let mut wrong = d32;
+        wrong[0] ^= 1;
+        assert!(!digest_matches(&info_bytes, Some(wrong), &t));
+        let mut s = Sha1::new();
+        s.update(&info_bytes);
+        let d20: [u8; 20] = s.finalize().into();
+        assert!(digest_matches(&info_bytes, None, &d20));
+        assert!(!digest_matches(&info_bytes, None, &t));
     }
 }

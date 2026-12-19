@@ -1,11 +1,13 @@
 use crate::tracker::hex_lower;
 
 pub const BTIH_HEX_LEN: usize = 40;
+pub const BTV2_HEX_LEN: usize = 64;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MagnetLink {
     pub btih: [u8; 20],
     pub btih_hex: String,
+    pub btv2: Option<[u8; 32]>,
     pub raw: String,
     pub dn: Option<String>,
     pub tr: Vec<String>,
@@ -22,9 +24,17 @@ pub fn is_bare_40hex(line: &str) -> bool {
     t.len() == BTIH_HEX_LEN && t.chars().all(|c| c.is_ascii_hexdigit())
 }
 
+pub fn is_bare_64hex(line: &str) -> bool {
+    let t = line.trim();
+    t.len() == BTV2_HEX_LEN && t.chars().all(|c| c.is_ascii_hexdigit())
+}
+
 pub fn bare_infohash_prefill(line: &str) -> Option<String> {
     let t = line.trim();
-    is_bare_40hex(t).then(|| format!("magnet:?xt=urn:btih:{t}"))
+    if is_bare_40hex(t) {
+        return Some(format!("magnet:?xt=urn:btih:{t}"));
+    }
+    is_bare_64hex(t).then(|| format!("magnet:?xt=urn:btmh:1220{t}"))
 }
 
 pub fn percent_decode(s: &str) -> String {
@@ -69,8 +79,21 @@ pub fn parse(input: &str) -> MagnetParse {
         }
         Some(h)
     }
+    fn hex32(hex: &str) -> Option<[u8; 32]> {
+        if hex.len() != BTV2_HEX_LEN || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+            return None;
+        }
+        let mut h = [0u8; 32];
+        for (i, slot) in h.iter_mut().enumerate() {
+            let hi = (hex.as_bytes()[i * 2] as char).to_digit(16)?;
+            let lo = (hex.as_bytes()[i * 2 + 1] as char).to_digit(16)?;
+            *slot = ((hi << 4) | lo) as u8;
+        }
+        Some(h)
+    }
 
     let mut btih: Option<[u8; 20]> = None;
+    let mut btv2: Option<[u8; 32]> = None;
     let mut dn: Option<String> = None;
     let mut tr: Vec<String> = Vec::new();
     for pair in rest.split('&') {
@@ -85,6 +108,18 @@ pub fn parse(input: &str) -> MagnetParse {
                 if let Some(hex) = v.strip_prefix("urn:btih:") {
                     if let Some(h) = hex20(hex) {
                         btih = Some(h);
+                    }
+                } else if let Some(hex) = v.strip_prefix("urn:btmh:1220") {
+                    if btv2.is_some() {
+                        continue;
+                    }
+                    if let Some(h) = hex32(hex) {
+                        btv2 = Some(h);
+                        if btih.is_none() {
+                            let mut t = [0u8; 20];
+                            t.copy_from_slice(&h[..20]);
+                            btih = Some(t);
+                        }
                     }
                 }
             }
@@ -108,6 +143,7 @@ pub fn parse(input: &str) -> MagnetParse {
     MagnetParse::Valid(MagnetLink {
         btih_hex: hex_lower(&btih),
         btih,
+        btv2,
         raw: t.to_string(),
         dn,
         tr,
@@ -207,5 +243,83 @@ mod tests {
         };
         assert_eq!(link.btih_hex, HASH);
         assert_eq!(link.dn.as_deref(), Some("name"));
+    }
+
+    const V2HASH: &str = "0e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1b2c3d4e5f60718293a4b5c6d7e8f90";
+
+    fn trunc20(hex: &str) -> String {
+        hex[..40].to_ascii_lowercase()
+    }
+
+    #[test]
+    fn btmh_v2_only_magnet_parses_with_truncated_btih() {
+        let m = format!("magnet:?xt=urn:btmh:1220{V2HASH}&dn=v2.iso&tr=udp%3A%2F%2Ft1%2Fann");
+        let MagnetParse::Valid(link) = parse(&m) else {
+            panic!("btmh 磁力应解析");
+        };
+        assert_eq!(link.btv2.map(|h| hex_lower(&h)).as_deref(), Some(V2HASH));
+        assert_eq!(
+            link.btih_hex,
+            trunc20(V2HASH),
+            "btih = sha256 截断 20B（BEP-52）"
+        );
+        assert_eq!(link.dn.as_deref(), Some("v2.iso"));
+        assert_eq!(link.tr.len(), 1);
+    }
+
+    #[test]
+    fn btmh_uppercase_hex_normalized() {
+        let m = format!("magnet:?xt=urn:btmh:1220{}", V2HASH.to_ascii_uppercase());
+        let MagnetParse::Valid(link) = parse(&m) else {
+            panic!("大写 btmh 应解析");
+        };
+        assert_eq!(link.btv2.map(|h| hex_lower(&h)).as_deref(), Some(V2HASH));
+    }
+
+    #[test]
+    fn btmh_invalid_arms_rejected() {
+        assert_eq!(
+            parse(&format!("magnet:?xt=urn:btmh:1220{}", &V2HASH[..63])),
+            MagnetParse::Invalid,
+            "64 hex 不足"
+        );
+        assert_eq!(
+            parse(&format!("magnet:?xt=urn:btmh:1220{}x", &V2HASH[..63])),
+            MagnetParse::Invalid,
+            "65 位拒绝"
+        );
+        assert_eq!(
+            parse("magnet:?xt=urn:btmh:2200xx"),
+            MagnetParse::Invalid,
+            "multihash 前缀非 1220"
+        );
+        assert_eq!(parse("magnet:?dn=x"), MagnetParse::Invalid);
+    }
+
+    #[test]
+    fn btmh_bare_64hex_prefill() {
+        assert_eq!(
+            bare_infohash_prefill(V2HASH),
+            Some(format!("magnet:?xt=urn:btmh:1220{V2HASH}"))
+        );
+        assert!(is_bare_64hex(&format!(" {}", V2HASH)));
+        assert!(!is_bare_64hex(&V2HASH[..63]));
+        assert!(!is_bare_40hex(V2HASH));
+    }
+
+    #[test]
+    fn hybrid_magnet_first_xt_wins_preserves_v1_join() {
+        let m = format!("magnet:?xt=urn:btih:{HASH}&xt=urn:btmh:1220{V2HASH}");
+        let MagnetParse::Valid(link) = parse(&m) else {
+            panic!("hybrid 磁力应解析");
+        };
+        assert_eq!(link.btih_hex, HASH, "首个 xt 胜出（D121③ 沿袭）");
+        assert_eq!(link.btv2, None, "btih 在前时 btmh 忽略，沿 v1 网格");
+        let m2 = format!("magnet:?xt=urn:btmh:1220{V2HASH}&xt=urn:btih:{HASH}");
+        let MagnetParse::Valid(link2) = parse(&m2) else {
+            panic!("btmh 在前应解析");
+        };
+        assert_eq!(link2.btv2.map(|h| hex_lower(&h)).as_deref(), Some(V2HASH));
+        assert_eq!(link2.btih_hex, trunc20(V2HASH));
     }
 }

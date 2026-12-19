@@ -7,8 +7,10 @@
     clippy::cast_possible_wrap
 )]
 
-use std::collections::BTreeMap;
 use std::path::PathBuf;
+
+use libtorrent::metainfo::MetaVersion;
+use libtorrent::mktorrent::{build, MktFile, MktInput};
 
 fn main() {
     let mut args = std::env::args().skip(1);
@@ -17,6 +19,7 @@ fn main() {
     let mut announces: Vec<String> = Vec::new();
     let mut files: Vec<PathBuf> = Vec::new();
     let mut name_flag: Option<String> = None;
+    let mut version = MetaVersion::V1;
     while let Some(a) = args.next() {
         match a.as_str() {
             "--out" => out = args.next().map(PathBuf::from),
@@ -32,12 +35,21 @@ fn main() {
                     announces.push(u);
                 }
             }
+            "--version" => match args.next().as_deref() {
+                Some("v1") => version = MetaVersion::V1,
+                Some("v2") => version = MetaVersion::V2,
+                Some("hybrid") => version = MetaVersion::Hybrid,
+                _ => {
+                    eprintln!("--version 仅支持 v1|v2|hybrid");
+                    std::process::exit(2);
+                }
+            },
             _ => files.push(PathBuf::from(a)),
         }
     }
     let Some(out) = out else {
         eprintln!(
-            "用法：ezr-mktorrent --out <x.torrent> [--piece-len N] [--announce url] <file>..."
+            "用法：ezr-mktorrent --out <x.torrent> [--version v1|v2|hybrid] [--piece-len N] [--announce url] [--name root] <file>..."
         );
         std::process::exit(2);
     };
@@ -45,20 +57,6 @@ fn main() {
         eprintln!("至少一个输入文件");
         std::process::exit(2);
     }
-    let torrent = build(&files, piece_len, &announces, name_flag);
-    if let Some(dir) = out.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    std::fs::write(&out, torrent).expect("写种子失败");
-    println!("{}", out.display());
-}
-
-fn build(
-    files: &[PathBuf],
-    piece_len: usize,
-    announces: &[String],
-    name_flag: Option<String>,
-) -> Vec<u8> {
     let single = files.len() == 1;
     let root_name = if single {
         files[0]
@@ -67,84 +65,43 @@ fn build(
     } else {
         name_flag.unwrap_or_else(|| "root".into())
     };
-
-    let mut data = Vec::new();
-    let mut lengths: Vec<u64> = Vec::new();
-    for f in files {
-        let bytes = std::fs::read(f).unwrap_or_else(|e| panic!("读 {} 失败：{e}", f.display()));
-        lengths.push(bytes.len() as u64);
-        data.extend_from_slice(&bytes);
-    }
-    let mut pieces = Vec::new();
-    for chunk in data.chunks(piece_len.max(1)) {
-        use sha1::{Digest, Sha1};
-        let mut h = Sha1::new();
-        h.update(chunk);
-        pieces.extend_from_slice(&h.finalize());
-    }
-
-    let mut info = BTreeMap::new();
-    if single {
-        info.insert(b"length".to_vec(), be_int(lengths[0] as i64));
+    let rels: Vec<String> = if single {
+        vec![root_name.clone()]
     } else {
-        let fl: Vec<bencode::BValue> = files
+        files
             .iter()
-            .zip(&lengths)
-            .map(|(f, len)| {
-                let segs: Vec<bencode::BValue> = [
-                    root_name.as_str(),
-                    &f.file_name()
-                        .map_or_default(|n| n.to_string_lossy().into_owned()),
-                ]
-                .iter()
-                .filter(|s| !s.is_empty())
-                .map(|s| bencode::BValue::Bytes(s.as_bytes().to_vec()))
-                .collect();
-                let mut m = BTreeMap::new();
-                m.insert(b"length".to_vec(), be_int(*len as i64));
-                m.insert(b"path".to_vec(), bencode::BValue::List(segs));
-                bencode::BValue::Dict(m)
+            .map(|f| {
+                f.file_name()
+                    .map_or_else(|| "root".into(), |n| n.to_string_lossy().into_owned())
             })
-            .collect();
-        info.insert(b"files".to_vec(), bencode::BValue::List(fl));
-    }
-    info.insert(
-        b"name".to_vec(),
-        bencode::BValue::Bytes(root_name.into_bytes()),
-    );
-    info.insert(b"piece length".to_vec(), be_int(piece_len as i64));
-    info.insert(b"pieces".to_vec(), bencode::BValue::Bytes(pieces));
-
-    let mut root = BTreeMap::new();
-    if let Some(a) = announces.first() {
-        root.insert(
-            b"announce".to_vec(),
-            bencode::BValue::Bytes(a.clone().into_bytes()),
-        );
-    }
-    if announces.len() > 1 {
-        let tiers: Vec<bencode::BValue> = announces
+            .collect()
+    };
+    let input = MktInput {
+        name: root_name,
+        version,
+        piece_len: piece_len as u32,
+        announce: announces.first().cloned(),
+        announce_list: announces.clone(),
+        private: false,
+        files: files
             .iter()
-            .map(|u| bencode::BValue::List(vec![bencode::BValue::Bytes(u.clone().into_bytes())]))
-            .collect();
-        root.insert(b"announce-list".to_vec(), bencode::BValue::List(tiers));
+            .zip(&rels)
+            .map(|(f, rel)| MktFile {
+                rel: rel.clone(),
+                data: std::fs::read(f).unwrap_or_else(|e| panic!("读 {} 失败：{e}", f.display())),
+            })
+            .collect(),
+    };
+    let torrent = build(&input).unwrap_or_else(|e| {
+        eprintln!("建种失败：{e}");
+        std::process::exit(1);
+    });
+    if let Some(dir) = out.parent() {
+        let _ = std::fs::create_dir_all(dir);
     }
-    root.insert(b"info".to_vec(), bencode::BValue::Dict(info));
-    bencode::encode(&bencode::BValue::Dict(root))
+    std::fs::write(&out, &torrent.bytes).expect("写种子失败");
+    println!("{}", out.display());
 }
-
-const fn be_int(v: i64) -> bencode::BValue {
-    bencode::BValue::Int(v)
-}
-
-// 单源共享产品侧 bencode 编解码器（src/bt/bencode.rs 已自包含化，零外部依赖）。
-// 退役内嵌 47 行克隆（mktorrent bencode 合规修订轮，操作者授权越界）——
-// 工具 bin 只消费 encode 半区；decode 半区及其单测在本 crate 属死代码，一行豁免。
-// 姿态注记：被含文件按 ezr crate 姿态编写（main.rs 允许 pedantic/nursery），
-// 本 crate 姿态较窄，故在包含点按模块作用域对齐，豁免不外溢。
-#[path = "../../libtorrent/src/bencode.rs"]
-#[allow(dead_code, clippy::pedantic, clippy::nursery)]
-mod bencode;
 
 #[cfg(test)]
 mod tests {
@@ -162,12 +119,25 @@ mod tests {
         let f2 = dir.join("in-b.bin");
         std::fs::write(&f1, vec![1u8; 50_000]).unwrap();
         std::fs::write(&f2, vec![2u8; 30_000]).unwrap();
-        let bytes = build(
-            &[f1, f2],
-            16 * 1024,
-            &["udp://127.0.0.1:1/ann".into()],
-            Some("root".into()),
-        );
+        let input = MktInput {
+            name: "root".into(),
+            version: MetaVersion::V1,
+            piece_len: 16 * 1024,
+            announce: Some("udp://127.0.0.1:1/ann".into()),
+            announce_list: vec![],
+            private: false,
+            files: vec![
+                MktFile {
+                    rel: "in-a.bin".into(),
+                    data: vec![1u8; 50_000],
+                },
+                MktFile {
+                    rel: "in-b.bin".into(),
+                    data: vec![2u8; 30_000],
+                },
+            ],
+        };
+        let bytes = build(&input).unwrap().bytes;
         let text = String::from_utf8_lossy(&bytes);
         assert!(text.contains("4:name4:root"), "根名段: {text}");
         assert!(text.contains("5:files"), "多文件 files 段");

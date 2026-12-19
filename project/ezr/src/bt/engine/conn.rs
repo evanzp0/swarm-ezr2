@@ -59,6 +59,7 @@ pub(super) enum PeerIn {
         out: mpsc::Sender<PeerOut>,
         ext_metadata: bool,
         fast: bool,
+        v2: bool,
     },
     Msg(peer::PeerMsg),
     Closed {
@@ -105,6 +106,7 @@ pub(super) struct ConnStat {
     pub(super) connected_at: std::time::Instant,
     pub(super) bad_pieces: u32,
     pub(super) invalid_requests: u32,
+    pub(super) v2: bool,
 }
 
 impl ConnStat {
@@ -156,6 +158,7 @@ pub(super) struct PieceOrderCache {
     pub(super) order: Vec<u32>,
     pub(super) dirty: bool,
     pub(super) sequential: bool,
+    pub(super) suspended: bool,
 }
 
 impl PieceOrderCache {
@@ -165,6 +168,7 @@ impl PieceOrderCache {
             order: Vec::new(),
             dirty: true,
             sequential: false,
+            suspended: false,
         }
     }
 
@@ -295,6 +299,7 @@ pub(super) fn new_conn_stat_with(addr: String, protocol: PeerTransport) -> ConnS
         peer_interested: false,
         inbound: false,
         fast: false,
+        v2: false,
         ext_map: HashMap::new(),
         pex_hello_sent: false,
         allowed_fast: HashSet::new(),

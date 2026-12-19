@@ -1765,3 +1765,8 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
   分账（本轮 ezr 1584P/0F/0I + libtorrent 171P/0F/3I = 1755，历史 1740 + 新增 15：
   proxy 6 + udp 中继 1 + metasession 无代理回归 1 + 交错布局 2 + 策略门 2 + peer 隧道
   1 + 对话框映射/e2e 2）；跨 crate 数字对账先做账目迁移再比增量。
+
+## libtorrent v2.1.x 余量移植轮二（20261219，six-pack/coder）追加
+- **「层缺失」场景的 v2 夹具必须经 from_info_bytes（宽松模式）构造**：.torrent 路径（TorrentMeta::parse 严格模式）拒绝「多 piece 文件缺 piece layers 条目」——这正是要测的行为本身，用 parse 造夹具直接 unwrap panic（表象=夹具坏了，实际是走了被测拒绝路径）。magnet 元数据没有根字典，宽松解析才允许 verify=None。**判据：测「解析器拒绝 X」时，夹具构造器若复用同一解析器就会先于断言失败；要测的输入形态只能绕开严格入口（本例 = info dict 直喂宽松解析）**。
+- **suspension 门控测试解除后必须先 peer_gained 再 rebuild**：PieceOrderCache::rebuild 只保留 avail>0 的 piece——夹具不喂可用度时 order 恒空，解除门控后仍无请求发出（表象=「门控失效」假 FAIL，根因是夹具漏了 order.peer_gained(piece)）。**判据：缓存型调度器的测试夹具要显式喂满缓存依赖（可用度/位图），否则解除开关的对照臂测不到真实路径**。
+- **清理临时目录前先 cd 出去——rm -rf 自己的 cwd 会杀死 Bash 工具的后续 spawn**：shell 的 cwd 是进程级状态，目录删除后每条命令 spawn 都报 "No such file or directory (os error 2)"，连 /bin/ls 都无法执行；恢复手段 = 让该路径重新存在（经由不依赖死 cwd 的另一会话/子代理 mkdir）→ cd 回有效目录 → 再清理。**判据：任何 rm/cleanup 的落点如果就是当前 shell 的 pwd，先 cd 到稳定根再删；「删除 + 停留原地」组合必杀后续命令**。

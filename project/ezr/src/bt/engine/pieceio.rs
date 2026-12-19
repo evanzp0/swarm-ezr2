@@ -152,7 +152,7 @@ pub(super) async fn issue_requests(
     order: &mut PieceOrderCache,
 ) {
     let target = st.pipe_target;
-    if st.peer_choking || st.inflight.len() >= target {
+    if order.suspended || st.peer_choking || st.inflight.len() >= target {
         return;
     }
     if order.dirty {
@@ -1704,5 +1704,62 @@ mod tests {
             "size=0 不得截断既有文件"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+    #[tokio::test]
+    async fn suspended_order_cache_blocks_request_issue() {
+        let files = vec![BtFile {
+            path: "a.bin".into(),
+            size: 16 * 1024,
+            selected: true,
+        }];
+        let pmap = PieceMap::new(&files, 16 * 1024);
+        let mut st = new_conn_stat("10.0.0.9:1".into());
+        st.peer_choking = false;
+        st.has.insert(0);
+        let (tx, mut rx) = mpsc::channel(4);
+        st.peer_out = tx;
+        let claimed = HashSet::new();
+        let done = HashSet::new();
+        let partial: PartialPieces = HashMap::new();
+        let mut order = PieceOrderCache::new();
+        order.suspended = true;
+        issue_requests(
+            1,
+            &mut st,
+            &claimed,
+            &pmap,
+            &BtTunables::default(),
+            &done,
+            &partial,
+            &mut order,
+        )
+        .await;
+        let got = tokio::time::timeout(std::time::Duration::from_millis(300), rx.recv()).await;
+        assert!(
+            got.is_err() || got.ok().flatten().is_none(),
+            "suspended 期间不得发出任何请求"
+        );
+        order.suspended = false;
+        order.peer_gained(0);
+        order.rebuild(&pmap);
+        issue_requests(
+            1,
+            &mut st,
+            &claimed,
+            &pmap,
+            &BtTunables::default(),
+            &done,
+            &partial,
+            &mut order,
+        )
+        .await;
+        let got = tokio::time::timeout(std::time::Duration::from_millis(300), rx.recv()).await;
+        assert!(
+            matches!(
+                got,
+                Ok(Some(PeerOut::Send(peer::PeerMsg::Request { index: 0, .. })))
+            ),
+            "解除后恢复请求，实际 {got:?}"
+        );
     }
 }

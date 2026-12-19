@@ -67,12 +67,16 @@ impl V2Verify {
             let Some(root) = root else {
                 return Err(BtError::Meta(format!("v2 文件 {path} 缺 pieces root")));
             };
-            let Some(layer_bytes) = layers.get(root) else {
-                return Err(BtError::Meta(format!(
-                    "piece layers 缺文件 {path} 根对应条目"
-                )));
+            let layer_bytes = match layers.get(root) {
+                Some(b) => b.clone(),
+                None if *size <= u64::from(piece_len) => root.to_vec(),
+                None => {
+                    return Err(BtError::Meta(format!(
+                        "piece layers 缺文件 {path} 根对应条目"
+                    )))
+                }
             };
-            let tree = MerkleFile::from_parts(*root, layer_bytes, *size, piece_len)?;
+            let tree = MerkleFile::from_parts(*root, &layer_bytes, *size, piece_len)?;
             entries.push(V2FileEntry {
                 path: path.clone(),
                 start,
@@ -135,6 +139,7 @@ pub struct TorrentMeta {
     pub private: bool,
     pub meta_version: MetaVersion,
     pub infohash_v2: Option<[u8; 32]>,
+    pub v2_tree_files: Vec<V2TreeFile>,
     pub v2_files: Vec<TorrentFile>,
     pub piece_layers: BTreeMap<[u8; 32], Vec<u8>>,
     pub v2_verify: Option<V2Verify>,
@@ -258,6 +263,7 @@ struct MetaCore {
     files: Vec<TorrentFile>,
     private: bool,
     meta_version: MetaVersion,
+    v2_tree_files: Vec<V2TreeFile>,
     v2_files: Vec<TorrentFile>,
     piece_layers: BTreeMap<[u8; 32], Vec<u8>>,
     v2_verify: Option<V2Verify>,
@@ -397,8 +403,16 @@ fn build_meta_core(root: &BValue, info: &BValue, strict_layers: bool) -> Result<
 
     let v2_verify = match meta_version {
         MetaVersion::V1 => None,
-        _ if !strict_layers && piece_layers.is_empty() => None,
-        _ => Some(V2Verify::new(&v2_tree_files, &piece_layers, piece_length)?),
+        _ => {
+            let synthesizable = v2_tree_files
+                .iter()
+                .all(|(_, size, _)| *size <= u64::from(piece_length));
+            if !strict_layers && piece_layers.is_empty() && !synthesizable {
+                None
+            } else {
+                Some(V2Verify::new(&v2_tree_files, &piece_layers, piece_length)?)
+            }
+        }
     };
 
     if meta_version == MetaVersion::Hybrid {
@@ -420,6 +434,7 @@ fn build_meta_core(root: &BValue, info: &BValue, strict_layers: bool) -> Result<
         files,
         private: info.get_int("private").is_some_and(|v| v == 1),
         meta_version,
+        v2_tree_files,
         v2_files,
         piece_layers,
         v2_verify,
@@ -451,6 +466,14 @@ impl TorrentMeta {
             MetaVersion::V1 => None,
             _ => Some(sha256_32(&info_bytes)),
         };
+        let infohash = match core.meta_version {
+            MetaVersion::V1 | MetaVersion::Hybrid => infohash,
+            MetaVersion::V2 => {
+                let mut h = [0u8; 20];
+                h.copy_from_slice(&infohash_v2.unwrap()[..20]);
+                h
+            }
+        };
 
         let announce = root.get_str("announce").map(str::to_string);
         let mut announce_list = Vec::new();
@@ -478,6 +501,7 @@ impl TorrentMeta {
             private: core.private,
             meta_version: core.meta_version,
             infohash_v2,
+            v2_tree_files: core.v2_tree_files,
             v2_files: core.v2_files,
             piece_layers: core.piece_layers,
             v2_verify: core.v2_verify,
@@ -495,6 +519,14 @@ impl TorrentMeta {
             MetaVersion::V1 => None,
             _ => Some(sha256_32(info_bytes)),
         };
+        let infohash = match core.meta_version {
+            MetaVersion::V1 | MetaVersion::Hybrid => infohash,
+            MetaVersion::V2 => {
+                let mut h = [0u8; 20];
+                h.copy_from_slice(&infohash_v2.unwrap()[..20]);
+                h
+            }
+        };
 
         Ok(TorrentMeta {
             info_bytes: info_bytes.to_vec(),
@@ -508,6 +540,7 @@ impl TorrentMeta {
             private: core.private,
             meta_version: core.meta_version,
             infohash_v2,
+            v2_tree_files: core.v2_tree_files,
             v2_files: core.v2_files,
             piece_layers: core.piece_layers,
             v2_verify: core.v2_verify,
@@ -982,6 +1015,117 @@ mod tests {
         assert!(v.verify_piece(2, &d1[2 * 16384..], false));
         assert!(v.verify_piece(3, &d2, false));
         assert!(!v.verify_piece(4, &d2, false), "越界 piece 拒绝");
+    }
+
+    #[test]
+    fn v2_single_piece_file_without_layer_entry_parses() {
+        use crate::merkle::build_layer;
+        let d: Vec<u8> = (0..100).map(|i| i as u8).collect();
+        let (root, _) = build_layer(&d, 16384);
+        let info = dict(&[
+            ("name", BValue::Bytes(b"tiny".to_vec())),
+            ("piece length", BValue::Int(16384)),
+            ("meta version", BValue::Int(2)),
+            (
+                "file tree",
+                dict(&[("tiny", v2_file_leaf(100, Some(&root)))]),
+            ),
+        ]);
+        let bytes = bencode_dict_from_parts(&[(b"info".to_vec(), info)]);
+        let m = TorrentMeta::parse(&bytes).expect("BEP-52：单 piece 文件无需 piece layers 条目");
+        let v = m.v2_verify.as_ref().expect("根在场即建 verify");
+        assert!(v.verify_piece(0, &d, false));
+        let mut bad = d.clone();
+        bad[3] ^= 1;
+        assert!(!v.verify_piece(0, &bad, false));
+        assert!(TorrentMeta::from_info_bytes(&info_bytes_of(&bytes))
+            .unwrap()
+            .v2_verify
+            .is_some());
+    }
+
+    fn info_bytes_of(bytes: &[u8]) -> Vec<u8> {
+        let (_, span) = crate::bencode::decode_with_info_span(bytes).unwrap();
+        bytes[span.unwrap()].to_vec()
+    }
+
+    #[test]
+    fn v2_multi_piece_file_without_layer_entry_rejected() {
+        use crate::merkle::build_layer;
+        let d: Vec<u8> = (0..50000).map(|i| i as u8).collect();
+        let (root, _) = build_layer(&d, 16384);
+        let info = dict(&[
+            ("name", BValue::Bytes(b"big".to_vec())),
+            ("piece length", BValue::Int(16384)),
+            ("meta version", BValue::Int(2)),
+            (
+                "file tree",
+                dict(&[("big", v2_file_leaf(50000, Some(&root)))]),
+            ),
+        ]);
+        let bytes = bencode_dict_from_parts(&[(b"info".to_vec(), info)]);
+        assert!(
+            TorrentMeta::parse(&bytes).is_err(),
+            "多 piece 文件缺层条目必须拒绝"
+        );
+    }
+
+    #[test]
+    fn v2_only_infohash_is_truncated_sha256() {
+        let fx = v2_single_file_torrent(50000, 16384, 10);
+        let m = TorrentMeta::parse(&fx.bytes).unwrap();
+        let full = sha256_32(&m.info_bytes);
+        assert_eq!(m.infohash_v2, Some(full));
+        assert_eq!(
+            &m.infohash[..],
+            &full[..20],
+            "v2-only 标识 = sha256 截断 20B"
+        );
+        let mut s = Sha1::new();
+        s.update(&m.info_bytes);
+        let sha1_digest: [u8; 20] = s.finalize().into();
+        assert_ne!(m.infohash, sha1_digest, "v2-only 不得退回 sha1 标识");
+        let m2 = TorrentMeta::from_info_bytes(&m.info_bytes).unwrap();
+        assert_eq!(m2.meta_version, MetaVersion::V2);
+        assert_eq!(m2.infohash, m.infohash);
+    }
+
+    #[test]
+    fn v2_tree_files_retain_roots_in_walk_order() {
+        use crate::merkle::build_layer;
+        let d1: Vec<u8> = (0..40000).map(|i| i as u8).collect();
+        let d2: Vec<u8> = (0..300).map(|i| i as u8).collect();
+        let (r1, l1) = build_layer(&d1, 16384);
+        let (r2, l2) = build_layer(&d2, 16384);
+        let mut layers = BTreeMap::new();
+        layers.insert(r1, l1);
+        layers.insert(r2, l2);
+        let layers_bv = BValue::Dict(
+            layers
+                .iter()
+                .map(|(k, v)| (k.to_vec(), BValue::Bytes(v.clone())))
+                .collect(),
+        );
+        let tree = dict(&[
+            ("a", dict(&[("1.bin", v2_file_leaf(40000, Some(&r1)))])),
+            ("b.bin", v2_file_leaf(300, Some(&r2))),
+        ]);
+        let info = dict(&[
+            ("name", BValue::Bytes(b"mft".to_vec())),
+            ("piece length", BValue::Int(16384)),
+            ("meta version", BValue::Int(2)),
+            ("file tree", tree),
+        ]);
+        let bytes = bencode_dict_from_parts(&[
+            (b"piece layers".to_vec(), layers_bv),
+            (b"info".to_vec(), info),
+        ]);
+        let m = TorrentMeta::parse(&bytes).unwrap();
+        assert_eq!(m.v2_tree_files.len(), 2);
+        assert_eq!(m.v2_tree_files[0].0, "mft/a/1.bin");
+        assert_eq!(m.v2_tree_files[0].2, Some(r1));
+        assert_eq!(m.v2_tree_files[1].0, "mft/b.bin");
+        assert_eq!(m.v2_tree_files[1].2, Some(r2));
     }
 
     #[test]

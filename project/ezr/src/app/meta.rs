@@ -66,6 +66,7 @@ impl App {
         let tun = crate::engine::tunables_from_config(&self.cfg);
         let spec = MetaSessionSpec {
             btih: link.btih,
+            btv2: link.btv2,
             trackers: trs,
             listen_port: self.engine.listen_port(),
             tun,

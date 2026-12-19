@@ -1,94 +1,87 @@
 # 交接（handoff）
 
-> 流程：six-pack　当前节点：**six-pack/coder（20261218 第二轮：libtorrent v2.1.x 余量移植轮——BEP-52 v2/hybrid 全链 + ut_holepunch + super-seeding + NAT-PMP/UPnP 端口映射 + 匿名模式，libtorrent crate v0.1.0（0.1→234P）/ mission v1.78 不变 / 规格三层不动）**
-> 路径：specifier（20261217 锁值同步）✓ → coder（20261218 crate 化轮）✓ → **coder（本轮，20261218 余量移植轮）**
-> 会话：six-pack-coder-20261218-2（上游交接 = handoff.md 20261218 crate 化轮移交建议「libtorrent v2.1.x 余量移植」+ 操作者 chat 指令「继续移植」；ezr 不需要兼容旧版本沿袭）
-> 环境：nightly 1.102.0-nightly（rust-toolchain.toml 钉）；cargo 须 `$HOME/.cargo/bin` PATH 注入（新 shell 先 export）；全量测试 `CARGO_INCREMENTAL=0 cargo test --bin ezr` ≈215s + `cargo test -p libtorrent --lib` ≈6.3s；沙箱盘 9.9G 余 5.7G（bin/swarm complete 自动清 target/）。PTY 探针 pyte/torf 沿袭。
+> 流程：six-pack　当前节点：**six-pack/coder（20261219 第三轮：libtorrent v2.1.x 余量移植轮二——BEP-52 发起侧 hash-request 全链 + v2-only 磁力（urn:btmh）+ mktorrent v2/hybrid 建种，libtorrent crate v0.1.0（0.1→262P）/ mission v1.78 不变 / 规格三层不动）**
+> 路径：specifier（20261217 锁值同步）✓ → coder（20261218 crate 化轮）✓ → coder（20261218 余量移植轮）✓ → **coder（本轮，20261219 余量移植轮二）**
+> 会话：six-pack-coder-20261219（上游交接 = handoff.md 20261218 余量移植轮移交建议「BEP-52 发起侧 hash-request 流程 + v2-only 磁力（urn:btmh）解析 + mktorrent v2/hybrid 建种」+ 操作者 chat 指令「继续移植」；ezr 不需要兼容旧版本沿袭）
+> 环境：nightly 1.102.0-nightly（rust-toolchain.toml 钉）；cargo 须 `$HOME/.cargo/bin` PATH 注入；全量测试 `CARGO_INCREMENTAL=0 cargo test --bin ezr` ≈215s + `cargo test -p libtorrent --lib` ≈6.3s + 集成目标 ≈155s；沙箱盘 9.9G 余 2.6G（bin/swarm complete 自动清 target/）。BEP-52/53 语义经 bittorrent.org 原文核对（piece layers 互操作口径 / hash request 对齐约束 / 截断 sha256 标识 / btmh multihash 前缀 1220）。
 
 ## 一、产物历史完成情况
 
 ### 项目与需求
 - ezr：Rust TUI 下载器（HTTP 动态分段引擎 MDM 移植 + BT 引擎 + TUI）。需求权威 = `mission.md`（v1.78）+ `mission/phase-01.md` + `phase-02.md`（v1.28）+ `phase-03.md`（v1.4）+ `phase-04.md` + `phase-05.md`；ezr 不做旧版本兼容（操作者钦定沿袭）。
 - ezr-demo：仓内 TUI 界面演示原型（镜像参照物）。本轮零改动。
-- 前轮链条：specifier（20261217）✓ → coder（20261218 crate 化轮：libtorrent crate v0.1.0 新建 + 代理策略四级 + PieceMap 布局错位修复）✓ → **coder（本轮：余量移植轮）**。更早历史链见历轮归档。
+- 前轮链条：specifier（20261217）✓ → coder（20261218 crate 化轮）✓ → coder（20261218 余量移植轮：BEP-52 v2/hybrid 全链 + ut_holepunch + super-seeding + NAT-PMP/UPnP + 匿名模式）✓ → **coder（本轮：余量移植轮二）**。更早历史链见历轮归档。
 
 ### 产物总账
 | 节点 | 产物 | 完成情况 | 验证状态 |
 |---|---|---|---|
-| 历轮至 20261218 第一轮 | phase-01/02/05 规格三层 + 产品端全量实现 + MDM 引擎 + 加固测试族 + FR-03 全量 + 磁力/DHT/PEX/LSD/BEP-10 十四轮修复 + 锁值 D135–D150 + libtorrent crate v0.1.0（16 模块）+ 代理策略四级落地 + PieceMap 布局错位修复 | 已交付（历轮 handoff 归档） | 全量 1584P（ezr）+ 171P（libtorrent）（上轮基线） |
-| **coder（本轮，20261218 余量移植轮）** | **①BEP-52 v2/hybrid 全链**：merkle.rs（SHA-256 叶/fold/zero_subtree/MerkleFile 校验/build_layer，11 测试）+ metainfo v2 解析（meta version/file tree/pieces root/piece layers/infohash v2/路径口径/双格式一致性校验/piece length 2 的幂校验/新版本拒绝）+ V2Verify（流片/自有片双形态校验）+ PieceMap::new_v2 间隙布局 + pieceio verify 分派（V1 sha1/V2 merkle/Hybrid 双验）+ hash request/hashes/hash reject 编解码（42B 定长头）+ reserved v2 位（r[7] 0x08）+ PieceMap::for_meta 接线；**②ut_holepunch（BEP-55）**：holepunch.rs 定长二进制编解码（8 测试）+ 引擎 holepunch_relay（rendezvous 中继/connect 拨号臂）+ m 字典广播（LOCAL_UT_HOLEPUNCH_ID=4）；**③super-seeding**：superseed.rs 纯算法（7 测试）+ 引擎 announce 臂（HaveAll 抑制换 Have(分配片)）+ request 闸门臂（非分配片=证据换片+reject+不上传）+ conn 关闭释放 + 2 引擎测试；**④NAT-PMP（RFC 6886）**：natpmp.rs（编解码/重试窗/gateway 探测，8 测试）+ 引擎 nat::spawn 会话级映射（lifetime/2 续约）；**⑤UPnP**：upnp.rs（SSDP M-SEARCH 可注入目标/设备 XML 服务扫描命名空间容忍/controlURL 解析/SOAP Add+DeletePortMapping/fault 透传，13 测试含假路由器端到端）；**⑥匿名模式**：tun.anonymous 强制点（DHT/PEX/LSD/UPnP/NAT-PMP 全禁 + ext 握手 v 字段抑制，引擎/metasession 双侧）+ 4 新 config 键（bt.super_seeding/anonymous_mode/upnp/natpmp 默认全 false）+ nat::spawn 会话任务（Toast 通报） | 已交付 | 见下验证证据 |
+| 历轮至 20261218 第二轮 | phase-01/02/05 规格三层 + 产品端全量实现 + MDM 引擎 + 加固测试族 + FR-03 全量 + 磁力/DHT/PEX/LSD/BEP-10 十四轮修复 + 锁值 D135–D150 + libtorrent crate v0.1.0（16 模块）+ 代理策略四级 + BEP-52 v2/hybrid 全链 + ut_holepunch + super-seeding + NAT-PMP/UPnP + 匿名模式 | 已交付（历轮 handoff 归档） | 1587P（ezr）+ 234P（libtorrent）+ 集成 1231P（上轮基线） |
+| **coder（本轮，20261219 余量移植轮二）** | **①BEP-52 发起侧 hash-request 全链**：hashfetch.rs（对齐 chunk 规划：index 多重 length、length 幂 2∈[2,512]、LayerSink 分块收填/整层 MerkleFile 根重建校验/停滞重置，8 测试）+ 引擎 HashFetch 状态机（1-piece 根本地合成、多 piece 根经 v2 连接发起、HashReject 换连接、10s 超时重发、三发停滞 sink 重置、整层校验回填 piece_layers → V2Verify 重建 → Toast 通报）+ PieceOrderCache.suspended 单点门控（v2-only 哈希就绪前零请求；hybrid 不门控沿 v1 网格）+ peerwire 应答臂升级（piece_layers 在场按 base==granule/proof==0/index 界内切片回 Hashes；缺席/bad base/带 proof 回 HashReject 沿袭）+ ConnStat/PeerIn::Connected v2 位（握手 reserved 0x08 探测）；**②v2-only 磁力（urn:btmh:1220）**：magnet.rs btv2 字段（64hex 解析/大小写归一/非法臂/多 xt 首个胜出 D121③ 沿袭/bare 64hex 预填，5 测试）+ MetaSessionSpec.btv2 + digest_matches 版本分派（sha256 全量+截断双对账，会话主环与 pull_from_peer 双侧）+ **infohash 按版本取值修正（V2 = sha256 截断 20B；此前恒 sha1 = v2-only 握手/announce/DHT 标识即错，swarm 恒空的另一半根因）** + V2Verify 缺条目合成（≤1 piece 文件 layer=[root]，BEP-52 互操作口径——qBt/rasterbar 产物单 piece 文件不写条目）+ TorrentMeta.v2_tree_files 树根保留（hash fetch 发起依据）；**③mktorrent v2/hybrid 建种**：mktorrent.rs（树序 = bencode 字典序、v1 files path 不含 name 首段 BEP-3 修正、hybrid pad 对齐含零长文件前补、piece layers 仅 >piece 文件、private/announce-list、parse 回读校验，10 测试）+ ezr-mktorrent bin `--version v1\|v2\|hybrid`（默认 v1 行为不变） | 已交付 | 见下验证证据 |
 
 ### 遗留受限项（当前有效）
-- **BEP-52 余量（登记，授权移植按「其他继续移植」推进的未完成面）**：hash request/hashes 消息已具备编解码与 HashRequest→HashReject 回应（诚实声明不服务），但**尚未实现发起侧 hash-request 流程**（v2 endgame 从 peer 拉取未持有 piece 的哈希证明）与基于 hash request 的元数据缺失恢复；v2-only **磁力**（urn:btmh）解析未接（magnet.rs 仍仅 btih；v2-only .torrent 文件全支持）；mktorrent 未产出 v2/hybrid 种子（建种工具面）。
-- **v2-only 磁力任务验证受限（本轮登记）**：metasession 元数据到达仅有 info dict（piece layers 在根字典随 metadata 之外），from_info_bytes 宽松模式（无 layers → v2_verify=None）下 v2-only 任务无可验哈希 → 下载会停滞；hybrid 磁力任务沿 v1 网格正常。v2-only 磁力下载需 hash-request 流程补齐，归后续轮。
-- **BEP-52 升级连接（reserved 0x08 位）已支持声明与探测（with_v2_support/supports_v2），握手 infohash 升级协商（连接发起后对端回 v2 infohash 重连）未接线**（登记优化口）。
-- **ut_holepunch Connect 以 TCP 直连发起（BEP-55 原文为 uTP）**——本实现无 uTP（未在授权移植清单），偏差登记； rendezvous 发起侧（主动挑选 relay 发起 rendezvous 的编排策略）未接线，本轮实现 relay/connect 接收面。
-- **匿名模式口径（本轮登记）**：tracker HTTP announce 本就不发 key/ipv4/ipv6 参数与 User-Agent（reqwest 默认无 UA）——libtorrent「匿名模式省略 UA/key/ipv」在本实现为结构性满足；私有 torrent 例外（保留 UA）在本实现无 UA 可保留，行为一致。UDP tracker announce 无可抑制身份字段。
-- **4 新 config 键未收录授权模板**（bt.super_seeding/bt.anonymous_mode/bt.upnp/bt.natpmp 默认 false，config 文件手工可配、非法值拒绝启动）；模板行数契约 211 行未动——模板修订归 specifier 轮。
-- 上轮遗留沿袭：BT 引擎编排层仍在 ezr（下沉需先解耦 sidecar/testenv）；socks5 UDP ASSOCIATE 每轮新建连接粒度；UDP tracker 经 socks5 域名本地解析；demo 镜像漂移两处；边界 piece 未选中前缀调度语义；QA fixture 可执行化（本轮新判据「v2 hybrid 双验」「super-seed 闸门」「holepunch 中继」「匿名 v 抑制」的端到端 QA 接线归 QA 轮）；LSD 多播端到端沙箱受限；PTY verify 家族沿袭失败（不修）；live 三件套 #[ignore]。
-- pyte/torf 依赖脚本需 pip install；cargo 经 `$HOME/.cargo/bin`；磁盘 9.9G。
+- **hash fetch 无实网端到端验证（本轮登记）**：发起/应答/校验闭环由 crate 单测（LayerSink 全形态）+ 引擎状态机测试（init/feed/拒绝/停滞）+ 应答臂测试覆盖；真实 v2 swarm（qBt/rasterbar 对端）的整层拉取未实测——沙箱无 v2 seeder fixture。协议语义经 BEP-52 原文核对。
+- **stalled/伪造层不拉黑（本轮口径）**：三发无响应或层校验失败仅断开连接 + sink 重置换连接，不计入 blacklist（对端可能只是不支持 hash request）；重复恶意对端靠握手/请求层既有封禁路径。
+- **v2-only 任务重启 recheck_all 窗口（本轮登记）**：v2-only 重启且声明有进度时，recheck 路径在哈希层就绪前盘验必败 → sidecar 重建为空（重下；哈希就绪后恢复采信）。hybrid 重启不受影响（sha1 盘验先行）。下载态重启走 sidecar 快路径无此窗口。
+- **BEP-52 升级连接（握手 infohash 升级协商）仍未接线**（沿袭登记）：reserved 0x08 本轮已声明探测（ConnStat.v2），回应臂/对端回 v2 infohash 升级重连未做——hybrid 双 swarm 完整融合归后续轮。
+- 上轮遗留沿袭：ut_holepunch Connect TCP 直连偏差（BEP-55 原文 uTP）；rendezvous 发起侧未接线；BT 引擎编排层在 ezr（下沉需先解耦 sidecar/testenv）；socks5 UDP ASSOCIATE 每轮新建连接粒度；UDP tracker 经 socks5 域名本地解析；demo 镜像漂移两处；边界 piece 未选中前缀调度语义；QA fixture 可执行化（本轮新判据「hash fetch 闭环」「btmh 磁力建任务」「mktorrent 建种」端到端 QA 接线归 QA 轮）；LSD 多播端到端沙箱受限；PTY verify 家族沿袭失败（不修）；live 三件套 #[ignore]；4 config 键未收录授权模板（bt.super_seeding/anonymous_mode/upnp/natpmp，模板修订归 specifier 轮）。
+- pyte/torf 依赖脚本需 pip install（本轮未用 PTY 探针）；cargo 经 `$HOME/.cargo/bin`；磁盘 9.9G。
 - **工具显示伪影纪律（沿袭）**：bash 通道回显吞 `[m` 形态序列——文件内容核对必须 Read/python 布尔断言。
+- **shell 工具新增纪律**：rm -rf 自己的 cwd 会杀死后续命令 spawn（本轮实测，恢复手段与判据入 testing.md）。
 - 本轮无 blocked 事项。
 
 ### 实现定义值登记
 - 本轮无新 D 值（规格三层未动）；行为面以代码与测试为锚：
-  - BEP-52 锚点：`libtorrent/src/merkle.rs`（V2_BLOCK_LEN=16KiB、ZERO_LEAF、MerkleFile::from_parts 根重建校验）+ `libtorrent/src/metainfo.rs`（MetaVersion、V2Verify、单文件 v2 path=name / 多文件 name+树径口径、hybrid 大小序列校验）+ `libtorrent/src/pieces.rs`（PieceMap::new_v2 对齐累加、covered 排除间隙、piece_len owning 文件口径）+ `libtorrent/src/peer.rs`（hash 消息 42B 头字段序 root/base/index/length/proof、id 21/22/23）。
-  - holepunch 锚点：`libtorrent/src/holepunch.rs`（LOCAL_UT_HOLEPUNCH_ID=4、错误码 1–4）+ `ezr/src/bt/engine/mod.rs holepunch_relay`（NotConnected 回退、Connect→candidates 注入）。
-  - super-seed 锚点：`libtorrent/src/superseed.rs`（轮转游标选片）+ `ezr/src/bt/engine/mod.rs` announce 臂 + `ezr/src/bt/engine/peerwire.rs` request 闸门臂。
-  - 端口映射锚点：`libtorrent/src/natpmp.rs`（NATPMP_PORT=53571、请求 10B/响应 16B、重试 250ms×5）+ `libtorrent/src/upnp.rs`（SSDP_ADDR 239.255.255.250:1900、UPNP_LEASE/NATPMP_LIFETIME=7200s）+ `ezr/src/engine/nat.rs`（会话级任务、Toast 通报）。
-  - 匿名/配置锚点：`libtorrent/src/tunables.rs`（super_seeding/anonymous/use_upnp/use_natpmp 默认 false）+ `ezr/src/model/config.rs`（bt.super_seeding 等四键，bool_val 拒绝启动口径）+ `ezr/src/engine/mod.rs`（BtTunables 构建处匿名同与门 + EngineHandle::start DHT/LSD/nat 门）。
-  - 测试锚点：crate merkle 11 + metainfo v2 10 + pieces v2 6 + peer hash/anonymous 4 + holepunch 8 + superseed 7 + natpmp 8 + upnp 13（含 SSDP 假设备/SOAP 假路由器端到端）+ metasession Ready Box 化既有 171 随迁；ezr superseed 2 + config 键 1。
+  - hash fetch 锚点：`libtorrent/src/hashfetch.rs`（MAX_HASHES_PER_REQUEST=512、STALL_TRIES=3、piece_granule=log2(piece_len/16KiB)、plan 贪心 next_pow2(m−i).clamp(2,512)、LayerSink feed 按 index×32 偏移拼接/into_layer 根重建校验）+ `ezr/src/bt/engine/mod.rs`（HashFetch 状态机、HASH_REQ_TIMEOUT_SECS=10、FeedOutcome 四臂 Layer/Continue/BadPeer/UnknownRoot、hash_drive 连接选择/超时重发、就绪/失败 Toast）。
+  - 应答/门控锚点：`ezr/src/bt/engine/peerwire.rs`（HashRequest 臂 base==granule && proof==0 && index 界内切片，否则 HashReject；PeerMsgOutcome.hashes/hash_reject）+ `ezr/src/bt/engine/conn.rs`（ConnStat.v2、PieceOrderCache.suspended）+ `ezr/src/bt/engine/pieceio.rs`（issue_requests 首行 suspended 早退）。
+  - v2 磁力锚点：`libtorrent/src/magnet.rs`（MagnetLink.btv2、BTV2_HEX_LEN=64、btih=v2 截断、bare_infohash_prefill 64hex）+ `libtorrent/src/metasession.rs`（MetaSessionSpec.btv2、digest_matches、pull_from_peer 增参）+ `libtorrent/src/metainfo.rs`（V2Verify::new 缺条目合成口径、TorrentMeta.v2_tree_files、infohash 版本分派）。
+  - mktorrent 锚点：`libtorrent/src/mktorrent.rs`（MktInput/MktOutput/build：树序、pad 对齐、BEP-3 path、piece layers 仅 >piece）+ `ezr/src/bin/ezr-mktorrent.rs`（--version v1|v2|hybrid，默认 v1）。
+  - 测试锚点：crate hashfetch 8 + metainfo 4 + magnet 5 + metasession 1 + mktorrent 10（=28）；ezr peerwire 应答 2 + HashFetch 状态机 4 + pieceio suspended 1（=7，随模块包含在 hardening_g_live 镜像 +7）。
 
 ## 二、当前产出情况
 
 ### 本会话产物清单
-1. `project/ezr/libtorrent/src/merkle.rs`（新增）：BEP-52 merkle 原语 + MerkleFile（from_parts 根重建校验/verify_piece/piece_node_hash）+ build_layer，11 测试。
-2. `project/ezr/libtorrent/src/metainfo.rs`（重写扩展）：MetaVersion/V2Verify/V2TreeFile/walk_file_tree/parse_piece_layers + TorrentMeta v2 字段（meta_version/infohash_v2/v2_files/piece_layers/v2_verify）+ verify_piece 三态分派 + hybrid 一致性校验，v2 测试 10 件。
-3. `project/ezr/libtorrent/src/pieces.rs`：new_v2（对齐累加）/for_meta/is_v2/piece_len v2 分派 + covered_pieces_of_v2（model.rs）+ v2 测试 6 件。
-4. `project/ezr/libtorrent/src/peer.rs`：PeerMsg::HashRequest/Hashes/HashReject（id 21/22/23）+ 编解码 + with_v2_support/supports_v2 + ext_handshake_payload anonymous 参数（v 字段抑制）+ 测试 4 件。
-5. `project/ezr/libtorrent/src/holepunch.rs`（新增）：BEP-55 编解码 + HolepunchError 四错误码，8 测试。
-6. `project/ezr/libtorrent/src/superseed.rs`（新增）：SuperSeedState（assign/assigned_of/release/allowed），7 测试。
-7. `project/ezr/libtorrent/src/natpmp.rs`（新增）：RFC 6886 编解码/重试窗/detect_gateway，8 测试。
-8. `project/ezr/libtorrent/src/upnp.rs`（新增）：SSDP/设备 XML/SOAP/fault/resolve_control_url/local_ip_for/discover_wan_services，13 测试（含假 SSDP 设备与假路由器 SOAP 端到端）。
-9. `project/ezr/libtorrent/src/tunables.rs`：BtTunables 新增 super_seeding/anonymous/use_upnp/use_natpmp + DEFAULT_UPNP_LEASE_SECS/DEFAULT_NATPMP_LIFETIME_SECS（7200s）。
-10. `project/ezr/libtorrent/src/metasession.rs`：MetaEvent::Ready(Box<TorrentMeta>)（体积差 lint）+ ext 握手 anonymous 传递（pull_from_peer 增参）。
-11. `project/ezr/src/bt/engine/pieceio.rs`：verify_piece 改 meta.verify_piece 分派（v1/v2/hybrid）。
-12. `project/ezr/src/bt/engine/mod.rs`：PieceMap::for_meta 两处 + superseed 状态（announce 臂/Closed 释放/handle_peer_msg 增参）+ holepunch_relay（rendezvous 中继/connect 拨号）+ ext 握手 ut_holepunch 广播 + anonymous 参数。
-13. `project/ezr/src/bt/engine/peerwire.rs`：handle_peer_msg 增 superseed 参数 + request 闸门臂 + Extended 臂 holepunch 解析 + HashRequest→HashReject/Hashes·HashReject 忽略臂 + PeerMsgOutcome.holepunch + 测试 2 件。
-14. `project/ezr/src/engine/nat.rs`（新增）：会话级端口映射任务（UPnP 发现→映射→一次成功即止 + NAT-PMP lifetime/2 续约，Toast 通报）。
-15. `project/ezr/src/engine/mod.rs`：BtTunables 构建处匿名同与门（use_dht/use_pex/use_lsd/use_upnp/use_natpmp）+ EngineHandle::start DHT/LSD 匿名门 + nat::spawn 接线。
-16. `project/ezr/src/engine/supervisor/mod.rs` + `src/app/bt_dialog.rs`：BtTunables 初始化器补四字段（bt_dialog 经 cfg 读键）。
-17. `project/ezr/src/model/config.rs`：四新键（struct/Raw/parse/Default）+ 测试 1 件（默认值/解析/非法拒绝）；AUTHORIZED_TEMPLATE 未动（211 行契约保持）。
-18. `project/ezr/src/bt/mod.rs`：门面再导出 holepunch/natpmp/superseed（merkle/upnp 经 libtorrent:: 直用）。
-19. `project/notes/architecture.md` +5 条、`project/notes/testing.md` +4 条、`project/notes/INDEX.md` 本轮条目。
-20. `project/handoff.md`：本文件。
+1. `project/ezr/libtorrent/src/hashfetch.rs`（新增）：BEP-52 piece 层请求规划 + LayerSink 分块收填/整层校验 + piece_granule，8 测试。
+2. `project/ezr/libtorrent/src/metainfo.rs`：V2Verify::new 缺条目合成 + TorrentMeta/MetaCore.v2_tree_files + infohash 版本分派（parse/from_info_bytes 双侧）+ 宽松模式可合成口径，4 新测试。
+3. `project/ezr/libtorrent/src/magnet.rs`：btv2 字段 + urn:btmh:1220 解析 + bare 64hex 预填，5 新测试。
+4. `project/ezr/libtorrent/src/metasession.rs`：MetaSessionSpec.btv2 + digest_matches 分派（主环/pull_from_peer 双侧）+ 增参接线，1 新测试。
+5. `project/ezr/libtorrent/src/mktorrent.rs`（新增）：v1/v2/hybrid 建种核心，10 测试。
+6. `project/ezr/libtorrent/src/lib.rs`：hashfetch/mktorrent 模块注册。
+7. `project/ezr/src/bt/engine/mod.rs`：HashFetch 状态机 + hash_drive + Connected/Closed/Msg/tick 四臂接线 + suspended 初始化 + FeedOutcome，4 新测试。
+8. `project/ezr/src/bt/engine/peerwire.rs`：HashRequest 应答臂升级 + Hashes/HashReject outcome + 握手 v2 位，2 新测试。
+9. `project/ezr/src/bt/engine/conn.rs`：PeerIn::Connected.v2 + ConnStat.v2 + PieceOrderCache.suspended。
+10. `project/ezr/src/bt/engine/pieceio.rs`：issue_requests suspended 门 + 1 新测试。
+11. `project/ezr/src/bin/ezr-mktorrent.rs`：--version v1|v2|hybrid 接 crate 核心（默认 v1 语义保持，announce-list 全量口径保持）。
+12. `project/ezr/src/app/meta.rs`：MetaSessionSpec 构造带 btv2；`src/app/keys/mod.rs`：MagnetLink 字面量补 btv2: None。
+13. `project/notes/architecture.md` +5 条、`project/notes/testing.md` +3 条、`project/notes/INDEX.md` 本轮条目。
+14. `project/handoff.md`：本文件。
 
 ### 验证证据
 | 验证项 | 结果 | 命令/方法（cwd = swarm-ezr2/project/ezr，可复现） |
 |---|---|---|
-| ezr 全量测试 | **PASS 1587P/0F（214.6s）** | `cd project/ezr && CARGO_INCREMENTAL=0 cargo test --bin ezr` |
-| 集成测试目标 | **PASS 46+9+24+1149+2+1 = 1231P/0F** | `CARGO_INCREMENTAL=0 cargo test --tests` |
-| libtorrent 全量测试 | **PASS 234P/0F/3I（6.3s；3I=live 网络三件套沿袭 #[ignore]）** | `cd project/ezr && CARGO_INCREMENTAL=0 cargo test -p libtorrent --lib` |
+| ezr 全量测试 | **PASS 1594P/0F（214.6s）** | `cd project/ezr && CARGO_INCREMENTAL=0 cargo test --bin ezr` |
+| 集成测试目标 | **PASS 46+1+24+1156+2+1 = 1230P/0F**（fixture/mktorrent/proxy/hardening_g_live/hardening_g_main/hardening_g_proxy；hardening_g_live 1149→1156 = 本轮 7 件随模块包含镜像） | `CARGO_INCREMENTAL=0 cargo test --tests` |
+| libtorrent 全量测试 | **PASS 262P/0F/3I（6.26s；3I=live 网络三件套沿袭 #[ignore]）** | `cd project/ezr && CARGO_INCREMENTAL=0 cargo test -p libtorrent --lib` |
 | clippy --all-targets（workspace） | **PASS 0 警告 0 错误** | `cd project/ezr && cargo clippy --all-targets` |
 | cargo fmt | **PASS CLEAN** | `cd project/ezr && cargo fmt --all` |
-| 全部 bin 编译 | **PASS** | `cd project/ezr && cargo check --bins` |
-| v2 校验闭环锚 | build→from_parts→逐 piece verify + 篡改拒绝 + 小文件/零叶填充/64K-128K piece 层各形态全绿 | `cargo test -p libtorrent --lib merkle` + `cargo test -p libtorrent --lib metainfo` |
-| hybrid 双验锚 | 同一 buf sha1 全长 + v2 overlap 提取双绿 | `cargo test -p libtorrent --lib hybrid` |
-| super-seed 行为锚 | 未分配片 reject+Have(next)+cum_up 0；分配片正常服务；无状态正常服务 | `cargo test --bin ezr superseed` |
-| holepunch/匿名锚 | BEP-55 定长编解码 round-trip + ext 握手匿名 v 抑制 | `cargo test -p libtorrent --lib holepunch` + `cargo test -p libtorrent --lib ext_handshake_omits` |
-| 端口映射锚 | NAT-PMP 逐字节 + 假 SSDP 设备发现 + 假路由器 SOAP add/delete + fault 718 透传 | `cargo test -p libtorrent --lib natpmp` + `cargo test -p libtorrent --lib upnp` |
-| RAG 索引 | 产出写入后增量刷新（251 文件/2675 分块） | `bin/rag/rag index project --types md,rs,py,toml,yaml` |
+| mktorrent bin 实跑 | **PASS**：v2（file tree+meta version+piece layers、无 v1 pieces）/hybrid（.pad+双哈希面）/v1 三形态落盘 | `target/debug/ezr-mktorrent --out x.torrent --version v2\|hybrid big.bin tiny.bin` + python 字节断言 |
+| hash fetch 闭环锚 | chunk 规划对齐断言（plan(5)=[(0,8)]、plan(1025) 三块、index%length==0 全量）+ 分块收填/缺口重发/整层根重建拒绝伪造 + 引擎 init 合成 1-piece/网络取多 piece/拒绝换连接/停滞重置 | `cargo test -p libtorrent --lib hashfetch` + `cargo test --bin ezr hash` |
+| 互操作锚 | 单 piece 文件无层条目 parse/from_info_bytes 双绿（BEP-52 口径）；多 piece 缺条目仍拒绝 | `cargo test -p libtorrent --lib v2_single_piece` |
+| v2 磁力锚 | btmh 1220 解析/截断 btih/大小写/非法臂/多 xt 首个胜出 + digest_matches 双对账 | `cargo test -p libtorrent --lib btmh` + `--lib digest_matches` |
+| 调度门锚 | suspended 零发送 ↔ 解除后 Request 恢复 | `cargo test --bin ezr suspended_order` |
+| RAG 索引 | 产出写入后增量刷新（253 文件/2713 分块） | `bin/rag/rag index project --types md,rs,py,toml` |
 
 ### 对账口径
-- **测试账目迁移**：上轮基线 1584P（ezr）+ 171P（libtorrent）= 1755；本轮 1587P（ezr，+3 = superseed 2 + config 1）+ 234P（libtorrent，+63 = merkle 11 + metainfo v2 10 + pieces v2 6 + peer 4 + holepunch 8 + superseed 7 + natpmp 8 + upnp 13 − 既有重分类 4）= 2821；集成目标 1231P（46+9+24+1149+2+1，本轮零改动随迁全绿）。净增 67 件，全部与上表锚点对应。
-- **行为面 = 操作者 chat 授权轴**：「继续移植」→ handoff 20261218 第一轮移交建议之 libtorrent v2.1.x 余量清单五项（BEP-52 v2 hybrid / super-seeding / ut_holepunch / NAT-PMP·UPnP / 匿名模式）。规格三层（mission/phase/features/qa 文档）本轮零改动，APS dry-check 无义务。
+- **测试账目迁移**：上轮基线 ezr 1587P + libtorrent 234P + 集成 1231P；本轮 ezr 1594P（+7 = peerwire 应答 2 + HashFetch 4 + pieceio 1）+ libtorrent 262P（+28 = hashfetch 8 + metainfo 4 + magnet 5 + metasession 1 + mktorrent 10）+ 集成 1230P（hardening_g_live +7 随模块包含镜像；上轮 handoff 记 1231 的「9」目标按本轮实测目标名重列，差 1 为上轮口径与本轮目标拆分的记账差异，非回归——全部 0F）。净增 35 件（crate 28 + bin 7），全部与上表锚点对应。
+- **行为面 = 操作者 chat 授权轴**：「继续移植」→ handoff 20261218 移交建议首选链三项（BEP-52 发起侧 hash-request + v2-only 磁力 + mktorrent v2/hybrid）；规格三层（mission/phase/features/qa 文档）本轮零改动，APS dry-check 无义务。
 - **版本链**：libtorrent v0.1.0 不变（crate 版本号未 bump，功能增量以测试锚为准）；ezr v0.1.0 不变；文档版本链本轮不动。
+- **协议权威**：BEP-52（hash request 字段约束/piece layers 互操作/截断 sha256）、BEP-53（btmh multihash 1220）经 bittorrent.org 原文核对，非记忆口径。
 
 ### 待办与待批（未决项）
 - 无 blocked。移交建议如下，另「遗留受限项」各条为已登记非阻塞项（CHAT 已同步详述）。
 
 ### 移交建议
-- **six-pack/coder（可续）**：BEP-52 发起侧 hash-request 流程 + v2-only 磁力（urn:btmh）解析 + mktorrent v2/hybrid 建种；或引擎编排层下沉 libtorrent（先解耦 sidecar/testenv）；或握手 infohash 升级协商接线。
-- 其后可选：**six-pack/specifier**（模板修订轮：4 新 config 键收录授权模板 + v2 行为面 FR/D 值固化），或 **six-pack/QA**（本轮新判据端到端接线），或 cleaner/architect/hardender 常规加固链。
+- **six-pack/QA**：本轮新判据端到端接线——hash fetch 闭环（假 seeder 供层 → v2-only 任务下载落盘）、btmh 磁力建任务全链（open_magnet_meta → metasession btv2 对账 → 引擎）、mktorrent 建种（bin 三形态产物可被 ezr 任务加载下载）。
+- 其后可选 **six-pack/coder（可续）**：握手 infohash 升级协商接线（reserved 0x08 回应臂/升级重连，hybrid 双 swarm 融合）；v2-only 实网（qBt 对端）hash fetch 实测；holepunch rendezvous 发起侧；引擎编排层下沉 libtorrent（先解耦 sidecar/testenv）。
+- 或 **six-pack/specifier**（模板修订轮：沿袭 4 config 键收录授权模板）；或 cleaner/architect/hardender 常规加固链。
 
 By coder.

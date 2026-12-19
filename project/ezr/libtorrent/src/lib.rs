@@ -17,12 +17,14 @@
 pub mod bencode;
 pub mod dht;
 pub mod error;
+pub mod hashfetch;
 pub mod holepunch;
 pub mod lsd;
 pub mod magnet;
 pub mod merkle;
 pub mod metainfo;
 pub mod metasession;
+pub mod mktorrent;
 pub mod model;
 pub mod natpmp;
 pub mod peer;
