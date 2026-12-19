@@ -1810,3 +1810,9 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 - **std::sync::mpsc Receiver 不是 future**：`tokio::time::timeout(dur, rx.recv())` 编译错（RecvError 非 Future）——std 通道在 async 测试里用 `try_recv + sleep(10ms)` 轮询辅助函数等待，别把阻塞 recv 塞进超时组合子。
 - **测试夹具引入 tokio 资源后，非 async 测试必须翻 #[tokio::test]**：EngineShared 夹具改为初始化期 `UdpSocket::from_std`（gate 化）后，三个原 `#[test]` 在无 reactor 上下文 panic（"there is no reactor running"）。翻转 async 后主体同步代码零改动可编译。判据：struct 字段新增 tokio 类型时，全仓 grep 该 struct 的构造点逐一核对测试属性。
 - **假服务端形态参数化优于复制 spawn 函数**：serve_fake_client 加 `drop_after_associate: bool` 参数 + FakeMode 枚举（Full | HangupAfterFirstAssociate，ordinal==0 才挂断）——「首连挂断、重连常驻」的挂断重连语义一个 spawn 闭环承载，不复制第二份握手代码。
+
+## libtorrent v2.1.x 余量移植轮九（20261219，six-pack/coder）追加
+- **无 recv 循环的 socket 不能直接测 try_send_to**：新建 tokio UdpSocket 未被 reactor poll 过，try 臂恒 WouldBlock（测试假败但产品形态无此路径）——gate 族路由测试必须先 attach_hub（spawn recv 任务）+ sleep/yield 让渡一拍（current-thread runtime 下 spawn 仅在主任务 await 时被轮询）；既有 accept 臂测试全绿正因 recv_loop 常驻。判据：「try_send_to 恒 false 而同路径 send_to().await 成功」= 注册缺失，不是族路由错。
+- **#[path] 双挂载使新测试双计（bin + g_live 各 +1）**：bin 内 #[cfg(test)] 测试经 hardening_g_live 的 #[path] 挂载同源文件后，同一测试在两个目标各计一次——本轮 +1 唯一测试 = 总账 +2（bin 1608→1609、g_live 1170→1171）。对账口径：净增测试数按唯一测试数计，双挂载计数差是合法形态（clippy 警告也会双份出现在两个 target）。
+- **申领序断言用 peer_out 真通道排空收集**：new_conn_stat 的 dummy 通道（rx 被 drop）替换为真实 (tx, rx) 后，排空 try_recv 收集 Request.begin 序列断言——比 inflight 键集（HashMap 无序）精确到顺序；可观察性来自 tun.requests_per_piece 上限（n=1 时「先申领谁」才唯一可断言），几何取「piece 内未选前缀 + 选中段各恰一块」（2×16384B piece + 16384B 文件跨界）。
+- **MultiEdit 大编辑后必须核 Compiling 行**：见 environment.md 轮九「cargo 缓存短路」条——测试断言与旧实现语义一致而新测试应红未红时，先查编译新鲜度再怀疑逻辑。

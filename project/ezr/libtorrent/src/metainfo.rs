@@ -1257,7 +1257,7 @@ mod tests {
         let mut pieces = Vec::new();
         let stream: Vec<u8> = d
             .iter()
-            .chain(std::iter::repeat(&0u8).take(16384 * 3 - 40000))
+            .chain(std::iter::repeat_n(&0u8, 16384 * 3 - 40000))
             .copied()
             .collect();
         for chunk in stream.chunks(16384) {

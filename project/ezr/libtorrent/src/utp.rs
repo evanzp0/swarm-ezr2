@@ -1730,10 +1730,10 @@ mod tests {
         a.flush(&mut effects);
         for d in &effects.datagrams {
             let (h, p) = decode_packet(d).expect("decode data");
-            let eff_b = b.on_packet(&h, &p, 11);
+            let eff_b = b.on_packet(&h, p, 11);
             for d2 in &eff_b.datagrams {
                 let (h2, p2) = decode_packet(d2).expect("decode ack");
-                a.on_packet(&h2, &p2, 12);
+                a.on_packet(&h2, p2, 12);
             }
         }
         let grown = a.cwnd;
@@ -2045,7 +2045,7 @@ mod tests {
 
     #[test]
     fn mtu_probe_timeout_shrinks_ceiling_without_cwnd_cut() {
-        let (mut a, mut b) = handshake(1216);
+        let (mut a, b) = handshake(1216);
         a.cwnd = i64::from(a.mtu_floor as u32 * 8) * (1 << 16);
         a.write(&vec![0x55u8; a.mtu - HEADER_LEN]);
         let mut fx = CoreEffects::default();
@@ -2067,7 +2067,7 @@ mod tests {
 
     #[test]
     fn probe_loss_via_predecessor_dup_acks_shrinks_ceiling() {
-        let (mut a, mut b) = handshake(1220);
+        let (mut a, b) = handshake(1220);
         a.cwnd = i64::from(a.mtu_floor as u32 * 8) * (1 << 16);
         a.write(&[0x55u8; 3000]);
         let mut fx = CoreEffects::default();

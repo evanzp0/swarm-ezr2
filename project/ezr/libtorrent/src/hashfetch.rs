@@ -163,7 +163,7 @@ mod tests {
         let p = plan(1025);
         assert_eq!(p, vec![(0, 512), (512, 512), (1024, 2)]);
         for (i, len) in plan(1000) {
-            assert!(len.is_power_of_two() && len >= 2 && len <= 512);
+            assert!(len.is_power_of_two() && (2..=512).contains(&len));
             assert_eq!(i % len, 0, "index {i} 必须为 length {len} 的倍数");
         }
     }

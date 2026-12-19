@@ -935,20 +935,20 @@ fn bind_udp_v4(port: u16, warnings: &mut Vec<String>) -> Option<StdUdp> {
 
 impl DhtHandle {
     /// 共享 socket 模式：uTP hub 拥有 listen_port UDP 收包并分流（非 uTP 形态
-    /// 数据报经 pkt_rx 转投 DHT）；本服务仅经 out_v4 发送（直连克隆句柄或
-    /// hub 隧道中继通道，libtorrent udp_socket 同策略），不再自绑 v4 收包。
-    /// v6 仍自绑（uTP hub 本轮仅 v4）。
+    /// 数据报经 pkt_rx 转投 DHT）；本服务经 out_v4/out_v6 发送（直连克隆句柄或
+    /// hub 隧道中继通道，libtorrent udp_socket 同策略），不再自绑收包；
+    /// v6 出站由 gate 按目标族路由（直连双栈对或隧道透传同决策点）。
     pub fn start_shared(
         entries: Vec<String>,
-        port: u16,
+        _port: u16,
         pkt_rx: std::sync::mpsc::Receiver<(Vec<u8>, SocketAddr)>,
         out_v4: UdpOut,
+        out_v6: Option<UdpOut>,
     ) -> (Option<DhtHandle>, Vec<String>) {
         let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<DhtCmd>();
         let shared = Arc::new(Mutex::new(DhtStats::default()));
         let warnings = Vec::new();
-        let v4_port = out_v4.local_addr().map(|a| a.port()).unwrap_or(port);
-        let sock_v6 = StdUdp::bind(("::", v4_port)).ok();
+        let sock_v6 = out_v6;
         let service = DhtService {
             cmd_rx,
             table: RoutingTable::default(),
@@ -985,7 +985,7 @@ impl DhtHandle {
             .and_then(|s| s.local_addr().ok())
             .map(|a| a.port())
             .unwrap_or(0);
-        let sock_v6 = StdUdp::bind(("::", v4_port)).ok();
+        let sock_v6 = crate::utp_hub::bind_udp_v6_only(v4_port).map(UdpOut::Direct);
         if sock_v4.is_none() {
             warnings.push("DHT UDP 套接字绑定失败，DHT 已停用".to_string());
             return (None, warnings);
@@ -1054,7 +1054,7 @@ struct DhtService {
     rate: RateLimiter,
     out_budget: OutBudget,
     sock_v4: Option<UdpOut>,
-    sock_v6: Option<StdUdp>,
+    sock_v6: Option<UdpOut>,
     pkt_rx: Option<std::sync::mpsc::Receiver<(Vec<u8>, SocketAddr)>>,
     entries: Vec<String>,
     router_addrs: Vec<SocketAddr>,
@@ -1123,7 +1123,7 @@ impl DhtService {
             .or_else(|| {
                 self.sock_v6
                     .as_ref()
-                    .and_then(|s| s.local_addr().ok())
+                    .and_then(UdpOut::local_addr)
                     .map(|a| a.port())
             })
             .unwrap_or(6881)
@@ -1133,7 +1133,7 @@ impl DhtService {
         let _ = self.out_budget.take(pkt.len());
         let res = match addr {
             SocketAddr::V4(_) => self.sock_v4.as_ref().map(|s| s.send_to(pkt, addr)),
-            SocketAddr::V6(_) => self.sock_v6.as_ref().map(|s| s.send_to(pkt, addr).is_ok()),
+            SocketAddr::V6(_) => self.sock_v6.as_ref().map(|s| s.send_to(pkt, addr)),
         };
         res.unwrap_or(false)
     }
@@ -1486,7 +1486,7 @@ impl DhtService {
             }
         }
         let mut buf6 = [0u8; MAX_DATAGRAM];
-        if let Some(s) = self.sock_v6.as_ref() {
+        if let Some(s) = self.sock_v6.as_ref().and_then(UdpOut::as_direct) {
             let _ = s.set_nonblocking(true);
             while let Ok((n, src)) = s.recv_from(&mut buf6) {
                 events.push((buf6[..n].to_vec(), src));
@@ -2796,6 +2796,57 @@ mod tests {
         assert!(
             out.send_to(b"drop-me", "127.0.0.1:1".parse().expect("addr")),
             "Relay 臂入队即成功（网络投递为尽力而为）"
+        );
+    }
+
+    #[tokio::test]
+    async fn send_packet_v6_dispatches_to_out_v6_relay() {
+        let echo = tokio::net::UdpSocket::bind("[::1]:0").await.expect("echo");
+        let echo_addr = echo.local_addr().expect("echo addr");
+        let s4 = tokio::net::UdpSocket::bind(("127.0.0.1", 0))
+            .await
+            .expect("gate4");
+        let s6 = tokio::net::UdpSocket::bind("[::1]:0").await.expect("gate6");
+        let s6_local = s6.local_addr().expect("gate6 addr");
+        let gate = crate::utp_hub::UtpGate::from_tokio_dual(s4, Some(s6));
+        let (tx, local) = gate.relay_channel();
+        let mut svc = mk_service(Vec::new());
+        svc.sock_v6 = Some(UdpOut::Relay(tx, local));
+        assert!(
+            svc.send_packet(echo_addr, b"v6-krpc"),
+            "v6 出站必须经 out_v6 分派"
+        );
+        let mut buf = [0u8; 64];
+        let (n, from) =
+            tokio::time::timeout(std::time::Duration::from_secs(2), echo.recv_from(&mut buf))
+                .await
+                .expect("echo 超时")
+                .expect("echo recv");
+        assert_eq!(&buf[..n], b"v6-krpc");
+        assert_eq!(from, s6_local, "v6 出包源必须是 gate 的 v6 socket");
+    }
+
+    #[test]
+    fn pump_sockets_v6_direct_receives_and_answers_krpc() {
+        let v6 = StdUdp::bind("[::1]:0").expect("v6 绑定");
+        let v6_local = v6.local_addr().expect("v6 本地");
+        let peer = StdUdp::bind("[::1]:0").expect("peer 绑定");
+        let mut svc = mk_service(Vec::new());
+        svc.sock_v6 = Some(UdpOut::Direct(v6));
+        let pkt = encode_query(0x0102, &KrpcQuery::Ping, &nid(0x11));
+        peer.send_to(&pkt, v6_local).expect("发 ping");
+        std::thread::sleep(Duration::from_millis(80));
+        svc.pump_sockets();
+        peer.set_nonblocking(false).expect("阻塞化");
+        peer.set_read_timeout(Some(Duration::from_secs(2)))
+            .expect("读超时");
+        let mut buf = [0u8; 512];
+        let (n, from) = peer.recv_from(&mut buf).expect("应答");
+        assert_eq!(from, v6_local, "应答必须出自 svc 的 v6 socket");
+        let body = String::from_utf8_lossy(&buf[..n]);
+        assert!(
+            body.contains("1:y1:r"),
+            "ping 查询必须得到响应，实际 {body}"
         );
     }
 }

@@ -386,87 +386,85 @@ mod tests {
     fn v2_for_meta_dispatches_by_meta_version() {
         let files = vec![vf("t/a", 40000, true)];
         let (root, layer_bytes) = crate::merkle::build_layer(&[0u8; 40000], 16384);
-        let fx = super::v2_test_meta(root, layer_bytes, 16384);
+        let fx = v2_test_meta(root, layer_bytes, 16384);
         let pm = PieceMap::for_meta(&files, &fx);
         assert!(pm.is_v2());
-        let m1 = super::v1_test_meta();
+        let m1 = v1_test_meta();
         assert!(!PieceMap::for_meta(&files, &m1).is_v2());
     }
-}
 
-#[cfg(test)]
-fn v1_test_meta() -> crate::metainfo::TorrentMeta {
-    use std::collections::BTreeMap;
+    fn v1_test_meta() -> crate::metainfo::TorrentMeta {
+        use std::collections::BTreeMap;
 
-    use crate::bencode::{encode, BValue};
-    use crate::metainfo::TorrentMeta;
-    let info = BValue::Dict(
-        [
-            ("length".to_string(), BValue::Int(1)),
-            ("name".to_string(), BValue::Bytes(b"t".to_vec())),
-            ("piece length".to_string(), BValue::Int(256)),
-            ("pieces".to_string(), BValue::Bytes(vec![0u8; 20])),
-        ]
-        .into_iter()
-        .map(|(k, v)| (k.into_bytes(), v))
-        .collect(),
-    );
-    let root_d = BValue::Dict(
-        [("info".to_string(), info)]
+        use crate::bencode::{encode, BValue};
+        use crate::metainfo::TorrentMeta;
+        let info = BValue::Dict(
+            [
+                ("length".to_string(), BValue::Int(1)),
+                ("name".to_string(), BValue::Bytes(b"t".to_vec())),
+                ("piece length".to_string(), BValue::Int(256)),
+                ("pieces".to_string(), BValue::Bytes(vec![0u8; 20])),
+            ]
             .into_iter()
             .map(|(k, v)| (k.into_bytes(), v))
-            .collect::<BTreeMap<Vec<u8>, BValue>>(),
-    );
-    TorrentMeta::parse(&encode(&root_d)).unwrap()
-}
-
-#[cfg(test)]
-fn v2_test_meta(
-    root: [u8; 32],
-    layer_bytes: Vec<u8>,
-    piece_len: u32,
-) -> crate::metainfo::TorrentMeta {
-    use std::collections::BTreeMap;
-
-    use crate::bencode::{encode, BValue};
-    use crate::metainfo::TorrentMeta;
-    let mut inner = vec![
-        ("length".to_string(), BValue::Int(40000)),
-        ("pieces root".to_string(), BValue::Bytes(root.to_vec())),
-    ];
-    let file = BValue::Dict(inner.drain(..).map(|(k, v)| (k.into_bytes(), v)).collect());
-    let leaf = BValue::Dict(vec![(Vec::new(), file)].into_iter().collect());
-    let tree = BValue::Dict(vec![(b"a".to_vec(), leaf)].into_iter().collect());
-    let info = BValue::Dict(
-        [
-            ("file tree".to_string(), tree),
-            ("meta version".to_string(), BValue::Int(2)),
-            ("name".to_string(), BValue::Bytes(b"t".to_vec())),
-            (
-                "piece length".to_string(),
-                BValue::Int(i64::from(piece_len)),
-            ),
-        ]
-        .into_iter()
-        .map(|(k, v)| (k.into_bytes(), v))
-        .collect(),
-    );
-    let mut layers = BTreeMap::new();
-    layers.insert(root, layer_bytes);
-    let layers_bv = BValue::Dict(
-        layers
-            .iter()
-            .map(|(k, v)| (k.to_vec(), BValue::Bytes(v.clone())))
             .collect(),
-    );
-    let root_d = BValue::Dict(
-        [
-            ("info".to_string(), info),
-            ("piece layers".to_string(), layers_bv),
-        ]
-        .into_iter()
-        .map(|(k, v)| (k.into_bytes(), v))
-        .collect(),
-    );
-    TorrentMeta::parse(&encode(&root_d)).unwrap()
+        );
+        let root_d = BValue::Dict(
+            [("info".to_string(), info)]
+                .into_iter()
+                .map(|(k, v)| (k.into_bytes(), v))
+                .collect::<BTreeMap<Vec<u8>, BValue>>(),
+        );
+        TorrentMeta::parse(&encode(&root_d)).unwrap()
+    }
+
+    fn v2_test_meta(
+        root: [u8; 32],
+        layer_bytes: Vec<u8>,
+        piece_len: u32,
+    ) -> crate::metainfo::TorrentMeta {
+        use std::collections::BTreeMap;
+
+        use crate::bencode::{encode, BValue};
+        use crate::metainfo::TorrentMeta;
+        let mut inner = vec![
+            ("length".to_string(), BValue::Int(40000)),
+            ("pieces root".to_string(), BValue::Bytes(root.to_vec())),
+        ];
+        let file = BValue::Dict(inner.drain(..).map(|(k, v)| (k.into_bytes(), v)).collect());
+        let leaf = BValue::Dict(vec![(Vec::new(), file)].into_iter().collect());
+        let tree = BValue::Dict(vec![(b"a".to_vec(), leaf)].into_iter().collect());
+        let info = BValue::Dict(
+            [
+                ("file tree".to_string(), tree),
+                ("meta version".to_string(), BValue::Int(2)),
+                ("name".to_string(), BValue::Bytes(b"t".to_vec())),
+                (
+                    "piece length".to_string(),
+                    BValue::Int(i64::from(piece_len)),
+                ),
+            ]
+            .into_iter()
+            .map(|(k, v)| (k.into_bytes(), v))
+            .collect(),
+        );
+        let mut layers = BTreeMap::new();
+        layers.insert(root, layer_bytes);
+        let layers_bv = BValue::Dict(
+            layers
+                .iter()
+                .map(|(k, v)| (k.to_vec(), BValue::Bytes(v.clone())))
+                .collect(),
+        );
+        let root_d = BValue::Dict(
+            [
+                ("info".to_string(), info),
+                ("piece layers".to_string(), layers_bv),
+            ]
+            .into_iter()
+            .map(|(k, v)| (k.into_bytes(), v))
+            .collect(),
+        );
+        TorrentMeta::parse(&encode(&root_d)).unwrap()
+    }
 }

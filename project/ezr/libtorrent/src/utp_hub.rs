@@ -38,7 +38,8 @@ pub enum TunnelState {
 pub type RelayChannel = (mpsc::UnboundedSender<(Vec<u8>, SocketAddr)>, SocketAddr);
 
 pub struct UtpGate {
-    pub(crate) sock: Arc<UdpSocket>,
+    pub(crate) sock4: Option<Arc<UdpSocket>>,
+    pub(crate) sock6: Option<Arc<UdpSocket>>,
     tunnel: Mutex<TunnelState>,
     tunnel_spawned: AtomicBool,
 }
@@ -46,8 +47,25 @@ pub struct UtpGate {
 impl UtpGate {
     #[must_use]
     pub fn from_tokio(sock: UdpSocket) -> Arc<UtpGate> {
+        let v6 = sock.local_addr().is_ok_and(|a| a.is_ipv6());
+        let (sock4, sock6) = if v6 {
+            (None, Some(Arc::new(sock)))
+        } else {
+            (Some(Arc::new(sock)), None)
+        };
         Arc::new(UtpGate {
-            sock: Arc::new(sock),
+            sock4,
+            sock6,
+            tunnel: Mutex::new(TunnelState::None),
+            tunnel_spawned: AtomicBool::new(false),
+        })
+    }
+
+    #[must_use]
+    pub fn from_tokio_dual(sock4: UdpSocket, sock6: Option<UdpSocket>) -> Arc<UtpGate> {
+        Arc::new(UtpGate {
+            sock4: Some(Arc::new(sock4)),
+            sock6: sock6.map(Arc::new),
             tunnel: Mutex::new(TunnelState::None),
             tunnel_spawned: AtomicBool::new(false),
         })
@@ -55,40 +73,77 @@ impl UtpGate {
 
     pub fn from_std(sock: std::net::UdpSocket) -> Option<Arc<UtpGate>> {
         sock.set_nonblocking(true).ok()?;
-        UdpSocket::from_std(sock).ok().map(|s| {
-            Arc::new(UtpGate {
-                sock: Arc::new(s),
-                tunnel: Mutex::new(TunnelState::None),
-                tunnel_spawned: AtomicBool::new(false),
-            })
-        })
+        let s = Arc::new(UdpSocket::from_std(sock).ok()?);
+        let v6 = s.local_addr().is_ok_and(|a| a.is_ipv6());
+        Some(Arc::new(UtpGate {
+            sock4: (!v6).then_some(Arc::clone(&s)),
+            sock6: v6.then_some(Arc::clone(&s)),
+            tunnel: Mutex::new(TunnelState::None),
+            tunnel_spawned: AtomicBool::new(false),
+        }))
+    }
+
+    pub fn from_std_dual(
+        sock4: std::net::UdpSocket,
+        sock6: Option<std::net::UdpSocket>,
+    ) -> Option<Arc<UtpGate>> {
+        sock4.set_nonblocking(true).ok()?;
+        let s4 = Arc::new(UdpSocket::from_std(sock4).ok()?);
+        let s6 = sock6.and_then(|s| {
+            s.set_nonblocking(true).ok()?;
+            UdpSocket::from_std(s).ok().map(Arc::new)
+        });
+        Some(Arc::new(UtpGate {
+            sock4: Some(s4),
+            sock6: s6,
+            tunnel: Mutex::new(TunnelState::None),
+            tunnel_spawned: AtomicBool::new(false),
+        }))
     }
 
     #[must_use]
     pub fn local_addr(&self) -> Option<SocketAddr> {
-        self.sock.local_addr().ok()
+        self.sock4
+            .as_ref()
+            .and_then(|s| s.local_addr().ok())
+            .or_else(|| self.sock6.as_ref().and_then(|s| s.local_addr().ok()))
+    }
+
+    pub(crate) fn sock_for(&self, dst: &SocketAddr) -> Option<Arc<UdpSocket>> {
+        if dst.is_ipv6() {
+            self.sock6.as_ref().map(Arc::clone)
+        } else {
+            self.sock4.as_ref().map(Arc::clone)
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn local_addr_for(&self, dst: &SocketAddr) -> Option<SocketAddr> {
+        self.sock_for(dst).and_then(|s| s.local_addr().ok())
     }
 
     fn snapshot(&self) -> TunnelState {
         self.tunnel.lock().expect("隧道状态锁").clone()
     }
 
+    async fn send_raw(&self, dst: SocketAddr, pkt: &[u8]) -> bool {
+        match self.sock_for(&dst) {
+            Some(s) => s.send_to(pkt, dst).await.map(|_| true).unwrap_or(false),
+            None => false,
+        }
+    }
+
+    fn try_send_raw(&self, dst: SocketAddr, pkt: &[u8]) -> bool {
+        self.sock_for(&dst)
+            .is_some_and(|s| s.try_send_to(pkt, dst).is_ok())
+    }
+
     pub async fn send_to(&self, dst: SocketAddr, pkt: &[u8]) -> bool {
         match self.snapshot() {
-            TunnelState::None => self
-                .sock
-                .send_to(pkt, dst)
-                .await
-                .map(|_| true)
-                .unwrap_or(false),
+            TunnelState::None => self.send_raw(dst, pkt).await,
             TunnelState::Pending => false,
             TunnelState::Active { relay } => match frame_udp_datagram(dst, pkt) {
-                Ok(frame) => self
-                    .sock
-                    .send_to(&frame, relay)
-                    .await
-                    .map(|_| true)
-                    .unwrap_or(false),
+                Ok(frame) => self.send_raw(relay, &frame).await,
                 Err(_) => false,
             },
         }
@@ -97,10 +152,10 @@ impl UtpGate {
     #[must_use]
     pub fn try_send_to(&self, dst: SocketAddr, pkt: &[u8]) -> bool {
         match self.snapshot() {
-            TunnelState::None => self.sock.try_send_to(pkt, dst).is_ok(),
+            TunnelState::None => self.try_send_raw(dst, pkt),
             TunnelState::Pending => false,
             TunnelState::Active { relay } => match frame_udp_datagram(dst, pkt) {
-                Ok(frame) => self.sock.try_send_to(&frame, relay).is_ok(),
+                Ok(frame) => self.try_send_raw(relay, &frame),
                 Err(_) => false,
             },
         }
@@ -156,9 +211,8 @@ impl UtpGate {
             }
         });
         let local = self
-            .sock
             .local_addr()
-            .unwrap_or_else(|_| SocketAddr::from(([0, 0, 0, 0], 0)));
+            .unwrap_or(SocketAddr::from(([0, 0, 0, 0], 0)));
         (tx, local)
     }
 
@@ -175,10 +229,25 @@ impl UtpGate {
             dht_tx,
             id_seed: AtomicUsize::new(0),
         });
-        let hub_for_loop = Arc::clone(&hub);
-        tokio::spawn(async move { recv_loop(hub_for_loop).await });
+        if let Some(s) = self.sock4.as_ref().map(Arc::clone) {
+            let hub_for_loop = Arc::clone(&hub);
+            tokio::spawn(async move { recv_loop_on(hub_for_loop, s).await });
+        }
+        if let Some(s) = self.sock6.as_ref().map(Arc::clone) {
+            let hub_for_loop = Arc::clone(&hub);
+            tokio::spawn(async move { recv_loop_on(hub_for_loop, s).await });
+        }
         hub
     }
+}
+
+pub fn bind_udp_v6_only(port: u16) -> Option<std::net::UdpSocket> {
+    use socket2::{Domain, Socket, Type};
+    let sock = Socket::new(Domain::IPV6, Type::DGRAM, None).ok()?;
+    sock.set_only_v6(true).ok()?;
+    sock.bind(&SocketAddr::from(([0u8; 16], port)).into())
+        .ok()?;
+    Some(sock.into())
 }
 
 enum SessionCmd {
@@ -434,18 +503,6 @@ impl UtpHub {
         gate.attach_hub(dht_tx)
     }
 
-    #[cfg(test)]
-    fn start_with_proxy_delay(
-        socket: UdpSocket,
-        dht_tx: Option<std::sync::mpsc::Sender<(Vec<u8>, SocketAddr)>>,
-        proxy: Socks5Endpoint,
-        delay: fn(u32) -> u64,
-    ) -> Arc<UtpHub> {
-        let gate = UtpGate::from_tokio(socket);
-        gate.enable_tunnel_with(proxy, delay);
-        gate.attach_hub(dht_tx)
-    }
-
     #[must_use]
     pub fn subscribe(&self) -> broadcast::Receiver<Claimable> {
         self.accept_tx.subscribe()
@@ -479,7 +536,10 @@ impl UtpHub {
             write_wake: Mutex::new(None),
             connect_done: Mutex::new(Some(connect_tx)),
         });
-        let local_addr = self.gate.sock.local_addr().map_err(io::Error::other)?;
+        let local_addr = self
+            .gate
+            .local_addr_for(&dst)
+            .ok_or_else(|| io::Error::other("无对应地址族 UDP socket"))?;
         let key = (dst.ip(), dst.port(), recv_id);
         self.sessions.lock().expect("会话表锁").insert(key, pkt_tx);
         for d in &init {
@@ -579,9 +639,8 @@ impl UtpHub {
             }
             let local_addr = self
                 .gate
-                .sock
-                .local_addr()
-                .unwrap_or_else(|_| SocketAddr::from(([0, 0, 0, 0], 0)));
+                .local_addr_for(&src)
+                .unwrap_or(SocketAddr::from(([0, 0, 0, 0], 0)));
             let stream = UtpStream {
                 cmd_tx,
                 read_rx,
@@ -609,10 +668,10 @@ impl UtpHub {
     }
 }
 
-async fn recv_loop(hub: Arc<UtpHub>) {
+async fn recv_loop_on(hub: Arc<UtpHub>, sock: Arc<UdpSocket>) {
     let mut buf = vec![0u8; MAX_DATAGRAM];
     loop {
-        match hub.gate.sock.recv_from(&mut buf).await {
+        match sock.recv_from(&mut buf).await {
             Ok((n, src)) => {
                 let raw = &buf[..n];
                 match hub.gate.snapshot() {
@@ -843,7 +902,7 @@ mod tests {
         drop(dead);
         let sock = UdpSocket::bind("127.0.0.1:0").await.expect("gate bind");
         let gate = UtpGate::from_tokio(sock);
-        let (dht_tx, mut dht_rx) = std::sync::mpsc::channel::<(Vec<u8>, SocketAddr)>();
+        let (dht_tx, dht_rx) = std::sync::mpsc::channel::<(Vec<u8>, SocketAddr)>();
         let _hub = gate.attach_hub(Some(dht_tx));
         gate.enable_tunnel(tunnel_ep(dead_addr));
         tokio::time::sleep(std::time::Duration::from_millis(150)).await;
@@ -891,5 +950,79 @@ mod tests {
         let _ = echo.send_to(b"reply-2", from).await;
         let (pkt, _) = wait_dht_pkt(&mut dht_rx).await;
         assert_eq!(pkt, b"reply-2");
+    }
+
+    #[tokio::test]
+    async fn gate_v6_target_routes_to_v6_socket() {
+        let s4 = UdpSocket::bind("127.0.0.1:0").await.expect("v4 绑定");
+        let s6 = UdpSocket::bind("[::1]:0").await.expect("v6 绑定");
+        let s6_local = s6.local_addr().expect("v6 本地");
+        let gate = UtpGate::from_tokio_dual(s4, Some(s6));
+        let _hub = gate.attach_hub(None);
+        let echo = UdpSocket::bind("[::1]:0").await.expect("echo 绑定");
+        let echo_addr = echo.local_addr().expect("echo 本地");
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        assert!(
+            gate.try_send_to(echo_addr, b"v6-hello"),
+            "v6 目标必须经 sock6 发出"
+        );
+        let mut buf = [0u8; 32];
+        let (n, from) =
+            tokio::time::timeout(std::time::Duration::from_secs(2), echo.recv_from(&mut buf))
+                .await
+                .expect("echo 接收超时")
+                .expect("echo recv");
+        assert_eq!(&buf[..n], b"v6-hello");
+        assert_eq!(from, s6_local, "v6 出包源必须是 gate 的 v6 socket");
+        assert_eq!(
+            gate.local_addr_for(&echo_addr),
+            Some(s6_local),
+            "v6 目标的本地地址取自 sock6"
+        );
+    }
+
+    #[tokio::test]
+    async fn v6_target_without_v6_socket_drops() {
+        let s4 = UdpSocket::bind("127.0.0.1:0").await.expect("v4 绑定");
+        let gate = UtpGate::from_tokio(s4);
+        let dst6: SocketAddr = "[::1]:9".parse().expect("v6 地址");
+        assert!(
+            !gate.try_send_to(dst6, b"x"),
+            "无 v6 socket 时 v6 目标必须丢弃"
+        );
+        assert_eq!(gate.local_addr_for(&dst6), None, "v6 目标无本地地址");
+    }
+
+    #[tokio::test]
+    async fn hub_v6_loopback_connect_accept_transfer() {
+        let sock_a = UdpSocket::bind("[::1]:0").await.expect("bind a");
+        let sock_b = UdpSocket::bind("[::1]:0").await.expect("bind b");
+        let addr_b = sock_b.local_addr().expect("local b");
+        let hub_a = UtpHub::start(sock_a, None);
+        let hub_b = UtpHub::start(sock_b, None);
+        let mut acceptor = hub_b.subscribe();
+        let client = tokio::spawn(async move { hub_a.connect(addr_b).await.expect("connect") });
+        let claimed = acceptor.recv().await.expect("accept");
+        let mut server = claimed.claim().expect("claim");
+        let mut client = client.await.expect("task");
+        assert_eq!(client.peer_addr(), addr_b);
+        client.write_all(b"v6-ping").await.expect("write");
+        let mut buf = [0u8; 16];
+        let n = server.read(&mut buf).await.expect("read");
+        assert_eq!(&buf[..n], b"v6-ping");
+        server.write_all(b"v6-pong").await.expect("write");
+        let mut buf2 = [0u8; 16];
+        let n2 = client.read(&mut buf2).await.expect("read2");
+        assert_eq!(&buf2[..n2], b"v6-pong");
+        let _ = client.shutdown().await;
+    }
+
+    #[test]
+    fn bind_udp_v6_only_coexists_with_v4_same_port() {
+        let v4 = std::net::UdpSocket::bind(("0.0.0.0", 0)).expect("v4 绑定");
+        let port = v4.local_addr().expect("v4 本地").port();
+        let v6 = bind_udp_v6_only(port).expect("同端口 v6 绑定成功");
+        assert!(v6.local_addr().expect("v6 本地").is_ipv6());
+        assert_eq!(v6.local_addr().expect("v6 本地").port(), port);
     }
 }

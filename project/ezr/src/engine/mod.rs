@@ -541,7 +541,8 @@ impl EngineHandle {
         let (seed, mut blacklist_warnings) = load_blacklist_seed();
         startup_warnings.append(&mut blacklist_warnings);
         let bt_udp_std = bind_bt_udp(actual_port);
-        let udp_gate = libtorrent::utp_hub::UtpGate::from_std(bt_udp_std);
+        let bt_udp6_std = libtorrent::utp_hub::bind_udp_v6_only(actual_port);
+        let udp_gate = libtorrent::utp_hub::UtpGate::from_std_dual(bt_udp_std, bt_udp6_std);
         let (dht_fwd_tx, dht_fwd_rx) =
             std::sync::mpsc::channel::<(Vec<u8>, std::net::SocketAddr)>();
         let (dht, mut dht_warnings) = if cfg.bt_use_dht && !cfg.bt_anonymous_mode {
@@ -552,7 +553,8 @@ impl EngineHandle {
                         cfg.dht_entries.clone(),
                         actual_port,
                         dht_fwd_rx,
-                        crate::bt::dht::UdpOut::Relay(dht_out, dht_local),
+                        crate::bt::dht::UdpOut::Relay(dht_out.clone(), dht_local),
+                        Some(crate::bt::dht::UdpOut::Relay(dht_out, dht_local)),
                     )
                 }
                 None => {

@@ -1429,7 +1429,7 @@ mod tests {
 
     #[test]
     fn digest_matches_dispatches_by_version() {
-        use sha2::{Digest as _, Sha256 as _};
+        use sha2::Digest as _;
 
         use crate::bencode::{encode, BValue};
         let info = crate::bencode::BValue::Dict(

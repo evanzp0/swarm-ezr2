@@ -185,6 +185,33 @@ pub(super) async fn issue_requests(
     }
 }
 
+fn block_touches_selected(segs: &[(usize, usize)], begin: usize, end: usize) -> bool {
+    segs.iter().any(|&(s, l)| begin < s + l && s < end)
+}
+
+fn claim_visit_begins(pmap: &PieceMap, piece: u32, plen: usize) -> Vec<usize> {
+    let block = REQUEST_BLOCK_LEN as usize;
+    let segs: Vec<(usize, usize)> = pmap
+        .write_plan(piece)
+        .iter()
+        .map(|&(_, _, s, l)| (s as usize, l as usize))
+        .collect();
+    let mut selected_first = Vec::new();
+    let mut rest = Vec::new();
+    let mut begin = 0usize;
+    while begin < plen {
+        let end = begin + block;
+        if block_touches_selected(&segs, begin, end) {
+            selected_first.push(begin);
+        } else {
+            rest.push(begin);
+        }
+        begin = end;
+    }
+    selected_first.extend(rest);
+    selected_first
+}
+
 pub(super) async fn request_blocks_of_piece(
     conn_id: usize,
     st: &mut ConnStat,
@@ -198,8 +225,10 @@ pub(super) async fn request_blocks_of_piece(
 ) -> usize {
     let plen = pmap.piece_len(piece) as usize;
     let mut asked = 0usize;
-    let mut begin = 0usize;
-    while begin < plen && asked < tun.requests_per_piece && st.inflight.len() < target {
+    for begin in claim_visit_begins(pmap, piece, plen) {
+        if asked >= tun.requests_per_piece || st.inflight.len() >= target {
+            break;
+        }
         let key = (piece, begin as u32);
         let already_have = partial
             .get(&piece)
@@ -208,7 +237,6 @@ pub(super) async fn request_blocks_of_piece(
             || (!endgame && claimed.contains(&key))
             || (endgame && already_have)
         {
-            begin += REQUEST_BLOCK_LEN as usize;
             continue;
         }
         let len = (plen - begin).min(REQUEST_BLOCK_LEN as usize) as u32;
@@ -224,7 +252,6 @@ pub(super) async fn request_blocks_of_piece(
         )
         .await;
         asked += 1;
-        begin += REQUEST_BLOCK_LEN as usize;
     }
     asked
 }
@@ -878,6 +905,45 @@ mod tests {
     use super::super::tests::*;
     use super::*;
     use crate::model::BtFile;
+
+    #[tokio::test]
+    async fn boundary_piece_claims_selected_segment_first() {
+        let files = vec![
+            BtFile {
+                path: "a.bin".into(),
+                size: 49152,
+                selected: false,
+            },
+            BtFile {
+                path: "b.bin".into(),
+                size: 65536,
+                selected: true,
+            },
+        ];
+        let pmap = PieceMap::new(&files, 32768);
+        let (tx, mut rx) = mpsc::channel(64);
+        let mut st = new_conn_stat("127.0.0.9:7000".into());
+        st.peer_out = tx;
+        let tun = BtTunables {
+            requests_per_piece: 1,
+            ..Default::default()
+        };
+        let claimed = HashSet::new();
+        let partial: PartialPieces = HashMap::new();
+        let issued =
+            request_blocks_of_piece(0, &mut st, &claimed, &pmap, &tun, &partial, 1, false, 64)
+                .await;
+        assert_eq!(issued, 1, "n=1 只申领一块");
+        let mut begins = Vec::new();
+        while let Ok(PeerOut::Send(peer::PeerMsg::Request { begin, .. })) = rx.try_recv() {
+            begins.push(begin);
+        }
+        assert_eq!(
+            begins,
+            vec![16384],
+            "边界 piece 选中段 [16384,32768) 必须先于未选中前缀 [0,16384) 申领"
+        );
+    }
 
     #[tokio::test]
     async fn upload_read_plan_multi_file_reads_only_requested_slice() {

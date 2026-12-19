@@ -476,9 +476,7 @@ mod tests {
             let (n, from) = dev.recv_from(&mut buf).await.unwrap();
             let req = String::from_utf8_lossy(&buf[..n]).to_string();
             assert!(req.contains("M-SEARCH"));
-            let resp = format!(
-                "HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=1800\r\nLOCATION: http://192.0.2.1:49152/desc.xml\r\nST: upnp:rootdevice\r\nUSN: uuid:upnp-1\r\n\r\n"
-            );
+            let resp = "HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=1800\r\nLOCATION: http://192.0.2.1:49152/desc.xml\r\nST: upnp:rootdevice\r\nUSN: uuid:upnp-1\r\n\r\n";
             let _ = dev.send_to(resp.as_bytes(), from).await;
         });
         let found = ssdp_discover_to(dev_addr, &["upnp:rootdevice"], 1000)
@@ -534,7 +532,7 @@ mod tests {
     }
 
     async fn serve_http_get_desc(mut sock: tokio::net::TcpStream) {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::io::AsyncWriteExt;
         let _ = read_until_headers_end(&mut sock).await;
         let body = "<root><serviceList><service>\
 <serviceType>urn:schemas-upnp-org:service:WANIPConnection:1</serviceType>\
@@ -548,7 +546,7 @@ mod tests {
     }
 
     async fn serve_http_soap_ok(mut sock: tokio::net::TcpStream) {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::io::AsyncWriteExt;
         let req = read_until_headers_end(&mut sock).await;
         assert!(
             req.to_ascii_lowercase().contains("soapaction"),

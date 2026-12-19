@@ -1068,3 +1068,9 @@ clone 多出历轮全部修复），begin 会话照常建立。
 ## 余量移植轮八环境实测（20261219）
 - **参考源重取走 git clone 而非 raw curl**：沙箱重置清 .work 后参考源需重取——raw.githubusercontent.com curl ECONNRESET 稳定失败，`git clone --depth 1 --branch RC_2_1 https://github.com/arvidn/libtorrent.git` 一次成功（约 3s）；udp_socket.hpp 在 include/libtorrent/aux_/ 下（非 include/libtorrent/ 根）。complete 随 .work 清理不入档，每轮按需重取。
 - **pip libtorrent 2.1.3.0 本会话仍在位**（import 直用过），live 互操作 0.65s 绿；cargo 全量验证本轮热缓存下 bin 217s + 集成 155s + crate 6s 均在 600s 工具窗内一次通过，无编译超限。
+
+## 余量移植轮九环境实测（20261219）
+- **全新沙箱工具链重建（rsproxy 一站式）**：镜像测速 rsproxy 17.4MB/s 最快（USTC 12.4、SJTU 8.9、TUNA 404、官方 28KB/s）；rustup-init.sh 前台装 stable 1.100.1 + nightly 1.103.0（rustfmt/clippy 经 rustup component add）；CARGO_HOME/RUSTUP_HOME 置项目内 .toolchain/（env.sh 落盘 scripts/，每会话 source）；::1 loopback 探针在位。
+- **cargo 缓存短路假绿（mtime/指纹竞态）**：编辑源码后 cargo test 可能 0.12s Finished 且无 Compiling 行——跑的是旧二进制（新测试该红未红）。判据 = 结果与旧实现语义一致；处置 = touch 改动文件强制重编。MultiEdit 批量编辑后尤其高发（单次会话内同文件多次写）。
+- **nightly 1.103 lint 漂移 16 项（上轮 0 警告代码 fresh-cache 复检报警）**：unused test imports（Sha256 as_/AsyncReadExt×2）/unused param/unneeded mut×3/dead cfg(test) fn/RangeInclusive contains/repeat().take()→repeat_n/items after test module（test fn 移入 mod tests）/useless format!/needless borrow×2——**workspace 缓存口径可能只报 1 项（缓存指纹差异掩盖其余），fresh `clippy -p <crate> --all-targets` 口径才全量**；机械修正属基线恢复不计行为面。
+- **pip libtorrent 2.1.3.0 在 /home/z/.venv 中跨会话存活**；cargo deps 下载经 rsproxy 正常；磁盘全程 44%→63% 峰值（DEBUG=0 压制）。
