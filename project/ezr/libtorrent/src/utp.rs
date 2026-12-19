@@ -24,7 +24,6 @@ const RECV_BUFFER_CAP: usize = 1024 * 1024;
 const MAX_REORDER: usize = 32;
 const KEEPALIVE_MS: u64 = 20_000;
 const IDLE_CLOSE_MS: u64 = 60_000;
-const BASE_DELAY_WINDOW_MS: u64 = 120_000;
 const MAX_EXTENSIONS_SKIP: usize = 64;
 pub const EXT_NO_EXTENSION: u8 = 0;
 pub const EXT_SACK: u8 = 1;
@@ -241,50 +240,83 @@ impl SlidingAverage {
     }
 }
 
-pub struct DelayWindow {
-    samples: VecDeque<(u64, i64)>,
-    base: i64,
+const HISTORY_SIZE: usize = 20;
+const HISTORY_STEP_MS: u64 = 60_000;
+const HISTORY_STEP_MIN_SAMPLES: u16 = 120;
+const HISTORY_NOT_INITIALIZED: u16 = 0xFFFF;
+const DRIFT_COMPENSATION_LIMIT: i32 = 10_000;
+const DELAY_RING_LEN: usize = 3;
+
+#[must_use]
+pub fn cmp_lt_wrap_u32(a: u32, b: u32) -> bool {
+    a != b && a.wrapping_sub(b) > u32::MAX / 2
 }
 
-impl Default for DelayWindow {
+pub struct TimestampHistory {
+    history: [u32; HISTORY_SIZE],
+    base: u32,
+    index: usize,
+    num_samples: u16,
+}
+
+impl Default for TimestampHistory {
     fn default() -> Self {
         Self {
-            samples: VecDeque::new(),
-            base: i64::MAX,
+            history: [0; HISTORY_SIZE],
+            base: 0,
+            index: 0,
+            num_samples: HISTORY_NOT_INITIALIZED,
         }
     }
 }
 
-impl DelayWindow {
-    pub fn add_sample(&mut self, now_ms: u64, sample_micros: i64) -> i64 {
-        self.samples.push_back((now_ms, sample_micros));
-        while let Some(&(t, _)) = self.samples.front() {
-            if now_ms.saturating_sub(t) <= BASE_DELAY_WINDOW_MS {
-                break;
-            }
-            self.samples.pop_front();
+impl TimestampHistory {
+    #[must_use]
+    pub fn initialized(&self) -> bool {
+        self.num_samples != HISTORY_NOT_INITIALIZED
+    }
+
+    pub fn add_sample(&mut self, sample: u32, step: bool) -> u32 {
+        if !self.initialized() {
+            self.history.fill(sample);
+            self.base = sample;
+            self.num_samples = 0;
         }
-        self.base = self
-            .samples
-            .iter()
-            .map(|&(_, v)| v)
-            .min()
-            .unwrap_or(i64::MAX);
-        sample_micros.saturating_sub(self.base).max(0)
+        if self.num_samples < 0xFFFE {
+            self.num_samples += 1;
+        }
+        if cmp_lt_wrap_u32(sample, self.base) {
+            self.base = sample;
+            self.history[self.index] = sample;
+        } else if cmp_lt_wrap_u32(sample, self.history[self.index]) {
+            self.history[self.index] = sample;
+        }
+        let ret = sample.wrapping_sub(self.base);
+        if step && self.num_samples > HISTORY_STEP_MIN_SAMPLES {
+            self.num_samples = 0;
+            self.index = (self.index + 1) % HISTORY_SIZE;
+            self.history[self.index] = sample;
+            self.base = sample;
+            for &h in &self.history {
+                if cmp_lt_wrap_u32(h, self.base) {
+                    self.base = h;
+                }
+            }
+        }
+        ret
     }
 
     #[must_use]
-    pub fn base(&self) -> i64 {
+    pub fn base(&self) -> u32 {
         self.base
     }
 
-    pub fn adjust_base(&mut self, delta: i64) {
-        if self.base == i64::MAX {
-            return;
-        }
-        self.base = self.base.saturating_add(delta).max(0);
-        for s in &mut self.samples {
-            s.1 = s.1.saturating_add(delta).max(0);
+    pub fn adjust_base(&mut self, change: i32) {
+        self.base = self.base.wrapping_add_signed(change);
+        for h in &mut self.history {
+            if cmp_lt_wrap_u32(*h, self.base) {
+                *h = self.base;
+            }
         }
     }
 }
@@ -371,6 +403,12 @@ struct OutPacket {
     sent_at: u64,
 }
 
+struct NaglePacket {
+    seq: u16,
+    payload: Vec<u8>,
+    allocated: usize,
+}
+
 #[derive(Default)]
 pub struct CoreEffects {
     pub datagrams: Vec<Vec<u8>>,
@@ -408,8 +446,13 @@ pub struct UtpCore {
     dup_acks: u32,
     confirmed: bool,
     reply_micro: u32,
-    delay_hist: DelayWindow,
-    last_delay_micros: i64,
+    delay_hist: TimestampHistory,
+    their_delay_hist: TimestampHistory,
+    delay_sample_ring: [u32; DELAY_RING_LEN],
+    delay_sample_idx: usize,
+    last_history_step_ms: u64,
+    send_delay: i32,
+    recv_delay: i32,
     last_recv_ms: u64,
     last_send_ms: u64,
     now_ms: u64,
@@ -419,6 +462,9 @@ pub struct UtpCore {
     mtu_seq: u16,
     fast_resend_seq: u16,
     rtt_avg: SlidingAverage,
+    nagle: bool,
+    nagle_packet: Option<NaglePacket>,
+    nagle_seq_nr: u16,
 }
 
 impl UtpCore {
@@ -450,8 +496,13 @@ impl UtpCore {
             dup_acks: 0,
             confirmed: false,
             reply_micro: 0,
-            delay_hist: DelayWindow::default(),
-            last_delay_micros: 0,
+            delay_hist: TimestampHistory::default(),
+            their_delay_hist: TimestampHistory::default(),
+            delay_sample_ring: [u32::MAX; DELAY_RING_LEN],
+            delay_sample_idx: 0,
+            last_history_step_ms: now_ms,
+            send_delay: 0,
+            recv_delay: 0,
             last_recv_ms: now_ms,
             last_send_ms: now_ms,
             now_ms,
@@ -461,6 +512,9 @@ impl UtpCore {
             mtu_seq: 0,
             fast_resend_seq: 1,
             rtt_avg: SlidingAverage::default(),
+            nagle: true,
+            nagle_packet: None,
+            nagle_seq_nr: 0,
         };
         core.outbuf.push_back(OutPacket {
             seq: core.seq_nr,
@@ -486,7 +540,12 @@ impl UtpCore {
     #[must_use]
     pub fn accept(syn: &UtpHeader, now_ms: u64, ts_micros: u32) -> (Self, Vec<Vec<u8>>) {
         let start_seq = start_seq_from(syn);
-        let core = Self {
+        let reply = if syn.ts_micros != 0 {
+            now_micros(now_ms).wrapping_sub(syn.ts_micros)
+        } else {
+            0
+        };
+        let mut core = Self {
             role: UtpRole::Responder,
             recv_id: syn.conn_id.wrapping_add(1),
             send_id: syn.conn_id,
@@ -511,9 +570,14 @@ impl UtpCore {
             num_timeouts: 0,
             dup_acks: 0,
             confirmed: true,
-            reply_micro: 0,
-            delay_hist: DelayWindow::default(),
-            last_delay_micros: 0,
+            reply_micro: reply,
+            delay_hist: TimestampHistory::default(),
+            their_delay_hist: TimestampHistory::default(),
+            delay_sample_ring: [u32::MAX; DELAY_RING_LEN],
+            delay_sample_idx: 0,
+            last_history_step_ms: now_ms,
+            send_delay: 0,
+            recv_delay: 0,
             last_recv_ms: now_ms,
             last_send_ms: now_ms,
             now_ms,
@@ -523,12 +587,18 @@ impl UtpCore {
             mtu_seq: 0,
             fast_resend_seq: start_seq,
             rtt_avg: SlidingAverage::default(),
+            nagle: true,
+            nagle_packet: None,
+            nagle_seq_nr: 0,
         };
+        if syn.ts_micros != 0 {
+            core.their_delay_hist.add_sample(reply, false);
+        }
         let ack = UtpHeader {
             ptype: ST_STATE,
             conn_id: core.send_id,
             ts_micros,
-            ts_diff_micros: 0,
+            ts_diff_micros: core.reply_micro,
             wnd_size: RECV_BUFFER_CAP as u32,
             seq_nr: start_seq,
             ack_nr: syn.seq_nr,
@@ -562,12 +632,22 @@ impl UtpCore {
 
     #[must_use]
     pub fn write_pending(&self) -> usize {
-        self.write_buf.len()
+        self.write_buf.len() + self.nagle_packet.as_ref().map_or(0, |p| p.payload.len())
     }
 
     #[must_use]
     pub fn in_flight_bytes(&self) -> usize {
         self.in_flight
+    }
+
+    #[must_use]
+    pub fn send_delay(&self) -> i32 {
+        self.send_delay
+    }
+
+    #[must_use]
+    pub fn recv_delay(&self) -> i32 {
+        self.recv_delay
     }
 
     pub fn write(&mut self, bytes: &[u8]) -> usize {
@@ -586,42 +666,12 @@ impl UtpCore {
         if self.phase == UtpPhase::Closed || self.phase == UtpPhase::SynSent {
             return;
         }
-        while !self.write_buf.is_empty() {
-            let probe = self.mtu_seq == 0
-                && self.seq_nr != 0
-                && (self.cwnd >> 16) > i64::try_from(self.mtu_floor * 3).unwrap_or(i64::MAX);
-            let eff = if probe { self.mtu } else { self.mtu_floor };
-            if self.window_left() < eff {
-                break;
-            }
-            let take = self.write_buf.len().min(eff - HEADER_LEN);
-            let chunk: Vec<u8> = self.write_buf.drain(..take).collect();
-            let seq = self.seq_nr;
-            let h = self.my_header(ST_DATA, seq, self.now_ms);
-            let sack_bits = self.build_sack_bits();
-            let flagged = probe && HEADER_LEN + chunk.len() >= self.mtu_floor;
-            self.outbuf.push_back(OutPacket {
-                seq,
-                is_fin: false,
-                is_probe: flagged,
-                payload: chunk.clone(),
-                sent_at: self.now_ms,
-            });
-            if flagged {
-                self.mtu_seq = seq;
-            }
-            self.in_flight += HEADER_LEN + chunk.len();
-            self.seq_nr = seq.wrapping_add(1);
-            if sack_bits.is_empty() {
-                effects.datagrams.push(encode_packet(&h, &chunk));
-            } else {
-                effects
-                    .datagrams
-                    .push(encode_packet_sack(&h, &chunk, &sack_bits));
-            }
-            self.last_send_ms = self.now_ms;
-        }
-        if self.write_eof && self.write_buf.is_empty() && self.fin_seq.is_none() {
+        while self.try_send_one_data_packet(effects) {}
+        if self.write_eof
+            && self.write_buf.is_empty()
+            && self.nagle_packet.is_none()
+            && self.fin_seq.is_none()
+        {
             let seq = self.seq_nr;
             self.fin_seq = Some(seq);
             let h = self.my_header(ST_FIN, seq, self.now_ms);
@@ -645,6 +695,85 @@ impl UtpCore {
             self.last_send_ms = self.now_ms;
             self.phase = UtpPhase::FinSent;
         }
+    }
+
+    fn try_send_one_data_packet(&mut self, effects: &mut CoreEffects) -> bool {
+        let out_eof = self.write_eof;
+        let force = out_eof;
+        let probe = self.mtu_seq == 0
+            && self.seq_nr != 0
+            && (self.cwnd >> 16) > i64::try_from(self.mtu_floor * 3).unwrap_or(i64::MAX);
+        let eff = if probe { self.mtu } else { self.mtu_floor };
+        let nagle_size = self.nagle_packet.as_ref().map_or(0, |p| p.payload.len());
+        let payload_size = (self.write_buf.len() + nagle_size).min(eff.saturating_sub(HEADER_LEN));
+        if payload_size > self.window_left() && !force {
+            return false;
+        }
+        if payload_size == 0 && self.nagle_packet.is_none() {
+            return false;
+        }
+        let fresh = self.nagle_packet.is_none();
+        let seq;
+        let mut payload;
+        let allocated;
+        if fresh {
+            seq = self.seq_nr;
+            payload = self.write_buf.drain(..payload_size).collect();
+            allocated = eff;
+        } else {
+            let held = self.nagle_packet.take().expect("nagle checked");
+            seq = held.seq;
+            allocated = held.allocated;
+            payload = held.payload;
+            let size = HEADER_LEN + payload.len();
+            let size_left = allocated
+                .saturating_sub(size)
+                .min(self.write_buf.len())
+                .min(eff.saturating_sub(size));
+            payload.extend(self.write_buf.drain(..size_left));
+        }
+        let total = HEADER_LEN + payload.len();
+        let undersized = total < allocated.min(eff);
+        let hold = self.in_flight > 0
+            && undersized
+            && !force
+            && self.nagle
+            && seq_lt(self.acked_seq_nr, self.nagle_seq_nr);
+        if hold {
+            self.nagle_packet = Some(NaglePacket {
+                seq,
+                payload,
+                allocated,
+            });
+            return false;
+        }
+        let is_probe = fresh && probe && total >= self.mtu_floor;
+        let h = self.my_header(ST_DATA, seq, self.now_ms);
+        let sack_bits = self.build_sack_bits();
+        self.outbuf.push_back(OutPacket {
+            seq,
+            is_fin: false,
+            is_probe,
+            payload: payload.clone(),
+            sent_at: self.now_ms,
+        });
+        if is_probe {
+            self.mtu_seq = seq;
+        }
+        self.in_flight += total;
+        self.seq_nr = seq.wrapping_add(1);
+        if undersized {
+            self.nagle_seq_nr = seq;
+        }
+        if sack_bits.is_empty() {
+            effects.datagrams.push(encode_packet(&h, &payload));
+        } else {
+            effects
+                .datagrams
+                .push(encode_packet_sack(&h, &payload, &sack_bits));
+        }
+        self.last_send_ms = self.now_ms;
+        true
     }
 
     pub fn on_packet(&mut self, h: &UtpHeader, payload: &[u8], now_ms: u64) -> CoreEffects {
@@ -678,16 +807,37 @@ impl UtpCore {
             return effects;
         }
         self.last_recv_ms = now_ms;
+        let step = now_ms.saturating_sub(self.last_history_step_ms) > HISTORY_STEP_MS;
+        if step {
+            self.last_history_step_ms = now_ms;
+        }
+        let mut their_delay = 0u32;
         if h.ts_micros != 0 {
             self.reply_micro = now_micros(now_ms).wrapping_sub(h.ts_micros);
+            let prev_base = if self.their_delay_hist.initialized() {
+                self.their_delay_hist.base()
+            } else {
+                0
+            };
+            their_delay = self.their_delay_hist.add_sample(self.reply_micro, step);
+            let base_change = self.their_delay_hist.base().wrapping_sub(prev_base) as i32;
+            if prev_base != 0
+                && base_change < 0
+                && base_change > -DRIFT_COMPENSATION_LIMIT
+                && self.delay_hist.initialized()
+            {
+                self.delay_hist.adjust_base(-base_change);
+            }
         }
-        let sample = if h.ts_diff_micros == u32::MAX {
+        let sample = if h.ts_diff_micros == i32::MAX as u32 {
             0
         } else {
             h.ts_diff_micros
         };
         if sample != 0 {
-            self.last_delay_micros = self.delay_hist.add_sample(now_ms, i64::from(sample));
+            let delay = self.delay_hist.add_sample(sample, step);
+            self.delay_sample_ring[self.delay_sample_idx] = delay;
+            self.delay_sample_idx = (self.delay_sample_idx + 1) % DELAY_RING_LEN;
         }
         if h.ptype == ST_STATE && self.phase == UtpPhase::SynSent {
             self.ack_nr = h.seq_nr.wrapping_sub(1);
@@ -697,7 +847,16 @@ impl UtpCore {
             self.num_timeouts = 0;
             self.confirmed = true;
         }
-        self.process_ack(h, sack, &mut effects);
+        let digest = self.process_ack(h, sack, &mut effects);
+        if let Some(min_rtt_ms) = digest {
+            let min_rtt_us = u64::from(min_rtt_ms).saturating_mul(1000);
+            self.recv_delay = i32::try_from(
+                u64::from(their_delay)
+                    .min(min_rtt_us)
+                    .min(u64::try_from(i64::from(i32::MAX)).unwrap_or(u64::MAX)),
+            )
+            .unwrap_or(i32::MAX);
+        }
         if h.ptype == ST_DATA || h.ptype == ST_FIN {
             self.process_payload(h, payload, &mut effects);
         }
@@ -774,12 +933,13 @@ impl UtpCore {
         }
     }
 
-    fn ack_one(&mut self, pkt: OutPacket) -> usize {
+    fn ack_one(&mut self, pkt: OutPacket) -> (usize, u32) {
         let size = HEADER_LEN + pkt.payload.len();
         self.in_flight = self.in_flight.saturating_sub(size);
         let rtt = self.now_ms.saturating_sub(pkt.sent_at).max(1);
+        let rtt = u32::try_from(rtt.min(u64::from(u32::MAX))).unwrap_or(u32::MAX);
         self.rtt_avg
-            .add_sample(i32::try_from(rtt.min(i32::MAX as u64)).unwrap_or(i32::MAX));
+            .add_sample(i32::try_from(u64::from(rtt).min(i32::MAX as u64)).unwrap_or(i32::MAX));
         self.rto_ms = self.rtt_base_ms();
         let probe_size = HEADER_LEN + pkt.payload.len();
         if pkt.is_probe && self.mtu_seq != 0 && pkt.seq == self.mtu_seq {
@@ -789,7 +949,7 @@ impl UtpCore {
         if self.fast_resend_seq == pkt.seq {
             self.fast_resend_seq = self.fast_resend_seq.wrapping_add(1);
         }
-        size
+        (size, rtt)
     }
 
     fn resend_pkt(&mut self, seq: u16, effects: &mut CoreEffects) -> bool {
@@ -819,7 +979,12 @@ impl UtpCore {
         true
     }
 
-    fn process_ack(&mut self, h: &UtpHeader, sack: Option<&[u8]>, effects: &mut CoreEffects) {
+    fn process_ack(
+        &mut self,
+        h: &UtpHeader,
+        sack: Option<&[u8]>,
+        effects: &mut CoreEffects,
+    ) -> Option<u32> {
         let cmp_seq = self.seq_nr.wrapping_sub(1);
         if seq_lt(cmp_seq, h.ack_nr)
             || seq_lt(
@@ -829,43 +994,65 @@ impl UtpCore {
         {
             self.adv_wnd = h.wnd_size;
             if let Some(bits) = sack {
-                self.process_sack(h.ack_nr, bits, effects);
+                let mut dropped = u32::MAX;
+                self.process_sack(h.ack_nr, bits, effects, &mut dropped);
             }
-            return;
+            return None;
         }
+        let prev_in_flight = self.in_flight;
+        let mut min_rtt_ms = u32::MAX;
         let mut acked_bytes = 0usize;
         while let Some(front) = self.outbuf.front() {
             if seq_diff(h.ack_nr, front.seq) >= ACK_MASK / 2 {
                 break;
             }
             let pkt = self.outbuf.pop_front().expect("front checked");
-            acked_bytes += self.ack_one(pkt);
+            let (size, rtt) = self.ack_one(pkt);
+            min_rtt_ms = min_rtt_ms.min(rtt);
+            acked_bytes += size;
         }
         if seq_diff(h.ack_nr, self.acked_seq_nr) < ACK_MASK / 2 {
             self.acked_seq_nr = h.ack_nr;
         }
         if let Some(bits) = sack {
-            acked_bytes += self.process_sack(h.ack_nr, bits, effects);
+            acked_bytes += self.process_sack(h.ack_nr, bits, effects, &mut min_rtt_ms);
         }
         if acked_bytes > 0 {
             self.num_timeouts = 0;
             self.confirmed = true;
             self.dup_acks = 0;
             self.maybe_inc_acked_seq();
-            let out = ledbat_adjust(
-                i32::try_from(acked_bytes).unwrap_or(i32::MAX),
-                self.last_delay_micros,
-                i32::try_from(self.in_flight.max(1)).unwrap_or(i32::MAX),
-                self.cwnd,
-                self.slow_start,
-                self.ssthres,
-                self.mtu,
-            );
-            self.cwnd = out.new_cwnd;
-            if out.exit_slow_start {
+            let mut new_cwnd = self.cwnd;
+            let mut exit_slow_start = false;
+            let mut new_ssthres = self.ssthres;
+            let sample_seen = h.ts_diff_micros != 0 && h.ts_diff_micros != i32::MAX as u32;
+            if sample_seen && prev_in_flight > 0 {
+                let mut delay = self.delay_sample_ring.iter().copied().min().unwrap_or(0);
+                let min_rtt_us = u64::from(min_rtt_ms).saturating_mul(1000);
+                let min_rtt_us = u32::try_from(min_rtt_us).unwrap_or(u32::MAX);
+                if delay > min_rtt_us {
+                    delay = min_rtt_us;
+                }
+                let out = ledbat_adjust(
+                    i32::try_from(acked_bytes).unwrap_or(i32::MAX),
+                    i64::from(delay),
+                    i32::try_from(prev_in_flight).unwrap_or(i32::MAX),
+                    self.cwnd,
+                    self.slow_start,
+                    self.ssthres,
+                    self.mtu,
+                );
+                new_cwnd = out.new_cwnd;
+                exit_slow_start = out.exit_slow_start;
+                new_ssthres = out.new_ssthres;
+                self.send_delay =
+                    i32::try_from(u64::from(delay).min(i32::MAX as u64)).unwrap_or(i32::MAX);
+            }
+            self.cwnd = new_cwnd;
+            if exit_slow_start {
                 self.slow_start = false;
             }
-            self.ssthres = out.new_ssthres;
+            self.ssthres = new_ssthres;
             if self
                 .fin_seq
                 .is_some_and(|f| f == h.ack_nr || seq_lt(f, h.ack_nr))
@@ -881,7 +1068,9 @@ impl UtpCore {
             } else {
                 self.mtu
             };
-            if self.window_left() >= eff_now && !self.write_buf.is_empty() {
+            let nagle_ready =
+                self.nagle_packet.is_some() && !seq_lt(self.acked_seq_nr, self.nagle_seq_nr);
+            if (self.window_left() >= eff_now && !self.write_buf.is_empty()) || nagle_ready {
                 effects.window_opened = true;
             }
         } else if seq_diff(h.ack_nr, self.acked_seq_nr) == 0 && !self.outbuf.is_empty() {
@@ -897,9 +1086,16 @@ impl UtpCore {
             }
         }
         self.adv_wnd = h.wnd_size;
+        Some(min_rtt_ms)
     }
 
-    fn process_sack(&mut self, peer_ack: u16, bits: &[u8], effects: &mut CoreEffects) -> usize {
+    fn process_sack(
+        &mut self,
+        peer_ack: u16,
+        bits: &[u8],
+        effects: &mut CoreEffects,
+        min_rtt_ms: &mut u32,
+    ) -> usize {
         if bits.is_empty() {
             return 0;
         }
@@ -917,7 +1113,9 @@ impl UtpCore {
                 if byte & (1 << i) != 0 {
                     if let Some(pos) = self.outbuf.iter().position(|p| p.seq == ack) {
                         let pkt = self.outbuf.remove(pos).expect("position checked");
-                        acked_bytes += self.ack_one(pkt);
+                        let (size, rtt) = self.ack_one(pkt);
+                        *min_rtt_ms = (*min_rtt_ms).min(rtt);
+                        acked_bytes += size;
                     } else {
                         self.maybe_inc_acked_seq();
                     }
@@ -1273,22 +1471,87 @@ mod tests {
     }
 
     #[test]
-    fn delay_window_tracks_base_minimum() {
-        let mut w = DelayWindow::default();
-        assert_eq!(w.add_sample(0, 50_000), 0);
-        assert_eq!(w.add_sample(1000, 60_000), 10_000);
-        assert_eq!(w.add_sample(2000, 55_000), 5_000);
-        assert_eq!(w.add_sample(110_000, 70_000), 20_000);
-        w.adjust_base(-10_000);
+    fn timestamp_history_initializes_and_tracks_base_minimum() {
+        let mut w = TimestampHistory::default();
+        assert!(!w.initialized());
+        assert_eq!(w.add_sample(50_000, false), 0);
+        assert!(w.initialized());
+        assert_eq!(w.base(), 50_000);
+        assert_eq!(w.add_sample(60_000, false), 10_000);
+        assert_eq!(w.add_sample(55_000, false), 5_000);
+        assert_eq!(w.base(), 50_000);
+        assert_eq!(w.add_sample(40_000, false), 0);
         assert_eq!(w.base(), 40_000);
     }
 
     #[test]
-    fn delay_window_evicts_stale_samples() {
-        let mut w = DelayWindow::default();
-        assert_eq!(w.add_sample(0, 50_000), 0);
-        assert_eq!(w.add_sample(200_000, 60_000), 0);
-        assert_eq!(w.base(), 60_000);
+    fn timestamp_history_step_requires_120_samples() {
+        let mut w = TimestampHistory::default();
+        assert_eq!(w.add_sample(90_000, false), 0);
+        for _ in 0..118 {
+            w.add_sample(91_000, false);
+        }
+        w.add_sample(92_000, true);
+        assert_eq!(w.base(), 90_000, "不足门槛分钟步进不推进桶");
+        for _ in 0..119 {
+            w.add_sample(93_000, false);
+        }
+        assert_eq!(w.add_sample(94_000, true), 4_000);
+        assert_eq!(
+            w.base(),
+            90_000,
+            "步进写新桶，初始化填充的旧桶仍压住基线（20 分钟窗口语义）"
+        );
+        assert_eq!(w.add_sample(89_000, false), 0);
+        assert_eq!(w.base(), 89_000, "更低样本立即压低基线");
+    }
+
+    #[test]
+    fn timestamp_history_base_is_min_of_20_minute_buckets() {
+        let mut w = TimestampHistory::default();
+        assert_eq!(w.add_sample(100_000, false), 0);
+        let mut base = 100_000u32;
+        for minute in 1..=19u32 {
+            let sample = 100_000 + minute * 1_000;
+            for _ in 0..121 {
+                w.add_sample(sample, false);
+            }
+            base = base.min(sample);
+            assert_eq!(w.add_sample(sample, true), sample - base);
+            assert_eq!(w.base(), base);
+        }
+        let floor = 50_000;
+        for _ in 0..121 {
+            w.add_sample(101_000, false);
+        }
+        assert_eq!(w.add_sample(floor, true), 0);
+        assert_eq!(w.base(), floor);
+        for _ in 0..121 {
+            w.add_sample(150_000, false);
+        }
+        assert_eq!(w.add_sample(150_000, true), 100_000);
+        assert_eq!(w.base(), floor, "20 桶历史保留旧低点");
+    }
+
+    #[test]
+    fn timestamp_history_adjust_base_clamps_history() {
+        let mut w = TimestampHistory::default();
+        assert_eq!(w.add_sample(60_000, false), 0);
+        assert_eq!(w.add_sample(70_000, false), 10_000);
+        w.adjust_base(5_000);
+        assert_eq!(w.base(), 65_000);
+        assert_eq!(w.add_sample(70_000, false), 5_000);
+        assert_eq!(w.add_sample(64_000, false), 0);
+        assert_eq!(w.base(), 64_000);
+    }
+
+    #[test]
+    fn wrap_compare_u32_matches_lt_compare_less_wrap() {
+        assert!(cmp_lt_wrap_u32(5, 10));
+        assert!(cmp_lt_wrap_u32(0xFFFF_FFFF, 0));
+        assert!(!cmp_lt_wrap_u32(10, 5));
+        assert!(!cmp_lt_wrap_u32(7, 7));
+        assert!(!cmp_lt_wrap_u32(0x7FFF_FFFF, 0));
     }
 
     #[test]
@@ -1655,18 +1918,22 @@ mod tests {
     #[test]
     fn selective_ack_removes_packet_and_counts_bytes() {
         let (mut a, mut b) = handshake(1204);
+        a.now_ms = 100;
         a.write(&[0u8; 1200]);
         let mut fx = CoreEffects::default();
         a.flush(&mut fx);
         let w = wire(&fx);
         assert_eq!(w.len(), 2);
         let in_flight_before = a.in_flight;
-        let eff = b.on_packet(&w[1].0, &w[1].1, 10);
+        let eff = b.on_packet(&w[1].0, &w[1].1, 120);
         let cwnd_before = a.cwnd;
         let dp = decode_packet_full(&eff.datagrams[0]).expect("decode b ack");
         let sack = dp.sack.expect("b ack 带 SACK").to_vec();
-        let mut eff_a = CoreEffects::default();
-        a.on_packet_ext(&dp.header, &[], Some(&sack), 12);
+        assert!(
+            dp.header.ts_diff_micros != 0,
+            "时间戳回声必须非零，否则 ledbat 被门控跳过"
+        );
+        let eff_a = a.on_packet_ext(&dp.header, &[], Some(&sack), 122);
         assert_eq!(a.outbuf.len(), 1, "被选择性 ack 的包必须移出 outbuf");
         assert!(a.in_flight < in_flight_before);
         assert!(a.cwnd > cwnd_before, "选择性 ack 的字节进入 ledbat");
@@ -1863,5 +2130,233 @@ mod tests {
         assert_eq!(a.rtt_avg.num_samples(), 2);
         assert_eq!(a.rtt_avg.mean(), 36);
         assert_eq!(a.rto_ms, MIN_RTO_MS, "平滑基线受 MIN_RTO 钳制");
+    }
+
+    #[test]
+    fn nagle_holds_second_undersized_until_first_acked() {
+        let (mut a, mut b) = handshake(1300);
+        a.write(&[0x11u8; 2500]);
+        let mut fx = CoreEffects::default();
+        a.flush(&mut fx);
+        let w = wire(&fx);
+        assert_eq!(w.len(), 4, "990 + 528*2 + 454 尾段，首个欠尺寸包直接上线");
+        assert_eq!(
+            a.nagle_seq_nr,
+            a.seq_nr.wrapping_sub(1),
+            "欠尺寸包登记 nagle_seq_nr"
+        );
+        assert!(a.nagle_packet.is_none(), "首个欠尺寸包不得扣留");
+        a.write(&[0x22u8; 100]);
+        let mut fx2 = CoreEffects::default();
+        a.flush(&mut fx2);
+        assert!(
+            fx2.datagrams.is_empty(),
+            "在飞欠尺寸包未 ack 前第二个欠尺寸包必须扣留"
+        );
+        let held = a.nagle_packet.as_ref().expect("扣留包在位");
+        assert_eq!(held.payload.len(), 100);
+        let held_seq = held.seq;
+        assert_eq!(held_seq, a.seq_nr);
+        let mut all_in_order = 0usize;
+        for (h, p) in &w {
+            let eff = b.on_packet(h, p, 40 + all_in_order as u64);
+            all_in_order += 1;
+            let last = eff.datagrams.last().cloned();
+            if all_in_order == w.len() {
+                let ack = last.expect("末包 ack");
+                let (ah, _) = decode_packet(&ack).expect("decode ack");
+                let eff_a = a.on_packet(&ah, &[], 60);
+                assert!(
+                    eff_a.window_opened,
+                    "nagle_seq_nr 被 ack 追平必须触发 window_opened"
+                );
+            }
+        }
+        assert_eq!(a.in_flight, 0);
+        assert!(a.nagle_packet.is_some(), "ack 后扣留包等待 flush 释放");
+        let mut fx3 = CoreEffects::default();
+        a.flush(&mut fx3);
+        let w3 = wire(&fx3);
+        assert_eq!(w3.len(), 1, "扣留包 ack 后释放");
+        assert_eq!(w3[0].0.seq_nr, held_seq);
+        assert_eq!(w3[0].1, &[0x22u8; 100]);
+    }
+
+    #[test]
+    fn nagle_appends_bytes_to_held_packet() {
+        let (mut a, mut b) = handshake(1302);
+        a.write(&[0x11u8; 2500]);
+        let mut fx = CoreEffects::default();
+        a.flush(&mut fx);
+        let w = wire(&fx);
+        assert_eq!(w.len(), 4);
+        a.write(&[0x22u8; 100]);
+        let mut fx2 = CoreEffects::default();
+        a.flush(&mut fx2);
+        assert!(fx2.datagrams.is_empty());
+        let held_seq = a.nagle_packet.as_ref().expect("首次扣留").seq;
+        a.write(&[0x33u8; 1000]);
+        let mut fx3 = CoreEffects::default();
+        a.flush(&mut fx3);
+        let w3 = wire(&fx3);
+        assert_eq!(
+            w3.len(),
+            2,
+            "扣留包续写 428 字节填满 548 上线，下一满包 528 上线，44 字节尾段二次扣留"
+        );
+        assert_eq!(w3[0].1.len(), 528, "扣留包续写后填满 allocated 上线");
+        assert_eq!(w3[0].0.seq_nr, held_seq, "续写保持原序号且实发后序号递增");
+        assert_eq!(w3[1].1.len(), 528);
+        assert_eq!(w3[1].0.seq_nr, held_seq.wrapping_add(1));
+        let held = a.nagle_packet.as_ref().expect("44 字节二次扣留");
+        assert_eq!(
+            held.payload.len(),
+            1000 - 428 - 528,
+            "首写 100 已全部进续写"
+        );
+        for (h, p) in &w {
+            let eff = b.on_packet(h, p, 40);
+            if let Some(ack) = eff.datagrams.last().cloned() {
+                let (ah, _) = decode_packet(&ack).expect("decode ack");
+                a.on_packet(&ah, &[], 60);
+            }
+        }
+        let mut fx4 = CoreEffects::default();
+        a.flush(&mut fx4);
+        let w4 = wire(&fx4);
+        assert_eq!(w4.len(), 1, "ack 后扣留包上线");
+        assert_eq!(w4[0].1.len(), 44);
+    }
+
+    #[test]
+    fn nagle_flushes_held_packet_on_finish() {
+        let (mut a, _b) = handshake(1304);
+        a.write(&[0x11u8; 2500]);
+        let mut fx = CoreEffects::default();
+        a.flush(&mut fx);
+        assert_eq!(wire(&fx).len(), 4);
+        a.write(&[0x22u8; 100]);
+        let mut fx2 = CoreEffects::default();
+        a.flush(&mut fx2);
+        assert!(fx2.datagrams.is_empty());
+        a.finish();
+        let mut fx3 = CoreEffects::default();
+        a.flush(&mut fx3);
+        let w3 = wire(&fx3);
+        assert_eq!(w3.len(), 2, "finish 强制冲刷扣留包 + FIN");
+        assert_eq!(w3[0].0.ptype, ST_DATA);
+        assert_eq!(w3[0].1, &[0x22u8; 100]);
+        assert_eq!(w3[1].0.ptype, ST_FIN);
+        assert!(a.nagle_packet.is_none());
+        assert_eq!(a.phase, UtpPhase::FinSent);
+    }
+
+    #[test]
+    fn nagle_held_bytes_count_as_write_pending() {
+        let (mut a, _b) = handshake(1306);
+        a.write(&[0x11u8; 2500]);
+        let mut fx = CoreEffects::default();
+        a.flush(&mut fx);
+        let sent_bytes: usize = wire(&fx).iter().map(|d| d.1.len()).sum();
+        assert_eq!(sent_bytes, 2500);
+        a.write(&[0x22u8; 100]);
+        let mut fx2 = CoreEffects::default();
+        a.flush(&mut fx2);
+        assert!(fx2.datagrams.is_empty(), "扣留不上线");
+        assert_eq!(
+            a.write_pending(),
+            2500 + 100 - sent_bytes,
+            "write_pending 必须覆盖扣留中的字节"
+        );
+    }
+
+    #[test]
+    fn their_delay_and_drift_compensation_align() {
+        let (mut a, _b) = handshake(1308);
+        assert_eq!(
+            a.delay_hist.base(),
+            4_000,
+            "synack 时间戳回声（b.accept reply）初始化我方基线"
+        );
+        let recv_id = a.recv_id;
+        let acked = a.acked_seq_nr;
+        let make = |ts_micros: u32, ts_diff: u32, seq: u16| UtpHeader {
+            ptype: ST_STATE,
+            conn_id: recv_id,
+            ts_micros,
+            ts_diff_micros: ts_diff,
+            wnd_size: RECV_BUFFER_CAP as u32,
+            seq_nr: seq,
+            ack_nr: acked,
+        };
+        let ack1 = make(296_967_296, 40_000, 0);
+        a.on_packet(&ack1, &[], 2000);
+        assert_eq!(
+            a.their_delay_hist.base(),
+            4_000_000_000,
+            "reply_micro 首样本建立 their 基线（回绕域）"
+        );
+        assert_eq!(a.delay_hist.base(), 4_000, "上升样本不移动我方基线");
+        let ack2 = make(296_962_296, 45_000, 0);
+        a.on_packet(&ack2, &[], 2001);
+        assert_eq!(
+            a.their_delay_hist.base(),
+            4_000_000_000,
+            "上升样本不移动基线"
+        );
+        let ack3 = make(296_974_296, 45_000, 0);
+        a.on_packet(&ack3, &[], 2002);
+        assert_eq!(
+            a.their_delay_hist.base(),
+            3_999_995_000,
+            "对方时间戳前跳 → reply 微降 5000 → their 基线下移"
+        );
+        assert_eq!(
+            a.delay_hist.base(),
+            9_000,
+            "时钟漂移补偿：their 基线下移 5000 → 我方基线上移 5000"
+        );
+    }
+
+    #[test]
+    fn delay_ring_min_feeds_ledbat_and_delay_anchors() {
+        let (mut a, mut b) = handshake(1310);
+        a.now_ms = 100;
+        a.write(&[0x11u8; 1200]);
+        let mut fx = CoreEffects::default();
+        a.flush(&mut fx);
+        let w = wire(&fx);
+        assert_eq!(w.len(), 2);
+        let eff_b = b.on_packet(&w[0].0, &w[0].1, 120);
+        let acks = wire(&eff_b);
+        a.on_packet(&acks[0].0, &[], 132);
+        assert_eq!(a.delay_sample_ring[0], 0, "首样本即基线");
+        assert_eq!(a.send_delay(), 0);
+        assert!(
+            a.recv_delay() > 0,
+            "recv_delay = min(their_delay, min_rtt) 必须取到对方时延估计"
+        );
+        let recv_id = a.recv_id;
+        let acked = a.acked_seq_nr;
+        let dup = |ts_diff: u32, seq: u16| UtpHeader {
+            ptype: ST_STATE,
+            conn_id: recv_id,
+            ts_micros: 500_000,
+            ts_diff_micros: ts_diff,
+            wnd_size: RECV_BUFFER_CAP as u32,
+            seq_nr: seq,
+            ack_nr: acked,
+        };
+        a.on_packet(&dup(14_000, 0), &[], 124);
+        assert_eq!(
+            a.delay_sample_ring[1], 16_000,
+            "ack 样本 20k − synack 回声基线 4k"
+        );
+        assert_eq!(a.delay_sample_ring[2], 10_000, "dup 样本 14k − 基线 4k");
+        assert_eq!(
+            a.delay_sample_ring.iter().copied().min(),
+            Some(0),
+            "环最小值锚定 ledbat 输入"
+        );
     }
 }

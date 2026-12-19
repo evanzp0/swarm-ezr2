@@ -459,7 +459,11 @@ pub(crate) async fn run(
     let (mut dht_rx, dht_active) = subscribe_discovery_dht(&shared, &spec, &tun);
     let (mut lsd_rx, lsd_active) = subscribe_discovery_lsd(&shared, &spec, &tun);
     let _ = (dht_active, lsd_active);
-    let mut utp_rx = shared.utp_hub().map(|h| h.subscribe());
+    let mut utp_rx = shared
+        .utp_hub(crate::engine::bt_socks5_endpoint(
+            spec.proxy_endpoint.as_ref(),
+        ))
+        .map(|h| h.subscribe());
 
     let mut pex_old_peers: HashSet<(std::net::IpAddr, u16)> = HashSet::new();
     let mut last_pex_out = std::time::Instant::now();

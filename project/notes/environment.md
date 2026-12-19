@@ -1059,3 +1059,12 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - **rustup 镜像当期复测**：TUNA dist 组件 36MB/s（rsproxy CDN 307 直链 15.6MB/s）最快速齐 nightly 1.103.0-nightly；tuna dist 只存 .tar.xz（.tar.gz 404 属镜像裁剪非缺件）；rustup-init 直链 = /rustup/rustup/dist/x86_64-unknown-linux-gnu/rustup-init（脚本路径 rustup-init.sh 404，直链二进制前台装齐沿用）；manifest 日期目录 2026-11-27 在架。
 - **pip libtorrent 2.1.3.0 预装在位**（python3 -c import 可用）——live 互操作 #[ignore] 测试无需重装，0.65s 全链绿。
 - **cargo test 编译贴 600s 工具窗**：本轮 libtorrent 全量测试两次 300s/590s 超时转后台/被回收（编译 ~5-6 分钟 + 测试 6s）；纪律沿袭——`> log` 落盘 + 轮询 tail 判读，禁管道下游消费器；后台超限被杀后前台重跑无损（增量缓存保留）。
+
+## 余量移植轮七环境实测（20261219）
+- **沙箱重置后的工具链恢复链**：rustup 官方源超时不可达 → TUNA rustup 镜像 `https://mirrors.tuna.tsinghua.edu.cn/rustup/rustup/dist/x86_64-unknown-linux-gnu/rustup-init`（注意双层 rustup/rustup 路径，单层 404；21MB 下载 2.1s）；RUSTUP_DIST_SERVER/RUSTUP_UPDATE_ROOT 写入 ~/.bashrc 后 nightly 工具链随 rust-toolchain.toml 自动就位（1.103.0-nightly 2026-12-18 与轮六口径一致）；cargo crates.io sparse 索引同走 TUNA。
+- **后台进程在本环境不存活**：nohup/setsid 起的 cargo 编译进程随会话轮询被回收（两轮实测），长编译必须前台 590s 窗口分批跑，cargo 自身按 target/ 增量续接（clippy 全量冷编译 ≈2×590s 窗口，热重编译 13s）。
+- **磁盘 6.7G 富余**（complete 清 target 前实测），较轮六 2.9G 改善；网络：github raw 间歇 ECONNRESET（重试 3-5 次可过），pypi 官方/TUNA wheel 通道受阻（见 testing.md 轮七条目），阿里云镜像可用。
+
+## 余量移植轮八环境实测（20261219）
+- **参考源重取走 git clone 而非 raw curl**：沙箱重置清 .work 后参考源需重取——raw.githubusercontent.com curl ECONNRESET 稳定失败，`git clone --depth 1 --branch RC_2_1 https://github.com/arvidn/libtorrent.git` 一次成功（约 3s）；udp_socket.hpp 在 include/libtorrent/aux_/ 下（非 include/libtorrent/ 根）。complete 随 .work 清理不入档，每轮按需重取。
+- **pip libtorrent 2.1.3.0 本会话仍在位**（import 直用过），live 互操作 0.65s 绿；cargo 全量验证本轮热缓存下 bin 217s + 集成 155s + crate 6s 均在 600s 工具窗内一次通过，无编译超限。

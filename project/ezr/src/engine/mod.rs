@@ -248,8 +248,8 @@ pub(crate) struct EngineShared {
     upload_read_permits: Arc<tokio::sync::Semaphore>,
     bt_listener_std: std::net::TcpListener,
     bt_listener: std::sync::OnceLock<Arc<tokio::net::TcpListener>>,
-    bt_udp_std: std::sync::Mutex<Option<std::net::UdpSocket>>,
-    bt_udp: std::sync::OnceLock<Option<Arc<libtorrent::utp_hub::UtpHub>>>,
+    udp_gate: std::sync::Mutex<Option<Arc<libtorrent::utp_hub::UtpGate>>>,
+    bt_hub: std::sync::OnceLock<Option<Arc<libtorrent::utp_hub::UtpHub>>>,
     dht_fwd_tx: Option<std::sync::mpsc::Sender<(Vec<u8>, std::net::SocketAddr)>>,
     pub(crate) dht: Option<crate::bt::dht::DhtHandle>,
     pub(crate) lsd: Option<crate::bt::lsd::LsdHandle>,
@@ -274,20 +274,20 @@ impl EngineShared {
 
     /// 进程级 uTP hub：uTP 与 DHT 共享 listen_port 的 UDP socket（libtorrent
     /// 单 socket 多路复用口径），hub 收包后按首字节形态分流——uTP 头形态进
-    /// 会话表，其余（KRPC 'd' 等）转发 dht_fwd_tx。
-    #[allow(clippy::option_if_let_else)]
-    pub(crate) fn utp_hub(&self) -> Option<Arc<libtorrent::utp_hub::UtpHub>> {
-        self.bt_udp
+    /// 会话表，其余（KRPC 'd' 等）转发 dht_fwd_tx。proxy 为 Some 时启用
+    /// socks5 UDP ASSOCIATE 隧道（libtorrent udp_socket 同策略：uTP/DHT
+    /// 无旗标全量透传；首个到达者定隧道，后续调用共享同一隧道）。
+    pub(crate) fn utp_hub(
+        &self,
+        proxy: Option<libtorrent::proxy::Socks5Endpoint>,
+    ) -> Option<Arc<libtorrent::utp_hub::UtpHub>> {
+        self.bt_hub
             .get_or_init(|| {
-                let std_sock = self.bt_udp_std.lock().ok()?.take()?;
-                std_sock.set_nonblocking(true).ok()?;
-                match tokio::net::UdpSocket::from_std(std_sock) {
-                    Ok(sock) => Some(libtorrent::utp_hub::UtpHub::start(
-                        sock,
-                        self.dht_fwd_tx.clone(),
-                    )),
-                    Err(_) => None,
+                let gate = self.udp_gate.lock().ok()?.as_ref()?.clone();
+                if let Some(px) = proxy {
+                    gate.enable_tunnel(px);
                 }
+                Some(gate.attach_hub(self.dht_fwd_tx.clone()))
             })
             .clone()
     }
@@ -296,11 +296,10 @@ impl EngineShared {
     ///（生产与 TCP 监听同口；测试环境独立随机口）。
     #[cfg(test)]
     pub(crate) fn bt_udp_port(&self) -> u16 {
-        self.bt_udp_std
+        self.udp_gate
             .lock()
-            .expect("uTP socket 锁")
-            .as_ref()
-            .and_then(|s| s.local_addr().ok())
+            .ok()
+            .and_then(|g| g.as_ref().and_then(|gate| gate.local_addr()))
             .map(|a| a.port())
             .unwrap_or(0)
     }
@@ -397,10 +396,10 @@ impl EngineShared {
             )),
             bt_listener_std: std::net::TcpListener::bind("127.0.0.1:0").unwrap(),
             bt_listener: std::sync::OnceLock::new(),
-            bt_udp_std: std::sync::Mutex::new(Some(
+            udp_gate: std::sync::Mutex::new(libtorrent::utp_hub::UtpGate::from_std(
                 std::net::UdpSocket::bind("127.0.0.1:0").unwrap(),
             )),
-            bt_udp: std::sync::OnceLock::new(),
+            bt_hub: std::sync::OnceLock::new(),
             dht_fwd_tx: None,
             dht: None,
             lsd: None,
@@ -542,18 +541,22 @@ impl EngineHandle {
         let (seed, mut blacklist_warnings) = load_blacklist_seed();
         startup_warnings.append(&mut blacklist_warnings);
         let bt_udp_std = bind_bt_udp(actual_port);
+        let udp_gate = libtorrent::utp_hub::UtpGate::from_std(bt_udp_std);
         let (dht_fwd_tx, dht_fwd_rx) =
             std::sync::mpsc::channel::<(Vec<u8>, std::net::SocketAddr)>();
         let (dht, mut dht_warnings) = if cfg.bt_use_dht && !cfg.bt_anonymous_mode {
-            match bt_udp_std.try_clone() {
-                Ok(send_v4) => crate::bt::dht::DhtHandle::start_shared(
-                    cfg.dht_entries.clone(),
-                    actual_port,
-                    dht_fwd_rx,
-                    send_v4,
-                ),
-                Err(e) => {
-                    startup_warnings.push(format!("uTP/DHT 共享 socket 克隆失败：{e}"));
+            match udp_gate.as_ref() {
+                Some(gate) => {
+                    let (dht_out, dht_local) = gate.relay_channel();
+                    crate::bt::dht::DhtHandle::start_shared(
+                        cfg.dht_entries.clone(),
+                        actual_port,
+                        dht_fwd_rx,
+                        crate::bt::dht::UdpOut::Relay(dht_out, dht_local),
+                    )
+                }
+                None => {
+                    startup_warnings.push("uTP/DHT 共享 UDP 通道建立失败，DHT 独立绑定".into());
                     crate::bt::dht::DhtHandle::start(cfg.dht_entries.clone(), actual_port)
                 }
             }
@@ -582,8 +585,8 @@ impl EngineHandle {
             upload_read_permits: Arc::new(tokio::sync::Semaphore::new(cfg.upload_read_concurrency)),
             bt_listener_std: listener,
             bt_listener: std::sync::OnceLock::new(),
-            bt_udp_std: std::sync::Mutex::new(Some(bt_udp_std)),
-            bt_udp: std::sync::OnceLock::new(),
+            udp_gate: std::sync::Mutex::new(udp_gate),
+            bt_hub: std::sync::OnceLock::new(),
             dht_fwd_tx: Some(dht_fwd_tx),
             dht,
             lsd,
@@ -962,10 +965,10 @@ pub(crate) fn shared_for_tests() -> Arc<EngineShared> {
         )),
         bt_listener_std: test_listener(),
         bt_listener: std::sync::OnceLock::new(),
-        bt_udp_std: std::sync::Mutex::new(Some(
+        udp_gate: std::sync::Mutex::new(libtorrent::utp_hub::UtpGate::from_std(
             std::net::UdpSocket::bind("127.0.0.1:0").expect("测试 UDP 绑定失败"),
         )),
-        bt_udp: std::sync::OnceLock::new(),
+        bt_hub: std::sync::OnceLock::new(),
         dht_fwd_tx: None,
         dht: None,
         lsd: None,
@@ -1033,10 +1036,10 @@ mod main_loop_tests {
             )),
             bt_listener_std: test_listener(),
             bt_listener: std::sync::OnceLock::new(),
-            bt_udp_std: std::sync::Mutex::new(Some(
+            udp_gate: std::sync::Mutex::new(libtorrent::utp_hub::UtpGate::from_std(
                 std::net::UdpSocket::bind("127.0.0.1:0").expect("测试 UDP 绑定失败"),
             )),
-            bt_udp: std::sync::OnceLock::new(),
+            bt_hub: std::sync::OnceLock::new(),
             dht_fwd_tx: None,
             dht: None,
             lsd: None,
@@ -1586,8 +1589,8 @@ mod client_for_tests {
         }
     }
 
-    #[test]
-    fn client_for_caches_by_fingerprint_and_falls_back_to_direct() {
+    #[tokio::test]
+    async fn client_for_caches_by_fingerprint_and_falls_back_to_direct() {
         let shared = EngineShared::for_test();
         let a = ep("socks5://127.0.0.1:1080", None);
         assert_eq!(shared.clients.lock().unwrap().len(), 0, "前置：池为空");

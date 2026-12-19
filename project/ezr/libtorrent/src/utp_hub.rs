@@ -2,15 +2,18 @@ use std::collections::HashMap;
 use std::io;
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
 use std::time::Instant;
 
-use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
 use tokio::net::UdpSocket;
 use tokio::sync::{broadcast, mpsc, oneshot};
 
+use crate::proxy::{
+    frame_udp_datagram, parse_udp_datagram, retry_delay_secs, udp_associate, Socks5Endpoint,
+};
 use crate::utp::{decode_packet, decode_packet_full, CoreEffects, UtpCore, UtpPhase, ST_SYN};
 
 type SessionKey = (std::net::IpAddr, u16, u16);
@@ -24,6 +27,159 @@ pub const CONNECT_TIMEOUT_MS: u64 = 4000;
 const SOFT_WRITE_CAP: usize = 8 * 1024 * 1024;
 const GRACE_CLOSE_MS: u64 = 5000;
 const MAX_DATAGRAM: usize = 65536;
+
+#[derive(Clone)]
+pub enum TunnelState {
+    None,
+    Pending,
+    Active { relay: SocketAddr },
+}
+
+pub type RelayChannel = (mpsc::UnboundedSender<(Vec<u8>, SocketAddr)>, SocketAddr);
+
+pub struct UtpGate {
+    pub(crate) sock: Arc<UdpSocket>,
+    tunnel: Mutex<TunnelState>,
+    tunnel_spawned: AtomicBool,
+}
+
+impl UtpGate {
+    #[must_use]
+    pub fn from_tokio(sock: UdpSocket) -> Arc<UtpGate> {
+        Arc::new(UtpGate {
+            sock: Arc::new(sock),
+            tunnel: Mutex::new(TunnelState::None),
+            tunnel_spawned: AtomicBool::new(false),
+        })
+    }
+
+    pub fn from_std(sock: std::net::UdpSocket) -> Option<Arc<UtpGate>> {
+        sock.set_nonblocking(true).ok()?;
+        UdpSocket::from_std(sock).ok().map(|s| {
+            Arc::new(UtpGate {
+                sock: Arc::new(s),
+                tunnel: Mutex::new(TunnelState::None),
+                tunnel_spawned: AtomicBool::new(false),
+            })
+        })
+    }
+
+    #[must_use]
+    pub fn local_addr(&self) -> Option<SocketAddr> {
+        self.sock.local_addr().ok()
+    }
+
+    fn snapshot(&self) -> TunnelState {
+        self.tunnel.lock().expect("隧道状态锁").clone()
+    }
+
+    pub async fn send_to(&self, dst: SocketAddr, pkt: &[u8]) -> bool {
+        match self.snapshot() {
+            TunnelState::None => self
+                .sock
+                .send_to(pkt, dst)
+                .await
+                .map(|_| true)
+                .unwrap_or(false),
+            TunnelState::Pending => false,
+            TunnelState::Active { relay } => match frame_udp_datagram(dst, pkt) {
+                Ok(frame) => self
+                    .sock
+                    .send_to(&frame, relay)
+                    .await
+                    .map(|_| true)
+                    .unwrap_or(false),
+                Err(_) => false,
+            },
+        }
+    }
+
+    #[must_use]
+    pub fn try_send_to(&self, dst: SocketAddr, pkt: &[u8]) -> bool {
+        match self.snapshot() {
+            TunnelState::None => self.sock.try_send_to(pkt, dst).is_ok(),
+            TunnelState::Pending => false,
+            TunnelState::Active { relay } => match frame_udp_datagram(dst, pkt) {
+                Ok(frame) => self.sock.try_send_to(&frame, relay).is_ok(),
+                Err(_) => false,
+            },
+        }
+    }
+
+    pub fn enable_tunnel(self: &Arc<Self>, ep: Socks5Endpoint) {
+        self.enable_tunnel_with(ep, retry_delay_secs);
+    }
+
+    pub(crate) fn enable_tunnel_with(self: &Arc<Self>, ep: Socks5Endpoint, delay: fn(u32) -> u64) {
+        if self.tunnel_spawned.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        *self.tunnel.lock().expect("隧道状态锁") = TunnelState::Pending;
+        let gate = Arc::clone(self);
+        tokio::spawn(async move {
+            let mut failures: u32 = 0;
+            loop {
+                match udp_associate(&ep).await {
+                    Ok(assoc) => {
+                        failures = 0;
+                        *gate.tunnel.lock().expect("隧道状态锁") =
+                            TunnelState::Active { relay: assoc.relay };
+                        let mut ctrl = assoc.control;
+                        loop {
+                            let mut buf = [0u8; 16];
+                            match ctrl.read(&mut buf).await {
+                                Ok(0) | Err(_) => break,
+                                Ok(_) => {}
+                            }
+                        }
+                        *gate.tunnel.lock().expect("隧道状态锁") = TunnelState::Pending;
+                    }
+                    Err(_) => {
+                        failures = failures.saturating_add(1);
+                    }
+                }
+                let secs = delay(failures);
+                if secs > 0 {
+                    tokio::time::sleep(std::time::Duration::from_secs(secs)).await;
+                }
+            }
+        });
+    }
+
+    #[must_use]
+    pub fn relay_channel(self: &Arc<Self>) -> RelayChannel {
+        let (tx, mut rx) = mpsc::unbounded_channel::<(Vec<u8>, SocketAddr)>();
+        let gate = Arc::clone(self);
+        tokio::spawn(async move {
+            while let Some((pkt, dst)) = rx.recv().await {
+                let _ = gate.send_to(dst, &pkt).await;
+            }
+        });
+        let local = self
+            .sock
+            .local_addr()
+            .unwrap_or_else(|_| SocketAddr::from(([0, 0, 0, 0], 0)));
+        (tx, local)
+    }
+
+    #[must_use]
+    pub fn attach_hub(
+        self: &Arc<Self>,
+        dht_tx: Option<std::sync::mpsc::Sender<(Vec<u8>, SocketAddr)>>,
+    ) -> Arc<UtpHub> {
+        let (accept_tx, _) = broadcast::channel(16);
+        let hub = Arc::new(UtpHub {
+            gate: Arc::clone(self),
+            sessions: Arc::new(Mutex::new(HashMap::new())),
+            accept_tx,
+            dht_tx,
+            id_seed: AtomicUsize::new(0),
+        });
+        let hub_for_loop = Arc::clone(&hub);
+        tokio::spawn(async move { recv_loop(hub_for_loop).await });
+        hub
+    }
+}
 
 enum SessionCmd {
     Write(Vec<u8>),
@@ -65,7 +221,7 @@ impl Claimable {
 }
 
 pub struct UtpHub {
-    socket: Arc<UdpSocket>,
+    gate: Arc<UtpGate>,
     sessions: SessionMap,
     accept_tx: broadcast::Sender<Claimable>,
     dht_tx: Option<std::sync::mpsc::Sender<(Vec<u8>, SocketAddr)>>,
@@ -107,10 +263,10 @@ async fn apply_effects(
     evt_tx: &mpsc::Sender<SessionEvt>,
     shared: &SessionShared,
     dst: SocketAddr,
-    socket: &UdpSocket,
+    gate: &UtpGate,
 ) -> bool {
     for d in &effects.datagrams {
-        let _ = socket.send_to(d, dst).await;
+        let _ = gate.send_to(dst, d).await;
     }
     shared.soft_bytes.store(
         core.write_pending() + core.in_flight_bytes(),
@@ -146,7 +302,7 @@ async fn apply_effects(
 
 #[allow(clippy::too_many_arguments)]
 fn spawn_pump(
-    socket: Arc<UdpSocket>,
+    gate: Arc<UtpGate>,
     dst: SocketAddr,
     key: SessionKey,
     sessions: SessionMap,
@@ -176,8 +332,15 @@ fn spawn_pump(
                                     sack,
                                     now_ms_since(start),
                                 );
-                                if apply_effects(&mut core, effects, &evt_tx, &shared, dst, &socket).await {
+                                let reopen = effects.window_opened;
+                                if apply_effects(&mut core, effects, &evt_tx, &shared, dst, &gate).await {
                                     done = true;
+                                } else if reopen {
+                                    let mut flush_fx = CoreEffects::default();
+                                    core.flush(&mut flush_fx);
+                                    if apply_effects(&mut core, flush_fx, &evt_tx, &shared, dst, &gate).await {
+                                        done = true;
+                                    }
                                 }
                             }
                         }
@@ -189,7 +352,7 @@ fn spawn_pump(
                     let mut flush_fx = CoreEffects::default();
                     core.flush(&mut flush_fx);
                     effects.datagrams.extend(flush_fx.datagrams);
-                    if apply_effects(&mut core, effects, &evt_tx, &shared, dst, &socket).await {
+                    if apply_effects(&mut core, effects, &evt_tx, &shared, dst, &gate).await {
                         done = true;
                     }
                     shared.wake_writer();
@@ -205,7 +368,7 @@ fn spawn_pump(
                             let mut effects = CoreEffects::default();
                             core.write(&data);
                             core.flush(&mut effects);
-                            if apply_effects(&mut core, effects, &evt_tx, &shared, dst, &socket).await {
+                            if apply_effects(&mut core, effects, &evt_tx, &shared, dst, &gate).await {
                                 done = true;
                             }
                             shared.wake_writer();
@@ -214,7 +377,7 @@ fn spawn_pump(
                             core.finish();
                             let mut effects = CoreEffects::default();
                             core.flush(&mut effects);
-                            if apply_effects(&mut core, effects, &evt_tx, &shared, dst, &socket).await {
+                            if apply_effects(&mut core, effects, &evt_tx, &shared, dst, &gate).await {
                                 done = true;
                             }
                         }
@@ -222,7 +385,7 @@ fn spawn_pump(
                             core.finish();
                             let mut effects = CoreEffects::default();
                             core.flush(&mut effects);
-                            let _ = apply_effects(&mut core, effects, &evt_tx, &shared, dst, &socket).await;
+                            let _ = apply_effects(&mut core, effects, &evt_tx, &shared, dst, &gate).await;
                             if grace_deadline.is_none() {
                                 grace_deadline = Some(now_ms_since(start) + GRACE_CLOSE_MS);
                             }
@@ -250,22 +413,37 @@ fn spawn_pump(
 }
 
 impl UtpHub {
+    /// 无代理直连形态：uTP/DHT 共享 socket 直发直收。
     #[must_use]
     pub fn start(
         socket: UdpSocket,
         dht_tx: Option<std::sync::mpsc::Sender<(Vec<u8>, SocketAddr)>>,
     ) -> Arc<UtpHub> {
-        let (accept_tx, _) = broadcast::channel(16);
-        let hub = Arc::new(UtpHub {
-            socket: Arc::new(socket),
-            sessions: Arc::new(Mutex::new(HashMap::new())),
-            accept_tx,
-            dht_tx,
-            id_seed: AtomicUsize::new(0),
-        });
-        let hub_for_loop = Arc::clone(&hub);
-        tokio::spawn(async move { recv_loop(hub_for_loop).await });
-        hub
+        UtpGate::from_tokio(socket).attach_hub(dht_tx)
+    }
+
+    /// socks5 透传形态（libtorrent udp_socket 同策略）：开启隧道任务后挂载 hub。
+    #[must_use]
+    pub fn start_with_proxy(
+        socket: UdpSocket,
+        dht_tx: Option<std::sync::mpsc::Sender<(Vec<u8>, SocketAddr)>>,
+        proxy: Socks5Endpoint,
+    ) -> Arc<UtpHub> {
+        let gate = UtpGate::from_tokio(socket);
+        gate.enable_tunnel(proxy);
+        gate.attach_hub(dht_tx)
+    }
+
+    #[cfg(test)]
+    fn start_with_proxy_delay(
+        socket: UdpSocket,
+        dht_tx: Option<std::sync::mpsc::Sender<(Vec<u8>, SocketAddr)>>,
+        proxy: Socks5Endpoint,
+        delay: fn(u32) -> u64,
+    ) -> Arc<UtpHub> {
+        let gate = UtpGate::from_tokio(socket);
+        gate.enable_tunnel_with(proxy, delay);
+        gate.attach_hub(dht_tx)
     }
 
     #[must_use]
@@ -301,14 +479,14 @@ impl UtpHub {
             write_wake: Mutex::new(None),
             connect_done: Mutex::new(Some(connect_tx)),
         });
-        let local_addr = self.socket.local_addr().map_err(io::Error::other)?;
+        let local_addr = self.gate.sock.local_addr().map_err(io::Error::other)?;
         let key = (dst.ip(), dst.port(), recv_id);
         self.sessions.lock().expect("会话表锁").insert(key, pkt_tx);
         for d in &init {
-            let _ = self.socket.send_to(d, dst).await;
+            let _ = self.gate.send_to(dst, d).await;
         }
         spawn_pump(
-            Arc::clone(&self.socket),
+            Arc::clone(&self.gate),
             dst,
             key,
             Arc::clone(&self.sessions),
@@ -397,10 +575,11 @@ impl UtpHub {
                 .expect("会话表锁")
                 .insert(syn_key, pkt_tx);
             for d in &init {
-                let _ = self.socket.try_send_to(d, src);
+                let _ = self.gate.try_send_to(src, d);
             }
             let local_addr = self
-                .socket
+                .gate
+                .sock
                 .local_addr()
                 .unwrap_or_else(|_| SocketAddr::from(([0, 0, 0, 0], 0)));
             let stream = UtpStream {
@@ -412,7 +591,7 @@ impl UtpHub {
                 local_addr,
             };
             spawn_pump(
-                Arc::clone(&self.socket),
+                Arc::clone(&self.gate),
                 src,
                 syn_key,
                 Arc::clone(&self.sessions),
@@ -433,8 +612,22 @@ impl UtpHub {
 async fn recv_loop(hub: Arc<UtpHub>) {
     let mut buf = vec![0u8; MAX_DATAGRAM];
     loop {
-        match hub.socket.recv_from(&mut buf).await {
-            Ok((n, src)) => hub.dispatch(&buf[..n], src),
+        match hub.gate.sock.recv_from(&mut buf).await {
+            Ok((n, src)) => {
+                let raw = &buf[..n];
+                match hub.gate.snapshot() {
+                    TunnelState::None => hub.dispatch(raw, src),
+                    TunnelState::Pending => {}
+                    TunnelState::Active { relay } => {
+                        if src != relay {
+                            continue;
+                        }
+                        if let Ok((inner, payload)) = parse_udp_datagram(raw) {
+                            hub.dispatch(payload, inner);
+                        }
+                    }
+                }
+            }
             Err(_) => break,
         }
     }
@@ -562,5 +755,141 @@ mod tests {
         let _ = client.await;
         assert_eq!(got.len(), payload.len());
         assert_eq!(got, payload);
+    }
+
+    fn tunnel_ep(addr: SocketAddr) -> crate::proxy::Socks5Endpoint {
+        crate::proxy::Socks5Endpoint {
+            host: addr.ip().to_string(),
+            port: addr.port(),
+            username: None,
+            password: None,
+        }
+    }
+
+    async fn wait_tunnel_active(gate: &UtpGate) -> bool {
+        let deadline = Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            if matches!(gate.snapshot(), TunnelState::Active { .. }) {
+                return true;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    }
+
+    async fn wait_dht_pkt(
+        rx: &mut std::sync::mpsc::Receiver<(Vec<u8>, SocketAddr)>,
+    ) -> (Vec<u8>, SocketAddr) {
+        let deadline = Instant::now() + std::time::Duration::from_secs(2);
+        loop {
+            match rx.try_recv() {
+                Ok(v) => return v,
+                Err(_) => {
+                    assert!(Instant::now() < deadline, "DHT 转投超时");
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn dht_datagram_round_trips_through_socks5_relay_with_reused_control() {
+        let fake = crate::proxy::tests::spawn_fake_socks5(None).await;
+        let sock = UdpSocket::bind("127.0.0.1:0").await.expect("gate bind");
+        let gate = UtpGate::from_tokio(sock);
+        let (dht_tx, mut dht_rx) = std::sync::mpsc::channel::<(Vec<u8>, SocketAddr)>();
+        let _hub = gate.attach_hub(Some(dht_tx));
+        gate.enable_tunnel(tunnel_ep(fake.addr));
+        assert!(wait_tunnel_active(&gate).await, "隧道未在窗口内激活");
+        assert_eq!(
+            fake.conns_seen.load(Ordering::SeqCst),
+            1,
+            "隧道激活仅应建立一次控制连接"
+        );
+        let echo = UdpSocket::bind("127.0.0.1:0").await.expect("echo bind");
+        let echo_addr = echo.local_addr().expect("echo addr");
+        let payload = b"d1:ad2:idi1e1:y1qre";
+        assert!(
+            gate.try_send_to(echo_addr, payload),
+            "Active 态发送应被接受"
+        );
+        let mut buf = [0u8; 256];
+        let (n, from) =
+            tokio::time::timeout(std::time::Duration::from_secs(2), echo.recv_from(&mut buf))
+                .await
+                .expect("echo 接收超时")
+                .expect("echo recv");
+        assert_eq!(&buf[..n], &payload[..]);
+        let _ = echo.send_to(b"krpc-reply", from).await;
+        let (pkt, src) = wait_dht_pkt(&mut dht_rx).await;
+        assert_eq!(pkt, b"krpc-reply");
+        assert_eq!(src, echo_addr);
+        let direct = UdpSocket::bind("127.0.0.1:0").await.expect("direct bind");
+        let gate_addr = gate.local_addr().expect("gate addr");
+        let _ = direct.send_to(b"d1:x1ye", gate_addr).await;
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        assert!(
+            dht_rx.try_recv().is_err(),
+            "Active 期非 relay 源直连入包必须被丢弃"
+        );
+    }
+
+    #[tokio::test]
+    async fn tunnel_pending_drops_outbound_and_direct_inbound() {
+        let dead = std::net::TcpListener::bind("127.0.0.1:0").expect("dead bind");
+        let dead_addr = dead.local_addr().expect("dead addr");
+        drop(dead);
+        let sock = UdpSocket::bind("127.0.0.1:0").await.expect("gate bind");
+        let gate = UtpGate::from_tokio(sock);
+        let (dht_tx, mut dht_rx) = std::sync::mpsc::channel::<(Vec<u8>, SocketAddr)>();
+        let _hub = gate.attach_hub(Some(dht_tx));
+        gate.enable_tunnel(tunnel_ep(dead_addr));
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        let anywhere: SocketAddr = "127.0.0.1:9".parse().expect("addr");
+        assert!(!gate.try_send_to(anywhere, b"x"), "未激活期出包必须丢弃");
+        let direct = UdpSocket::bind("127.0.0.1:0").await.expect("direct bind");
+        let gate_addr = gate.local_addr().expect("gate addr");
+        let _ = direct.send_to(b"d1:x1ye", gate_addr).await;
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        assert!(dht_rx.try_recv().is_err(), "未激活期直连入包必须被丢弃");
+    }
+
+    #[tokio::test]
+    async fn tunnel_reestablishes_after_control_hangup() {
+        let fake = crate::proxy::tests::spawn_fake_socks5_mode(
+            None,
+            crate::proxy::tests::FakeMode::HangupAfterFirstAssociate,
+        )
+        .await;
+        let sock = UdpSocket::bind("127.0.0.1:0").await.expect("gate bind");
+        let gate = UtpGate::from_tokio(sock);
+        let (dht_tx, mut dht_rx) = std::sync::mpsc::channel::<(Vec<u8>, SocketAddr)>();
+        let _hub = gate.attach_hub(Some(dht_tx));
+        gate.enable_tunnel_with(tunnel_ep(fake.addr), |_| 1);
+        let deadline = Instant::now() + std::time::Duration::from_secs(8);
+        while Instant::now() < deadline && fake.conns_seen.load(Ordering::SeqCst) < 2 {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert_eq!(
+            fake.conns_seen.load(Ordering::SeqCst),
+            2,
+            "首连关联后挂断，必须恰好重连一次"
+        );
+        assert!(wait_tunnel_active(&gate).await, "重连后未再激活");
+        let echo = UdpSocket::bind("127.0.0.1:0").await.expect("echo bind");
+        let echo_addr = echo.local_addr().expect("echo addr");
+        assert!(gate.try_send_to(echo_addr, b"second-life"));
+        let mut buf = [0u8; 64];
+        let (n, from) =
+            tokio::time::timeout(std::time::Duration::from_secs(2), echo.recv_from(&mut buf))
+                .await
+                .expect("echo 超时")
+                .expect("echo recv");
+        assert_eq!(&buf[..n], b"second-life");
+        let _ = echo.send_to(b"reply-2", from).await;
+        let (pkt, _) = wait_dht_pkt(&mut dht_rx).await;
+        assert_eq!(pkt, b"reply-2");
     }
 }

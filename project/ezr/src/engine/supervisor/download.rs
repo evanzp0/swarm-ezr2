@@ -1065,8 +1065,8 @@ mod tests {
         assert!(digests_of(&no).is_empty(), "分片摘要不入 validators");
     }
 
-    #[test]
-    fn writer_memory_math_matches_mdm() {
+    #[tokio::test]
+    async fn writer_memory_math_matches_mdm() {
         let hub = test_hub();
         let mut w = Writer::new(&hub, 1, 0);
         assert_eq!(w.in_memory(), 0);
@@ -1189,8 +1189,8 @@ mod tests {
             "unparsable url must yield None so callers fall back to shared client"
         );
     }
-    #[test]
-    fn same_file_validators_gate() {
+    #[tokio::test]
+    async fn same_file_validators_gate() {
         use reqwest::header::{HeaderMap, HeaderValue, ETAG, LAST_MODIFIED};
 
         let hub = test_hub();

@@ -8,6 +8,40 @@ use sha1::{Digest, Sha1};
 use crate::bencode::{self, BValue};
 use crate::tracker::PeerAddr;
 
+#[derive(Debug)]
+pub enum UdpOut {
+    Direct(StdUdp),
+    Relay(
+        tokio::sync::mpsc::UnboundedSender<(Vec<u8>, SocketAddr)>,
+        SocketAddr,
+    ),
+}
+
+impl UdpOut {
+    #[must_use]
+    fn local_addr(&self) -> Option<SocketAddr> {
+        match self {
+            UdpOut::Direct(s) => s.local_addr().ok(),
+            UdpOut::Relay(_, l) => Some(*l),
+        }
+    }
+
+    fn send_to(&self, pkt: &[u8], addr: SocketAddr) -> bool {
+        match self {
+            UdpOut::Direct(s) => s.send_to(pkt, addr).map(|_| true).unwrap_or(false),
+            UdpOut::Relay(tx, _) => tx.send((pkt.to_vec(), addr)).is_ok(),
+        }
+    }
+
+    #[must_use]
+    fn as_direct(&self) -> Option<&StdUdp> {
+        match self {
+            UdpOut::Direct(s) => Some(s),
+            UdpOut::Relay(..) => None,
+        }
+    }
+}
+
 pub const K_BUCKET_SIZE: usize = 8;
 pub const ALPHA: usize = 5;
 pub const MAX_FAIL_COUNT: u32 = 20;
@@ -901,18 +935,19 @@ fn bind_udp_v4(port: u16, warnings: &mut Vec<String>) -> Option<StdUdp> {
 
 impl DhtHandle {
     /// 共享 socket 模式：uTP hub 拥有 listen_port UDP 收包并分流（非 uTP 形态
-    /// 数据报经 pkt_rx 转投 DHT）；本服务仅经 send_v4 发送（try_clone 出的发送
-    /// 句柄），不再自绑 v4 收包。v6 仍自绑（uTP hub 本轮仅 v4）。
+    /// 数据报经 pkt_rx 转投 DHT）；本服务仅经 out_v4 发送（直连克隆句柄或
+    /// hub 隧道中继通道，libtorrent udp_socket 同策略），不再自绑 v4 收包。
+    /// v6 仍自绑（uTP hub 本轮仅 v4）。
     pub fn start_shared(
         entries: Vec<String>,
         port: u16,
         pkt_rx: std::sync::mpsc::Receiver<(Vec<u8>, SocketAddr)>,
-        send_v4: StdUdp,
+        out_v4: UdpOut,
     ) -> (Option<DhtHandle>, Vec<String>) {
         let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<DhtCmd>();
         let shared = Arc::new(Mutex::new(DhtStats::default()));
         let warnings = Vec::new();
-        let v4_port = send_v4.local_addr().ok().map(|a| a.port()).unwrap_or(port);
+        let v4_port = out_v4.local_addr().map(|a| a.port()).unwrap_or(port);
         let sock_v6 = StdUdp::bind(("::", v4_port)).ok();
         let service = DhtService {
             cmd_rx,
@@ -925,7 +960,7 @@ impl DhtHandle {
             peer_store: HashMap::new(),
             rate: RateLimiter::new(),
             out_budget: OutBudget::new(RESPONSE_RATE_LIMIT_BPS),
-            sock_v4: Some(send_v4),
+            sock_v4: Some(out_v4),
             sock_v6,
             pkt_rx: Some(pkt_rx),
             router_addrs: Vec::new(),
@@ -966,7 +1001,7 @@ impl DhtHandle {
             peer_store: HashMap::new(),
             rate: RateLimiter::new(),
             out_budget: OutBudget::new(RESPONSE_RATE_LIMIT_BPS),
-            sock_v4,
+            sock_v4: sock_v4.map(UdpOut::Direct),
             sock_v6,
             pkt_rx: None,
             router_addrs: Vec::new(),
@@ -1018,7 +1053,7 @@ struct DhtService {
     peer_store: PeerStoreMap,
     rate: RateLimiter,
     out_budget: OutBudget,
-    sock_v4: Option<StdUdp>,
+    sock_v4: Option<UdpOut>,
     sock_v6: Option<StdUdp>,
     pkt_rx: Option<std::sync::mpsc::Receiver<(Vec<u8>, SocketAddr)>>,
     entries: Vec<String>,
@@ -1083,7 +1118,7 @@ impl DhtService {
     fn local_port(&self) -> u16 {
         self.sock_v4
             .as_ref()
-            .and_then(|s| s.local_addr().ok())
+            .and_then(UdpOut::local_addr)
             .map(|a| a.port())
             .or_else(|| {
                 self.sock_v6
@@ -1097,7 +1132,7 @@ impl DhtService {
     fn send_packet(&mut self, addr: SocketAddr, pkt: &[u8]) -> bool {
         let _ = self.out_budget.take(pkt.len());
         let res = match addr {
-            SocketAddr::V4(_) => self.sock_v4.as_ref().map(|s| s.send_to(pkt, addr).is_ok()),
+            SocketAddr::V4(_) => self.sock_v4.as_ref().map(|s| s.send_to(pkt, addr)),
             SocketAddr::V6(_) => self.sock_v6.as_ref().map(|s| s.send_to(pkt, addr).is_ok()),
         };
         res.unwrap_or(false)
@@ -1444,7 +1479,7 @@ impl DhtService {
             while let Ok(evt) = rx.try_recv() {
                 events.push(evt);
             }
-        } else if let Some(s) = self.sock_v4.as_ref() {
+        } else if let Some(s) = self.sock_v4.as_ref().and_then(UdpOut::as_direct) {
             let _ = s.set_nonblocking(true);
             while let Ok((n, src)) = s.recv_from(&mut buf) {
                 events.push((buf[..n].to_vec(), src));
@@ -1790,7 +1825,7 @@ mod tests {
             peer_store: HashMap::new(),
             rate: RateLimiter::new(),
             out_budget: OutBudget::new(RESPONSE_RATE_LIMIT_BPS),
-            sock_v4: Some(sock),
+            sock_v4: Some(UdpOut::Direct(sock)),
             sock_v6: None,
             entries: entries.clone(),
             router_addrs: entries
@@ -2457,7 +2492,7 @@ mod tests {
     fn svc_local_addr(svc: &DhtService) -> SocketAddr {
         svc.sock_v4
             .as_ref()
-            .and_then(|s| s.local_addr().ok())
+            .and_then(UdpOut::local_addr)
             .expect("svc 地址")
     }
 
@@ -2734,5 +2769,33 @@ mod tests {
         );
         assert!(svc.pending.is_empty(), "样本响应处理后不得残留新查询事务");
         let _ = probe;
+    }
+
+    #[tokio::test]
+    async fn udp_out_relay_forwards_through_gate_channel() {
+        let echo = tokio::net::UdpSocket::bind(("127.0.0.1", 0))
+            .await
+            .expect("echo");
+        let echo_addr = echo.local_addr().expect("echo addr");
+        let sock = tokio::net::UdpSocket::bind(("127.0.0.1", 0))
+            .await
+            .expect("gate");
+        let gate = crate::utp_hub::UtpGate::from_tokio(sock);
+        let (tx, local) = gate.relay_channel();
+        let out = UdpOut::Relay(tx, local);
+        assert_eq!(out.local_addr(), gate.local_addr());
+        assert!(out.send_to(b"ping-dht", echo_addr));
+        let mut buf = [0u8; 64];
+        let (n, from) =
+            tokio::time::timeout(std::time::Duration::from_secs(2), echo.recv_from(&mut buf))
+                .await
+                .expect("echo 超时")
+                .expect("echo recv");
+        assert_eq!(&buf[..n], b"ping-dht");
+        assert_eq!(from, gate.local_addr().expect("gate addr"));
+        assert!(
+            out.send_to(b"drop-me", "127.0.0.1:1".parse().expect("addr")),
+            "Relay 臂入队即成功（网络投递为尽力而为）"
+        );
     }
 }

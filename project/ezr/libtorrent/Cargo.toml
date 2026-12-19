@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net"] }
+socket2 = { version = "0.6", features = ["all"] }
 futures = "0.3"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "stream", "socks"] }
 tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }

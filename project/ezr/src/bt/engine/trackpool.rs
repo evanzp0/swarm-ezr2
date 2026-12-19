@@ -727,9 +727,8 @@ pub(super) fn spawn_outgoing_peer(
             .tunables
             .transports
             .allows(libtorrent::model::PeerTransport::Utp)
-        && socks5.is_none()
     {
-        shared.utp_hub()
+        shared.utp_hub(socks5.clone())
     } else {
         None
     };

@@ -17,6 +17,21 @@ const REPLY_SUCCEEDED: u8 = 0x00;
 pub const AUTH_VERSION: u8 = 0x01;
 pub const UDP_FRAME_HEADER_MIN: usize = 10;
 pub const DEFAULT_SOCKS5_HANDSHAKE_TIMEOUT_SECS: u64 = 10;
+const KEEPALIVE_IDLE_SECS: u64 = 30;
+#[cfg(unix)]
+const KEEPALIVE_INTERVAL_SECS: u64 = 1;
+#[cfg(windows)]
+const KEEPALIVE_INTERVAL_SECS: u64 = 30;
+
+#[must_use]
+pub fn enable_control_keepalive(stream: &TcpStream) -> bool {
+    let keepalive = socket2::TcpKeepalive::new()
+        .with_time(Duration::from_secs(KEEPALIVE_IDLE_SECS))
+        .with_interval(Duration::from_secs(KEEPALIVE_INTERVAL_SECS));
+    socket2::SockRef::from(stream)
+        .set_tcp_keepalive(&keepalive)
+        .is_ok()
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Socks5Error {
@@ -122,7 +137,6 @@ async fn client_handshake(stream: &mut TcpStream, ep: &Socks5Endpoint) -> Result
             choice[0]
         )));
     }
-    eprintln!("CLIENT: choice={:?}", choice);
     match choice[1] {
         METHOD_NO_AUTH => Ok(()),
         METHOD_USER_PASS => {
@@ -252,6 +266,41 @@ pub async fn connect_tunnel(
     tokio::time::timeout(Duration::from_secs(timeout_secs), connect)
         .await
         .map_err(|_| Socks5Error::Io("socks5 隧道建立超时".into()))?
+}
+
+pub struct UdpAssociation {
+    pub control: TcpStream,
+    pub relay: SocketAddr,
+}
+
+pub async fn udp_associate(ep: &Socks5Endpoint) -> Result<UdpAssociation, Socks5Error> {
+    let bind = async {
+        let mut control = TcpStream::connect((ep.host.as_str(), ep.port)).await?;
+        let _ = enable_control_keepalive(&control);
+        let bnd = socks5_exchange(&mut control, ep, CMD_UDP_ASSOCIATE, "0.0.0.0", 0).await?;
+        let relay_ip = if bnd.ip().is_unspecified() {
+            resolve_ep_host(&ep.host).await?
+        } else {
+            bnd.ip()
+        };
+        Ok::<UdpAssociation, Socks5Error>(UdpAssociation {
+            control,
+            relay: SocketAddr::new(relay_ip, bnd.port()),
+        })
+    };
+    let assoc = tokio::time::timeout(
+        Duration::from_secs(DEFAULT_SOCKS5_HANDSHAKE_TIMEOUT_SECS),
+        bind,
+    )
+    .await
+    .map_err(|_| Socks5Error::Io("socks5 UDP ASSOCIATE 超时".into()))??;
+    Ok(assoc)
+}
+
+#[must_use]
+pub fn retry_delay_secs(failures: u32) -> u64 {
+    let capped = failures.min(200);
+    u64::from(120u32.min(capped * capped / 2)) + 5
 }
 
 pub struct Socks5UdpRelay {
@@ -442,29 +491,13 @@ impl UdpChannel {
     }
 
     pub async fn via_socks5(ep: &Socks5Endpoint) -> Result<UdpChannel, Socks5Error> {
-        let bind = async {
-            let mut control = TcpStream::connect((ep.host.as_str(), ep.port)).await?;
-            let bnd = socks5_exchange(&mut control, ep, CMD_UDP_ASSOCIATE, "0.0.0.0", 0).await?;
-            let sock = UdpSocket::bind("0.0.0.0:0").await?;
-            let relay_ip = if bnd.ip().is_unspecified() {
-                resolve_ep_host(&ep.host).await?
-            } else {
-                bnd.ip()
-            };
-            let relay = SocketAddr::new(relay_ip, bnd.port());
-            Ok::<Socks5UdpRelay, Socks5Error>(Socks5UdpRelay {
-                _control_keepalive: control,
-                sock,
-                relay,
-            })
-        };
-        let relay = tokio::time::timeout(
-            Duration::from_secs(DEFAULT_SOCKS5_HANDSHAKE_TIMEOUT_SECS),
-            bind,
-        )
-        .await
-        .map_err(|_| Socks5Error::Io("socks5 UDP ASSOCIATE 超时".into()))??;
-        Ok(UdpChannel::Relay(relay))
+        let assoc = udp_associate(ep).await?;
+        let sock = UdpSocket::bind("0.0.0.0:0").await?;
+        Ok(UdpChannel::Relay(Socks5UdpRelay {
+            _control_keepalive: assoc.control,
+            sock,
+            relay: assoc.relay,
+        }))
     }
 
     pub async fn local_addr(&self) -> Result<SocketAddr, Socks5Error> {
@@ -535,6 +568,19 @@ pub(crate) mod tests {
     }
 
     pub(crate) async fn spawn_fake_socks5(require_auth: Option<(&str, &str)>) -> FakeSocks5 {
+        spawn_fake_socks5_mode(require_auth, FakeMode::Full).await
+    }
+
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    pub(crate) enum FakeMode {
+        Full,
+        HangupAfterFirstAssociate,
+    }
+
+    pub(crate) async fn spawn_fake_socks5_mode(
+        require_auth: Option<(&str, &str)>,
+        mode: FakeMode,
+    ) -> FakeSocks5 {
         let listener = tokio::net::TcpListener::bind((LOOPBACK, 0)).await.unwrap();
         let addr = listener.local_addr().unwrap();
         let creds_seen = Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -547,11 +593,12 @@ pub(crate) mod tests {
                 let Ok((mut conn, _)) = listener.accept().await else {
                     return;
                 };
-                conns_task.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let ordinal = conns_task.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 let creds_task = Arc::clone(&creds_task);
                 let require_owned = require_owned.clone();
                 tokio::spawn(async move {
-                    if serve_fake_client(&mut conn, require_owned, &creds_task)
+                    let drop_after = mode == FakeMode::HangupAfterFirstAssociate && ordinal == 0;
+                    if serve_fake_client(&mut conn, require_owned, &creds_task, drop_after)
                         .await
                         .is_err()
                     {
@@ -571,6 +618,7 @@ pub(crate) mod tests {
         conn: &mut TcpStream,
         require_auth: Option<(String, String)>,
         creds_seen: &std::sync::Mutex<Vec<(String, String)>>,
+        drop_after_associate: bool,
     ) -> Result<(), Socks5Error> {
         let mut head = [0u8; 2];
         conn.read_exact(&mut head)
@@ -684,6 +732,9 @@ pub(crate) mod tests {
                 .await
                 .map_err(Socks5Error::from)?;
                 let _ = consumed;
+                if drop_after_associate {
+                    return Ok(());
+                }
                 loop {
                     let mut frame = vec![0u8; 65536];
                     let (n, _src) = match udp.recv_from(&mut frame).await {
@@ -830,6 +881,31 @@ pub(crate) mod tests {
         assert_eq!(t2, UdpTarget::Ip(ip_target));
         assert_eq!(r2, b"x");
         assert!(frame_udp_datagram_target(&UdpTarget::Domain(String::new(), 1), b"").is_err());
+    }
+
+    #[tokio::test]
+    async fn control_keepalive_sets_os_level_options() {
+        let fake = spawn_fake_socks5(None).await;
+        let stream = TcpStream::connect(fake.addr).await.unwrap();
+        assert!(enable_control_keepalive(&stream), "keepalive 设置必须成功");
+        let sref = socket2::SockRef::from(&stream);
+        let idle = sref.tcp_keepalive_time().expect("读取 TCP_KEEPIDLE");
+        assert_eq!(idle, Duration::from_secs(KEEPALIVE_IDLE_SECS));
+        let intvl = sref.tcp_keepalive_interval().expect("读取 TCP_KEEPINTVL");
+        assert_eq!(intvl, Duration::from_secs(KEEPALIVE_INTERVAL_SECS));
+    }
+
+    #[test]
+    fn retry_delay_schedule_matches_libtorrent_backoff() {
+        assert_eq!(retry_delay_secs(0), 5);
+        assert_eq!(retry_delay_secs(1), 5);
+        assert_eq!(retry_delay_secs(2), 7);
+        assert_eq!(retry_delay_secs(3), 9);
+        assert_eq!(retry_delay_secs(4), 13);
+        assert_eq!(retry_delay_secs(15), 117);
+        assert_eq!(retry_delay_secs(16), 125);
+        assert_eq!(retry_delay_secs(200), 125);
+        assert_eq!(retry_delay_secs(300), 125);
     }
 
     #[tokio::test]

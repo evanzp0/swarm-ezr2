@@ -1796,3 +1796,17 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 - **cwnd 收缩断言锚「触发重传的那一轮」pre/post**——慢启动期每个成功 ack 都 +线性增益，跨多轮比较会被中间增长吞掉收缩信号；正确形态 = 每轮记录 pre、process_ack 后仅在「该轮产生了重传数据报」时断言 post<pre。配套：快重传是**重发不移出** outbuf（包保留至被 ack），断言 outbuf 无该包必错。
 - **SACK 链路测试用 decode_packet_full 提取位图直调 process_ack**——经 on_packet 喂 ack 会丢 sack 参数（on_packet 硬编码 None）造成「实现了却不生效」假红；跨层参数（扩展头、旗标）的测试必须走带参入口。
 - **金样字节断言防帧函数重写回归**：`frame_udp_datagram_target(Ip)` 的 v4 帧必须与旧 frame_udp_datagram 字节恒等（含端口）——本轮缺端口缺陷被 tracker 层 txid 假错暴露，金样断言可让它在 proxy 层当场现形。
+
+## libtorrent v2.1.x 余量移植轮七（20261219，six-pack/coder）追加
+- **handshake 里的隐式采样会污染延迟基线断言**：synack/ack 都带时间戳回声，UtpCore 测试断言 delay_hist/their_delay_hist/delay_sample_ring 前必须把「handshake 已写入的样本」计入账本（synack echo 4_000 → 我方基线 4_000、a.reply 8_000 → their 基线 8_000）；ring 的 idx 也被握手消耗（synack 写 ring[0]）。判据：「环第 n 槽的值对不上手算」先把握手链的样本逐包列时间线再断言。
+- **回绕域时间戳测试直接用 wrapping_sub 构造样本**：reply = now_micros(now) − ts 在回绕域才有真实形态；要造「their 基线微降」必须让 reply 递减且差值落在 (−10000,0)，样本值跨越 u32 回绕点时用 wrapping 算 ts（如 reply 目标 4e9 → ts = now.wrapping_sub(4e9)）。直接给「常识上合理」的小时戳会撞上握手已建立的小基线而永不触发基线移动。
+- **Nagle 包数断言先推演「首个欠尺寸不扣留」**：2500B = 990+528+528+454 四包上线（454 是首个欠尺寸→直接发、登记 nagle_seq_nr），只有**后续** flush 的欠尺寸包才扣留；心算口诀「欠尺寸首包免票、同飞第二张扣」。pickup 续写后恰好填满 allocated 时立即上线（528 payload = 548 total ≠ 欠尺寸），期望「续写后仍扣留」的断言必错。
+- **插桩定位协议时序缺陷用 eprintln PROBE 标签 + 单测 --nocapture**：本轮 pickup 双发同序号缺陷（seq_nr 未随实发递增）靠 PROBE-send/hold 逐包打印 seq/undersized/acked/nagle_seq 四元组当场定位；插桩必须收敛在 hold/send 两个决策点，跑完即删（round-5/6 同款纪律）。
+- **pip libtorrent 沙箱重置后需重装**：pypi 官方源下载超时、TUNA 镜像 403（proxy 屏蔽 /packages/），可用路径 = 阿里云镜像 `pip download -d /tmp/ltwheel -i https://mirrors.aliyun.com/pypi/simple/ libtorrent` 再 `pip install /tmp/ltwheel/*.whl`（14.5 MB/s，2.1.3.0 与历史版本一致）。
+
+## libtorrent v2.1.x 余量移植轮八（20261219，six-pack/coder）追加
+- **假 socks5 中继「转发一包→同步等一回复（2s）」的串行窗会吞掉后续帧**：激活探测类流量一旦穿过隧道，真实载荷排在 reply-wait 窗后被吞/超时假败（轮六条目的多包版加剧形态）。正确姿势 = **激活态等待走状态快照（gate.snapshot() 轮询 TunnelState）而非往隧道里塞探针包**——零流量等待激活，后续断言的包序列干净。判据：「echo 接收超时而 fake 日志显示已转发」先查探针包占了中继的串行窗。
+- **亚轮询粒度的状态窗口不能作断言锚**：挂断-重连测试中 Active#1 窗口（假服务端秒关控制连接）短于 20ms 轮询间隔，`等待 Active 后断言 conns==1` 必然竞态（首轮 Active 被跳过，观察到的已是重连后的 Active#2）。时序锚改用**单调计数器**（fake 的 conns_seen：等待 ≥2 后断言 ==2），状态断言只锚终态（重连后再 Active + 往返可达）。判据：断言「中间态恰好发生过一次」先量窗口宽度 vs 轮询粒度，量不过就换计数器锚。
+- **std::sync::mpsc Receiver 不是 future**：`tokio::time::timeout(dur, rx.recv())` 编译错（RecvError 非 Future）——std 通道在 async 测试里用 `try_recv + sleep(10ms)` 轮询辅助函数等待，别把阻塞 recv 塞进超时组合子。
+- **测试夹具引入 tokio 资源后，非 async 测试必须翻 #[tokio::test]**：EngineShared 夹具改为初始化期 `UdpSocket::from_std`（gate 化）后，三个原 `#[test]` 在无 reactor 上下文 panic（"there is no reactor running"）。翻转 async 后主体同步代码零改动可编译。判据：struct 字段新增 tokio 类型时，全仓 grep 该 struct 的构造点逐一核对测试属性。
+- **假服务端形态参数化优于复制 spawn 函数**：serve_fake_client 加 `drop_after_associate: bool` 参数 + FakeMode 枚举（Full | HangupAfterFirstAssociate，ordinal==0 才挂断）——「首连挂断、重连常驻」的挂断重连语义一个 spawn 闭环承载，不复制第二份握手代码。
