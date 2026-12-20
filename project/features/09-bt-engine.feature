@@ -30,7 +30,7 @@
 #   09-bt-engine-24 BT 顺序下载引擎语义（v1.51 新增，FR-02-39/D76：piece 索引升序线性领用 / 取消恢复 rarest-first / 随任务持久化）
 #   09-bt-engine-25 uTP 传输链路端到端（v1.66 新增，期号 04，FR-04-01/02/03/04/05、D151–D166：先试 uTP 4s 回退 TCP / 入站 claim / SACK·RTO·MTU 棘轮·Nagle·keepalive / socks5 UDP 隧道三态与 first-wins / 双栈）
 #   09-bt-engine-26 BEP 47 padding files 引擎行为面（v1.66 新增，期号 04，FR-04-06/07/10、D158–D161：attr 五旗标 / pad 不申领不落盘零校验 / pad-only 防御预填 / v2 叶透明 / 申领序）
-#   09-bt-engine-27 BEP 47 建种对齐与 ezr-mktorrent CLI（v1.66 新增，期号 04，FR-04-09、D162：v1 对齐默认开 / hybrid 恒对齐 / v2 恒无 / --no-optimize-alignment）
+#   09-bt-engine-27 BEP 47 建种对齐与 ezr-mktorrent CLI（v1.66 新增，期号 04，FR-04-09、D162：v1 对齐默认开 / hybrid 恒对齐 / v2 恒无 / --no-optimize-alignment；v1.67 CLI rel 推导定案 D167：多文件 rels = 裸文件名单层，嵌套不入 CLI 面）
 #   09-bt-engine-28 [bt] 扩展四键与匿名模式门控（v1.66 新增，期号 02 回补，FR-02-41：super_seeding/anonymous_mode/upnp/natpmp 默认 false / 匿名与门 / 会话级端口映射）
 # 期号 03 修订注（specifier 20261214，phase-03 v1.0，FR-03-13/D133）：场景 18 旗标集扩充——
 #   qBt 图例 ezr 可产生子集 {D,d,U,u,O,I,K,?} 扩为 {D,d,U,u,O,I,K,?,X,H,L}（X = 候选经 ut_pex、
@@ -625,6 +625,11 @@ Feature: 09-bt-engine BT 下载与做种引擎（tracker / peer / 上传 / 文�
 
   # v1.66 新增（spec 后补债收口轮 20261219，期号 04：mission/phase-04.md FR-04-09、D162；
   # 建种对齐与 CLI；ezr-mktorrent 为暴露给 QA 的命令行入口）。
+  # v1.67 定案注（specifier 遗留裁决轮 20261220，phase-04 v1.1/D167——操作者授权「自行决策，不留遗留」；
+  # QA 销项轮登记「CLI 树嵌套能力缺口（观察项）」收口）：多文件 rels 推导 = 各输入 file_name() 裸文件名
+  # （单层，ezr-mktorrent.rs 锚）——嵌套树表达不入 CLI 面（CLI 维持 QA 建种入口定位不扩展；嵌套种子
+  # 构造归 QA fixture 手工构 info 字典，_mk_wide_nested 先例；核心库 MktFile.rel 全路径能力不缩减；
+  # 如需 CLI 建嵌套种子由操作者另开需求轮）。
   Scenario: 09-bt-engine-27 BEP 47 建种对齐与 ezr-mktorrent CLI（期号 04，FR-04-09）
     When `ezr-mktorrent --out <x.torrent> [--version v1|v2|hybrid] [--piece-len N] [--announce url] [--name root] <file>...` 建种
     Then v1：默认优化对齐——未对齐非空文件前插入 `.pad/<pad_len>` 条目（attr "p"；空文件前不插 pad）
@@ -632,6 +637,7 @@ Feature: 09-bt-engine BT 下载与做种引擎（tracker / peer / 上传 / 文�
     When 追加 `--no-optimize-alignment`
     Then v1 建种零 pad 插入（其余参数不变）
     And 产物 .torrent 可被 ezr 添加为 BT 任务且按场景 26 语义下载逐字节一致
+    And 多文件 rels = 各输入 file_name() 裸文件名（单层；子目录层级不入 CLI 面——D167 v1.67 定案，嵌套种子构造归 QA fixture 手工构 info 字典）
 
     Examples:
       | root                |

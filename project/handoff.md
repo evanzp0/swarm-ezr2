@@ -1,73 +1,69 @@
 # 交接（handoff）
 
-> 流程：six-pack　当前节点：**six-pack/QA（20261220 销项轮：qa/17 fixture 可执行化 + BEP-3 语义漂移 runner 全族同步 + 新判据接线 + 引擎下沉后 e2e 核验 + APS/CRAP/DRY 终验；mission v1.81 只读）**
-> 路径：specifier（20261217 锁值同步）✓ → coder（20261218 crate 化轮）✓ → coder（20261218 余量移植轮）✓ → coder（20261219 轮二～轮十一）✓ → specifier（20261219/20 收口三轮）✓ → coder（20261220 遗留销项轮）✓ → architect（20261220 引擎下沉轮）✓ → **QA（本轮，20261220 销项轮）**
-> 会话：six-pack-qa-20261220-qa-closeout（上游交接 = project/handoff.md 引擎下沉轮产物 + 操作者 chat 指令「执行 six-pack/QA 自行决策，不要留下遗留问题」）
-> 环境：沙箱整机回收一次（工具链全清、工作区/target/.tools 存活）——恢复顺序 = begin 重建 + rustup 重装 + rsproxy sparse + 增量构建秒级 + pip 重装；nightly 1.103.0-nightly（1e69bab43 2026-12-19）与上轮基线同 commit；llvm-tools-preview 经「rsproxy 直链 + 本地 dist 服务」装机（2026-12-20 artifact 各镜像未同步）；bb 1.13.232 + APS 仓 .tools/ 存活；cargo-llvm-cov 0.9.4 + PMD 7.30.0（java 21 预装）本轮新装。
+> 流程：six-pack　当前节点：**six-pack/specifier（20261220 遗留裁决轮：QA 销项轮移交四项登记项全部收口——判重可达性规格修订 + uTP ④⑤ 不立项定案 + mktorrent CLI 嵌套不扩展定案 + LSD 多播受限定案；mission v1.82，产品代码零改动）**
+> 路径：specifier（20261217 锁值同步）✓ → coder（20261218 crate 化轮）✓ → coder（20261218 余量移植轮）✓ → coder（20261219 轮二～轮十一）✓ → specifier（20261219/20 收口三轮）✓ → coder（20261220 遗留销项轮）✓ → architect（20261220 引擎下沉轮）✓ → QA（20261220 销项轮）✓ → **specifier（本轮，20261220 遗留裁决轮）**
+> 会话：six-pack-specifier-20261220-legacy-ruling（上游交接 = project/handoff.md QA 销项轮产物 + 操作者 chat 指令「执行 six-pack/specifier 自行决策，不要留下遗留问题」）
+> 环境：沙箱全新环境（.tools/ 不随 clone 存活）——本轮重建：rustup 1.29.4 + stable 1.100.1（tuna 镜像，操作者指令 0）+ bb 1.13.232（gh-proxy.com 镜像，GitHub 直连超时）+ APS clone（同镜像）+ aps-mutator-equivalence-extension.patch apply + RAG 索引重建（285 文件/3116 分块）。
 
 ## 一、产物历史完成情况
 
 ### 项目与需求
-- ezr：Rust TUI 下载器（HTTP 动态分段引擎 MDM 移植 + BT 引擎 + TUI + libtorrent crate 协议核心）。需求权威 = `mission.md`（**v1.81**）+ `mission/phase-01.md`（v1.61）+ `phase-02.md`（v1.30）+ `phase-03.md`（v1.6）+ `phase-04.md`（v1.0）+ `phase-05.md`（v1.7）；ezr 不做旧版本兼容（操作者钦定沿袭）。
-- ezr-demo：仓内 TUI 界面演示原型（镜像参照物，本轮零触碰，守卫单测交叉对账）。
-- 前轮链条：specifier → coder（crate 化/余量移植 轮二～轮十一）→ specifier（收口三轮）→ coder（遗留销项）→ architect（引擎下沉）→ **QA（本轮）**。
+- ezr：Rust TUI 下载器（HTTP 动态分段引擎 MDM 移植 + BT 引擎 + TUI + libtorrent crate 协议核心）。需求权威 = `mission.md`（**v1.82**）+ `mission/phase-01.md`（v1.61）+ `phase-02.md`（v1.30）+ `phase-03.md`（v1.7）+ `phase-04.md`（v1.1）+ `phase-05.md`（v1.7）；ezr 不做旧版本兼容（操作者钦定沿袭）。
+- ezr-demo：仓内 TUI 界面演示原型（镜像参照物，本轮零触碰，守卫单测交叉对账沿袭）。
+- 前轮链条：specifier → coder（crate 化/余量移植 轮二～轮十一）→ specifier（收口三轮）→ coder（遗留销项）→ architect（引擎下沉）→ QA（销项）→ **specifier（本轮裁决轮）**。
 
 ### 产物总账
 | 节点 | 产物 | 完成情况 | 验证状态 |
 |---|---|---|---|
-| 历轮至 architect 引擎下沉轮 | phase-01/02/03/05 规格三层 + 产品端全量实现 + MDM 引擎 + libtorrent crate + 加固测试族 + 前置解耦四轴 + bt/engine 五文件下沉 + BtEvt 事件桥 | 已交付（历轮 handoff 归档） | 引擎下沉轮基线：bin 1430P + crate 537P + 集成 2496P |
-| **QA（本轮，20261220 销项轮）** | ①**qa/17 magnet runner 套件新建** `suite_magnet_task.py`（UtmPeer/MiniDhtNode/LSD announce/LeechPull 四夹具 + MG-01~08 执行）→ 7P/1S；②**BEP-3 建种语义漂移 runner 全族同步**（v2 建种轮「path 不含 name 段」修正后 root/root 双层夹具 8 套件过期——lay 单层化 + src 对账 lambda + 跨行残段清剿）；③**产品缺陷最小修复**：metasession eh metadata_size 播种 shard.total（spec 17-05 权威，「已连接未收片 0/0」形态退役，assemble/digest 零改动）；④**新判据接线**：QA-BE-25 三臂（PEX 0x04 旗标→出站先试 uTP+协议列 uTP / 4s 回退 TCP / 非旗标直连 TCP）+ QA-MG-08 v2 磁力全链 ✓；⑤**runner 存量损伤修复**：BE-17 length_ok 死代码（HEAD 即破损）、AB-01 并发锚 20→64、AB-02 宽种子嵌套树 QA 夹具手工构种、MB-10 补下窗 uploaded 冻结断言退役（语义归做种暂停流）、MB-14 v1.55 部分片双臂判据、RC-09 EZR_HOME 短路径 toast 预算；⑥**runner 实跑 8 套件 97 用例零 F**；⑦APS 27/27 exit 0 + CRAP/DRY 终验 | 已交付 | 见下验证证据 |
+| 历轮至 QA 销项轮 | phase-01/02/03/05 规格三层 + 产品端全量实现 + MDM 引擎 + libtorrent crate + 加固测试族 + bt/engine 五文件下沉 + BtEvt 事件桥 + qa/17 fixture 可执行化 + BEP-3 runner 全族同步 + 新判据接线 + APS/CRAP/DRY 终验 | 已交付（历轮 handoff 归档） | QA 销项轮基线：bin 1430P + crate 537P + 集成 2496P；runner 97 用例 96P/1S/0F；APS 27/27 exit 0；CRAP ACTIONABLE 62 / DRY 223 对 |
+| **specifier（本轮，20261220 遗留裁决轮）** | 四项裁决收口（规格三层同步，产品代码零改动）：①**磁力判重会话域臂可达性定案**（phase-03 v1.7：FR-03-01⑤/D121⑥/D134① 修订——元数据窗口模态（D134② 钦定）使命令窗口入口不可达，会话域谓词（meta.rs `magnet_session_active`）保留为实现护栏、e2e 断言退役为模态阻断断言；features/17 v1.4 + qa/17 v1.4 + features/06 头注同步）；②**QA-BE-25 ④⑤ 定案永久 S**（qa/09 v1.67——Python uTP 客户端不立项：规格面完整 + Rust 侧 fake_utp_seeder/隧道三态单测背书 + 成本增量不成比例）；③**D167 新增**（phase-04 v1.1——ezr-mktorrent CLI rel = `file_name()` 裸文件名单层，嵌套树表达不入 CLI 面；features/09 v1.67 场景 27 同步）；④**LSD 多播 e2e 定案永久验收边界 S**（qa/15 v1.3——fixture 帧观测承载，规格协议面不动）；⑤mission.md v1.82 + notes 经验两则 | 已交付 | APS parser 3/3 + dry-checker 3/3 exit 0，HEAD 基线对照零回归（findings 30→25 / 29→29 / 136→136） |
 
 ### 遗留受限项（当前有效）
-- **LSD 多播端到端沙箱受限**（沿袭）：lsd_announce（BEP-14 BT-SEARCH 组播 239.192.152.143:6771 loopback 发送）实测不可达（20s 无拨号）——QA-MG-04 LSD 源臂与 15-pex-lsd LSD e2e 判据受此限制；MG-04 其余 tracker/DHT/PeX 三源 fixture 侧可观测全 P。
-- **QA-BE-25 ④⑤ S**：入站 uTP claim（需 Python 侧 uTP 客户端实现）与 socks5 UDP 隧道三态超出本轮 fixture 能力边界——①②③已 P，④⑤待 uTP 客户端 fixture 立项。
-- **QA-MG-07 S（demo 演示臂）**：demo 元数据窗口结构由 demo 守卫单测承载（交叉对账）+ demo 永久豁免 six-pack 角色裁决（20261109）沿袭，产品侧同构结构已由 QA-MG-02 全形态断言承载。
-- **会话域判重臂 UI 不可达（规格可达性分歧，登记待批）**：spec 17-01/D134①「同 btih 会话进行中重复输入 → 错误窗口」——元数据窗口模态阻断命令窗口输入（'a' 无响应实测），meta.rs 会话判重分支不经用户入口可达；任务域判重已实跑 P。处置归操作者/specifier 裁决（规格修订或产品入口扩展）。
-- **ezr-mktorrent CLI 树嵌套能力缺口（观察项）**：多文件 rels = 裸文件名，CLI 无法表达子目录层级（核心 build/解析侧嵌套支持正常）；嵌套种子 fixture 由 QA 侧手工构 info 字典承载（_mk_wide_nested 先例）。如需 CLI 层嵌套表达归 coder 轮裁决。
-- **工具链**：cargo 须 PATH 注入；bb/APS 在 .tools/（bb 任务须进 APS 仓库目录调用，仓库路径先 REPO 固定再引用——$PWD 在 cd 后漂移）；runner 前置 pyte/wcwidth/libtorrent/bencodepy（aliyun pip）。
-- 本轮无 blocked。
+- **已定案验收边界（非待办）**：①QA-BE-25 ④⑤（入站 uTP claim / socks5 UDP 隧道三态 e2e）= 永久 S——Python uTP 客户端不立项（qa/09 v1.67 定案）；②LSD 多播 e2e 拨号臂 = 永久 S——沙箱多播 loopback 不可达（qa/15 v1.3 定案）；③QA-MG-07 demo 演示臂 S（demo 永久豁免沿袭 20261109）；④demo PTY verify 家族沿袭不修（20261110 裁决）。
+- **工具链**：cargo 须 PATH 注入（~/.cargo/bin，rustup stable 1.100.1）；bb 在 `.tools/bb`、APS 仓在 `.tools/Acceptance-Pipeline-Specification`（mutator patch 已 apply；bb 任务须进 APS 仓库目录调用，路径先 REPO 固定再引用）；GitHub 直连超时时用 gh-proxy.com 前缀（release 下载与 clone 通吃，ghfast.top 本沙箱 DNS 不可达）；runner 前置 pyte/wcwidth/libtorrent/bencodepy（aliyun pip，本轮未用）。
+- 本轮无 blocked、无待批项——QA 销项轮移交的四项登记项全部定案收口。
 
 ### 实现定义值登记
-- **D151–D162 实现定义值与 D163–D166 常量登记定案沿袭生效**（phase-04 §3）；features/01-config-template v1.69 钦定文本（227 行/45 键/48 取值范围注释）为产品端实况——本轮 QA-PC-13 45 键全量实跑背书。
-- phase-02 D44–D109、phase-03 D120–D150、phase-05 D91–D100 不变；**本轮产品面仅一处行为修复（metasession total 播种），无新增产品契约值**。
+- D151–D162 实现定义值与 D163–D166 常量登记沿袭生效（phase-04 §3）；**本轮新增 D167**（ezr-mktorrent CLI rel 推导定案，phase-04 v1.1）。
+- phase-02 D44–D109、phase-03 D120–D150（**D134① v1.7 修订**——会话域谓词为实现护栏）、phase-05 D91–D100 不变；本轮产品面零改动、无新增产品契约值（D167 为 QA 工具面边界定义）。
 
 ## 二、当前产出情况
 
 ### 本会话产物清单
-1. `project/qa/runners/suite_magnet_task.py`：**新建**（qa/17 可执行套件，8 用例；UtmPeer 元数据 seeder + MiniDhtNode 本地 KRPC 节点 + lsd_announce + _LeechPull 做种侧拉取 + BEP-10/9 帧编解码）。
-2. `project/ezr/libtorrent/src/metasession.rs`：**产品修复**（eh 分支 metadata_size → shard.total 播种，is_none 守卫；其余零改动）。
-3. `project/qa/runners/suite_persistence_config.py`：_case_13 +8 键（use_dht/use_pex/use_lsd/dht_entries + super_seeding/anonymous_mode/upnp/natpmp，docstring v1.29 注记）+ _case_14 bt_concurrency 活跃行正则锚。
-4. `project/qa/runners/suite_bt_engine.py`：QA-BE-25 新增（三臂 + LtPeer extra_settings 注入）+ BE-17 死代码清除 + run 注册。
-5. `project/qa/runners/{suite_modify_bt,suite_reload_config,suite_add_bt,suite_persistence_config}.py` + 共享夹具：BEP-3 布局同步（root/root → root 单层，src lambda 全族）；MB-14 双臂判据、MB-10 断言退役、AB-01/02 同步、RC-09 短路径。
-6. `project/qa/runners/suite_bt_anti_leech.py`：BEP-3 布局同步（借 bt_engine 修复承载）。
-7. `project/notes/{testing,environment,architecture,INDEX}.md`：本轮经验沉淀（BEP-10 帧三段式 / mini DHT 20 字节 id / 旗标路径观察窗三件套 / 沙箱恢复实录 / llvm-tools 装机配方等）。
-8. `project/handoff.md`：本文件。
+1. `project/mission/phase-03.md` v1.7：标题版本 + v1.7 修订注记 + FR-03-01⑤/D121⑥/D134① 会话域判重臂定案修订。
+2. `project/features/17-magnet-task.feature` v1.4：头注 v1.4 裁决注 + 场景清单行 + 17-01/17-02/17-08 步骤修订（会话域判重 → 模态阻断 + 实现护栏注记；任务域判重不变）。
+3. `project/qa/17-magnet-task-qa.md` v1.4：QA-MG-01（会话态臂移出、任务态判重保留）/ QA-MG-02（模态阻断臂）修订。
+4. `project/features/06-cmd-window.feature`：头注磁力判重行同步（v1.7 口径）。
+5. `project/qa/09-bt-engine-qa.md` v1.67：v1.67 定案注（QA-BE-25 ④⑤ 永久 S 三条依据）+ QA-BE-25 行注记。
+6. `project/mission/phase-04.md` v1.1：v1.1 修订注记 + FR-04-09④ 注记 + D167 登记 + §3 头更新。
+7. `project/features/09-bt-engine.feature` v1.67：场景 27 清单行 + v1.67 定案注 + rels 推导步骤。
+8. `project/qa/15-pex-lsd-qa.md` v1.3：v1.3 定案注（LSD 多播 e2e 永久验收边界 + fixture 帧观测口径）。
+9. `project/mission.md` v1.82：大纲注记 + 标题/分期索引版本行（phase-03 v1.7、phase-04 v1.1）。
+10. `project/notes/testing.md` + `notes/INDEX.md`：两则经验（模态浮层优先消费链的规格臂可达性判定法 / 既有 feature 修订 dry-check HEAD 基线零回归对照）。
+11. `project/handoff.md`：本文件。
+- 产品代码 `project/ezr/` 与 ezr-demo **零改动**。
 
 ### 验证证据
-| 验证项 | 结果 | 命令/方法（cwd = project/ezr，可复现） |
+| 验证项 | 结果 | 命令/方法 |
 |---|---|---|
-| libtorrent crate 全量 | **PASS 537P/0F/4ig** | `cargo test -p libtorrent`（CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0） |
-| ezr bin 全量 | **PASS 1430P/0F**（186s） | `cargo test --bin ezr`（同 env） |
-| 产品集成套件 | **PASS 2496P/0F**（7 目标；ezr-proxy 单元 24P 首轮 ConnectionReset 单跑 3/3 绿判瞬态） | `cargo test --tests`（同 env） |
-| clippy 双 crate | **PASS 0 警告** | `cargo clippy --all-targets` |
-| fmt | **PASS** | `cargo fmt --check` |
-| QA runner 全套 | **97 用例 96P/1S/0F**：persistence 14P + bt_engine 26P + add_bt 12P + modify_bt 5P + anti_leech 8P + reload_config 14P + resume_sidecar 15P + magnet 7P/1S | `python3 project/qa/runners/suite_*.py`（QA_ONLY 分块） |
-| APS 校验 | **27/27 parser + dry-checker exit 0**（findings 抽验 72/136/146 基线恒等） | `(cd .tools/Acceptance-Pipeline-Specification && bb gherkin-parser/gherkin-ir-dry-checker …)` |
-| CRAP（受限近似） | **ACTIONABLE 62 / 最高 7.6**（基线 103/27+ 收敛；bin+crate 双 lcov 合并口径） | `cargo llvm-cov --bin ezr/-p libtorrent --lcov` + `crap_calc.py cov-bin.lcov cov-crate.lcov` |
-| DRY（PMD cpd） | **223 对 / 2962 行**（ezr+libtorrent 双目录 min-tokens 70；基线 261 对单目录口径，扩面反降） | `.tools/pmd/pmd-bin-7.30.0/bin/pmd cpd --dir project/ezr/src --dir project/ezr/libtorrent/src --language rust --minimum-tokens 70 --format csv` |
+| APS gherkin-parser | 3/3 exit 0（修订过的 features/17、06、09） | `(cd .tools/Acceptance-Pipeline-Specification && <swarm>/.tools/bb gherkin-parser <abs feature> .work/tmp/<stem>.json)` |
+| APS gherkin-ir-dry-checker | 3/3 exit 0；findings 逐条人工复核（中文分词假阳性保留；[22] 为 17-01/17-08 刻意同构判重对保留） | `同目录 ../bb gherkin-ir-dry-checker <ir> <out>` |
+| dry-check 基线对照 | 零回归：30→25 / 29→29 / 136→136（`git show HEAD:` 原文基线，.work/tmp/*.base.dry.json 存证） | 同流水线对 HEAD 原文复跑 |
+| RAG 索引 | 285 文件 / 3116 分块重建（含全部修订产物） | `bin/rag/rag index project --types md,feature,py,rs,json` |
+| 产品测试面 | 零改动无重跑义务——上轮 QA 基线沿袭：bin 1430P + crate 537P + 集成 2496P / clippy 0 警告 / fmt clean | `cargo test --bin ezr` / `cargo test -p libtorrent` / `cargo test --tests`（cwd = project/ezr，CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0） |
 
 ### 对账口径
-- **全量测试计数与引擎下沉轮基线精确一致**（bin 1430 + crate 537 + 集成 2496），产品面改动仅 metasession.rs 一处行为修复（其单测族随 crate 537P 背书）；规格三层（mission v1.81 / phase-04 定案 / features+qa 文档）零改动（QA 只读纪律，runner 断言修订均在 qa/runners 执行层）。
-- **runner 存量漂移清点**：BEP-3 布局（8 套件）、bt_concurrency 64（AB/PC 两处）、length_ok 死代码（HEAD 即破损）、MB-10/14 判据口径（v1.55/补下窗语义）——均为历轮「runner 同步归下一 coder/QA 轮」的积欠，本轮全部清偿。
-- **度量口径**：CRAP 沿用 crap_calc.py 受限近似（comp=语法决策点+1、DA 行覆盖、闭包取极值）；CPD 沿用 PMD 7.x -l rust --minimum-tokens 70；本轮口径扩面（+libtorrent src）已在对比注记标明。
+- 本轮为纯规格轮：产品代码零改动（ezr/ 无 diff）；规格修订均为注记级/步骤文本级，场景数不变（features/17 仍 8 场景、features/09 仍 28 场景、qa/17 仍 8 用例）。
+- dry-check findings 对账以 git HEAD 原文为基线，数字可复算（17 号净减 5 = 旧矛盾步骤消除；06/09 号零变化）。
+- mission 版本链：v1.81 → v1.82（本轮注记列于 v1.82，历史注记不改写）。
 
 ### 待办与待批（未决项）
-- **无 blocked、无新增待批项。**登记观察/裁决项（沿袭+本轮）：①会话域判重臂 UI 可达性（规格分歧，归 specifier/操作者裁决）；②QA-BE-25 ④⑤ uTP 客户端 fixture 立项；③ezr-mktorrent CLI 树嵌套表达（归 coder 轮裁决）；④LSD 多播 e2e 依赖沙箱组播能力（环境受限沿袭）。
-- demo PTY verify 家族沿袭不修（20261110 裁决）；demo 豁免沿袭（20261109）。
+- **无 blocked、无待批、无待办**——QA 销项轮移交四项全部定案收口（判重可达性 / uTP ④⑤ / mktorrent 嵌套 / LSD 多播）。
+- 已定案验收边界沿袭（非未决）：QA-BE-25 ④⑤ S、LSD 多播臂 S、QA-MG-07 demo 臂 S。
 
 ### 移交建议
-- **six-pack 流转路径 specifier → coder → cleaner → architect → QA（hardender 可选节点未启用）已走完**：本轮 QA 为 six-pack 链最后一名角色，验证通过、工作流完结（QA Done）。
-- 产品侧后续如需迭代：specifier 新需求轮（经操作者显式启动）；存量优化面（CRAP ACTIONABLE 62 条 comp=7 形态族）归 cleaner/hardender 消费。
-- libtorrent crate 余量移植如有下一批次：入口建议沿 coder 轮先例（代码先行 + spec 后补收口）。
+- six-pack 链已走完一整圈并完成裁决收口（QA Done + 本轮 specifier 定案）；规格三层与实现处于对齐状态，无未决分歧，工作流完结（specifier Done）。
+- 产品侧后续如需新 feature 迭代：specifier 新需求轮（经操作者显式启动）。
+- 存量优化面（CRAP ACTIONABLE 62 条 comp=7 形态族）归 cleaner/hardender 消费（沿上轮建议）。
 
-By QA.
+By specifier.

@@ -1,5 +1,10 @@
 # 测试经验
 
+## 磁力判重可达性裁决轮（20261220，six-pack/specifier）追加
+
+- **规格「经 UI 入口可达」臂的可达性判定法（模态族）**：规格臂引用主界面入口（命令窗口/按键）时，先核 keys/mod.rs 浮层优先消费链（cmd_open→val_open→meta_open→err_open→dialog→about→pieces→trackers→help，命中即 return）——模态浮层（meta_open 等）激活期间主界面入口不可达，其下游分支（如 meta.rs `magnet_session_active` 会话域判重）是实现护栏而非用户可观测行为；规格修订以「模态阻断断言」（按 A 无响应、命令窗口不可打开）替代「模态下经被阻断入口再触发的臂」，产品代码零改动（D134① v1.7 先例；QA 实测 'a' 无响应 + 代码消费链双证后再定案）。
+- **既有 feature 修订的 dry-check 零回归证明**：修订前后各跑 parser+dry-check，并以 `git show HEAD:` 原文跑基线 findings 对照（本轮 17 号 30→25、06 号 29→29、09 号 136→136）——修订零新增 findings 才算干净；对本轮修订步骤命中的配对 findings 逐条人工复核（同构判重臂刻意对称保留、中文分词假阳性保留，aps.md 规则）。
+
 ## libtorrent v2.1.x 余量移植轮（20261218 第二轮，six-pack/coder）追加
 
 - **树形 fixture 双层包装坑：bencode dict 构造助手自带 path 键时，外层再包一次键 = 路径翻倍**：file tree 测试夹具把 {"": {length, root}} 文件叶经 v2_file_entry(path, ...) 包装出 {path: leaf}，再放进目录 dict {dir: {path: entry}} 时又包一层，解析出 "name/dir/path/path" 翻倍路径。处置——叶构造与路径包装分离（v2_file_leaf 只造 {"": {...}}，路径键在树结构里显式逐层写）。**判据：嵌套结构（树/表）的测试构造器按「一层一职责」拆分，键包装与叶子内容不混在同一个函数里**。

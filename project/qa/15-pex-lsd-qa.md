@@ -1,7 +1,8 @@
-# QA 套件 · 15-pex-lsd PeX 与本地发现（期号 03，v1.0 新建）
+# QA 套件 · 15-pex-lsd PeX 与本地发现（期号 03，v1.0 新建 / v1.2 spec 后补债收口轮修订 / v1.3 遗留裁决轮定案注）
 
 > 对应规格：`project/features/15-pex-lsd.feature`（5 场景）。
 > 需求依据：`project/mission/phase-03.md` FR-03-07/08/11、D127/D128/D131（BEP 11/14 原文核证）。
+> **v1.3 定案注（specifier 遗留裁决轮 20261220——操作者指令「自行决策，不要留下遗留问题」；QA 销项轮登记的「LSD 多播端到端沙箱受限（沿袭）」落定）**：**LSD 多播 e2e 拨号臂定案为永久验收边界 S**——沙箱多播 loopback（BEP-14 BT-SEARCH 组播 239.192.152.143:6771 发送）实测不可达（20s 无拨号，销项轮探测证据），QA-PL-04 LSD 臂与 15-pex-lsd-03/04 的多播拨号 e2e 记 S 不追产品根因；LSD 行为面验收以 **fixture 侧帧观测**承载（mini_lsd_member 收发 BT-SEARCH/BT-MSG 逐帧对账 + 候选入池/旗标 L/60s 去重判据，QA-PL-04 判据列已内嵌），与多播能力解耦。规格（features/15 场景 03/04 协议行为面）不动——协议语义正确，受限的只是 e2e 自动化的环境承载。多播能力可用的环境（后续会话/新沙箱）复跑 LSD 臂时按本档既有判据全量执行。
 > **v1.2 修订（spec 后补债收口轮 20261219，phase-03 v1.5/FR-03-07 v1.1；实现事实为锚）**：
 > added.f 旗标改构建时计算 **0x02 seed | 0x04 uTP | 0x08 holepunch**（0x10 outgoing/0x01
 > encryption 不置位——原「0x02/0x10」口径退役；0x80 = lt 内部旗标发送不编码、接收强制屏蔽）；

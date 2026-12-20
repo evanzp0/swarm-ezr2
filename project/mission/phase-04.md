@@ -1,10 +1,11 @@
-# 04 · 传输优化与种子规范补全（第四期详细需求）(v1.0 定稿)
+# 04 · 传输优化与种子规范补全（第四期详细需求）(v1.1，遗留裁决轮修订)
 
 > 期号：**04**（分期模式；需求大纲见 `../mission.md`）。
 > 本文档是 04 的唯一需求详述依据：04 的 feature 与 QA 文档依本文生成，产出文件在文件名或头部标注期号 04（宪法第一章）。
 > **状态：定稿**（specifier 20261219 回补建档轮：操作者指令「执行 six-pack/specifier 根据 ezr 的实现的代码，回补文档，并删除过期的内容」+「ezr 不需要兼容旧的版本」；Inversion 受限退化沿 v1.45 起先例——操作者指令文本 + 上游 handoff（coder 轮五～轮十一）即阶段 1 答案，行为面以 ezr 实现代码与测试为锚逐项回补，残余微口径按钦定参考源（libtorrent RC_2_1 源码 / qBittorrent）裁决登记 D151–D162；无遗留歧义未触发阶段 2）。
 > **定案注记（specifier spec 后补债收口二轮 20261220，语义零变更不递增版本号）**：操作者 chat 指令「自行决策」（20261220）落定上轮否决窗口——§3 **D151–D162 实现定义值与 D163–D166 常量登记定案生效**；features/01-config-template **v1.69 钦定文本（227 行/45 键/48 取值范围注释）定案生效**（产品端 AUTHORIZED_TEMPLATE 211 行对齐仍归 coder 轮，与本定案无关）；**D153「config 全局代理键不建模」定案**（hub 隧道维持进程级单例 first-wins；libtorrent session 级全局代理 vs ezr 任务级命名代理的建模差异如需收敛，由操作者另开需求轮，届时 hub 两旋钮 D154/send_local_ep D155 一并复核）。
 > **定案补记（specifier spec 后补债收口三轮 20261220）**：上注「产品端 AUTHORIZED_TEMPLATE 211 行对齐仍归 coder 轮」就此销案——操作者本轮指令「按合理性自行决策解决遗留问题」授权下，本轮 specifier 会话落地产品模板对齐（config.rs 四键三行式块 + peer_connection_protocol 取值范围注释 utp + 测试锚 211 → 227 族；纯模板文本零行为面，解析面四键/utp 此前已接线）；验证 = template_ 族 11 测全绿 + QA-CT-01–05 实跑全 P（逐字节 cmp 恢复绿）。授权模板 227 行/45 键/48 取值范围注释自此为产品端实况（qa/01-config-template-qa 收口三轮同步注）。
+> **v1.1 修订（specifier 遗留裁决轮 20261220——操作者指令「执行 six-pack/specifier 自行决策，不要留下遗留问题」；QA 销项轮登记的「ezr-mktorrent CLI 树嵌套能力缺口（观察项）」落定）**：**D167 新增**——ezr-mktorrent CLI rel 推导定案：多文件 rels = 各输入 `file_name()` 裸文件名（单层，ezr-mktorrent.rs 锚），**嵌套树表达不入 CLI 面**；CLI 维持 QA 建种入口定位不扩展（嵌套种子构造已由 QA fixture 手工构 info 字典承载，`_mk_wide_nested` 先例；核心库 `MktFile.rel` 全路径嵌套能力不缩减——Rust 侧测试可用）；如需 CLI 建嵌套种子由操作者另开需求轮。规格同步 features/09 v1.67（场景 27 边界注记 + rels 推导步骤）；FR-04-09④ 注记同步。
 > 承接：phase-02 已交付 TCP 下载基线与 BT 引擎，phase-03 已交付 DHT/扩展协议基线，phase-05 已交付 HTTP 引擎 MDM 移植。
 > v0.1 为操作者 20261027 钦定 phase4 实现计划登记稿（仅分期登记）；本 v1.0 详述建档后计划登记稿条款全部销项，BEP 29/47 编号勘误注记沿袭备考（原文将 padding files 标注为 BEP 29，现行编号 uTP = BEP 29、padding = BEP 47）。
 > **实现事实为锚**：本档全部条款 = ezr 产品端已实现行为（coder 轮五～轮十一，20261219，操作者「代码先行，spec 后补」授权轴）的规格化回写；验证锚 = crate 342P + bin 1620P + 集成 2876P（含 live rasterbar 互操作）。
@@ -30,10 +31,10 @@
 | FR-04-06 | P0 | **BEP 47 读侧（padding files 与扩展文件属性）**：①**FileAttrs**{pad, symlink, hidden, executable, readonly}：attr 字符串逐字符解析（v1 files 条目 attr 键 + 单文件 info 级 attr + v2 file tree 叶 attr 三挂点；'p'=pad、'l'=symlink、'h'=hidden、'x'=executable、'r'=readonly 零行为保留 D158；未知字符忽略 = BEP 47 明文）；encode 往返对称。②**symlink path**：files 条目 `symlink path` 键解析为相对种子根目录目标串。③**is_pad_file 判定（D159）**：attrs.p ∥ 路径含 `.pad/` 段（超集判定：路径形态 pad 恒零参与，兼容第三方无 attr 旧种子）；V2TreeFile 由 (path,length,root) 三元组改结构体（+attrs/symlink_target）。④**v2 pad 叶完全透明（D160）**：V2Verify 对 pad 叶跳过且不推进 acc——不占 v2 地址空间、不要求 pieces root、不入校验器；hybrid 一致性比对两侧按 is_pad_file 过滤（第三方 pad 叶放 v2 树也可解析）。⑤**verify_zero_piece**：pad-only piece 的 v1 层全零 SHA-1 校验值（畸形种子防御，D161）。规格 `features/09-bt-engine.feature` 场景 26。
 | FR-04-07 | P0 | **BEP 47 传输与校验侧**：pad 字节布局语义全部由 PieceMap 承载（BtFile 零字段增量；for_meta 与 meta.files 同下标对齐 attrs，files.len() 不匹配回退路径判定）：①**write_plan 跳 pad** + covered = selected∥pad（v1 布局；v2 布局 pad 不贡献覆盖——v2 层 pad 不可校验）+ selected_total 排除 pad（下游 downloaded/任务总量统计全走 write_plan 自动排除）。②**claim 跳过**：claim_visit_begins 以 real_file_spans 判定，pad-only 块不申领不下载；endgame_active 跳过 pad-only 块（否则 endgame 永假卡死收尾）。③**组装零填充**：assemble_piece 对 pad-only 块注入合成零块再 assemble_contiguous（on_block 与 sidecar 恢复两臂同源；零块不进 partial 不落 sidecar；pad 区间不落盘 `.pad/` 不存在）。④**零校验**：read_piece_from_disk 零初始化 + 仅读选中段——pad 区以零参与 piece SHA-1 校验天然成立；**引擎启动 pad_only_pieces ∩ verify_zero_piece 预填 done**（预填循环 is_pad_only 短路免盘验免 trusted_done 门；预填失败不插 done → 永不完成 = BEP 47「内部不一致种子无法完成下载」同构，D161）。⑤**上传零段**：upload_read_plan 产出 UploadSrc::File|Zeros——pad 区间零段免读盘、Zeros 臂计入 filled。⑥**BEP 47 对等义务**：感知客户端不申请 pad 区间但必须服务此类请求（上传零段即服务面）。规格 `features/09-bt-engine.feature` 场景 26。
 | FR-04-08 | P0 | **BEP 47 选择树与统计（UI 对账前提）**：①树与进度按路径匹配（file_dl find by path / dir_dl 前缀和）——**添加/修改 BT 对话框文件树整行排除 pad 文件**（bt_build_tree 输入过滤）；②files_in_metainfo_order 对 pad **强制 selected=false**（树中无键、默认 true 臂会误放行）；③**bt_prog_files 保全量文件表**（与引擎 bt_file_bytes 向量下标对齐，exact 快路径依赖 len 相等；修改对话框「下载进度」列口径 D150 不变）；④**任务总量 = 真实文件字节合计**（pad 不计入 selected_total 与 toast/明细行 <总字节>）；删除语义天然安全（pad 恒未选 → was-selected 门永不触发）。规格 `features/07-add-bt.feature` 场景 02/05 v1.56 + `features/08-modify-bt.feature` 场景 02 v1.56。
-| FR-04-09 | P1 | **BEP 47 建种对齐（qBt「优化对齐」锚）**：MktInput.optimize_alignment（默认 true，D162）：①**v1**：未对齐非空文件前插入 pad 文件（命名 `.pad/<pad_len>` = BEP 47 推荐 [".pad","N"] + RC_2_1 create_torrent.cpp 同源；attr 写 "p"；**空文件前不插 pad = RC_2_1 fe.size>0 锚**）；②**hybrid**：恒对齐（BEP 52 跨格式字节等同强制，旗标不作用）；③**v2-only**：恒无 pad（对齐间隙隐式）；④**CLI**：`ezr-mktorrent --no-optimize-alignment` 关闭 v1 对齐插入。规格 `features/09-bt-engine.feature` 场景 27。
+| FR-04-09 | P1 | **BEP 47 建种对齐（qBt「优化对齐」锚）**：MktInput.optimize_alignment（默认 true，D162）：①**v1**：未对齐非空文件前插入 pad 文件（命名 `.pad/<pad_len>` = BEP 47 推荐 [".pad","N"] + RC_2_1 create_torrent.cpp 同源；attr 写 "p"；**空文件前不插 pad = RC_2_1 fe.size>0 锚**）；②**hybrid**：恒对齐（BEP 52 跨格式字节等同强制，旗标不作用）；③**v2-only**：恒无 pad（对齐间隙隐式）；④**CLI**：`ezr-mktorrent --no-optimize-alignment` 关闭 v1 对齐插入；rels 推导 = 多文件各输入 `file_name()` 裸文件名单层（v1.1/D167 定案——嵌套树表达不入 CLI 面，嵌套种子构造归 QA fixture 手工构 info 字典）。规格 `features/09-bt-engine.feature` 场景 27。
 | FR-04-10 | P2 | **边界 piece 选中段优先申领**：request_blocks_of_piece 的块枚举从线性铺开改为 write_plan(piece) 派生的申领序（选中段相交块先、未选段块后，各段内升序稳定）——未选中前缀不再先占管线、选中字节提前到手；piece 总时长与字节守恒不变（只动枚举序不动守卫语义：inflight/claimed/endgame 判定逐块不变）。规格 `features/09-bt-engine.feature` 场景 26 判据⑤。
 
-## 3. 实现定义值登记（D151–D162，本轮 specifier 回补建档登记）
+## 3. 实现定义值登记（D151–D162 本轮 specifier 回补建档登记；D163–D166 常量/架构登记；D167 v1.1 遗留裁决轮新增——操作者授权自主决策，如对任一项有异议可回退，改动均为规格注记级）
 
 | 编号 | 内容 | 依据 |
 |---|---|---|
@@ -53,6 +54,7 @@
 | D164 | **MTU 探测常量**：floor=548（576−IP−UDP，「已验证可过尺寸」语义）/ceiling=1472（1500−IP−UDP）/初值 mid=1010 | RC_2_1 update_mtu_limits/mtu_for_dest + coder 轮六 |
 | D165 | **uTP 定时常量**：RTO base 500ms/cap 60s/SYN 相 3000ms/n≥7 直取 60s；keepalive 20s/idle 关闭 60s；dup-ack≥3 快重传、候选 cap 5 | RC_2_1 packet_timeout 直译 + coder 轮五/六 |
 | D166 | **uTP 出站试探窗 4s**：hub.connect 超时即回退 TCP | coder 轮五源码锚 |
+| D167 | **ezr-mktorrent CLI rel 推导定案（v1.1 登记，遗留裁决轮）**：多文件 rels = 各输入 `file_name()` 裸文件名（单层，ezr-mktorrent.rs L70-80 锚），重复名不解析为子目录层级——**嵌套树表达不入 CLI 面**；嵌套种子构造归 QA fixture 手工构 info 字典（`_mk_wide_nested` 先例）；核心库 `MktFile.rel` 全路径嵌套能力不缩减（Rust 侧测试可用）。CLI 定位 = QA 建种入口（features/09-27 注），非终端用户产品面——如需 CLI 建嵌套种子由操作者另开需求轮 | QA 销项轮「ezr-mktorrent CLI 树嵌套能力缺口（观察项）」+ 操作者 20261220 授权 specifier 自行决策 |
 
 ## 4. 验收口径
 
