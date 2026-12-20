@@ -778,6 +778,161 @@ pub(crate) mod tests {
         }
     }
 
+    pub(crate) struct FakeSocks5Relay {
+        pub(crate) addr: SocketAddr,
+        pub(crate) conns_seen: Arc<std::sync::atomic::AtomicUsize>,
+        pub(crate) associate_instants: Arc<std::sync::Mutex<Vec<std::time::Instant>>>,
+        pub(crate) frames_seen: Arc<std::sync::atomic::AtomicUsize>,
+        pub(crate) targets_seen: Arc<std::sync::Mutex<Vec<SocketAddr>>>,
+    }
+
+    pub(crate) async fn spawn_fake_socks5_udp_relay(
+        hangup_after_ms: Option<u64>,
+    ) -> FakeSocks5Relay {
+        let listener = tokio::net::TcpListener::bind((LOOPBACK, 0)).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let conns_seen = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let associate_instants = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let frames_seen = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let targets_seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let conns_task = Arc::clone(&conns_seen);
+        let instants_task = Arc::clone(&associate_instants);
+        let frames_task = Arc::clone(&frames_seen);
+        let targets_task = Arc::clone(&targets_seen);
+        tokio::spawn(async move {
+            let mut ordinal: usize = 0;
+            loop {
+                let Ok((mut conn, _)) = listener.accept().await else {
+                    return;
+                };
+                let hangup = hangup_after_ms.filter(|_| ordinal == 0);
+                ordinal += 1;
+                let conns_conn = Arc::clone(&conns_task);
+                let instants_conn = Arc::clone(&instants_task);
+                let frames_conn = Arc::clone(&frames_task);
+                let targets_conn = Arc::clone(&targets_task);
+                tokio::spawn(async move {
+                    let _ = conns_conn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    if serve_relay_client(
+                        &mut conn,
+                        &instants_conn,
+                        &frames_conn,
+                        &targets_conn,
+                        hangup,
+                    )
+                    .await
+                    .is_err()
+                    {
+                        let _ = conn.shutdown().await;
+                    }
+                });
+            }
+        });
+        FakeSocks5Relay {
+            addr,
+            conns_seen,
+            associate_instants,
+            frames_seen,
+            targets_seen,
+        }
+    }
+
+    async fn serve_relay_client(
+        conn: &mut TcpStream,
+        instants: &std::sync::Mutex<Vec<std::time::Instant>>,
+        frames_seen: &std::sync::atomic::AtomicUsize,
+        targets_seen: &std::sync::Mutex<Vec<SocketAddr>>,
+        hangup_after_ms: Option<u64>,
+    ) -> Result<(), Socks5Error> {
+        let mut head = [0u8; 2];
+        conn.read_exact(&mut head)
+            .await
+            .map_err(Socks5Error::from)?;
+        if head[0] != SOCKS5_VERSION {
+            return Err(Socks5Error::Protocol("relay: 版本不符".into()));
+        }
+        let mut methods = vec![0u8; usize::from(head[1])];
+        conn.read_exact(&mut methods)
+            .await
+            .map_err(Socks5Error::from)?;
+        if !methods.contains(&METHOD_NO_AUTH) {
+            conn.write_all(&[SOCKS5_VERSION, 0xFF]).await.ok();
+            return Err(Socks5Error::Auth);
+        }
+        conn.write_all(&[SOCKS5_VERSION, METHOD_NO_AUTH])
+            .await
+            .map_err(Socks5Error::from)?;
+        let mut req_head = [0u8; 4];
+        conn.read_exact(&mut req_head)
+            .await
+            .map_err(Socks5Error::from)?;
+        let (_target, _consumed) = read_req_target(conn, req_head[3]).await?;
+        if req_head[1] != CMD_UDP_ASSOCIATE {
+            return Err(Socks5Error::Protocol(format!(
+                "relay: 仅支持 UDP ASSOCIATE，收到 cmd {}",
+                req_head[1]
+            )));
+        }
+        let udp = UdpSocket::bind((LOOPBACK, 0))
+            .await
+            .map_err(Socks5Error::from)?;
+        let relay_port = udp.local_addr().unwrap().port();
+        conn.write_all(&[
+            SOCKS5_VERSION,
+            REPLY_SUCCEEDED,
+            0x00,
+            ATYP_IPV4,
+            127,
+            0,
+            0,
+            1,
+            relay_port.to_be_bytes()[0],
+            relay_port.to_be_bytes()[1],
+        ])
+        .await
+        .map_err(Socks5Error::from)?;
+        instants
+            .lock()
+            .expect("associate instants")
+            .push(std::time::Instant::now());
+        if let Some(ms) = hangup_after_ms {
+            tokio::time::sleep(Duration::from_millis(ms)).await;
+            return Ok(());
+        }
+        let mut client_src: Option<SocketAddr> = None;
+        loop {
+            let mut buf = vec![0u8; 65536];
+            let (n, src) = match udp.recv_from(&mut buf).await {
+                Ok(v) => v,
+                Err(_) => return Ok(()),
+            };
+            if let Ok((target, payload)) = parse_udp_datagram_target(&buf[..n]) {
+                client_src = Some(src);
+                let dst = match target {
+                    UdpTarget::Ip(sa) => sa,
+                    UdpTarget::Domain(host, port) => {
+                        match tokio::net::lookup_host((host.as_str(), port)).await {
+                            Ok(mut it) => match it.next() {
+                                Some(sa) => sa,
+                                None => continue,
+                            },
+                            Err(_) => continue,
+                        }
+                    }
+                };
+                frames_seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                targets_seen.lock().expect("targets").push(dst);
+                let _ = udp.send_to(payload, dst).await;
+            } else {
+                if let Some(client) = client_src {
+                    if let Ok(f) = frame_udp_datagram(src, &buf[..n]) {
+                        let _ = udp.send_to(&f, client).await;
+                    }
+                }
+            }
+        }
+    }
+
     async fn read_req_target(
         conn: &mut TcpStream,
         atyp: u8,

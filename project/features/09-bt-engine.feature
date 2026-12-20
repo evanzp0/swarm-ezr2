@@ -28,9 +28,9 @@
 #   09-bt-engine-22 并发 panel 相关度列数据语义（v1.47 新增，FR-02-36/D74：qBt calcRelevance 口径——对端有∧本端缺 ÷ 本端缺）
 #   09-bt-engine-23 [bt.seed_exit_rule] 做种退出规则（v1.51 新增，v1.52 share_ratio_gt 保留 1 位小数细化，FR-02-40/D79：三键 AND 满足停止做种 / 未配置项不参与 / default_seed_duration_m 生效关系 / 非法值拒绝启动）
 #   09-bt-engine-24 BT 顺序下载引擎语义（v1.51 新增，FR-02-39/D76：piece 索引升序线性领用 / 取消恢复 rarest-first / 随任务持久化）
-#   09-bt-engine-25 uTP 传输链路端到端（v1.66 新增，期号 04，FR-04-01/02/03/04/05、D151–D166：先试 uTP 4s 回退 TCP / 入站 claim / SACK·RTO·MTU 棘轮·Nagle·keepalive / socks5 UDP 隧道三态与 first-wins / 双栈）
+#   09-bt-engine-25 uTP 传输链路端到端（v1.66 新增，期号 04，FR-04-01/02/03/04/05、D151–D166：先试 uTP 4s 回退 TCP / 入站 claim / SACK·RTO·MTU 棘轮·Nagle·keepalive / socks5 UDP 隧道三态与 first-wins / 双栈；v1.68：④⑤ 验收载体 = libtorrent 引擎级 e2e，qa/09 v1.68 改判 P）
 #   09-bt-engine-26 BEP 47 padding files 引擎行为面（v1.66 新增，期号 04，FR-04-06/07/10、D158–D161：attr 五旗标 / pad 不申领不落盘零校验 / pad-only 防御预填 / v2 叶透明 / 申领序）
-#   09-bt-engine-27 BEP 47 建种对齐与 ezr-mktorrent CLI（v1.66 新增，期号 04，FR-04-09、D162：v1 对齐默认开 / hybrid 恒对齐 / v2 恒无 / --no-optimize-alignment；v1.67 CLI rel 推导定案 D167：多文件 rels = 裸文件名单层，嵌套不入 CLI 面）
+#   09-bt-engine-27 BEP 47 建种对齐与 ezr-mktorrent CLI（v1.66 新增，期号 04，FR-04-09、D162：v1 对齐默认开 / hybrid 恒对齐 / v2 恒无 / --no-optimize-alignment；v1.68：CLI 嵌套树表达扩展——操作者 20261220 指令覆盖 D167 v1.67 定案，rels = 相对公共父目录嵌套树路径，目录输入递归整树）
 #   09-bt-engine-28 [bt] 扩展四键与匿名模式门控（v1.66 新增，期号 02 回补，FR-02-41：super_seeding/anonymous_mode/upnp/natpmp 默认 false / 匿名与门 / 会话级端口映射）
 # 期号 03 修订注（specifier 20261214，phase-03 v1.0，FR-03-13/D133）：场景 18 旗标集扩充——
 #   qBt 图例 ezr 可产生子集 {D,d,U,u,O,I,K,?} 扩为 {D,d,U,u,O,I,K,?,X,H,L}（X = 候选经 ut_pex、
@@ -588,6 +588,15 @@ Feature: 09-bt-engine BT 下载与做种引擎（tracker / peer / 上传 / 文�
 
   # v1.66 新增（spec 后补债收口轮 20261219，期号 04：mission/phase-04.md FR-04-01/02/03/04/05、
   # D151–D166；uTP 全链 + hub 隧道 + 双栈；实现事实为锚，协议列/旗标联动归场景 19/18）。
+  # v1.68 修订注（coder 销项轮 20261220——操作者显式立轮指令「QA-BE-25 ④⑤ 入站 uTP claim /
+  # socks5 UDP 隧道三态 e2e」，v1.67 永久 S 定案按其「如需补齐由操作者显式立轮」条款改判 P；
+  # Python uTP 客户端不立项维持）：④⑤ 验收载体 = libtorrent crate 引擎级 e2e——④
+  # engine_utp_inbound_claim_download_e2e（外部 uTP 拨入 → claim-once → 入站连接参与下载完成 →
+  # 协议列 "uTP" + 入站旗标 I + 产物逐字节一致）+ claim_is_once_per_inbound_stream；⑤
+  # engine_socks5_udp_tunnel_download_e2e（真任务经 socks5 UDP ASSOCIATE 隧道下载完成：Active
+  # 帧化发 BND 中继口 → 控制连接挂断 → Pending 期丢弃无直连回退 → 5s 级退避重连 → 恢复完成）
+  # + utp_hub_tunnel_first_wins_pins_first_proxy（D153 first-wins）+ gate 层三态单测族；None
+  # 直发臂由 ① 出站 e2e 直连形态承载。判据映射与 runner 口径见 qa/09 v1.68。
   Scenario: 09-bt-engine-25 uTP 传输链路端到端（期号 04，FR-04-01/02/03/04/05）
     Given config [bt] peer_connection_protocol = ["tcp","utp"] 且 fixture seeder 对端声明 uTP 能力（PEX added.f 0x04 或 holepunch 旗标面）
     When 本端对该候选发起出站连接
@@ -625,19 +634,24 @@ Feature: 09-bt-engine BT 下载与做种引擎（tracker / peer / 上传 / 文�
 
   # v1.66 新增（spec 后补债收口轮 20261219，期号 04：mission/phase-04.md FR-04-09、D162；
   # 建种对齐与 CLI；ezr-mktorrent 为暴露给 QA 的命令行入口）。
-  # v1.67 定案注（specifier 遗留裁决轮 20261220，phase-04 v1.1/D167——操作者授权「自行决策，不留遗留」；
-  # QA 销项轮登记「CLI 树嵌套能力缺口（观察项）」收口）：多文件 rels 推导 = 各输入 file_name() 裸文件名
-  # （单层，ezr-mktorrent.rs 锚）——嵌套树表达不入 CLI 面（CLI 维持 QA 建种入口定位不扩展；嵌套种子
-  # 构造归 QA fixture 手工构 info 字典，_mk_wide_nested 先例；核心库 MktFile.rel 全路径能力不缩减；
-  # 如需 CLI 建嵌套种子由操作者另开需求轮）。
+  # v1.67 定案注（specifier 遗留裁决轮 20261220，phase-04 v1.1/D167——「多文件 rels = 裸文件名
+  # 单层，嵌套树表达不入 CLI 面」）——v1.68 起被操作者裁决覆盖退役。
+  # v1.68 修订注（coder 销项轮 20261220——操作者显式指令「ezr-mktorrent CLI 嵌套树表达」，
+  # D167 v1.67 定案被操作者裁决覆盖）：多文件 rels 推导 = 相对公共父目录的嵌套树路径；单目录
+  # 输入 = 递归整树（name 默认目录名，空目录跳过，零长文件保留）；同目录平铺输入 = 裸文件名
+  # （QA runner 建种形态不变）；无公共父目录报错退出（exit 2）。载体 = ezr-mktorrent bin 契约
+  # 测试族 + CLI 实机探针（qa/09 QA-BE-27 ⑤）。
   Scenario: 09-bt-engine-27 BEP 47 建种对齐与 ezr-mktorrent CLI（期号 04，FR-04-09）
-    When `ezr-mktorrent --out <x.torrent> [--version v1|v2|hybrid] [--piece-len N] [--announce url] [--name root] <file>...` 建种
+    When `ezr-mktorrent --out <x.torrent> [--version v1|v2|hybrid] [--piece-len N] [--announce url] [--name root] [--no-optimize-alignment] <file|目录>...` 建种
     Then v1：默认优化对齐——未对齐非空文件前插入 `.pad/<pad_len>` 条目（attr "p"；空文件前不插 pad）
     And hybrid：恒对齐（BEP 52 跨格式字节等同强制，旗标不作用）；v2-only：恒无 pad（对齐间隙隐式）
     When 追加 `--no-optimize-alignment`
     Then v1 建种零 pad 插入（其余参数不变）
     And 产物 .torrent 可被 ezr 添加为 BT 任务且按场景 26 语义下载逐字节一致
-    And 多文件 rels = 各输入 file_name() 裸文件名（单层；子目录层级不入 CLI 面——D167 v1.67 定案，嵌套种子构造归 QA fixture 手工构 info 字典）
+    And 多文件 rels = 相对公共父目录的嵌套树路径（子目录层级入 info，树序 = bencode 字典序；D167 v1.67 定案被操作者 20261220 裁决覆盖）
+    When 输入含子目录路径（如 `pkg/2.bin pkg/sub/1.bin`）或单目录输入（如 `pkg/`）
+    Then rels = 嵌套树路径（前例 → "2.bin" + "sub/1.bin"；目录输入递归整树，name 默认取目录名，空目录跳过、零长文件保留）
+    And 同目录平铺输入 rels = 裸文件名（QA runner 建种形态不变）；多输入无公共父目录 → 报错退出（exit 2）
 
     Examples:
       | root                |

@@ -793,6 +793,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn claim_is_once_per_inbound_stream() {
+        let (hub_a, hub_b, addr_b) = hub_pair().await;
+        let mut sub1 = hub_b.subscribe();
+        let mut sub2 = hub_b.subscribe();
+        let client = tokio::spawn(async move { hub_a.connect(addr_b).await.expect("connect") });
+        let c1 = sub1.recv().await.expect("accept1");
+        let c2 = sub2.recv().await.expect("accept2");
+        let mut server = c1.claim().expect("首个认领者拿到流");
+        assert!(
+            c2.claim().is_none(),
+            "claim-once：同一条入站流只能被认领一次"
+        );
+        let mut client = client.await.expect("task");
+        client.write_all(b"once").await.expect("write");
+        let mut buf = [0u8; 8];
+        let n = server.read(&mut buf).await.expect("read");
+        assert_eq!(&buf[..n], b"once");
+        let _ = client.shutdown().await;
+    }
+
+    #[tokio::test]
     async fn one_mib_stream_survives_without_artificial_loss() {
         let (hub_a, hub_b, addr_b) = hub_pair().await;
         let mut acceptor = hub_b.subscribe();

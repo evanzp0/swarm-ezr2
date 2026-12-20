@@ -1858,3 +1858,12 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 - **RC-09 toast 预算 = EZR_HOME 重定位短实目录**：失败 toast = 前缀+配置文件全路径+try_load 逐键文案，沙箱深路径把键路径挤出 160 列；EZR_HOME 指 /tmp 短实目录（config = $EZR_HOME/config.toml，**无 .ezr 子段**——ezr_dir 语义：EZR_HOME 即内容目录本体），键路径回预算内；本地 write_cfg 绕开 env.write_config（其锚定 env.home）。
 - **BE-19 完成窗贴边**：10KiB/s 限速窗内混跑臂尾段 150s 不够（LT 95s @73.4% 实测）——贴边必放大（timeout=300，P 346.8s）；runner 大套件（26 用例 ~15min）分块跑（QA_ONLY 逗号组，注意组内用完整用例 ID）。
 - **ebusy 回归盘点的对照形态**：布局语义变更（BEP-3）后 runner 全族对账 = grep '"root", "root"' 残段 + src lambda 抽样 + 全套实跑三证；显示层 `[/]`/`[h` 序列吞显陷阱在 grep 残段核对时同样适用（布尔探针/python 负向前瞻）。
+
+## coder 销项轮（20261220：QA-BE-25 ④⑤ 引擎级 e2e + mktorrent 嵌套树）追加
+
+- **BT 握手 fixture 的 peer_id 长度是静默假死陷阱**：握手总长必须恰 68B（1+19+8+20+20）；peer_id 写成 19 字节时整包 67B，对端 `read_exact(68)` 永等——无长度校验、无报错，表象是「握手回读超时/入站行永不出现」的全量超时假失败。判别：对照既有 fixture 的 peer_id 字面逐字节数一遍（`-QX7777-` 8 + 街区 12 = 20）。
+- **入站 seeder fixture 的服务循环不随 BtDone 退出**：引擎下载完成后不立刻关闭入站连接（做种收尾/keepalive 语义），join 该任务必须用有界超时（超时路径 = 正常服务中），只在退出路径断言不 panic；把「任务退出」当完成断言会假红。
+- **claim-once 的可观测断言法**：测试先于 run() 对 `shared.utp_hub(None)` 订阅 spy，广播会把同一条 `Claimable`（同一 Arc 内层）投递给引擎与 spy 两个订阅者；引擎认领后 spy `claim()` 必为 None——两条订阅者拿到同一 Option 的所有权语义正是 claim-once 本体。
+- **socks5 隧道 e2e 的挂断臂必须只对首个连接生效**：hangup-after 作用于每个 accept 时，gate 无限重连（assoc 计数线性膨胀、Active 窗口碎片化），下载窗口撞不上 Active 常假超时；按 ordinal 首连挂断后 assoc=2、gap=挂断延时+delay(0)≈6.5s，断言 `gap ≥ 4.5s` 即钉住「重连 delay = min(120,n²/2)+5s」的 5s 级形态。
+- **隧道 e2e 的中继夹具要全双工分帧泵**：既有 fake 的「转发一帧→等一回复」窗形态只适配单请求 roundtrip；uTP/BT 双向流必须按「可解帧 = 客户端出站帧 / 不可解帧 = 对端回包」在同一 recv 循环分派双向转发，并记录 frames/targets/associate 时刻作为 Active 帧化与重连断言的观察面。
+- **mktorrent CLI 嵌套树测试的平铺回归锚**：rels 推导改嵌套树后，同目录平铺形态（QA runner 建种入口）必须保留显式断言（flat_same_dir_inputs_keep_bare_name_rels）——CLI 行为变更的 runner 兼容性以单测锚定，不靠 runner 实跑发现。

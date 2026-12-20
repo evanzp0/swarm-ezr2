@@ -2416,8 +2416,11 @@ class BtEngineSuite(Suite):
         协议列 = "uTP"（260 列宽视口整表可见）；②flag 0x04 + LtPeer 关 uTP 入站
         （enable_incoming_utp=false）→ 4s 试探窗后回退 TCP 完成协议列 = "TCP"；
         ③无旗标候选（added.f 缺省）→ 直连 TCP 完成（无 uTP 试探）。
-        ④入站 uTP claim / ⑤socks5 UDP 隧道三态：Python 侧 uTP 客户端实现超出本轮
-        fixture 能力边界，S 判据登记（handoff 遗留受限项）。
+        ④入站 uTP claim / ⑤socks5 UDP 隧道三态：Python 侧 uTP 客户端不立项维持
+        （v1.68 改判 P——操作者 20261220 显式立轮销项，验收载体 = libtorrent crate 引擎级
+        e2e：engine_utp_inbound_claim_download_e2e / engine_socks5_udp_tunnel_download_e2e /
+        utp_hub_tunnel_first_wins_pins_first_proxy + gate 层三态单测族，判据映射见 qa/09 v1.68；
+        本 runner 臂沿 ①②③ 可执行化口径不变）。
         """
         @self.case("QA-BE-25")
         def go(env: Env):

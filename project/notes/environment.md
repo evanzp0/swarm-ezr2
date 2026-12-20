@@ -1120,3 +1120,12 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - **bb 任务调用的 $PWD 陷阱**：`(cd $APS && bb … "$PWD/…")` 中 $PWD 在 cd 后展开为 APS 目录——仓库内路径一律先 REPO=$PWD 固定变量再引用；症状 = 全部 27 feature parser 瞬间报 No such file。
 - **channel=nightly 无日期钉版的当期基线复现**：rust-toolchain.toml channel=nightly（无日期）→ rustup 取镜像最新 dist（rsproxy 当期 = 2026-12-20 dist，rustc 1.103.0-nightly 1e69bab43 2026-12-19）——与上轮基线同 commit 的复现口径 = 首跑 cargo 前先 rustup toolchain install nightly（项目目录外），防首跑静默安装超时假象。
 - **度量装机**：cargo-llvm-cov 0.9.4 gh-proxy 直链预编译二进制落 ~/.cargo/bin；llvm-cov 覆盖率跑 bin（bin 1430 测）+ crate（537 测）各一次 chunk 内完成（增量缓存复用）；PMD cpd 双目录 4.5 万行秒级。
+
+## coder 销项轮（20261220）追加
+
+- 镜像当期实测（20261220）：rustup 走 TUNA 最快（8MB 样本 47MB/s；rsproxy 6.5MB/s；USTC 单路径 193B 异常响应）——**TUNA 无 rustup-init.sh 脚本镜像（404），直链 `rustup/dist/x86_64-unknown-linux-gnu/rustup-init` 二进制 + RUSTUP_DIST_SERVER 前台装齐 stable 1.100.1 + nightly 1.103.0（rust-toolchain.toml 钉扎，minimal profile + rustfmt + clippy）**；crates.io 稀疏索引 TUNA 与 rsproxy 同量级（0.07s/0.09s），本轮取 TUNA（config.toml source 替换）。GitHub：api.github.com release 清单直连可用（bb v1.13.232 资产名 babashka-<ver>-linux-amd64-static.tar.gz），release 下载与 APS clone 走 gh-proxy.com 前缀秒级；ghfast.top 本沙箱不可达沿袭。
+- 本项目 9.9G 盘：全量三目标测试（bin 1430P + crate 541P + 集成 1066P 分项）在 CARGO_INCREMENTAL=0 + DEBUG=0 下峰值 ~82%——收尾前无需清理，complete 自动清 target。
+
+## specifier 嵌套树改判轮（20261220）追加
+- **工作区版本差恢复纪律（本轮实证）**：GitHub 仓 HEAD 可落后于最新完成轮（各轮产物归档在操作者主目录、push 非每轮必做）——fresh clone 后开工前先比对「最近归档 tar.gz 与 clone 的 project/」：归档更新则以归档为准恢复 project/（逐文件 cp 覆盖 + diff -rq 清零校验），否则会把上轮产物当丢失重做或基于旧规格态写修订。本轮从 swarm-20261220-211417-six-pack-coder.tar.gz 恢复 coder 销项轮 12 文件（4 产品源 + feature/qa/runner + notes ×4 + handoff），diff 清零；恢复后 APS dry-check findings 136 与该轮基线恒等 = 恢复完整性旁证。
+- **TUNA rustup 双层路径补正（上轮条目简写澄清）**：rustup-init 二进制在 UPDATE_ROOT 层 `https://mirrors.tuna.tsinghua.edu.cn/rustup/rustup/dist/x86_64-unknown-linux-gnu/rustup-init`（/rustup/rustup/dist/…）；工具链清单在 DIST_SERVER 层 `…/rustup`（/rustup/dist/channel-rust-*.toml）——单层 /rustup/dist/ 找 rustup-init 必 404（上轮「直链 rustup/dist/…rustup-init」为简写）；RUSTUP_DIST_SERVER=…/rustup + RUSTUP_UPDATE_ROOT=…/rustup/rustup 双变量前台装齐 stable 1.100.1 minimal 一次成（镜像测速 TUNA 4.17MB/s > rsproxy 3.59 > USTC 2.91 > nju 2.21，sjtug 清单 0B，官方 static.rust-lang.org 20KB/s 不可用）。

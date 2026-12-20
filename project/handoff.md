@@ -1,69 +1,68 @@
 # 交接（handoff）
 
-> 流程：six-pack　当前节点：**six-pack/specifier（20261220 遗留裁决轮：QA 销项轮移交四项登记项全部收口——判重可达性规格修订 + uTP ④⑤ 不立项定案 + mktorrent CLI 嵌套不扩展定案 + LSD 多播受限定案；mission v1.82，产品代码零改动）**
-> 路径：specifier（20261217 锁值同步）✓ → coder（20261218 crate 化轮）✓ → coder（20261218 余量移植轮）✓ → coder（20261219 轮二～轮十一）✓ → specifier（20261219/20 收口三轮）✓ → coder（20261220 遗留销项轮）✓ → architect（20261220 引擎下沉轮）✓ → QA（20261220 销项轮）✓ → **specifier（本轮，20261220 遗留裁决轮）**
-> 会话：six-pack-specifier-20261220-legacy-ruling（上游交接 = project/handoff.md QA 销项轮产物 + 操作者 chat 指令「执行 six-pack/specifier 自行决策，不要留下遗留问题」）
-> 环境：沙箱全新环境（.tools/ 不随 clone 存活）——本轮重建：rustup 1.29.4 + stable 1.100.1（tuna 镜像，操作者指令 0）+ bb 1.13.232（gh-proxy.com 镜像，GitHub 直连超时）+ APS clone（同镜像）+ aps-mutator-equivalence-extension.patch apply + RAG 索引重建（285 文件/3116 分块）。
+> 流程：six-pack　当前节点：**six-pack/specifier（20261220 嵌套树改判轮：coder 销项轮移交的唯一义务项销案——phase-04 v1.2 D167 行同步改判（CLI 嵌套树表达），mission v1.83，产品代码零改动；工作区自归档恢复至 coder 销项轮基线）**
+> 路径：specifier（20261217 锁值同步）✓ → coder（20261218 crate 化轮）✓ → coder（20261218 余量移植轮）✓ → coder（20261219 轮二～轮十一）✓ → specifier（20261219/20 收口三轮）✓ → coder（20261220 遗留销项）✓ → architect（20261220 引擎下沉轮）✓ → QA（20261220 销项轮）✓ → specifier（20261220 遗留裁决轮）✓ → coder（20261220 销项轮，操作者显式立轮）✓ → **specifier（本轮，20261220 嵌套树改判轮）**
+> 会话：six-pack-specifier-20261220-nested-tree-revise（上游交接 = coder 销项轮归档产物恢复入工作区 + 操作者 chat 指令「执行 six-pack/specifier 自行决策，不要留下遗留问题，要解决包括但不限于：phase-04 的 D167 行同步修订归 specifier 轮」）
+> 环境：沙箱全新环境（.tools/ 不随 clone 存活）——本轮重建：rustup 1.29.4 + stable 1.100.1（TUNA 双层路径直链 rustup-init 二进制，镜像测速 TUNA 4.17MB/s 最快）+ bb 1.13.232（gh-proxy.com）+ APS clone（同镜像；mutator patch 未 apply——本轮不跑变异）+ RAG 索引重建（285 文件/3133 分块）。cargo 须 PATH 注入（~/.cargo/bin）。
 
 ## 一、产物历史完成情况
 
 ### 项目与需求
-- ezr：Rust TUI 下载器（HTTP 动态分段引擎 MDM 移植 + BT 引擎 + TUI + libtorrent crate 协议核心）。需求权威 = `mission.md`（**v1.82**）+ `mission/phase-01.md`（v1.61）+ `phase-02.md`（v1.30）+ `phase-03.md`（v1.7）+ `phase-04.md`（v1.1）+ `phase-05.md`（v1.7）；ezr 不做旧版本兼容（操作者钦定沿袭）。
-- ezr-demo：仓内 TUI 界面演示原型（镜像参照物，本轮零触碰，守卫单测交叉对账沿袭）。
-- 前轮链条：specifier → coder（crate 化/余量移植 轮二～轮十一）→ specifier（收口三轮）→ coder（遗留销项）→ architect（引擎下沉）→ QA（销项）→ **specifier（本轮裁决轮）**。
+- ezr：Rust TUI 下载器（HTTP 动态分段引擎 MDM 移植 + BT 引擎 + TUI + libtorrent crate 协议核心）。需求权威 = `mission.md`（**v1.83**）+ `mission/phase-01.md`（v1.61）+ `phase-02.md`（v1.30）+ `phase-03.md`（v1.7）+ `phase-04.md`（**v1.2**）+ `phase-05.md`（v1.7）；ezr 不做旧版本兼容（操作者钦定沿袭）。
+- ezr-demo：仓内 TUI 界面演示原型（镜像参照物，本轮零触碰）。
+- 前轮链条：specifier → coder（crate 化/余量移植 轮二～轮十一）→ specifier（收口三轮）→ coder（遗留销项）→ architect（引擎下沉）→ QA（销项）→ specifier（遗留裁决轮）→ coder（销项轮，操作者显式立轮：QA-BE-25 ④⑤ e2e 落地改判 P + ezr-mktorrent CLI 嵌套树）→ **specifier（本轮：D167 行同步改判销案）**。
 
 ### 产物总账
 | 节点 | 产物 | 完成情况 | 验证状态 |
 |---|---|---|---|
-| 历轮至 QA 销项轮 | phase-01/02/03/05 规格三层 + 产品端全量实现 + MDM 引擎 + libtorrent crate + 加固测试族 + bt/engine 五文件下沉 + BtEvt 事件桥 + qa/17 fixture 可执行化 + BEP-3 runner 全族同步 + 新判据接线 + APS/CRAP/DRY 终验 | 已交付（历轮 handoff 归档） | QA 销项轮基线：bin 1430P + crate 537P + 集成 2496P；runner 97 用例 96P/1S/0F；APS 27/27 exit 0；CRAP ACTIONABLE 62 / DRY 223 对 |
-| **specifier（本轮，20261220 遗留裁决轮）** | 四项裁决收口（规格三层同步，产品代码零改动）：①**磁力判重会话域臂可达性定案**（phase-03 v1.7：FR-03-01⑤/D121⑥/D134① 修订——元数据窗口模态（D134② 钦定）使命令窗口入口不可达，会话域谓词（meta.rs `magnet_session_active`）保留为实现护栏、e2e 断言退役为模态阻断断言；features/17 v1.4 + qa/17 v1.4 + features/06 头注同步）；②**QA-BE-25 ④⑤ 定案永久 S**（qa/09 v1.67——Python uTP 客户端不立项：规格面完整 + Rust 侧 fake_utp_seeder/隧道三态单测背书 + 成本增量不成比例）；③**D167 新增**（phase-04 v1.1——ezr-mktorrent CLI rel = `file_name()` 裸文件名单层，嵌套树表达不入 CLI 面；features/09 v1.67 场景 27 同步）；④**LSD 多播 e2e 定案永久验收边界 S**（qa/15 v1.3——fixture 帧观测承载，规格协议面不动）；⑤mission.md v1.82 + notes 经验两则 | 已交付 | APS parser 3/3 + dry-checker 3/3 exit 0，HEAD 基线对照零回归（findings 30→25 / 29→29 / 136→136） |
+| 历轮至 specifier 裁决轮 | phase-01/02/03/05 规格三层 + 产品端全量实现 + MDM 引擎 + libtorrent crate + 加固测试族 + 四项裁决收口 | 已交付（历轮 handoff 归档） | specifier 裁决轮基线：bin 1430P + crate 537P + 集成 2496P；APS 27/27 exit 0 |
+| **coder 销项轮（20261220，操作者显式立轮）** | ①QA-BE-25 ④⑤ 引擎级 e2e（engine_utp_inbound_claim_download_e2e + engine_socks5_udp_tunnel_download_e2e + claim_is_once_per_inbound_stream + utp_hub_tunnel_first_wins_pins_first_proxy + FakeSocks5Relay 夹具）；②ezr-mktorrent CLI 嵌套树表达（derive_inputs/expand_dir/common_ancestor/relative_components + bin 契约测试族 6 测）；③features/09 v1.68 + qa/09 v1.68 + runner _case_25 docstring；④notes 经验 10 条 | 已交付（归档 swarm-20261220-211417，本轮恢复入工作区） | bin 1430P/0F 恒等 + crate 541P（+4）+ 集成 2501P（+5）；clippy 0 警告 + fmt CLEAN；APS 136 findings 零回归；CLI 实机探针 |
+| **specifier（本轮，20261220 嵌套树改判轮）** | coder 轮移交唯一义务项销案（规格三层同步收尾，产品代码零改动）：①**mission/phase-04.md v1.2**——D167 行改判（rels = 相对公共父目录嵌套树路径：单目录递归整树 name=目录名/同目录平铺裸文件名不变/多输入相对公共父目录/无公共父目录 exit 2；v1.1「裸文件名单层、嵌套不入 CLI 面」退役）+ FR-04-09④ 行内同步 + §1 总览行同步（+ CLI 嵌套树建种）+ v1.2 修订注记 + §3 头更新；②**mission.md v1.83**——v1.83 大纲注记（coder 轮两项销项裁决记录 + phase-04 v1.2 销项）+ 标题版本行 + 分期索引 phase-04 行（v1.1→v1.2；主题行 D 范围陈旧值 D151–D162 现行化为 D151–D167）；③notes 经验两则（工作区版本差恢复纪律 / TUNA rustup 双层路径补正）+ INDEX | 已交付 | APS parser exit 0 + dry-checker exit 0 + findings 136 与 coder 轮基线恒等（恢复态完整性旁证）；mission 侧修订均为注记/条款行级，无 Gherkin 变更 |
 
 ### 遗留受限项（当前有效）
-- **已定案验收边界（非待办）**：①QA-BE-25 ④⑤（入站 uTP claim / socks5 UDP 隧道三态 e2e）= 永久 S——Python uTP 客户端不立项（qa/09 v1.67 定案）；②LSD 多播 e2e 拨号臂 = 永久 S——沙箱多播 loopback 不可达（qa/15 v1.3 定案）；③QA-MG-07 demo 演示臂 S（demo 永久豁免沿袭 20261109）；④demo PTY verify 家族沿袭不修（20261110 裁决）。
-- **工具链**：cargo 须 PATH 注入（~/.cargo/bin，rustup stable 1.100.1）；bb 在 `.tools/bb`、APS 仓在 `.tools/Acceptance-Pipeline-Specification`（mutator patch 已 apply；bb 任务须进 APS 仓库目录调用，路径先 REPO 固定再引用）；GitHub 直连超时时用 gh-proxy.com 前缀（release 下载与 clone 通吃，ghfast.top 本沙箱 DNS 不可达）；runner 前置 pyte/wcwidth/libtorrent/bencodepy（aliyun pip，本轮未用）。
-- 本轮无 blocked、无待批项——QA 销项轮移交的四项登记项全部定案收口。
+- **已定案验收边界（非待办）**：①LSD 多播 e2e 拨号臂 = 永久 S——沙箱多播 loopback 不可达（qa/15 v1.3 定案）；②QA-MG-07 demo 演示臂 S（demo 永久豁免沿袭 20261109）；③demo PTY verify 家族沿袭不修（20261110 裁决）。
+- **QA-BE-25 ④⑤ 已改判 P**（coder 销项轮，验收载体 = libtorrent 引擎级 e2e；Python uTP 客户端不立项维持——QA 轮实跑记 P 需 Rust e2e 证据对账）。
+- **工具链**：cargo 须 PATH 注入（~/.cargo/bin，rustup stable 1.100.1；rust-toolchain.toml 钉 nightly 1.103.0，本轮未装未跑 cargo——产品代码零改动无重跑义务）；bb 在 `.tools/bin/bb`、APS 仓在 `.tools/Acceptance-Pipeline-Specification`（**mutator patch 未 apply——本轮未用 mutator，hardender 轮重建时须补**沿袭登记）；GitHub 直连超时时 gh-proxy.com 前缀（clone 与 release 通吃）；TUNA rustup 直链 rustup-init 在 `/rustup/rustup/dist/<arch>/rustup-init` 双层路径（notes/environment.md 本轮补正）。
+- 本轮无 blocked、无待批项——coder 销项轮移交的唯一义务项已销案。
 
 ### 实现定义值登记
-- D151–D162 实现定义值与 D163–D166 常量登记沿袭生效（phase-04 §3）；**本轮新增 D167**（ezr-mktorrent CLI rel 推导定案，phase-04 v1.1）。
-- phase-02 D44–D109、phase-03 D120–D150（**D134① v1.7 修订**——会话域谓词为实现护栏）、phase-05 D91–D100 不变；本轮产品面零改动、无新增产品契约值（D167 为 QA 工具面边界定义）。
+- D151–D167 登记沿袭生效；**D167 v1.2 改判**（ezr-mktorrent CLI rels = 相对公共父目录嵌套树路径，操作者 20261220 显式立轮裁决覆盖 v1.1 单层定案，phase-04 v1.2）。
+- phase-02 D44–D109、phase-03 D120–D150、phase-05 D91–D100 不变；本轮产品面零改动、无新增产品契约值（D167 改判为 QA 工具面 CLI 行为边界，产品实现已由 coder 销项轮落地）。
 
 ## 二、当前产出情况
 
 ### 本会话产物清单
-1. `project/mission/phase-03.md` v1.7：标题版本 + v1.7 修订注记 + FR-03-01⑤/D121⑥/D134① 会话域判重臂定案修订。
-2. `project/features/17-magnet-task.feature` v1.4：头注 v1.4 裁决注 + 场景清单行 + 17-01/17-02/17-08 步骤修订（会话域判重 → 模态阻断 + 实现护栏注记；任务域判重不变）。
-3. `project/qa/17-magnet-task-qa.md` v1.4：QA-MG-01（会话态臂移出、任务态判重保留）/ QA-MG-02（模态阻断臂）修订。
-4. `project/features/06-cmd-window.feature`：头注磁力判重行同步（v1.7 口径）。
-5. `project/qa/09-bt-engine-qa.md` v1.67：v1.67 定案注（QA-BE-25 ④⑤ 永久 S 三条依据）+ QA-BE-25 行注记。
-6. `project/mission/phase-04.md` v1.1：v1.1 修订注记 + FR-04-09④ 注记 + D167 登记 + §3 头更新。
-7. `project/features/09-bt-engine.feature` v1.67：场景 27 清单行 + v1.67 定案注 + rels 推导步骤。
-8. `project/qa/15-pex-lsd-qa.md` v1.3：v1.3 定案注（LSD 多播 e2e 永久验收边界 + fixture 帧观测口径）。
-9. `project/mission.md` v1.82：大纲注记 + 标题/分期索引版本行（phase-03 v1.7、phase-04 v1.1）。
-10. `project/notes/testing.md` + `notes/INDEX.md`：两则经验（模态浮层优先消费链的规格臂可达性判定法 / 既有 feature 修订 dry-check HEAD 基线零回归对照）。
-11. `project/handoff.md`：本文件。
-- 产品代码 `project/ezr/` 与 ezr-demo **零改动**。
+1. `project/mission/phase-04.md` v1.2：标题版本 + v1.2 修订注记 + D167 行改判 + FR-04-09④ 行内同步 + §1 总览行同步 + §3 头更新。
+2. `project/mission.md` v1.83：标题版本 + v1.83 大纲注记 + 分期索引 phase-04 行（v1.2 + D151–D167 现行化）。
+3. `project/notes/environment.md` + `notes/INDEX.md`：两则经验（工作区版本差恢复纪律 / TUNA rustup 双层路径补正）。
+4. `project/handoff.md`：本文件。
+5. 工作区恢复（非产物）：coder 销项轮 12 文件自归档 swarm-20261220-211417 恢复入 project/（4 产品源文件 + features/09 v1.68 + qa/09 v1.68 + suite_bt_engine.py + notes ×4 + 交接）——fresh clone 的 GitHub HEAD（bb79f81）落后于最新完成轮，恢复后 diff -rq 清零。
+- 产品代码 `project/ezr/` 本轮**零新增改动**（恢复内容为 coder 销项轮已验证产物，字节恒等）；ezr-demo 零触碰。
 
 ### 验证证据
 | 验证项 | 结果 | 命令/方法 |
 |---|---|---|
-| APS gherkin-parser | 3/3 exit 0（修订过的 features/17、06、09） | `(cd .tools/Acceptance-Pipeline-Specification && <swarm>/.tools/bb gherkin-parser <abs feature> .work/tmp/<stem>.json)` |
-| APS gherkin-ir-dry-checker | 3/3 exit 0；findings 逐条人工复核（中文分词假阳性保留；[22] 为 17-01/17-08 刻意同构判重对保留） | `同目录 ../bb gherkin-ir-dry-checker <ir> <out>` |
-| dry-check 基线对照 | 零回归：30→25 / 29→29 / 136→136（`git show HEAD:` 原文基线，.work/tmp/*.base.dry.json 存证） | 同流水线对 HEAD 原文复跑 |
-| RAG 索引 | 285 文件 / 3116 分块重建（含全部修订产物） | `bin/rag/rag index project --types md,feature,py,rs,json` |
-| 产品测试面 | 零改动无重跑义务——上轮 QA 基线沿袭：bin 1430P + crate 537P + 集成 2496P / clippy 0 警告 / fmt clean | `cargo test --bin ezr` / `cargo test -p libtorrent` / `cargo test --tests`（cwd = project/ezr，CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0） |
+| 恢复完整性 | 12 文件恢复后 `diff -rq <归档>/project project` 清零 | 归档解包至 .work/tmp/arch 逐文件 cp + diff 校验 |
+| APS gherkin-parser | features/09（恢复态 v1.68）exit 0 | `(cd .tools/Acceptance-Pipeline-Specification && <swarm>/.tools/bin/bb gherkin-parser <abs feature> .work/tmp/f09.restored.json)` |
+| APS gherkin-ir-dry-checker | exit 0；findings 136 = coder 销项轮基线恒等（零回归旁证） | `同目录 bb gherkin-ir-dry-checker <ir> <out>`（.work/tmp/f09.restored.dry.json） |
+| RAG 索引 | 285 文件/3133 分块重建 + 写入后增量刷新（变更 4 文件） | `bin/rag/rag index project --types md,feature,py,rs,json` |
+| 产品测试面 | 零改动无重跑义务——coder 销项轮基线沿袭：bin 1430P + crate 541P + 集成 2501P / clippy 0 警告 / fmt CLEAN（恢复内容与该轮验证态字节恒等） | 沿 coder 销项轮 handoff 验证证据（cargo test 三账 / clippy --all-targets / fmt --check） |
 
 ### 对账口径
-- 本轮为纯规格轮：产品代码零改动（ezr/ 无 diff）；规格修订均为注记级/步骤文本级，场景数不变（features/17 仍 8 场景、features/09 仍 28 场景、qa/17 仍 8 用例）。
-- dry-check findings 对账以 git HEAD 原文为基线，数字可复算（17 号净减 5 = 旧矛盾步骤消除；06/09 号零变化）。
-- mission 版本链：v1.81 → v1.82（本轮注记列于 v1.82，历史注记不改写）。
+- 本轮为纯 mission/ 修订轮：Gherkin 与 QA 文档零改动（features/09 v1.68、qa/09 v1.68 由 coder 销项轮完成，本轮仅恢复）；场景数/用例数不变（features/09 仍 28 场景）。
+- 规格三层对账：phase-04 v1.2（D167 改判）↔ features/09 v1.68 场景 27（嵌套树步骤）↔ qa/09 v1.68 QA-BE-27 ⑤（嵌套树臂）——三层口径一致，coder 轮移交义务闭环。
+- mission 版本链：v1.82 → v1.83（本轮注记列于 v1.83，历史注记不改写）；phase-04 v1.1 → v1.2（v1.1 注记保留不改写，改判以 v1.2 注记承载）。
+- Inversion 受限退化沿先例：操作者授权「自行决策」即阶段 1 答案（本轮无新增歧义，未触发阶段 2；唯一裁决面 D167 已由操作者 20261220 显式立轮裁决，specifier 只做 mission 侧落账）。
 
 ### 待办与待批（未决项）
-- **无 blocked、无待批、无待办**——QA 销项轮移交四项全部定案收口（判重可达性 / uTP ④⑤ / mktorrent 嵌套 / LSD 多播）。
-- 已定案验收边界沿袭（非未决）：QA-BE-25 ④⑤ S、LSD 多播臂 S、QA-MG-07 demo 臂 S。
+- **无 blocked、无待批、无待办**——coder 销项轮移交的「phase-04 D167 行同步修订」已销案，规格三层处于对齐状态。
+- 环境沿袭登记（非本轮义务）：hardender 轮重建 .tools 时须补 APS mutator patch apply（本轮未用 mutator）。
 
 ### 移交建议
-- six-pack 链已走完一整圈并完成裁决收口（QA Done + 本轮 specifier 定案）；规格三层与实现处于对齐状态，无未决分歧，工作流完结（specifier Done）。
+- 规格三层与实现处于对齐状态，无未决分歧（specifier Done）。
+- 可选下一步（沿 coder 销项轮移交建议，均为独立轮次，操作者显式启动）：
+  1. `six-pack/QA`：按 qa/09 v1.68 口径实跑 runner（④⑤ 记 P 需 Rust e2e 证据对账；前置 pyte/wcwidth/libtorrent/bencodepy aliyun pip）；
+  2. `six-pack/cleaner`/`hardender`：coder 销项轮新增测试的 CRAP/变异消费面（crate +4 测、bin +6 测）+ 存量 CRAP ACTIONABLE 62 条 comp=7 形态族。
 - 产品侧后续如需新 feature 迭代：specifier 新需求轮（经操作者显式启动）。
-- 存量优化面（CRAP ACTIONABLE 62 条 comp=7 形态族）归 cleaner/hardender 消费（沿上轮建议）。
 
 By specifier.

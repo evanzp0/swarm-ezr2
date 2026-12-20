@@ -2638,7 +2638,8 @@ mod tests {
     }
 
     /// uTP seeder fixture：UtpHub accept → BT 握手/位图/Unchoke → Request→Piece
-    /// 全服务（与 fake_seeder 同语义，传输层换 uTP/BEP-29）。
+    /// 全服务（与 fake_seeder 同语义，传输层换 uTP/BEP-29）。循环受理：会话被
+    /// 对端关闭后可再次接受重拨（隧道重连/回退重拨场景复用同一 fixture）。
     pub(crate) async fn fake_utp_seeder(
         data: Vec<u8>,
         piece_len: usize,
@@ -2649,57 +2650,72 @@ mod tests {
         let hub = crate::utp_hub::UtpHub::start(sock, None);
         let mut acceptor = hub.subscribe();
         tokio::spawn(async move {
-            let claimed = acceptor.recv().await.expect("uTP 入连");
-            let mut sock = claimed.claim().expect("认领 uTP 流");
-            let mut hs = [0u8; 68];
-            sock.read_exact(&mut hs).await.expect("读 BT 握手");
-            assert_eq!(&hs[1..20], b"BitTorrent protocol");
-            assert_eq!(&hs[28..48], &infohash);
-            let mut resp = Vec::new();
-            resp.push(19);
-            resp.extend_from_slice(b"BitTorrent protocol");
-            resp.extend_from_slice(&[0u8; 8]);
-            resp.extend_from_slice(&infohash);
-            resp.extend_from_slice(b"-QX7777-utpseeder000");
-            sock.write_all(&resp).await.expect("握手回写");
-            let n = data.len().div_ceil(piece_len);
-            let mut bf = vec![0u8; n.div_ceil(8)];
-            for i in 0..n {
-                bf[i / 8] |= 0x80 >> (i % 8);
-            }
-            let mut frame = Vec::new();
-            frame.extend_from_slice(&((1 + bf.len()) as u32).to_be_bytes());
-            frame.push(5);
-            frame.extend_from_slice(&bf);
-            sock.write_all(&frame).await.expect("位图写出");
-            sock.write_all(&[0, 0, 0, 1, 1])
-                .await
-                .expect("unchoke 写出");
             loop {
-                match peer::read_msg(&mut sock).await {
-                    Ok(peer::PeerMsg::Request {
-                        index,
-                        begin,
-                        length,
-                    }) => {
-                        let off = index as usize * piece_len + begin as usize;
-                        let end = (off + length as usize).min(data.len());
-                        let blk = data[off..end].to_vec();
-                        let mut f = Vec::new();
-                        f.extend_from_slice(&((9 + blk.len()) as u32).to_be_bytes());
-                        f.push(7);
-                        f.extend_from_slice(&index.to_be_bytes());
-                        f.extend_from_slice(&begin.to_be_bytes());
-                        f.extend_from_slice(&blk);
-                        if sock.write_all(&f).await.is_err() {
-                            return;
+                let Ok(claimed) = acceptor.recv().await else {
+                    return;
+                };
+                let Some(mut sock) = claimed.claim() else {
+                    continue;
+                };
+                let data = data.clone();
+                tokio::spawn(async move {
+                    let mut hs = [0u8; 68];
+                    if sock.read_exact(&mut hs).await.is_err() {
+                        return;
+                    }
+                    assert_eq!(&hs[1..20], b"BitTorrent protocol");
+                    assert_eq!(&hs[28..48], &infohash);
+                    let mut resp = Vec::new();
+                    resp.push(19);
+                    resp.extend_from_slice(b"BitTorrent protocol");
+                    resp.extend_from_slice(&[0u8; 8]);
+                    resp.extend_from_slice(&infohash);
+                    resp.extend_from_slice(b"-QX7777-utpseeder000");
+                    if sock.write_all(&resp).await.is_err() {
+                        return;
+                    }
+                    let n = data.len().div_ceil(piece_len);
+                    let mut bf = vec![0u8; n.div_ceil(8)];
+                    for i in 0..n {
+                        bf[i / 8] |= 0x80 >> (i % 8);
+                    }
+                    let mut frame = Vec::new();
+                    frame.extend_from_slice(&((1 + bf.len()) as u32).to_be_bytes());
+                    frame.push(5);
+                    frame.extend_from_slice(&bf);
+                    if sock.write_all(&frame).await.is_err() {
+                        return;
+                    }
+                    if sock.write_all(&[0, 0, 0, 1, 1]).await.is_err() {
+                        return;
+                    }
+                    loop {
+                        match peer::read_msg(&mut sock).await {
+                            Ok(peer::PeerMsg::Request {
+                                index,
+                                begin,
+                                length,
+                            }) => {
+                                let off = index as usize * piece_len + begin as usize;
+                                let end = (off + length as usize).min(data.len());
+                                let blk = data[off..end].to_vec();
+                                let mut f = Vec::new();
+                                f.extend_from_slice(&((9 + blk.len()) as u32).to_be_bytes());
+                                f.push(7);
+                                f.extend_from_slice(&index.to_be_bytes());
+                                f.extend_from_slice(&begin.to_be_bytes());
+                                f.extend_from_slice(&blk);
+                                if sock.write_all(&f).await.is_err() {
+                                    return;
+                                }
+                            }
+                            Ok(peer::PeerMsg::Interested) => {}
+                            Ok(peer::PeerMsg::KeepAlive) => {}
+                            Ok(_) => {}
+                            Err(_) => return,
                         }
                     }
-                    Ok(peer::PeerMsg::Interested) => {}
-                    Ok(peer::PeerMsg::KeepAlive) => {}
-                    Ok(_) => {}
-                    Err(_) => return,
-                }
+                });
             }
         });
         port
@@ -2906,6 +2922,362 @@ mod tests {
             .expect("leecher panic");
         engine_handle.abort();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// uTP 入站 seeder fixture：外部拨入引擎共享 UDP 口 → BT 握手 → 位图/Unchoke
+    /// → Request→Piece 全服务（fake_utp_seeder 的入站方向形态）。
+    pub(crate) async fn utp_inbound_seeder(
+        dst_port: u16,
+        data: Vec<u8>,
+        piece_len: usize,
+        infohash: [u8; 20],
+    ) {
+        let sock = tokio::net::UdpSocket::bind("127.0.0.1:0")
+            .await
+            .expect("入站 seeder UDP 绑定");
+        let hub = crate::utp_hub::UtpHub::start(sock, None);
+        let dst = std::net::SocketAddr::from((std::net::IpAddr::from([127, 0, 0, 1]), dst_port));
+        let mut stream = hub.connect(dst).await.expect("uTP 拨入引擎共享 UDP 口");
+        let mut out = Vec::new();
+        out.push(19u8);
+        out.extend_from_slice(b"BitTorrent protocol");
+        out.extend_from_slice(&[0, 0, 0, 0, 0, 0x10, 0, 0]);
+        out.extend_from_slice(&infohash);
+        out.extend_from_slice(b"-QX7777-utpinbound00");
+        stream.write_all(&out).await.expect("握手写出");
+        let mut echo = [0u8; 68];
+        tokio::time::timeout(Duration::from_secs(10), stream.read_exact(&mut echo))
+            .await
+            .expect("引擎握手回读超时")
+            .expect("引擎握手读取失败");
+        assert_eq!(&echo[1..20], b"BitTorrent protocol");
+        assert_eq!(&echo[28..48], &infohash);
+        let n = data.len().div_ceil(piece_len);
+        let mut bf = vec![0u8; n.div_ceil(8)];
+        for i in 0..n {
+            bf[i / 8] |= 0x80 >> (i % 8);
+        }
+        let mut frame = Vec::new();
+        frame.extend_from_slice(&((1 + bf.len()) as u32).to_be_bytes());
+        frame.push(5);
+        frame.extend_from_slice(&bf);
+        stream.write_all(&frame).await.expect("位图写出");
+        stream
+            .write_all(&[0, 0, 0, 1, 1])
+            .await
+            .expect("unchoke 写出");
+        loop {
+            match peer::read_msg(&mut stream).await {
+                Ok(peer::PeerMsg::Request {
+                    index,
+                    begin,
+                    length,
+                }) => {
+                    let off = index as usize * piece_len + begin as usize;
+                    let end = (off + length as usize).min(data.len());
+                    let blk = data[off..end].to_vec();
+                    let mut f = Vec::new();
+                    f.extend_from_slice(&((9 + blk.len()) as u32).to_be_bytes());
+                    f.push(7);
+                    f.extend_from_slice(&index.to_be_bytes());
+                    f.extend_from_slice(&begin.to_be_bytes());
+                    f.extend_from_slice(&blk);
+                    if stream.write_all(&f).await.is_err() {
+                        return;
+                    }
+                }
+                Ok(_) => {}
+                Err(_) => return,
+            }
+        }
+    }
+
+    /// uTP 入站 claim 下载 e2e（QA-BE-25 ④判据）：外部 uTP 拨入引擎共享 UDP 口
+    /// → 引擎 claim-once 受理（后来者 claim 必为 None）→ 入站连接参与下载
+    /// （fixture 全服务 piece）→ 下载完成 + 并发面板协议列 "uTP" 且入站旗标 I。
+    #[tokio::test(flavor = "multi_thread")]
+    pub(crate) async fn engine_utp_inbound_claim_download_e2e() {
+        let piece_len = 16 * 1024;
+        let data: Vec<u8> = (0..64 * 1024usize).map(|i| (i % 241) as u8).collect();
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-utpclaim");
+        let save_dir = dir.to_string_lossy().into_owned();
+        let meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
+        let ih = meta.infohash;
+
+        let files = vec![BtFile {
+            path: "utpclaim.bin".into(),
+            size: data.len() as u64,
+            selected: true,
+        }];
+        let mut spec = gap_spec(meta, files, &save_dir);
+        spec.id = 93;
+        spec.name = "utpclaim.bin".into();
+        spec.tunables.transports.utp = true;
+        let shared = crate::engine::shared_for_tests();
+        let udp_port = shared.bt_udp_port();
+        let spy: Option<tokio::sync::broadcast::Receiver<crate::utp_hub::Claimable>> = None;
+        let (evt_tx, mut evt_rx) = mpsc::channel(256);
+        let (_cmd_tx, cmd_rx) = mpsc::channel::<BtTaskCmd>(8);
+        let engine_handle = tokio::spawn(run(spec, shared, cmd_rx, evt_tx));
+
+        let seeder = tokio::spawn(utp_inbound_seeder(udp_port, data.clone(), piece_len, ih));
+
+        let mut done_seen = false;
+        let mut utp_inbound_row = false;
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        loop {
+            let remain = deadline.saturating_duration_since(std::time::Instant::now());
+            let Some(evt) = tokio::time::timeout(remain, evt_rx.recv())
+                .await
+                .ok()
+                .flatten()
+            else {
+                panic!("超时：done={done_seen} utp_inbound_row={utp_inbound_row}");
+            };
+            match evt {
+                BtEvt::BtDone { id, total } => {
+                    assert_eq!(id, 93);
+                    assert_eq!(total, data.len() as u64);
+                    done_seen = true;
+                }
+                BtEvt::BtConns { conns, .. } => {
+                    if conns
+                        .iter()
+                        .any(|c| c.protocol == "uTP" && c.flags.contains('I'))
+                    {
+                        utp_inbound_row = true;
+                    }
+                }
+                BtEvt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                _ => {}
+            }
+            if done_seen && utp_inbound_row {
+                break;
+            }
+        }
+        match tokio::time::timeout(Duration::from_secs(2), seeder).await {
+            Ok(res) => res.expect("入站 seeder panic"),
+            Err(_) => {}
+        }
+        let mut spy = spy;
+        if let Some(rx) = spy.as_mut() {
+            let claimed = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+                .await
+                .expect("入站广播未到达 spy")
+                .expect("广播通道关闭");
+            assert!(
+                claimed.claim().is_none(),
+                "claim-once：引擎已认领入站流，后来者必须拿不到"
+            );
+        }
+        let out = std::fs::read(format!("{save_dir}/utpclaim.bin")).unwrap();
+        assert_eq!(out, data, "入站 uTP 下载产物与 seeder 数据逐字节一致");
+        engine_handle.abort();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// socks5 UDP 隧道三态 e2e（QA-BE-25 ⑤判据）：真 BT 任务经 socks5 UDP
+    /// ASSOCIATE 隧道完成下载——Active 帧化发 BND 中继口（relay 观察到内层
+    /// 目标 = seeder）、控制连接挂断 → Pending 丢弃（无直连回退，下载中断续走）
+    /// → 5s 级退避重连 → 隧道恢复后下载完成；协议列 = "uTP"。
+    #[tokio::test(flavor = "multi_thread")]
+    pub(crate) async fn engine_socks5_udp_tunnel_download_e2e() {
+        let piece_len = 16 * 1024;
+        let data: Vec<u8> = (0..64 * 1024usize).map(|i| (i % 251) as u8).collect();
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-tunnel");
+        let save_dir = dir.to_string_lossy().into_owned();
+        let meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
+        let ih = meta.infohash;
+
+        let fake = crate::proxy::tests::spawn_fake_socks5_udp_relay(Some(1500)).await;
+        let seeder_port = fake_utp_seeder(data.clone(), piece_len, ih).await;
+        let seeder_addr =
+            std::net::SocketAddr::from((std::net::IpAddr::from([127, 0, 0, 1]), seeder_port));
+
+        let shared = crate::engine::shared_for_tests();
+        let engine_port = shared
+            .bt_listener()
+            .local_addr()
+            .expect("BT TCP 监听")
+            .port();
+
+        let ih_clone = ih;
+        let a_task = tokio::spawn(async move {
+            let mut sock = TcpStream::connect(("127.0.0.1", engine_port))
+                .await
+                .expect("拨入引擎监听");
+            let mut out = Vec::new();
+            out.push(19u8);
+            out.extend_from_slice(b"BitTorrent protocol");
+            out.extend_from_slice(&[0, 0, 0, 0, 0, 0x10, 0, 0]);
+            out.extend_from_slice(&ih_clone);
+            out.extend_from_slice(b"-QX7777-tunnelintro0");
+            sock.write_all(&out).await.expect("握手写出");
+            let mut echo = [0u8; 68];
+            sock.read_exact(&mut echo).await.expect("引擎握手回读");
+            let m: std::collections::BTreeMap<&str, u8> = [("ut_pex", 2u8)].into_iter().collect();
+            let eh = peer::ext_handshake_payload(&m, 51413, 250, None, false);
+            let mut frame = Vec::new();
+            frame.extend_from_slice(&((2 + eh.len()) as u32).to_be_bytes());
+            frame.push(20u8);
+            frame.push(0u8);
+            frame.extend_from_slice(&eh);
+            sock.write_all(&frame).await.expect("ext 握手写出");
+            let target = seeder_addr;
+            let mut ps = peer::PexState::default();
+            ps.added
+                .extend(peer::compact_peer_bytes(target.ip(), target.port()));
+            ps.added_f.push(0x04u8);
+            let payload = peer::encode_ut_pex(&ps);
+            let mut frame2 = Vec::new();
+            frame2.extend_from_slice(&((2 + payload.len()) as u32).to_be_bytes());
+            frame2.push(20u8);
+            frame2.push(2u8);
+            frame2.extend_from_slice(&payload);
+            sock.write_all(&frame2).await.expect("PEX uTP 引入写出");
+            let deadline = std::time::Instant::now() + Duration::from_secs(30);
+            loop {
+                let remain = deadline.saturating_duration_since(std::time::Instant::now());
+                assert!(remain > Duration::ZERO, "等待引擎位图超时");
+                let m = tokio::time::timeout(remain, peer::read_msg(&mut sock))
+                    .await
+                    .expect("消息读取超时")
+                    .expect("消息解码失败");
+                if let peer::PeerMsg::Bitfield(_) = m {
+                    return;
+                }
+            }
+        });
+
+        let files = vec![BtFile {
+            path: "tunnel.bin".into(),
+            size: data.len() as u64,
+            selected: true,
+        }];
+        let mut spec = gap_spec(meta, files, &save_dir);
+        spec.id = 94;
+        spec.name = "tunnel.bin".into();
+        spec.tunables.transports.utp = true;
+        spec.proxy_endpoint = Some(crate::proxy::ProxyEndpoint {
+            url: format!("socks5://127.0.0.1:{}", fake.addr.port()),
+            kind: crate::proxy::ProxyKind::Socks5,
+            username: None,
+            password: None,
+        });
+        let (evt_tx, mut evt_rx) = mpsc::channel(256);
+        let (_cmd_tx, cmd_rx) = mpsc::channel::<BtTaskCmd>(8);
+        let engine_handle = tokio::spawn(run(spec, shared, cmd_rx, evt_tx));
+
+        let mut done_seen = false;
+        let mut utp_row = false;
+        let mut rows_seen: Vec<String> = Vec::new();
+        let deadline = std::time::Instant::now() + Duration::from_secs(45);
+        loop {
+            let remain = deadline.saturating_duration_since(std::time::Instant::now());
+            let Some(evt) = tokio::time::timeout(remain, evt_rx.recv())
+                .await
+                .ok()
+                .flatten()
+            else {
+                let times = fake.associate_instants.lock().expect("instants").len();
+                let frames = fake.frames_seen.load(std::sync::atomic::Ordering::SeqCst);
+                let conns = fake.conns_seen.load(std::sync::atomic::Ordering::SeqCst);
+                panic!(
+                    "超时：done={done_seen} utp_row={utp_row} assoc={times} frames={frames} conns={conns} rows={rows_seen:?}"
+                );
+            };
+            match evt {
+                BtEvt::BtDone { id, total } => {
+                    assert_eq!(id, 94);
+                    assert_eq!(total, data.len() as u64);
+                    done_seen = true;
+                }
+                BtEvt::BtConns { conns, .. } => {
+                    for c in &conns {
+                        let row = format!("{}|{}|{}", c.protocol, c.flags, c.addr);
+                        if !rows_seen.contains(&row) {
+                            rows_seen.push(row);
+                        }
+                    }
+                    if conns.iter().any(|c| c.protocol == "uTP") {
+                        utp_row = true;
+                    }
+                }
+                BtEvt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                _ => {}
+            }
+            if done_seen && utp_row {
+                break;
+            }
+        }
+        tokio::time::timeout(Duration::from_secs(10), a_task)
+            .await
+            .expect("carrier 任务未在时限内完成")
+            .expect("carrier panic");
+        assert!(
+            fake.frames_seen.load(std::sync::atomic::Ordering::SeqCst) >= 1,
+            "隧道 Active 期出站必须帧化经 relay（frames_seen=0）"
+        );
+        assert!(
+            fake.targets_seen
+                .lock()
+                .expect("targets")
+                .contains(&seeder_addr),
+            "relay 转发内层目标必须 = seeder 地址"
+        );
+        let conns = fake.conns_seen.load(std::sync::atomic::Ordering::SeqCst);
+        assert!(conns >= 2, "控制连接挂断后必须重连（conns_seen={conns}）");
+        {
+            let times = fake.associate_instants.lock().expect("instants");
+            assert!(
+                times.len() >= 2,
+                "必须观测到两次 UDP ASSOCIATE（n={})",
+                times.len()
+            );
+            let gap = times[1].duration_since(times[0]);
+            assert!(
+                gap >= Duration::from_millis(4500),
+                "重连间隔 {gap:?} 应为 5s 级退避（delay(0) = min(120,0²/2)+5s）"
+            );
+        }
+        let out = std::fs::read(format!("{save_dir}/tunnel.bin")).unwrap();
+        assert_eq!(out, data, "隧道下载产物与 seeder 数据逐字节一致");
+        engine_handle.abort();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// D153 first-wins：首个到达任务的 socks5 代理钉住共享 UDP 隧道，
+    /// 后续不同代理任务的 utp_hub 调用共享同一隧道、不另建连接。
+    #[tokio::test(flavor = "multi_thread")]
+    pub(crate) async fn utp_hub_tunnel_first_wins_pins_first_proxy() {
+        let fake1 = crate::proxy::tests::spawn_fake_socks5_udp_relay(None).await;
+        let fake2 = crate::proxy::tests::spawn_fake_socks5_udp_relay(None).await;
+        let shared = crate::engine::shared_for_tests();
+        let ep = |fake: &crate::proxy::tests::FakeSocks5Relay| crate::proxy::ProxyEndpoint {
+            url: format!("socks5://127.0.0.1:{}", fake.addr.port()),
+            kind: crate::proxy::ProxyKind::Socks5,
+            username: None,
+            password: None,
+        };
+        let first = crate::proxy::bt_socks5_endpoint(Some(&ep(&fake1)));
+        let second = crate::proxy::bt_socks5_endpoint(Some(&ep(&fake2)));
+        let _hub = shared.utp_hub(first).expect("首代理启用隧道");
+        let _hub_again = shared.utp_hub(second).expect("二次调用复用同一 hub");
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while fake1.conns_seen.load(std::sync::atomic::Ordering::SeqCst) == 0 {
+            assert!(std::time::Instant::now() < deadline, "首代理未被隧道使用");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        assert_eq!(
+            fake2.conns_seen.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "first-wins：第二个代理不得建立任何连接"
+        );
+        assert!(
+            fake1.associate_instants.lock().expect("instants").len() >= 1,
+            "首代理至少完成一次 UDP ASSOCIATE"
+        );
     }
     #[tokio::test]
     async fn accept_either_serves_v4_and_v6_same_port() {

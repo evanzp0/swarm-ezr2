@@ -1584,3 +1584,8 @@ B 类快照（任务启动烘焙、sidecar 格式即引擎 D89）使 mode 断言
 - **metasession eh metadata_size 进 UI total（QA 套件发现的产品缺陷，最小修复）**：对端扩展握手声明的 metadata_size 先前只入会话局部变量，shard.total 仍随首帧 data 才落——UI 元数据窗口在「已连接未收片」阶段显示 0/0（n 未知），违背 spec 17-05「total=65536 → 状态行 0/4」权威口径。修复 = eh 分支学到 metadata_size 时播种 shard.total（is_none 守卫，data 帧语义不变）——周期 Progress 携真实 total，n=⌈total/16KiB⌉ 提前可见；assemble/digest 路径零改动。
 - **ezr-mktorrent CLI 树嵌套能力缺口（登记观察）**：多文件 rels = 裸文件名（BEP-3 修正后 CLI 不表达子目录层级，输入路径中段目录被丢弃）——核心 build 侧树序/嵌套支持在（engine 解析嵌套 path 正常），CLI 层无法建嵌套种子；需嵌套 fixture 的测试用例由 QA 侧手工构 info 字典承载（suite_add_bt._mk_wide_nested 先例：落盘 root/sub/fXX.bin + info.files path=[sub,fXX.bin] + pieces 按文件序拼接 SHA-1）。
 - **CRAP/DRY 当期面（QA 轮度量）**：CRAP 受限近似（bin+crate 双 lcov 合并）ACTIONABLE 62、最高 7.6（comp=7 高覆盖形态族，历史基线 103/27+ 显著收敛）；PMD cpd（ezr src+libtorrent src 双目录、min-tokens 70）223 对 2962 行（基线 261 对为单目录口径，扩面反降）。
+
+## coder 销项轮（20261220）追加
+
+- **ezr-mktorrent rels 推导口径（v1.68，覆 D167 v1.67 定案——操作者裁决）**：单文件 = name/rel 均取 file_name（不变）；单目录 = 递归整树（read_dir 按 file_name 排序、空目录跳过、零长文件保留、symlink 跳过），name 默认目录名；多输入 = 各输入 canonicalize 后取 Normal 分量最长公共前缀为公共父目录，rel = 相对公共父目录完整树径（目录输入先拼自身相对段再递归）；公共父目录不存在（无共享 Normal 分量）→ exit 2。同目录平铺输入在公共父目录 = 该目录时 rels 退化为裸文件名——与 v1.67 前行为一致，QA runner 建种入口零破坏。锚点：ezr-mktorrent.rs derive_inputs/expand_dir/common_ancestor/relative_components。
+- **QA-BE-25 ④⑤ 验收载体升级为引擎级 e2e（v1.68，覆 qa/09 v1.67 定案——操作者裁决）**：④ engine_utp_inbound_claim_download_e2e + utp_hub claim_is_once_per_inbound_stream；⑤ engine_socks5_udp_tunnel_download_e2e + utp_hub_tunnel_first_wins_pins_first_proxy + spawn_fake_socks5_udp_relay（全双工分帧 relay，hangup 仅首连）；fake_utp_seeder 改循环受理（重拨场景复用同一 fixture）。既有 gate 层三态单测族不变。
