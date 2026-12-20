@@ -2,7 +2,7 @@
 
 #[path = "../../src/engine/limiter.rs"]
 mod limiter;
-#[path = "../../src/engine/throttle.rs"]
+#[path = "../../../libtorrent/src/throttle.rs"]
 mod throttle;
 
 use std::future::Future;

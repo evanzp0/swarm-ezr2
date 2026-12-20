@@ -43,31 +43,8 @@ pub struct TaskSpec {
     pub task_max_download_speed: u64,
 }
 
+pub use libtorrent::engine::BtSpec;
 pub use libtorrent::tunables::BtTunables;
-
-#[derive(Clone, Debug)]
-pub struct BtSpec {
-    pub id: u32,
-    #[allow(dead_code)]
-    pub source: String,
-    pub meta: crate::bt::metainfo::TorrentMeta,
-    pub save_dir: String,
-    pub name: String,
-    pub files: Vec<crate::model::BtFile>,
-    pub trackers: Vec<String>,
-    pub concurrency: usize,
-    pub proxy_endpoint: Option<ProxyEndpoint>,
-    pub seeding: bool,
-    /// 下载态重启且无 sidecar 但任务声称有进度：启动时对全部 covered piece
-    /// 逐块 SHA-1 重校验并重建 sidecar（十轮 BugD，qBt recheck 同源策略）。
-    pub recheck_all: bool,
-    pub trusted_done: Vec<u32>,
-    pub upload_paused: bool,
-    pub sequential: bool,
-    pub max_download_speed: u64,
-    pub max_upload_speed: u64,
-    pub tunables: BtTunables,
-}
 
 #[derive(Clone, Debug)]
 pub struct VerifySpec {
@@ -414,29 +391,14 @@ pub(super) mod tests {
 
     fn test_shared_with_dl_rate(rate: u64) -> Arc<super::super::EngineShared> {
         Arc::new(super::super::EngineShared {
-            client: reqwest::Client::builder().no_proxy().build().unwrap(),
-            clients: std::sync::Mutex::new(std::collections::HashMap::new()),
-            throttle_dl: Arc::new(super::super::throttle::Throttle::new(rate)),
-            throttle_ul: Arc::new(super::super::throttle::Throttle::new(0)),
+            pool: std::sync::Arc::new(libtorrent::proxy::ClientPool::new(|| {
+                reqwest::Client::builder().no_proxy()
+            })),
             http_dl: Arc::new(super::super::limiter::Limiter::new(
                 (rate > 0).then_some(rate),
             )),
             host_limits: Arc::new(super::super::hosts::HostLimits::default()),
-            blacklist: std::sync::Mutex::new(std::collections::HashSet::new()),
-            blacklist_file: None,
-            v2_peers: std::sync::Mutex::new(std::collections::HashSet::new()),
-            upload_read_permits: Arc::new(tokio::sync::Semaphore::new(
-                crate::model::config::DEFAULT_UPLOAD_READ_CONCURRENCY,
-            )),
-            bt_listener_std: std::net::TcpListener::bind("127.0.0.1:0").unwrap(),
-            bt_listener6_std: None,
-            bt_listener: std::sync::OnceLock::new(),
-            bt_listener6: std::sync::OnceLock::new(),
-            udp_gate: std::sync::Mutex::new(libtorrent::utp_hub::UtpGate::from_std(
-                std::net::UdpSocket::bind("127.0.0.1:0").unwrap(),
-            )),
-            bt_hub: std::sync::OnceLock::new(),
-            dht_fwd_tx: None,
+            bt: super::super::engine_bt_shared_with_dl_rate(rate),
             dht: None,
             lsd: None,
         })
@@ -3015,5 +2977,27 @@ pub(super) mod tests {
             assert!(failed, "{name}: 重发拒绝应升级任务级失败");
             std::fs::remove_dir_all(&dir).ok();
         }
+    }
+}
+
+#[cfg(test)]
+mod tunables_default_tests {
+    use super::*;
+
+    #[test]
+    fn bt_tunables_default_from_config() {
+        let t = BtTunables::default();
+        let c = crate::model::config::Config::default();
+        assert_eq!(
+            t.peer_pipeline, c.peer_pipeline,
+            "管线深度缺省 = [bt] peer_pipeline 缺省"
+        );
+        assert_eq!(
+            t.progress_emit_min_interval_ms, c.progress_emit_min_interval_ms,
+            "逐块事件节流缺省 250ms（qBittorrent UI 同为秒级刷新）"
+        );
+        assert_eq!(t.upload_slots, c.upload_slots);
+        assert_eq!(t.idle_eviction_secs, c.idle_eviction_secs);
+        assert_eq!(t.tracker_numwant, c.tracker_numwant);
     }
 }

@@ -94,12 +94,7 @@ pub fn protocol_of_url(s: &str) -> Protocol {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
-pub enum FailKind {
-    Transient,
-    Fatal,
-    Verify,
-}
+pub use libtorrent::error::FailKind;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Checksum {
@@ -111,7 +106,7 @@ mod persist;
 mod task;
 mod timefmt;
 
-pub use bt::{BtFile, BtPartialBlock, BtPartialPiece, BtSidecar, BtTaskData};
+pub use bt::{BtFile, BtSidecar, BtTaskData};
 #[allow(unused_imports)]
 pub use config::{ProxyChoice, ProxyEndpoint};
 #[allow(unused_imports)]

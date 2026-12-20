@@ -3,12 +3,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const DOWNLOADING_EXT: &str = ".downloading";
 
-pub const SIDECAR_EXT: &str = ".ezr";
-
-#[must_use]
-pub fn sidecar_path_of(dir: &str, name: &str) -> String {
-    format!("{}{SIDECAR_EXT}", join_path(dir, name))
-}
+pub use libtorrent::model::{sidecar_path_of, SIDECAR_EXT};
 
 #[must_use]
 pub fn join_path(dir: &str, name: &str) -> String {

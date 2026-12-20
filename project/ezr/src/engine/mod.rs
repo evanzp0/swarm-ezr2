@@ -8,8 +8,6 @@ mod planner;
 #[cfg(test)]
 pub(crate) use planner::{initial_connections, Claim, Planner, WorkerId};
 mod supervisor;
-mod throttle;
-
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -18,10 +16,12 @@ use std::sync::Arc;
 pub(crate) use dns::HostsFile;
 #[cfg(test)]
 pub use error::parse_retry_after_header;
+pub(crate) use libtorrent::throttle;
+#[cfg(test)]
+pub(crate) use libtorrent::throttle::Throttle;
 #[cfg(test)]
 pub(crate) use supervisor::{cookie_header_value, parse_content_range};
 pub use supervisor::{BtSpec, BtTunables, TaskSpec, VerifySpec};
-pub(crate) use throttle::Throttle;
 #[cfg(test)]
 pub use throttle::{bucket_step, BURST_SECS, SLEEP_MS};
 use tokio::sync::mpsc;
@@ -206,24 +206,7 @@ pub struct ConnView {
     pub activity: ConnActivity,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct BtConnView {
-    pub id: usize,
-    pub addr: String,
-    pub protocol: String,
-    pub down_speed: f64,
-    pub cum_down: u64,
-    pub up_speed: f64,
-    pub cum_up: u64,
-    pub client: String,
-    pub seeder: bool,
-    pub flags: String,
-    /// 相关度（FR-02-36：qBt PeerInfo::calcRelevance 同源）=
-    /// （对端拥有 ∧ 本端缺失的 piece 数）÷（本端缺失 piece 总数）；
-    /// 本端无缺失（做种/已完成下载）时恒 0。
-    pub relevance: f64,
-}
-
+pub use libtorrent::engine::BtConnView;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum TaskCmd {
     Pause,
@@ -236,36 +219,15 @@ pub(crate) enum TaskCmd {
 }
 
 pub(crate) struct EngineShared {
-    pub client: reqwest::Client,
-    clients: std::sync::Mutex<HashMap<String, reqwest::Client>>,
-    throttle_dl: Arc<throttle::Throttle>,
-    throttle_ul: Arc<throttle::Throttle>,
+    pool: Arc<libtorrent::proxy::ClientPool>,
     http_dl: Arc<limiter::Limiter>,
     host_limits: Arc<hosts::HostLimits>,
-    blacklist: std::sync::Mutex<HashSet<IpAddr>>,
-    blacklist_file: Option<std::path::PathBuf>,
-    v2_peers: std::sync::Mutex<HashSet<(IpAddr, u16)>>,
-    upload_read_permits: Arc<tokio::sync::Semaphore>,
-    bt_listener_std: std::net::TcpListener,
-    bt_listener6_std: Option<std::net::TcpListener>,
-    bt_listener: std::sync::OnceLock<Arc<tokio::net::TcpListener>>,
-    bt_listener6: std::sync::OnceLock<Option<Arc<tokio::net::TcpListener>>>,
-    udp_gate: std::sync::Mutex<Option<Arc<libtorrent::utp_hub::UtpGate>>>,
-    bt_hub: std::sync::OnceLock<Option<Arc<libtorrent::utp_hub::UtpHub>>>,
-    dht_fwd_tx: Option<std::sync::mpsc::Sender<(Vec<u8>, std::net::SocketAddr)>>,
+    pub(crate) bt: Arc<libtorrent::engine::BtShared>,
     pub(crate) dht: Option<crate::bt::dht::DhtHandle>,
     pub(crate) lsd: Option<crate::bt::lsd::LsdHandle>,
 }
 
 impl EngineShared {
-    pub(crate) fn dl_throttle(&self) -> &Arc<throttle::Throttle> {
-        &self.throttle_dl
-    }
-
-    pub(crate) fn ul_throttle(&self) -> &Arc<throttle::Throttle> {
-        &self.throttle_ul
-    }
-
     pub(crate) fn http_dl(&self) -> &Arc<limiter::Limiter> {
         &self.http_dl
     }
@@ -274,175 +236,23 @@ impl EngineShared {
         &self.host_limits
     }
 
-    /// 进程级 uTP hub：uTP 与 DHT 共享 listen_port 的 UDP socket（libtorrent
-    /// 单 socket 多路复用口径），hub 收包后按首字节形态分流——uTP 头形态进
-    /// 会话表，其余（KRPC 'd' 等）转发 dht_fwd_tx。proxy 为 Some 时启用
-    /// socks5 UDP ASSOCIATE 隧道（libtorrent udp_socket 同策略：uTP/DHT
-    /// 无旗标全量透传；首个到达者定隧道，后续调用共享同一隧道）。
-    pub(crate) fn utp_hub(
-        &self,
-        proxy: Option<libtorrent::proxy::Socks5Endpoint>,
-    ) -> Option<Arc<libtorrent::utp_hub::UtpHub>> {
-        self.bt_hub
-            .get_or_init(|| {
-                let gate = self.udp_gate.lock().ok()?.as_ref()?.clone();
-                if let Some(px) = proxy {
-                    gate.enable_tunnel(px);
-                }
-                Some(gate.attach_hub(self.dht_fwd_tx.clone()))
-            })
-            .clone()
-    }
-
-    /// 测试/观测用：uTP/DHT 共享 UDP socket 的实际绑定端口
-    ///（生产与 TCP 监听同口；测试环境独立随机口）。
-    #[cfg(test)]
-    pub(crate) fn bt_udp_port(&self) -> u16 {
-        self.udp_gate
-            .lock()
-            .ok()
-            .and_then(|g| g.as_ref().and_then(|gate| gate.local_addr()))
-            .map(|a| a.port())
-            .unwrap_or(0)
-    }
-
-    pub(crate) fn bt_listener(&self) -> Arc<tokio::net::TcpListener> {
-        self.bt_listener
-            .get_or_init(|| {
-                let std_listener = self
-                    .bt_listener_std
-                    .try_clone()
-                    .expect("BT 监听 socket 克隆失败");
-                std_listener
-                    .set_nonblocking(true)
-                    .expect("BT 监听 socket 设非阻塞失败");
-                Arc::new(
-                    tokio::net::TcpListener::from_std(std_listener)
-                        .expect("BT 监听 socket 注册失败"),
-                )
-            })
-            .clone()
-    }
-
-    pub(crate) fn bt_listener6(&self) -> Option<Arc<tokio::net::TcpListener>> {
-        self.bt_listener6
-            .get_or_init(|| {
-                self.bt_listener6_std.as_ref().and_then(|std_listener| {
-                    let std_listener = std_listener.try_clone().ok()?;
-                    std_listener.set_nonblocking(true).ok()?;
-                    tokio::net::TcpListener::from_std(std_listener)
-                        .ok()
-                        .map(Arc::new)
-                })
-            })
-            .clone()
-    }
-
-    pub(crate) fn blacklist_add(&self, ip: IpAddr) {
-        self.blacklist_add_with(ip, "manual");
-    }
-
-    pub(crate) fn blacklist_add_with(&self, ip: IpAddr, reason: &str) {
-        self.blacklist.lock().expect("BT 黑名单锁").insert(ip);
-        if let Some(path) = &self.blacklist_file {
-            crate::model::blacklist::record(path, ip, reason);
-        }
-    }
-
-    pub(crate) fn is_blacklisted(&self, ip: IpAddr) -> bool {
-        self.blacklist.lock().expect("BT 黑名单锁").contains(&ip)
-    }
-
-    /// BEP-52 升级路径（libtorrent peer_entry.protocol_v2 同源口径）：
-    /// 连接层探测到对端声明/使用 v2（reserved[7]&0x10 或以 v2 截断 hash 握手）
-    /// 记入 v2 对端集，混合任务对该端点的后续出连升级用 v2 截断 hash 拨号。
-    pub(crate) fn note_peer_v2(&self, ip: IpAddr, port: u16) {
-        self.v2_peers
-            .lock()
-            .expect("v2 对端集锁")
-            .insert((ip, port));
-    }
-
-    pub(crate) fn peer_supports_v2(&self, ip: IpAddr, port: u16) -> bool {
-        self.v2_peers
-            .lock()
-            .expect("v2 对端集锁")
-            .contains(&(ip, port))
-    }
-
-    pub(crate) fn bt_tracker_client(
-        &self,
-        ep: Option<&crate::model::ProxyEndpoint>,
-    ) -> reqwest::Client {
-        self.client_for(ep)
-    }
-
-    pub(crate) fn upload_read_permits(&self) -> Arc<tokio::sync::Semaphore> {
-        self.upload_read_permits.clone()
-    }
-
     pub(crate) fn client_for(&self, ep: Option<&crate::model::ProxyEndpoint>) -> reqwest::Client {
-        let Some(ep) = ep else {
-            return self.client.clone();
-        };
-        let key = proxy_fingerprint(ep);
-        let mut map = self.clients.lock().expect("代理客户端池锁");
-        if let Some(c) = map.get(&key) {
-            return c.clone();
-        }
-        let client = build_endpoint_client(ep).unwrap_or_else(|| self.client.clone());
-        map.insert(key, client.clone());
-        client
+        self.pool.client_for(ep)
     }
 
     #[cfg(test)]
     pub(crate) fn for_test() -> EngineShared {
         EngineShared {
-            client: reqwest::Client::builder().no_proxy().build().unwrap(),
-            clients: std::sync::Mutex::new(std::collections::HashMap::new()),
-            throttle_dl: Arc::new(throttle::Throttle::new(0)),
-            throttle_ul: Arc::new(throttle::Throttle::new(0)),
+            pool: Arc::new(libtorrent::proxy::ClientPool::new(|| {
+                reqwest::Client::builder().no_proxy()
+            })),
             http_dl: Arc::new(limiter::Limiter::new(None)),
             host_limits: Arc::new(hosts::HostLimits::default()),
-            blacklist: std::sync::Mutex::new(std::collections::HashSet::new()),
-            blacklist_file: None,
-            v2_peers: std::sync::Mutex::new(std::collections::HashSet::new()),
-            upload_read_permits: Arc::new(tokio::sync::Semaphore::new(
-                crate::model::config::DEFAULT_UPLOAD_READ_CONCURRENCY,
-            )),
-            bt_listener_std: std::net::TcpListener::bind("127.0.0.1:0").unwrap(),
-            bt_listener6_std: None,
-            bt_listener: std::sync::OnceLock::new(),
-            bt_listener6: std::sync::OnceLock::new(),
-            udp_gate: std::sync::Mutex::new(libtorrent::utp_hub::UtpGate::from_std(
-                std::net::UdpSocket::bind("127.0.0.1:0").unwrap(),
-            )),
-            bt_hub: std::sync::OnceLock::new(),
-            dht_fwd_tx: None,
+            bt: bt_shared_for_tests(),
             dht: None,
             lsd: None,
         }
     }
-}
-
-fn proxy_fingerprint(ep: &crate::model::ProxyEndpoint) -> String {
-    format!(
-        "{}\u{1f}{}\u{1f}{}",
-        ep.url,
-        ep.username.as_deref().unwrap_or(""),
-        ep.password.as_deref().unwrap_or("")
-    )
-}
-
-pub(crate) fn bt_socks5_endpoint(
-    ep: Option<&crate::model::ProxyEndpoint>,
-) -> Option<libtorrent::proxy::Socks5Endpoint> {
-    let ep = ep?;
-    if ep.kind != crate::model::config::ProxyKind::Socks5 {
-        return None;
-    }
-    let parsed = libtorrent::proxy::Socks5Endpoint::parse(&ep.url)?;
-    Some(parsed.with_auth(ep.username.clone(), ep.password.clone()))
 }
 
 pub(crate) fn tunables_from_config(
@@ -494,38 +304,6 @@ pub(crate) fn endpoint_valid(ep: &crate::model::ProxyEndpoint) -> bool {
     reqwest::Proxy::all(&ep.url).is_ok()
 }
 
-fn socks5_auth_url(base: &str, user: &str, pass: &str) -> Option<String> {
-    let mut u = url::Url::parse(base).ok()?;
-    if u.scheme() != "socks5" {
-        return None;
-    }
-    u.set_username(user).ok()?;
-    u.set_password(Some(pass)).ok()?;
-    Some(u.to_string())
-}
-
-fn build_endpoint_client(ep: &crate::model::ProxyEndpoint) -> Option<reqwest::Client> {
-    let px = match ep.kind {
-        crate::model::config::ProxyKind::Socks5 => {
-            let target = match (&ep.username, &ep.password) {
-                (Some(u), Some(pw)) => {
-                    socks5_auth_url(&ep.url, u, pw).unwrap_or_else(|| ep.url.clone())
-                }
-                _ => ep.url.clone(),
-            };
-            reqwest::Proxy::all(&target).ok()?
-        }
-        crate::model::config::ProxyKind::Http | crate::model::config::ProxyKind::Https => {
-            let mut px = reqwest::Proxy::all(&ep.url).ok()?;
-            if let (Some(u), Some(pw)) = (&ep.username, &ep.password) {
-                px = px.basic_auth(u, pw);
-            }
-            px
-        }
-    };
-    base_client_builder().proxy(px).build().ok()
-}
-
 pub(crate) fn base_client_builder() -> reqwest::ClientBuilder {
     // MDM download.rs 对齐（D95 完全移植）：`.http1_only()`。当前 reqwest 未启用
     // http2 feature 时 ALPN 本就只提案 http/1.1，显式化锁定语义——将来 feature
@@ -553,7 +331,7 @@ pub struct EngineHandle {
 
 impl EngineHandle {
     pub fn start(cfg: &crate::model::config::Config, evt_tx: mpsc::Sender<Evt>) -> EngineHandle {
-        let client = base_client_builder().build().expect("HTTP 客户端构建失败");
+        let pool = Arc::new(libtorrent::proxy::ClientPool::new(base_client_builder));
         let (listener, listener6, mut startup_warnings) = bind_bt_listener(cfg.bt_listen_port);
         let actual_port = listener.local_addr().map(|a| a.port()).unwrap_or(0);
         let (seed, mut blacklist_warnings) = load_blacklist_seed();
@@ -590,26 +368,38 @@ impl EngineHandle {
             None
         };
         nat::spawn(cfg, actual_port, evt_tx.clone());
+        let throttle_dl = Arc::new(throttle::Throttle::new(cfg.global_max_download_speed));
+        let throttle_ul = Arc::new(throttle::Throttle::new(cfg.global_max_upload_speed));
+        let upload_read_permits =
+            Arc::new(tokio::sync::Semaphore::new(cfg.upload_read_concurrency));
+        let ban_sink: Option<libtorrent::engine::BanSink> = crate::model::config::ezr_dir()
+            .map(|d| d.join("blacklist.yaml"))
+            .map(|path| {
+                Arc::new(move |ip: IpAddr, reason: &str| {
+                    crate::model::blacklist::record(&path, ip, reason)
+                }) as libtorrent::engine::BanSink
+            });
+        let bt = Arc::new(libtorrent::engine::BtShared::new(
+            Arc::clone(&pool),
+            throttle_dl,
+            throttle_ul,
+            seed,
+            ban_sink,
+            upload_read_permits,
+            listener,
+            listener6,
+            udp_gate,
+            Some(dht_fwd_tx),
+            dht.clone(),
+            lsd.clone(),
+        ));
         let shared = Arc::new(EngineShared {
-            client,
-            clients: std::sync::Mutex::new(HashMap::new()),
-            throttle_dl: Arc::new(throttle::Throttle::new(cfg.global_max_download_speed)),
-            throttle_ul: Arc::new(throttle::Throttle::new(cfg.global_max_upload_speed)),
+            pool,
             http_dl: Arc::new(limiter::Limiter::new(
                 (cfg.global_max_download_speed > 0).then_some(cfg.global_max_download_speed),
             )),
             host_limits: Arc::new(hosts::HostLimits::default()),
-            blacklist: std::sync::Mutex::new(seed),
-            blacklist_file: crate::model::config::ezr_dir().map(|d| d.join("blacklist.yaml")),
-            v2_peers: std::sync::Mutex::new(std::collections::HashSet::new()),
-            upload_read_permits: Arc::new(tokio::sync::Semaphore::new(cfg.upload_read_concurrency)),
-            bt_listener_std: listener,
-            bt_listener6_std: listener6,
-            bt_listener: std::sync::OnceLock::new(),
-            bt_listener6: std::sync::OnceLock::new(),
-            udp_gate: std::sync::Mutex::new(udp_gate),
-            bt_hub: std::sync::OnceLock::new(),
-            dht_fwd_tx: Some(dht_fwd_tx),
+            bt,
             dht,
             lsd,
         });
@@ -643,7 +433,12 @@ impl EngineHandle {
     pub fn listen_port(&self) -> u16 {
         self.shared
             .as_ref()
-            .map(|s| s.bt_listener().local_addr().map(|a| a.port()).unwrap_or(0))
+            .map(|s| {
+                s.bt.bt_listener()
+                    .local_addr()
+                    .map(|a| a.port())
+                    .unwrap_or(0)
+            })
             .unwrap_or(0)
     }
 
@@ -824,8 +619,8 @@ async fn handle_cmd(
             max_download_speed,
             max_upload_speed,
         } => {
-            shared.dl_throttle().set_rate(max_download_speed);
-            shared.ul_throttle().set_rate(max_upload_speed);
+            shared.bt.dl_throttle().set_rate(max_download_speed);
+            shared.bt.ul_throttle().set_rate(max_upload_speed);
             shared
                 .http_dl()
                 .set((max_download_speed > 0).then_some(max_download_speed));
@@ -857,8 +652,15 @@ fn start_bt_task(
     let id = spec.id;
     bt_tasks.insert(id, tx);
     let fail_tx = evt_tx.clone();
+    let (bt_evt_tx, bt_evt_rx) = mpsc::channel::<libtorrent::engine::BtEvt>(64);
+    tokio::spawn(bt_evt_relay(bt_evt_rx, evt_tx));
     tokio::spawn(async move {
-        let task = tokio::spawn(crate::bt::engine::run(spec, shared, rx, evt_tx));
+        let task = tokio::spawn(crate::bt::engine::run(
+            spec,
+            Arc::clone(&shared.bt),
+            rx,
+            bt_evt_tx,
+        ));
         if let Err(join_err) = task.await {
             let reason = if join_err.is_panic() {
                 format!("引擎内部错误：{}", join_panic_reason(join_err.into_panic()))
@@ -874,6 +676,101 @@ fn start_bt_task(
                 .await;
         }
     });
+}
+
+/// BT 引擎事件桥：libtorrent::engine::BtEvt → 应用 Evt 的单点映射。
+/// 引擎下沉协议库后不再感知应用事件词汇；映射保序（relay 单消费逐条转发）。
+async fn bt_evt_relay(
+    mut rx: mpsc::Receiver<libtorrent::engine::BtEvt>,
+    evt_tx: mpsc::Sender<Evt>,
+) {
+    while let Some(e) = rx.recv().await {
+        let _ = evt_tx.send(map_bt_evt(e)).await;
+    }
+}
+
+fn map_bt_evt(e: libtorrent::engine::BtEvt) -> Evt {
+    match e {
+        libtorrent::engine::BtEvt::Toast(m) => Evt::Toast(m),
+        libtorrent::engine::BtEvt::BtPeers {
+            id,
+            complete,
+            incomplete,
+        } => Evt::BtPeers {
+            id,
+            complete,
+            incomplete,
+        },
+        libtorrent::engine::BtEvt::BtConns {
+            id,
+            conns,
+            availability,
+        } => Evt::BtConns {
+            id,
+            conns,
+            availability,
+        },
+        libtorrent::engine::BtEvt::BtProgress {
+            id,
+            downloaded,
+            done_blocks,
+            partial_blocks,
+            active_blocks,
+            uploaded,
+            file_bytes,
+        } => Evt::BtProgress {
+            id,
+            downloaded,
+            done_blocks,
+            partial_blocks,
+            active_blocks,
+            uploaded,
+            file_bytes,
+        },
+        libtorrent::engine::BtEvt::BtDone { id, total } => Evt::BtDone { id, total },
+        libtorrent::engine::BtEvt::BtTrackers {
+            id,
+            url,
+            working,
+            peers,
+            seeds,
+            next_in_secs,
+        } => Evt::BtTrackers {
+            id,
+            url,
+            working,
+            peers,
+            seeds,
+            next_in_secs,
+        },
+        libtorrent::engine::BtEvt::BtStopped {
+            id,
+            downloaded,
+            done_pieces,
+            partial_pieces,
+            file_bytes,
+        } => Evt::BtStopped {
+            id,
+            downloaded,
+            done_pieces,
+            partial_pieces,
+            file_bytes,
+        },
+        libtorrent::engine::BtEvt::BtFailed { id, kind, reason } => {
+            Evt::BtFailed { id, kind, reason }
+        }
+        libtorrent::engine::BtEvt::BtVerified {
+            id,
+            ok,
+            total,
+            seeding,
+        } => Evt::BtVerified {
+            id,
+            ok,
+            total,
+            seeding,
+        },
+    }
 }
 
 fn bt_send(
@@ -979,37 +876,84 @@ async fn shutdown_all_bt(bt_tasks: &mut HashMap<u32, mpsc::Sender<crate::bt::BtT
 }
 
 #[cfg(test)]
+pub(crate) fn engine_bt_shared_with_dl_rate(rate: u64) -> Arc<libtorrent::engine::BtShared> {
+    Arc::new(libtorrent::engine::BtShared::new(
+        Arc::new(libtorrent::proxy::ClientPool::new(|| {
+            reqwest::Client::builder().no_proxy()
+        })),
+        Arc::new(throttle::Throttle::new(rate)),
+        Arc::new(throttle::Throttle::new(0)),
+        HashSet::new(),
+        None,
+        Arc::new(tokio::sync::Semaphore::new(
+            crate::model::config::DEFAULT_UPLOAD_READ_CONCURRENCY,
+        )),
+        test_listener(),
+        None,
+        libtorrent::utp_hub::UtpGate::from_std(
+            std::net::UdpSocket::bind("127.0.0.1:0").expect("测试 UDP 绑定失败"),
+        ),
+        None,
+        None,
+        None,
+    ))
+}
+
+#[cfg(test)]
+pub(crate) fn bt_shared_for_tests() -> Arc<libtorrent::engine::BtShared> {
+    Arc::new(libtorrent::engine::BtShared::new(
+        Arc::new(libtorrent::proxy::ClientPool::new(|| {
+            reqwest::Client::builder().no_proxy()
+        })),
+        Arc::new(throttle::Throttle::new(0)),
+        Arc::new(throttle::Throttle::new(0)),
+        HashSet::new(),
+        None,
+        Arc::new(tokio::sync::Semaphore::new(
+            crate::model::config::DEFAULT_UPLOAD_READ_CONCURRENCY,
+        )),
+        test_listener(),
+        None,
+        libtorrent::utp_hub::UtpGate::from_std(
+            std::net::UdpSocket::bind("127.0.0.1:0").expect("测试 UDP 绑定失败"),
+        ),
+        None,
+        None,
+        None,
+    ))
+}
+
+#[cfg(test)]
 pub(crate) fn shared_for_tests() -> Arc<EngineShared> {
-    let client = base_client_builder()
-        .build()
-        .expect("测试 HTTP 客户端构建失败");
+    let pool = Arc::new(libtorrent::proxy::ClientPool::new(base_client_builder));
     let v4_listener = test_listener();
     let v6_listener = v4_listener
         .local_addr()
         .ok()
         .and_then(|a| libtorrent::listen::bind_tcp_v6_only(a.port()));
-    Arc::new(EngineShared {
-        client,
-        clients: std::sync::Mutex::new(HashMap::new()),
-        throttle_dl: Arc::new(throttle::Throttle::new(0)),
-        throttle_ul: Arc::new(throttle::Throttle::new(0)),
-        http_dl: Arc::new(limiter::Limiter::new(None)),
-        host_limits: Arc::new(hosts::HostLimits::default()),
-        blacklist: std::sync::Mutex::new(HashSet::new()),
-        blacklist_file: None,
-        v2_peers: std::sync::Mutex::new(std::collections::HashSet::new()),
-        upload_read_permits: Arc::new(tokio::sync::Semaphore::new(
+    let bt = Arc::new(libtorrent::engine::BtShared::new(
+        Arc::clone(&pool),
+        Arc::new(throttle::Throttle::new(0)),
+        Arc::new(throttle::Throttle::new(0)),
+        HashSet::new(),
+        None,
+        Arc::new(tokio::sync::Semaphore::new(
             crate::model::config::DEFAULT_UPLOAD_READ_CONCURRENCY,
         )),
-        bt_listener_std: v4_listener,
-        bt_listener6_std: v6_listener,
-        bt_listener: std::sync::OnceLock::new(),
-        bt_listener6: std::sync::OnceLock::new(),
-        udp_gate: std::sync::Mutex::new(libtorrent::utp_hub::UtpGate::from_std(
+        v4_listener,
+        v6_listener,
+        libtorrent::utp_hub::UtpGate::from_std(
             std::net::UdpSocket::bind("127.0.0.1:0").expect("测试 UDP 绑定失败"),
-        )),
-        bt_hub: std::sync::OnceLock::new(),
-        dht_fwd_tx: None,
+        ),
+        None,
+        None,
+        None,
+    ));
+    Arc::new(EngineShared {
+        pool,
+        http_dl: Arc::new(limiter::Limiter::new(None)),
+        host_limits: Arc::new(hosts::HostLimits::default()),
+        bt,
         dht: None,
         lsd: None,
     })
@@ -1072,27 +1016,12 @@ mod main_loop_tests {
 
     fn shared_free() -> EngineShared {
         EngineShared {
-            client: reqwest::Client::builder().no_proxy().build().unwrap(),
-            clients: std::sync::Mutex::new(HashMap::new()),
-            throttle_dl: Arc::new(throttle::Throttle::new(0)),
-            throttle_ul: Arc::new(throttle::Throttle::new(0)),
+            pool: Arc::new(libtorrent::proxy::ClientPool::new(|| {
+                reqwest::Client::builder().no_proxy()
+            })),
             http_dl: Arc::new(limiter::Limiter::new(None)),
             host_limits: Arc::new(hosts::HostLimits::default()),
-            blacklist: std::sync::Mutex::new(HashSet::new()),
-            blacklist_file: None,
-            v2_peers: std::sync::Mutex::new(std::collections::HashSet::new()),
-            upload_read_permits: Arc::new(tokio::sync::Semaphore::new(
-                crate::model::config::DEFAULT_UPLOAD_READ_CONCURRENCY,
-            )),
-            bt_listener_std: test_listener(),
-            bt_listener6_std: None,
-            bt_listener: std::sync::OnceLock::new(),
-            bt_listener6: std::sync::OnceLock::new(),
-            udp_gate: std::sync::Mutex::new(libtorrent::utp_hub::UtpGate::from_std(
-                std::net::UdpSocket::bind("127.0.0.1:0").expect("测试 UDP 绑定失败"),
-            )),
-            bt_hub: std::sync::OnceLock::new(),
-            dht_fwd_tx: None,
+            bt: bt_shared_for_tests(),
             dht: None,
             lsd: None,
         }
@@ -1320,142 +1249,6 @@ mod main_loop_tests {
 }
 
 #[cfg(test)]
-mod proxy_auth_tests {
-    use super::*;
-    use crate::model::config::ProxyKind;
-
-    fn pct_decode(s: &str) -> String {
-        let b = s.as_bytes();
-        let mut out: Vec<u8> = Vec::with_capacity(b.len());
-        let mut i = 0;
-        while i < b.len() {
-            if b[i] == b'%'
-                && i + 2 < b.len()
-                && b[i + 1].is_ascii_hexdigit()
-                && b[i + 2].is_ascii_hexdigit()
-            {
-                out.push(u8::from_str_radix(&s[i + 1..i + 3], 16).unwrap());
-                i += 3;
-            } else {
-                out.push(b[i]);
-                i += 1;
-            }
-        }
-        String::from_utf8(out).expect("userinfo 解码应为 UTF-8")
-    }
-
-    fn ep(
-        kind: ProxyKind,
-        url: &str,
-        user: Option<&str>,
-        pass: Option<&str>,
-    ) -> crate::model::ProxyEndpoint {
-        crate::model::ProxyEndpoint {
-            url: url.to_string(),
-            kind,
-            username: user.map(str::to_string),
-            password: pass.map(str::to_string),
-        }
-    }
-
-    #[test]
-    fn socks5_auth_url_basic() {
-        let out =
-            socks5_auth_url("socks5://127.0.0.1:1080", "u", "p").expect("socks5 应构造认证 url");
-        let u = url::Url::parse(&out).expect("认证 url 应可解析");
-        assert_eq!(u.scheme(), "socks5");
-        assert_eq!(u.host_str(), Some("127.0.0.1"));
-        assert_eq!(u.port(), Some(1080));
-        assert_eq!(pct_decode(u.username()), "u");
-        assert_eq!(pct_decode(u.password().unwrap_or_default()), "p");
-    }
-
-    #[test]
-    fn socks5_auth_url_special_chars_roundtrip() {
-        let out =
-            socks5_auth_url("socks5://h:1", "p@ss:wo/rd", "100%").expect("特殊字符凭证应构造成功");
-        let u = url::Url::parse(&out).expect("认证 url 应可解析");
-        assert_eq!(u.host_str(), Some("h"), "凭证中的 @ 不破坏 authority");
-        assert_eq!(u.port(), Some(1), "凭证中的 : 不破坏端口解析");
-        assert_eq!(pct_decode(u.username()), "p@ss:wo/rd");
-        assert_eq!(pct_decode(u.password().unwrap_or_default()), "100%");
-    }
-
-    #[test]
-    fn socks5_auth_url_unicode_and_space_roundtrip() {
-        let out =
-            socks5_auth_url("socks5://h:1", "用 户", "密 码").expect("非 ASCII 凭证应构造成功");
-        let u = url::Url::parse(&out).expect("认证 url 应可解析");
-        assert_eq!(u.host_str(), Some("h"));
-        assert_eq!(pct_decode(u.username()), "用 户");
-        assert_eq!(pct_decode(u.password().unwrap_or_default()), "密 码");
-    }
-
-    #[test]
-    fn socks5_auth_url_rejects_non_socks5() {
-        assert_eq!(socks5_auth_url("http://127.0.0.1:8080", "u", "p"), None);
-        assert_eq!(socks5_auth_url("https://127.0.0.1:8443", "u", "p"), None);
-        assert_eq!(
-            socks5_auth_url(":://bad", "u", "p"),
-            None,
-            "解析失败 → None"
-        );
-    }
-
-    #[test]
-    fn build_client_socks5_with_credentials() {
-        let e = ep(
-            ProxyKind::Socks5,
-            "socks5://127.0.0.1:1080",
-            Some("u"),
-            Some("p"),
-        );
-        assert!(build_endpoint_client(&e).is_some(), "socks5 带凭证 → Some");
-    }
-
-    #[test]
-    fn build_client_socks5_without_credentials_defensive() {
-        let e = ep(ProxyKind::Socks5, "socks5://127.0.0.1:1080", None, None);
-        assert!(
-            build_endpoint_client(&e).is_some(),
-            "socks5 无凭证防御 → Some"
-        );
-    }
-
-    #[test]
-    fn build_client_http_regression() {
-        let anon = ep(ProxyKind::Http, "http://127.0.0.1:8080", None, None);
-        assert!(build_endpoint_client(&anon).is_some(), "http 匿名 → Some");
-        let auth = ep(
-            ProxyKind::Http,
-            "http://127.0.0.1:8080",
-            Some("u"),
-            Some("p"),
-        );
-        assert!(
-            build_endpoint_client(&auth).is_some(),
-            "http 成对凭证 → Some"
-        );
-    }
-
-    #[test]
-    fn build_client_https_with_credentials() {
-        let auth = ep(
-            ProxyKind::Https,
-            "https://127.0.0.1:8443",
-            Some("u"),
-            Some("p"),
-        );
-        assert!(
-            build_endpoint_client(&auth).is_some(),
-            "https 成对凭证 → Some"
-        );
-        let anon = ep(ProxyKind::Https, "https://127.0.0.1:8443", None, None);
-        assert!(build_endpoint_client(&anon).is_some(), "https 匿名 → Some");
-    }
-}
-
-#[cfg(test)]
 mod supervisor_tests {
     use super::*;
 
@@ -1548,141 +1341,16 @@ mod apply_globals_tests {
         assert!(!again, "ApplyGlobals 不退出主循环");
         tokio::time::timeout(
             std::time::Duration::from_millis(150),
-            shared.dl_throttle().acquire(10_000_000),
+            shared.bt.dl_throttle().acquire(10_000_000),
         )
         .await
         .expect_err("限速 1024 B/s 生效（10MB 不应在 150ms 内取完）");
-        shared.dl_throttle().set_rate(0);
+        shared.bt.dl_throttle().set_rate(0);
         let start = std::time::Instant::now();
-        shared.dl_throttle().acquire(10_000_000).await;
+        shared.bt.dl_throttle().acquire(10_000_000).await;
         assert!(
             start.elapsed().as_millis() < 100,
             "set_rate(0) 即时（不限速）"
-        );
-    }
-}
-
-#[cfg(test)]
-mod bt_socks5_policy_tests {
-    use super::*;
-    use crate::model::config::{ProxyEndpoint, ProxyKind};
-
-    fn ep(kind: ProxyKind, url: &str, user: Option<&str>, pass: Option<&str>) -> ProxyEndpoint {
-        ProxyEndpoint {
-            url: url.to_string(),
-            kind,
-            username: user.map(str::to_string),
-            password: pass.map(str::to_string),
-        }
-    }
-
-    #[test]
-    fn bt_peer_and_udp_channels_only_accept_socks5_task_proxy() {
-        assert!(
-            bt_socks5_endpoint(Some(&ep(
-                ProxyKind::Socks5,
-                "socks5://10.0.0.7:1080",
-                Some("u1"),
-                Some("p1")
-            )))
-            .is_some(),
-            "socks5 任务级代理应放行 peer/udp 通道"
-        );
-        assert!(
-            bt_socks5_endpoint(Some(&ep(
-                ProxyKind::Http,
-                "http://10.0.0.7:8080",
-                None,
-                None
-            )))
-            .is_none(),
-            "http 任务级代理不得用于 peer/udp 通道（仅 socks5）"
-        );
-        assert!(
-            bt_socks5_endpoint(Some(&ep(
-                ProxyKind::Https,
-                "https://10.0.0.7:8443",
-                None,
-                None
-            )))
-            .is_none(),
-            "https 任务级代理不得用于 peer/udp 通道"
-        );
-        assert!(bt_socks5_endpoint(None).is_none(), "无代理 = 直连");
-    }
-
-    #[test]
-    fn bt_socks5_endpoint_carries_task_credentials() {
-        let got = bt_socks5_endpoint(Some(&ep(
-            ProxyKind::Socks5,
-            "socks5://10.0.0.7:1080",
-            Some("u1"),
-            Some("p1"),
-        )))
-        .unwrap();
-        assert_eq!(got.host, "10.0.0.7");
-        assert_eq!(got.port, 1080);
-        assert_eq!(got.username.as_deref(), Some("u1"));
-        assert_eq!(got.password.as_deref(), Some("p1"));
-    }
-}
-
-#[cfg(test)]
-mod client_for_tests {
-    use super::*;
-    use crate::model::config::{ProxyEndpoint, ProxyKind};
-
-    fn ep(url: &str, user: Option<&str>) -> ProxyEndpoint {
-        ProxyEndpoint {
-            url: url.to_string(),
-            kind: ProxyKind::Socks5,
-            username: user.map(String::from),
-            password: user.map(|_| "pw".to_string()),
-        }
-    }
-
-    #[tokio::test]
-    async fn client_for_caches_by_fingerprint_and_falls_back_to_direct() {
-        let shared = EngineShared::for_test();
-        let a = ep("socks5://127.0.0.1:1080", None);
-        assert_eq!(shared.clients.lock().unwrap().len(), 0, "前置：池为空");
-
-        let _first = shared.client_for(Some(&a));
-        assert_eq!(shared.clients.lock().unwrap().len(), 1, "首次构建入池");
-
-        let _hit = shared.client_for(Some(&a));
-        assert_eq!(
-            shared.clients.lock().unwrap().len(),
-            1,
-            "同指纹（url+user+pass 四元组）命中缓存不重建"
-        );
-
-        let b = ep("socks5://127.0.0.1:1081", None);
-        let _other = shared.client_for(Some(&b));
-        assert_eq!(shared.clients.lock().unwrap().len(), 2, "不同指纹独立入池");
-
-        let _direct = shared.client_for(None);
-        assert_eq!(
-            shared.clients.lock().unwrap().len(),
-            2,
-            "直连臂不经过代理池"
-        );
-    }
-
-    #[test]
-    fn proxy_fingerprint_distinguishes_url_user_and_password() {
-        let base = ep("socks5://127.0.0.1:1080", None);
-        let with_user = ep("socks5://127.0.0.1:1080", Some("u1"));
-        let other_user = ep("socks5://127.0.0.1:1080", Some("u2"));
-        let other_url = ep("socks5://127.0.0.1:1082", None);
-        let f = |e: &ProxyEndpoint| proxy_fingerprint(e);
-        assert_ne!(f(&base), f(&with_user), "无凭据与有凭据指纹不同");
-        assert_ne!(f(&with_user), f(&other_user), "不同用户指纹不同");
-        assert_ne!(f(&base), f(&other_url), "不同地址指纹不同");
-        assert_eq!(
-            f(&base),
-            f(&ep("socks5://127.0.0.1:1080", None)),
-            "同构指纹稳定"
         );
     }
 }

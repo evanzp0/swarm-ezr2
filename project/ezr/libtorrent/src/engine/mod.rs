@@ -3,24 +3,32 @@ use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sha1::{Digest as _, Sha1};
 use tokio::sync::mpsc;
 
 use super::pieces::PieceMap;
 use super::webrtc::{RtcReady, SignalState};
-use super::{peer, BtError, BtTaskCmd};
-use crate::bt::holepunch::HolepunchError;
-use crate::bt::tracker::PeerAddr;
-use crate::engine::{BtTunables, EngineShared, Evt, Throttle};
-use crate::model::bt::{PeerTransport, TrackerUrl};
+use super::{peer, BtError};
+use crate::bencode::{encode, BValue};
+use crate::holepunch::HolepunchError;
+use crate::metainfo::TorrentMeta;
+use crate::model::{PeerTransport, TrackerUrl};
+use crate::throttle::Throttle;
+use crate::tracker::PeerAddr;
+use crate::tunables::BtTunables;
 
 mod conn;
 mod peerwire;
 mod pieceio;
+mod shared;
 mod trackpool;
 
 use conn::*;
 use peerwire::*;
 use pieceio::*;
+#[cfg(test)]
+pub(crate) use shared::shared_for_tests;
+pub use shared::{BanSink, BtConnView, BtEvt, BtShared, BtSpec, BtTaskCmd};
 use trackpool::*;
 
 const PEER_SWEEP_SECS: u64 = 2;
@@ -38,7 +46,7 @@ const HASH_REQ_TIMEOUT_SECS: u64 = 10;
 struct HashFetch {
     roots: Vec<[u8; 32]>,
     specs: BTreeMap<[u8; 32], (u64, u32)>,
-    sinks: BTreeMap<[u8; 32], libtorrent::hashfetch::LayerSink>,
+    sinks: BTreeMap<[u8; 32], crate::hashfetch::LayerSink>,
     asked: BTreeMap<[u8; 32], (usize, std::time::Instant)>,
     refused: BTreeMap<[u8; 32], HashSet<usize>>,
 }
@@ -52,8 +60,8 @@ enum FeedOutcome {
 }
 
 impl HashFetch {
-    fn init(meta: &crate::bt::metainfo::TorrentMeta) -> Option<HashFetch> {
-        use crate::bt::metainfo::MetaVersion;
+    fn init(meta: &crate::metainfo::TorrentMeta) -> Option<HashFetch> {
+        use crate::metainfo::MetaVersion;
         if meta.meta_version == MetaVersion::V1 || meta.v2_verify.is_some() {
             return None;
         }
@@ -72,9 +80,7 @@ impl HashFetch {
                 layers.insert(root, root.to_vec());
                 continue;
             }
-            if let Ok(sink) =
-                libtorrent::hashfetch::LayerSink::new(root, tf.length, meta.piece_length)
-            {
+            if let Ok(sink) = crate::hashfetch::LayerSink::new(root, tf.length, meta.piece_length) {
                 sinks.insert(root, sink);
                 specs.insert(root, (tf.length, meta.piece_length));
                 roots.push(root);
@@ -139,7 +145,7 @@ impl HashFetch {
         let Some(&(file_len, piece_len)) = self.specs.get(&root) else {
             return;
         };
-        if let Ok(sink) = libtorrent::hashfetch::LayerSink::new(root, file_len, piece_len) {
+        if let Ok(sink) = crate::hashfetch::LayerSink::new(root, file_len, piece_len) {
             self.sinks.insert(root, sink);
             if !self.roots.contains(&root) {
                 self.roots.push(root);
@@ -226,20 +232,20 @@ async fn accept_either(
     }
 }
 
-pub(crate) async fn run(
+pub async fn run(
     mut spec: crate::engine::BtSpec,
-    shared: Arc<EngineShared>,
+    shared: Arc<BtShared>,
     mut cmd_rx: mpsc::Receiver<BtTaskCmd>,
-    evt_tx: mpsc::Sender<Evt>,
+    evt_tx: mpsc::Sender<BtEvt>,
 ) {
     let id = spec.id;
     let tun: BtTunables = spec.tunables.clone();
     let peer_id = super::peer_id::session_peer_id();
     let mut pmap = Arc::new(PieceMap::for_meta(&spec.files, &spec.meta));
     let mut hash_fetch: Option<HashFetch> = HashFetch::init(&spec.meta);
-    if hash_fetch.is_some() && spec.meta.meta_version == crate::bt::metainfo::MetaVersion::V2 {
+    if hash_fetch.is_some() && spec.meta.meta_version == crate::metainfo::MetaVersion::V2 {
         let _ = evt_tx
-            .send(Evt::Toast(format!(
+            .send(BtEvt::Toast(format!(
                 "🔑 任务 {id}：v2 哈希层缺失，正在从对端获取 piece 哈希（下载将待哈希就绪后开始）"
             )))
             .await;
@@ -272,7 +278,7 @@ pub(crate) async fn run(
             done.insert(p);
         }
     }
-    let sidecar_path = crate::model::namegen::sidecar_path_of(&spec.save_dir, &spec.name);
+    let sidecar_path = crate::model::sidecar_path_of(&spec.save_dir, &spec.name);
     // 预填集合（十轮 BugD）：① 声明做种 → 全部 covered piece（重启重校验）；
     // ② 下载态但有 sidecar → sidecar 已验集；③ 下载态无 sidecar 但任务声称
     // 有进度（recheck_all）→ 全部 covered piece 逐块重校验 + 重建 sidecar，
@@ -394,7 +400,7 @@ pub(crate) async fn run(
         save_bt_sidecar_full(&sidecar_path, &done, &partial, &spec.meta.piece_layers);
     }
     let _ = evt_tx
-        .send(Evt::BtVerified {
+        .send(BtEvt::BtVerified {
             id,
             ok: done.len(),
             total: pmap.covered_pieces().len(),
@@ -466,7 +472,7 @@ pub(crate) async fn run(
         &signals,
         &rtc_tx,
         &reannounce_notify,
-        crate::engine::bt_socks5_endpoint(spec.proxy_endpoint.as_ref()),
+        crate::proxy::bt_socks5_endpoint(spec.proxy_endpoint.as_ref()),
     );
 
     let (peer_tx, mut peer_rx) = mpsc::channel::<(usize, PeerIn)>(256);
@@ -474,7 +480,7 @@ pub(crate) async fn run(
     let mut conns: HashMap<usize, ConnStat> = HashMap::new();
     let mut candidates: HashMap<(IpAddr, u16), PeerCandidate> = HashMap::new();
     let mut upload_paused = spec.upload_paused;
-    let mut superseed: Option<libtorrent::superseed::SuperSeedState> = None;
+    let mut superseed: Option<crate::superseed::SuperSeedState> = None;
 
     let mut tick = tokio::time::interval(Duration::from_secs(1));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -485,7 +491,7 @@ pub(crate) async fn run(
     let (mut lsd_rx, lsd_active) = subscribe_discovery_lsd(&shared, &spec, &tun);
     let _ = (dht_active, lsd_active);
     let mut utp_rx = shared
-        .utp_hub(crate::engine::bt_socks5_endpoint(
+        .utp_hub(crate::proxy::bt_socks5_endpoint(
             spec.proxy_endpoint.as_ref(),
         ))
         .map(|h| h.subscribe());
@@ -503,7 +509,7 @@ pub(crate) async fn run(
     let mut order_cache = PieceOrderCache::new();
     order_cache.sequential = spec.sequential;
     order_cache.suspended =
-        hash_fetch.is_some() && spec.meta.meta_version == crate::bt::metainfo::MetaVersion::V2;
+        hash_fetch.is_some() && spec.meta.meta_version == crate::metainfo::MetaVersion::V2;
     let mut last_emit = std::time::Instant::now();
 
     loop {
@@ -585,7 +591,7 @@ pub(crate) async fn run(
                             &signals,
                             &rtc_tx,
                             &reannounce_notify,
-                            crate::engine::bt_socks5_endpoint(spec.proxy_endpoint.as_ref()),
+                            crate::proxy::bt_socks5_endpoint(spec.proxy_endpoint.as_ref()),
                         );
                         completed_notifies = notifies;
                         tr_handles = handles;
@@ -639,7 +645,7 @@ pub(crate) async fn run(
                                     files_handles.remove(&i);
                                 }
                             }
-                            crate::model::bt::delete_deselected_files(
+                            crate::model::delete_deselected_files(
                                 &spec.save_dir,
                                 &old_files,
                                 &files,
@@ -761,7 +767,7 @@ pub(crate) async fn run(
                                 &signals,
                                 &rtc_tx,
                                 &reannounce_notify,
-                                crate::engine::bt_socks5_endpoint(spec.proxy_endpoint.as_ref()),
+                                crate::proxy::bt_socks5_endpoint(spec.proxy_endpoint.as_ref()),
                             );
                             completed_notifies = notifies;
                             tr_handles = handles;
@@ -776,7 +782,7 @@ pub(crate) async fn run(
                             }
                         }
                         let _ = evt_tx
-                            .send(Evt::BtConns { id, conns: views, availability })
+                            .send(BtEvt::BtConns { id, conns: views, availability })
                             .await;
                     }
                 }
@@ -787,10 +793,10 @@ pub(crate) async fn run(
                         tracker_fail_count = 0;
                         got_peers = true;
                         let _ = evt_tx
-                            .send(Evt::BtPeers { id, complete, incomplete })
+                            .send(BtEvt::BtPeers { id, complete, incomplete })
                             .await;
                         let _ = evt_tx
-                            .send(Evt::BtTrackers {
+                            .send(BtEvt::BtTrackers {
                                 id,
                                 url,
                                 working: true,
@@ -821,7 +827,7 @@ pub(crate) async fn run(
                     }
                     TrackerReport::Failed { url, retry_secs } => {
                         let _ = evt_tx
-                            .send(Evt::BtTrackers {
+                            .send(BtEvt::BtTrackers {
                                 id,
                                 url,
                                 working: false,
@@ -1023,7 +1029,7 @@ pub(crate) async fn run(
                                     .all(|p| done.contains(p));
                             if all_have && tun.super_seeding {
                                 let ss = superseed.get_or_insert_with(|| {
-                                    libtorrent::superseed::SuperSeedState::new(num_pieces)
+                                    crate::superseed::SuperSeedState::new(num_pieces)
                                 });
                                 if let Some(piece) = ss.assign(
                                     u64::try_from(conn_id).unwrap_or(0),
@@ -1081,7 +1087,7 @@ pub(crate) async fn run(
                                 }
                                 em.insert(
                                     "ut_holepunch",
-                                    crate::bt::holepunch::LOCAL_UT_HOLEPUNCH_ID,
+                                    crate::holepunch::LOCAL_UT_HOLEPUNCH_ID,
                                 );
                                 let metadata_size = if spec.meta.info_bytes.is_empty() {
                                     None
@@ -1107,7 +1113,7 @@ pub(crate) async fn run(
                         let (views, availability) =
                             conn_views(&mut conns, pmap.covered_pieces(), &done, optimistic_slot);
                         let _ = evt_tx
-                            .send(Evt::BtConns { id, conns: views, availability })
+                            .send(BtEvt::BtConns { id, conns: views, availability })
                             .await;
                         if let Some(hf) = hash_fetch.as_mut() {
                             hash_drive(hf, &mut conns).await;
@@ -1172,7 +1178,7 @@ pub(crate) async fn run(
                         let (views, availability) =
                             conn_views(&mut conns, pmap.covered_pieces(), &done, optimistic_slot);
                         let _ = evt_tx
-                            .send(Evt::BtConns { id, conns: views, availability })
+                            .send(BtEvt::BtConns { id, conns: views, availability })
                             .await;
                     }
                     PeerIn::Msg(msg) => {
@@ -1229,7 +1235,7 @@ pub(crate) async fn run(
                                     .as_ref()
                                     .is_some_and(|hf| hf.all_done());
                                 if all_done {
-                                    match crate::bt::metainfo::V2Verify::new(
+                                    match crate::metainfo::V2Verify::new(
                                         &spec.meta.v2_tree_files,
                                         &spec.meta.piece_layers,
                                         spec.meta.piece_length,
@@ -1239,7 +1245,7 @@ pub(crate) async fn run(
                                             hash_fetch = None;
                                             order_cache.suspended = false;
                                             let _ = evt_tx
-                                                .send(Evt::Toast(format!(
+                                                .send(BtEvt::Toast(format!(
                                                     "✅ 任务 {id}：v2 哈希层就绪，piece 校验启用"
                                                 )))
                                                 .await;
@@ -1254,7 +1260,7 @@ pub(crate) async fn run(
                                 hash_fetch = None;
                                 order_cache.suspended = false;
                                 let _ = evt_tx
-                                    .send(Evt::Toast(format!(
+                                    .send(BtEvt::Toast(format!(
                                         "⚠ 任务 {id}：v2 哈希层组装失败，校验停用"
                                     )))
                                     .await;
@@ -1432,7 +1438,7 @@ pub(crate) async fn run(
                                 let sender_local = conns
                                     .get(&conn_id)
                                     .and_then(|st| addr_sock(&st.addr))
-                                    .map(|(ip, _)| crate::bt::holepunch::is_local(ip))
+                                    .map(|(ip, _)| crate::holepunch::is_local(ip))
                                     .unwrap_or(false);
                                 for p in ps
                                     .added_peers()
@@ -1442,7 +1448,7 @@ pub(crate) async fn run(
                                     if shared.is_blacklisted(p.ip) {
                                         continue;
                                     }
-                                    if crate::bt::holepunch::is_local(p.ip) && !sender_local {
+                                    if crate::holepunch::is_local(p.ip) && !sender_local {
                                         continue;
                                     }
                                     let key = (p.ip, p.port);
@@ -1520,7 +1526,7 @@ pub(crate) async fn run(
                             let (views, availability) =
                             conn_views(&mut conns, pmap.covered_pieces(), &done, optimistic_slot);
                             let _ = evt_tx
-                            .send(Evt::BtConns { id, conns: views, availability })
+                            .send(BtEvt::BtConns { id, conns: views, availability })
                             .await;
                         }
                         if downloaded != prev_downloaded {
@@ -1544,7 +1550,7 @@ pub(crate) async fn run(
                                         let _ = std::io::Write::write_all(&mut lf, format!("emit-progress conns n={} [{}]\n", _n, _protos.join(", ")).as_bytes());
                                     }
                                 }
-                                let _ = evt_tx.send(Evt::BtProgress {
+                                let _ = evt_tx.send(BtEvt::BtProgress {
                                     id,
                                     downloaded: report_downloaded(downloaded, &pmap, &partial),
                                     done_blocks: done.iter().copied().collect::<Vec<_>>(),
@@ -1554,7 +1560,7 @@ pub(crate) async fn run(
                                     file_bytes: per_file_selected_bytes(&pmap, &done, &partial),
                                 }).await;
                                 let _ = evt_tx
-                            .send(Evt::BtConns { id, conns: views, availability })
+                            .send(BtEvt::BtConns { id, conns: views, availability })
                             .await;
                             }
                         }
@@ -1572,7 +1578,7 @@ pub(crate) async fn run(
                                 &mut optimistic_cursor,
                             )
                             .await;
-                            let _ = evt_tx.send(Evt::BtDone { id, total: pmap.selected_total() }).await;
+                            let _ = evt_tx.send(BtEvt::BtDone { id, total: pmap.selected_total() }).await;
                         }
                     }
                 }
@@ -1694,7 +1700,7 @@ pub(crate) async fn run(
                         &mut optimistic_cursor,
                     )
                     .await;
-                    let _ = evt_tx.send(Evt::BtDone { id, total: pmap.selected_total() }).await;
+                    let _ = evt_tx.send(BtEvt::BtDone { id, total: pmap.selected_total() }).await;
                 }
                 if pex_active && last_pex_out.elapsed() >= Duration::from_secs(60) {
                     last_pex_out = std::time::Instant::now();
@@ -1763,7 +1769,7 @@ pub(crate) async fn run(
                 last_emit = now;
                 let (views, availability) =
                             conn_views(&mut conns, pmap.covered_pieces(), &done, optimistic_slot);
-                let _ = evt_tx.send(Evt::BtProgress {
+                let _ = evt_tx.send(BtEvt::BtProgress {
                     id,
                     downloaded: report_downloaded(downloaded, &pmap, &partial),
                     done_blocks: done.iter().copied().collect::<Vec<_>>(),
@@ -1773,7 +1779,7 @@ pub(crate) async fn run(
                     file_bytes: per_file_selected_bytes(&pmap, &done, &partial),
                 }).await;
                 let _ = evt_tx
-                            .send(Evt::BtConns { id, conns: views, availability })
+                            .send(BtEvt::BtConns { id, conns: views, availability })
                             .await;
             }
             _ = sweep.tick() => {
@@ -1855,7 +1861,7 @@ fn spawn_hint_relay<T: Send + 'static>(
 }
 
 fn subscribe_discovery_dht(
-    shared: &Arc<EngineShared>,
+    shared: &Arc<BtShared>,
     spec: &crate::engine::BtSpec,
     tun: &BtTunables,
 ) -> (mpsc::Receiver<Vec<PeerAddr>>, bool) {
@@ -1864,7 +1870,7 @@ fn subscribe_discovery_dht(
         drop(fallback_tx);
         return (fallback_rx, false);
     }
-    let Some(dht) = shared.dht.as_ref() else {
+    let Some(dht) = shared.dht() else {
         drop(fallback_tx);
         return (fallback_rx, false);
     };
@@ -1875,40 +1881,40 @@ fn subscribe_discovery_dht(
 }
 
 fn subscribe_discovery_lsd(
-    shared: &Arc<EngineShared>,
+    shared: &Arc<BtShared>,
     spec: &crate::engine::BtSpec,
     tun: &BtTunables,
-) -> (mpsc::Receiver<crate::bt::lsd::LsdHint>, bool) {
-    let (fallback_tx, fallback_rx) = mpsc::channel::<crate::bt::lsd::LsdHint>(1);
+) -> (mpsc::Receiver<crate::lsd::LsdHint>, bool) {
+    let (fallback_tx, fallback_rx) = mpsc::channel::<crate::lsd::LsdHint>(1);
     if !tun.use_lsd || spec.meta.private {
         drop(fallback_tx);
         return (fallback_rx, false);
     }
-    let Some(lsd) = shared.lsd.as_ref() else {
+    let Some(lsd) = shared.lsd() else {
         drop(fallback_tx);
         return (fallback_rx, false);
     };
     lsd.register(spec.meta.infohash);
     let raw = lsd.subscribe(spec.meta.infohash);
-    let (tx, rx) = mpsc::channel::<crate::bt::lsd::LsdHint>(256);
+    let (tx, rx) = mpsc::channel::<crate::lsd::LsdHint>(256);
     spawn_hint_relay(raw, tx);
     (rx, true)
 }
 
 #[allow(clippy::too_many_arguments)]
 async fn holepunch_relay(
-    hp: crate::bt::holepunch::HolepunchMsg,
+    hp: crate::holepunch::HolepunchMsg,
     conn_id: usize,
     conns: &mut HashMap<usize, ConnStat>,
     candidates: &mut HashMap<(IpAddr, u16), PeerCandidate>,
     next_conn: &mut usize,
     spec: &crate::engine::BtSpec,
     peer_tx: &mpsc::Sender<(usize, PeerIn)>,
-    shared: &EngineShared,
+    shared: &BtShared,
     dl_flow: &Arc<DlFlow>,
 ) {
     match hp {
-        crate::bt::holepunch::HolepunchMsg::Rendezvous(target) => {
+        crate::holepunch::HolepunchMsg::Rendezvous(target) => {
             let initiator_addr = conns.get(&conn_id).and_then(|st| addr_sock(&st.addr));
             let Some(initiator) = initiator_addr else {
                 return;
@@ -1948,15 +1954,13 @@ async fn holepunch_relay(
                     .await;
                 return;
             };
-            if crate::bt::holepunch::is_local(target.ip())
-                != crate::bt::holepunch::is_local(initiator.0)
-            {
+            if crate::holepunch::is_local(target.ip()) != crate::holepunch::is_local(initiator.0) {
                 return;
             }
             {
                 {
-                    let to_relay = crate::bt::holepunch::encode_holepunch(
-                        &crate::bt::holepunch::HolepunchMsg::Connect(std::net::SocketAddr::new(
+                    let to_relay = crate::holepunch::encode_holepunch(
+                        &crate::holepunch::HolepunchMsg::Connect(std::net::SocketAddr::new(
                             initiator.0,
                             initiator.1,
                         )),
@@ -1970,8 +1974,8 @@ async fn holepunch_relay(
                             }))
                             .ok();
                     }
-                    let to_initiator = crate::bt::holepunch::encode_holepunch(
-                        &crate::bt::holepunch::HolepunchMsg::Connect(target),
+                    let to_initiator = crate::holepunch::encode_holepunch(
+                        &crate::holepunch::HolepunchMsg::Connect(target),
                     );
                     if let Some(st) = conns.get_mut(&conn_id) {
                         let _ = st
@@ -1985,7 +1989,7 @@ async fn holepunch_relay(
                 }
             }
         }
-        crate::bt::holepunch::HolepunchMsg::Connect(addr) => {
+        crate::holepunch::HolepunchMsg::Connect(addr) => {
             let key = (addr.ip(), addr.port());
             if !conns.values().any(|st| addr_sock(&st.addr) == Some(key)) {
                 candidates
@@ -2001,7 +2005,7 @@ async fn holepunch_relay(
                     .merge(PeerSources::PEX);
                 fill_peer_slots(
                     spec,
-                    &crate::bt::peer_id::session_peer_id(),
+                    &crate::peer_id::session_peer_id(),
                     peer_tx,
                     shared,
                     conns,
@@ -2011,7 +2015,7 @@ async fn holepunch_relay(
                 );
             }
         }
-        crate::bt::holepunch::HolepunchMsg::Error(..) => {}
+        crate::holepunch::HolepunchMsg::Error(..) => {}
     }
 }
 
@@ -2028,9 +2032,8 @@ async fn send_holepunch_error(
     err: HolepunchError,
 ) {
     if let Some(st) = conns.get_mut(&conn_id) {
-        let payload = crate::bt::holepunch::encode_holepunch(
-            &crate::bt::holepunch::HolepunchMsg::Error(target, err),
-        );
+        let payload =
+            crate::holepunch::encode_holepunch(&crate::holepunch::HolepunchMsg::Error(target, err));
         let _ = st
             .peer_out
             .try_send(PeerOut::Send(peer::PeerMsg::Extended {
@@ -2071,10 +2074,9 @@ async fn holepunch_initiate(
     }) else {
         return false;
     };
-    let payload =
-        crate::bt::holepunch::encode_holepunch(&crate::bt::holepunch::HolepunchMsg::Rendezvous(
-            std::net::SocketAddr::new(target.0, target.1),
-        ));
+    let payload = crate::holepunch::encode_holepunch(&crate::holepunch::HolepunchMsg::Rendezvous(
+        std::net::SocketAddr::new(target.0, target.1),
+    ));
     match conns.get_mut(&cid) {
         Some(st) => st
             .peer_out
@@ -2087,11 +2089,11 @@ async fn holepunch_initiate(
     }
 }
 
-async fn leave_discovery(shared: &Arc<EngineShared>, ih: &[u8; 20]) {
-    if let Some(dht) = shared.dht.as_ref() {
+async fn leave_discovery(shared: &Arc<BtShared>, ih: &[u8; 20]) {
+    if let Some(dht) = shared.dht().as_ref() {
         dht.unsubscribe(ih);
     }
-    if let Some(lsd) = shared.lsd.as_ref() {
+    if let Some(lsd) = shared.lsd().as_ref() {
         lsd.unregister(ih);
     }
 }
@@ -2124,7 +2126,7 @@ fn pex_eligible_port(o: &ConnStat) -> Option<u16> {
 /// PEX added.f 旗标（libtorrent ut_pex.cpp tick 构建时计算同源）：
 /// 0x02 seed | 0x04 uTP | 0x08 holepunch；0x01 encryption（无加密面）与
 /// 0x10/0x80（非 lt 线上语义）不再置位——0x80 为 lt 内部旗标，接收端强制屏蔽。
-fn pex_flags_of(o: &ConnStat, pmap: &crate::bt::pieces::PieceMap) -> u8 {
+fn pex_flags_of(o: &ConnStat, pmap: &crate::pieces::PieceMap) -> u8 {
     let is_seed = pmap.covered_pieces().iter().all(|&p| o.has.contains(&p));
     (if is_seed { 0x02u8 } else { 0 })
         | (if o.protocol == PeerTransport::Utp {
@@ -2135,18 +2137,18 @@ fn pex_flags_of(o: &ConnStat, pmap: &crate::bt::pieces::PieceMap) -> u8 {
         | (u8::from(o.ext_map.contains_key("ut_holepunch")) * 0x08)
 }
 
-async fn report_fail(evt_tx: &mpsc::Sender<Evt>, id: u32, e: BtError) {
+async fn report_fail(evt_tx: &mpsc::Sender<BtEvt>, id: u32, e: BtError) {
     let _ = evt_tx
-        .send(Evt::BtFailed {
+        .send(BtEvt::BtFailed {
             id,
-            kind: crate::model::FailKind::Transient,
+            kind: crate::error::FailKind::Transient,
             reason: e.to_string(),
         })
         .await;
 }
 
 async fn report_stopped(
-    evt_tx: &mpsc::Sender<Evt>,
+    evt_tx: &mpsc::Sender<BtEvt>,
     id: u32,
     pmap: &PieceMap,
     done: &HashSet<u32>,
@@ -2154,7 +2156,7 @@ async fn report_stopped(
     downloaded: u64,
 ) {
     let _ = evt_tx
-        .send(Evt::BtStopped {
+        .send(BtEvt::BtStopped {
             id,
             downloaded: report_downloaded(downloaded, pmap, partial),
             done_pieces: done.iter().copied().collect::<Vec<_>>(),
@@ -2164,14 +2166,55 @@ async fn report_stopped(
         .await;
 }
 
-#[cfg(test)]
-pub(crate) use tests::{flags_case, make_meta};
+pub fn make_meta(data: &[u8], piece_len: usize, tracker: &str) -> TorrentMeta {
+    let mut pieces = Vec::new();
+    for chunk in data.chunks(piece_len) {
+        let mut h = Sha1::new();
+        h.update(chunk);
+        pieces.extend_from_slice(&h.finalize());
+    }
+    let mut info = BTreeMap::new();
+    info.insert(b"length".to_vec(), BValue::Int(data.len() as i64));
+    info.insert(b"name".to_vec(), BValue::Bytes(b"e2e.bin".to_vec()));
+    info.insert(b"piece length".to_vec(), BValue::Int(piece_len as i64));
+    info.insert(b"pieces".to_vec(), BValue::Bytes(pieces));
+    let mut root = BTreeMap::new();
+    root.insert(
+        b"announce".to_vec(),
+        BValue::Bytes(tracker.as_bytes().to_vec()),
+    );
+    root.insert(b"info".to_vec(), BValue::Dict(info));
+    TorrentMeta::parse(&encode(&BValue::Dict(root))).unwrap()
+}
+
+pub fn flags_case(
+    conn_id: usize,
+    covered: &[u32],
+    done: &HashSet<u32>,
+    peer_choking: bool,
+    am_choking: bool,
+    peer_interested: bool,
+    has: &[u32],
+    inbound: bool,
+    optimistic: Option<usize>,
+) -> String {
+    let mut st = new_conn_stat(format!("10.0.0.{conn_id}:6881"));
+    st.peer_id = Some([conn_id as u8; 20]);
+    st.peer_choking = peer_choking;
+    st.am_choking = am_choking;
+    st.peer_interested = peer_interested;
+    st.inbound = inbound;
+    for &p in has {
+        st.has.insert(p);
+    }
+    conn_flags(&st, covered, done, optimistic, conn_id)
+}
 
 #[cfg(test)]
 mod tests {
 
-    pub(crate) fn test_ul() -> std::sync::Arc<crate::engine::Throttle> {
-        std::sync::Arc::new(crate::engine::Throttle::new(0))
+    pub(crate) fn test_ul() -> std::sync::Arc<crate::throttle::Throttle> {
+        std::sync::Arc::new(crate::throttle::Throttle::new(0))
     }
 
     #[tokio::test]
@@ -2213,16 +2256,15 @@ mod tests {
     use tokio::net::TcpStream;
 
     use super::*;
-    use crate::bt::bencode::{encode, BValue};
-    use crate::bt::metainfo::TorrentMeta;
-    use crate::bt::REQUEST_BLOCK_LEN;
-    use crate::model::bt::PeerTransports;
-    use crate::model::BtFile;
+    use crate::bencode::{encode, BValue};
+    use crate::metainfo::TorrentMeta;
+    use crate::model::{BtFile, PeerTransports};
+    use crate::REQUEST_BLOCK_LEN;
 
     /// BEP-55 发起侧（引入者择优）：双闸门全过 → 引入者连接收 Rendezvous(target)。
     #[tokio::test]
     async fn holepunch_initiate_sends_rendezvous_via_introducer() {
-        use libtorrent::holepunch::{parse_holepunch, HolepunchMsg};
+        use crate::holepunch::{parse_holepunch, HolepunchMsg};
         let target: (std::net::IpAddr, u16) = ("10.9.9.9".parse().unwrap(), 6881);
         let mut conns = HashMap::new();
         let mut candidates = HashMap::new();
@@ -2339,7 +2381,7 @@ mod tests {
     /// Error(NoSupport) 回发起者；本地/非本地桥接 → 静默。
     #[tokio::test]
     async fn holepunch_relay_guards_no_support_and_local_bridge() {
-        use libtorrent::holepunch::{parse_holepunch, HolepunchMsg};
+        use crate::holepunch::{parse_holepunch, HolepunchMsg};
         let meta = gap_meta(&[0u8; 64], 64);
         let files = vec![BtFile {
             path: "gap112.bin".into(),
@@ -2366,7 +2408,7 @@ mod tests {
         conns.insert(12, plain_target);
 
         holepunch_relay(
-            crate::bt::holepunch::HolepunchMsg::Rendezvous(std::net::SocketAddr::from(target_key)),
+            crate::holepunch::HolepunchMsg::Rendezvous(std::net::SocketAddr::from(target_key)),
             11,
             &mut conns,
             &mut candidates,
@@ -2387,7 +2429,7 @@ mod tests {
                 match parse_holepunch(&payload).expect("载荷可解析") {
                     HolepunchMsg::Error(addr, e) => {
                         assert_eq!(addr, std::net::SocketAddr::from(target_key));
-                        assert_eq!(e, libtorrent::holepunch::HolepunchError::NoSupport);
+                        assert_eq!(e, crate::holepunch::HolepunchError::NoSupport);
                     }
                     other => panic!("期望 Error，实际 {other:?}"),
                 }
@@ -2404,7 +2446,7 @@ mod tests {
         nonlocal_target.ext_map.insert("ut_holepunch".into(), 7u8);
         conns.insert(13, nonlocal_target);
         holepunch_relay(
-            crate::bt::holepunch::HolepunchMsg::Rendezvous(std::net::SocketAddr::from((
+            crate::holepunch::HolepunchMsg::Rendezvous(std::net::SocketAddr::from((
                 std::net::IpAddr::from([8, 8, 8, 8]),
                 6881u16,
             ))),
@@ -2429,7 +2471,7 @@ mod tests {
 
     #[tokio::test]
     async fn holepunch_relay_double_send_connect_on_capable_target() {
-        use libtorrent::holepunch::HolepunchMsg;
+        use crate::holepunch::HolepunchMsg;
         let meta = gap_meta(&[0u8; 64], 64);
         let files = vec![BtFile {
             path: "gap112.bin".into(),
@@ -2481,7 +2523,7 @@ mod tests {
         match to_initiator {
             PeerOut::Send(peer::PeerMsg::Extended { ext_id, payload }) => {
                 assert_eq!(ext_id, 4u8);
-                match libtorrent::holepunch::parse_holepunch(&payload).unwrap() {
+                match crate::holepunch::parse_holepunch(&payload).unwrap() {
                     HolepunchMsg::Connect(addr) => {
                         assert_eq!(addr, std::net::SocketAddr::from(target_key));
                     }
@@ -2498,7 +2540,7 @@ mod tests {
     pub(crate) async fn engine_pex_introduction_rendezvous_e2e() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..64 * 1024usize).map(|i| (i % 251) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-bep55e2e");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-bep55e2e");
         let save_dir = dir.to_string_lossy().into_owned();
         let meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
         let ih = meta.infohash;
@@ -2561,10 +2603,10 @@ mod tests {
                     .expect("消息解码失败");
                 if let peer::PeerMsg::Extended { ext_id, payload } = m {
                     if ext_id == 4 {
-                        match libtorrent::holepunch::parse_holepunch(&payload)
+                        match crate::holepunch::parse_holepunch(&payload)
                             .expect("holepunch 载荷可解析")
                         {
-                            libtorrent::holepunch::HolepunchMsg::Rendezvous(addr) => {
+                            crate::holepunch::HolepunchMsg::Rendezvous(addr) => {
                                 assert_eq!(addr, target, "Rendezvous 目标 = PEX 引入端点");
                                 return;
                             }
@@ -2604,7 +2646,7 @@ mod tests {
     ) -> u16 {
         let sock = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
         let port = sock.local_addr().unwrap().port();
-        let hub = libtorrent::utp_hub::UtpHub::start(sock, None);
+        let hub = crate::utp_hub::UtpHub::start(sock, None);
         let mut acceptor = hub.subscribe();
         tokio::spawn(async move {
             let claimed = acceptor.recv().await.expect("uTP 入连");
@@ -2671,7 +2713,7 @@ mod tests {
     pub(crate) async fn engine_utp_pex_dial_download_e2e() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..64 * 1024usize).map(|i| (i % 251) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-utpe2e");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-utpe2e");
         let save_dir = dir.to_string_lossy().into_owned();
         let meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
         let ih = meta.infohash;
@@ -2761,17 +2803,17 @@ mod tests {
                 panic!("超时：done={done_seen} utp_row={utp_row}");
             };
             match evt {
-                Evt::BtDone { id, total } => {
+                BtEvt::BtDone { id, total } => {
                     assert_eq!(id, 91);
                     assert_eq!(total, data.len() as u64);
                     done_seen = true;
                 }
-                Evt::BtConns { conns, .. } => {
+                BtEvt::BtConns { conns, .. } => {
                     if conns.iter().any(|c| c.protocol == "uTP") {
                         utp_row = true;
                     }
                 }
-                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                BtEvt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
                 _ => {}
             }
             if done_seen && utp_row {
@@ -2794,7 +2836,7 @@ mod tests {
     pub(crate) async fn engine_utp_inbound_handshake_e2e() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..32 * 1024usize).map(|i| (i % 199) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-utpin");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-utpin");
         let save_dir = dir.to_string_lossy().into_owned();
         let meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
         let ih = meta.infohash;
@@ -2815,7 +2857,7 @@ mod tests {
 
         let leecher = tokio::spawn(async move {
             let sock = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
-            let hub = libtorrent::utp_hub::UtpHub::start(sock, None);
+            let hub = crate::utp_hub::UtpHub::start(sock, None);
             let dst =
                 std::net::SocketAddr::from((std::net::IpAddr::from([127, 0, 0, 1]), udp_port));
             let mut stream = hub.connect(dst).await.expect("uTP 拨入引擎");
@@ -2846,7 +2888,7 @@ mod tests {
             else {
                 panic!("超时：utp_inbound_row={utp_inbound_row}");
             };
-            if let Evt::BtConns { conns, .. } = evt {
+            if let BtEvt::BtConns { conns, .. } = evt {
                 if conns
                     .iter()
                     .any(|c| c.protocol == "uTP" && c.flags.contains('I'))
@@ -2869,7 +2911,7 @@ mod tests {
     async fn accept_either_serves_v4_and_v6_same_port() {
         let v4std = std::net::TcpListener::bind(("0.0.0.0", 0)).expect("v4 绑定");
         let port = v4std.local_addr().expect("v4 本地").port();
-        let v6std = libtorrent::listen::bind_tcp_v6_only(port).expect("同端口 v6 绑定");
+        let v6std = crate::listen::bind_tcp_v6_only(port).expect("同端口 v6 绑定");
         v4std.set_nonblocking(true).expect("v4 非阻塞");
         v6std.set_nonblocking(true).expect("v6 非阻塞");
         let v4 = tokio::net::TcpListener::from_std(v4std).expect("v4 注册");
@@ -2902,7 +2944,7 @@ mod tests {
     pub(crate) async fn engine_tcp_inbound_v6_handshake_e2e() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..32 * 1024usize).map(|i| (i % 199) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-tcpin6");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-tcpin6");
         let save_dir = dir.to_string_lossy().into_owned();
         let meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
         let ih = meta.infohash;
@@ -2952,7 +2994,7 @@ mod tests {
             else {
                 panic!("超时：tcp_inbound_row={tcp_inbound_row}");
             };
-            if let Evt::BtConns { conns, .. } = evt {
+            if let BtEvt::BtConns { conns, .. } = evt {
                 if conns.iter().any(|c| {
                     c.protocol == "TCP" && c.flags.contains('I') && c.addr.contains("[::1]")
                 }) {
@@ -2981,7 +3023,7 @@ mod tests {
     #[ignore = "live 网络互操作：需 pip libtorrent（沙箱 rasterbar 2.1.3）"]
     pub(crate) async fn engine_rasterbar_live_v2only_interop() {
         let data: Vec<u8> = (0..64 * 1024usize).map(|i| (i % 251) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-lt-live");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-lt-live");
         let save_dir = dir.to_string_lossy().into_owned();
         std::fs::write(format!("{save_dir}/probe.bin"), &data).unwrap();
         let ready_path = format!("{save_dir}/ready.json");
@@ -3076,13 +3118,13 @@ mod tests {
                 break;
             };
             match evt {
-                Evt::BtDone { id, total } => {
+                BtEvt::BtDone { id, total } => {
                     assert_eq!(id, 97);
                     assert_eq!(total, data.len() as u64);
                     done_seen = true;
                     break;
                 }
-                Evt::BtFailed { reason, .. } => panic!("live 互操作意外失败：{reason}"),
+                BtEvt::BtFailed { reason, .. } => panic!("live 互操作意外失败：{reason}"),
                 _ => {}
             }
         }
@@ -3094,28 +3136,6 @@ mod tests {
         engine_handle.abort();
         let _ = std::fs::remove_dir_all(&dir);
     }
-
-    pub(crate) fn make_meta(data: &[u8], piece_len: usize, tracker: &str) -> TorrentMeta {
-        let mut pieces = Vec::new();
-        for chunk in data.chunks(piece_len) {
-            let mut h = Sha1::new();
-            h.update(chunk);
-            pieces.extend_from_slice(&h.finalize());
-        }
-        let mut info = BTreeMap::new();
-        info.insert(b"length".to_vec(), BValue::Int(data.len() as i64));
-        info.insert(b"name".to_vec(), BValue::Bytes(b"e2e.bin".to_vec()));
-        info.insert(b"piece length".to_vec(), BValue::Int(piece_len as i64));
-        info.insert(b"pieces".to_vec(), BValue::Bytes(pieces));
-        let mut root = BTreeMap::new();
-        root.insert(
-            b"announce".to_vec(),
-            BValue::Bytes(tracker.as_bytes().to_vec()),
-        );
-        root.insert(b"info".to_vec(), BValue::Dict(info));
-        TorrentMeta::parse(&encode(&BValue::Dict(root))).unwrap()
-    }
-
     pub(crate) async fn fake_udp_tracker_serve(
         sock: tokio::net::UdpSocket,
         seeder_port: u16,
@@ -3493,7 +3513,7 @@ mod tests {
     pub(crate) async fn engine_dedups_same_peer_id_duplicate_connection() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..40_960usize).map(|i| (i % 251) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-dup");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-dup");
         let save_dir = dir.to_string_lossy().into_owned();
 
         let tmp_meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
@@ -3577,12 +3597,12 @@ mod tests {
                 break;
             };
             match evt {
-                Evt::BtConns { conns, .. } => last_conn_rows = conns.len(),
-                Evt::BtDone { .. } => {
+                BtEvt::BtConns { conns, .. } => last_conn_rows = conns.len(),
+                BtEvt::BtDone { .. } => {
                     done = true;
                     break;
                 }
-                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                BtEvt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
                 _ => {}
             }
         }
@@ -3655,7 +3675,7 @@ mod tests {
     /// seeder fixture 隔离验证：v2 握手 + HashRequest → Hashes 层切片语义。
     #[tokio::test(flavor = "multi_thread")]
     pub(crate) async fn fake_seeder_v2_serves_handshake_and_layer() {
-        use libtorrent::merkle::build_layer;
+        use crate::merkle::build_layer;
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..64 * 1024usize).map(|i| (i % 13 + 7) as u8).collect();
         let (root, layer) = build_layer(&data, piece_len as u32);
@@ -3745,12 +3765,12 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     pub(crate) async fn engine_v2_only_hash_fetch_then_download_e2e() {
-        use libtorrent::merkle::build_layer;
+        use crate::merkle::build_layer;
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..64 * 1024usize).map(|i| (i % 13 + 7) as u8).collect();
         let (root, layer) = build_layer(&data, piece_len as u32);
         let info = bencode_dict_from_test_info(&data, piece_len, &root);
-        let mut meta = crate::bt::metainfo::TorrentMeta::from_info_bytes(&info)
+        let mut meta = crate::metainfo::TorrentMeta::from_info_bytes(&info)
             .expect("v2-only 无层磁力组装形态可解析");
         assert!(
             meta.v2_verify.is_none(),
@@ -3762,7 +3782,7 @@ mod tests {
             t
         };
 
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-v2e2e");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-v2e2e");
         let save_dir = dir.to_string_lossy().into_owned();
         let seeder_port =
             fake_seeder_v2(data.clone(), piece_len, truncated_v2, root, layer.clone()).await;
@@ -3802,7 +3822,7 @@ mod tests {
                 );
             };
             match evt {
-                Evt::Toast(msg) => {
+                BtEvt::Toast(msg) => {
                     if msg.contains("v2 哈希层缺失") {
                         fetch_toast = true;
                     }
@@ -3810,12 +3830,12 @@ mod tests {
                         ready_toast = true;
                     }
                 }
-                Evt::BtDone { id, total } => {
+                BtEvt::BtDone { id, total } => {
                     assert_eq!(id, 88);
                     assert_eq!(total, data.len() as u64);
                     done_seen = true;
                 }
-                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                BtEvt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
                 _ => {}
             }
             if done_seen && ready_toast {
@@ -3833,7 +3853,7 @@ mod tests {
     pub(crate) async fn engine_hybrid_task_announces_both_infohashes() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..64 * 1024usize).map(|i| (i % 251) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-hybrid-ann");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-hybrid-ann");
         let save_dir = dir.to_string_lossy().into_owned();
 
         let meta = gap_hybrid_meta(&data, piece_len);
@@ -3878,7 +3898,7 @@ mod tests {
     pub(crate) async fn engine_tracker_pool_hot_update() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..64 * 1024usize).map(|i| (i % 251) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-hotupd");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-hotupd");
         let save_dir = dir.to_string_lossy().into_owned();
         let meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
         let seeder_port = fake_seeder(data.clone(), piece_len, meta.infohash).await;
@@ -3978,7 +3998,7 @@ mod tests {
     pub(crate) async fn engine_downloads_via_udp_tracker_and_seeder() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..8 * 1024 * 1024usize).map(|i| (i % 251) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-e2e");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-e2e");
         let save_dir = dir.to_string_lossy().into_owned();
 
         let mut hasher = Sha1::new();
@@ -4041,22 +4061,22 @@ mod tests {
                 panic!("超时未完成：saw_progress={saw_progress} saw_conns={saw_conns}");
             };
             match evt {
-                Evt::BtProgress { downloaded, .. } => {
+                BtEvt::BtProgress { downloaded, .. } => {
                     if downloaded > 0 {
                         saw_progress = true;
                     }
                 }
-                Evt::BtConns { conns, .. } => {
+                BtEvt::BtConns { conns, .. } => {
                     if !conns.is_empty() {
                         saw_conns = true;
                     }
                 }
-                Evt::BtDone { id, total } => {
+                BtEvt::BtDone { id, total } => {
                     assert_eq!(id, 77);
                     assert_eq!(total, data.len() as u64);
                     done_seen = true;
                 }
-                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                BtEvt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
                 _ => {}
             }
             // 逐块事件 250ms 节流后，小负载可能在窗内完成而看不到中间
@@ -4077,7 +4097,7 @@ mod tests {
     pub(crate) async fn engine_progress_reports_partial_bytes_before_first_piece_done() {
         let piece_len = 64 * 1024;
         let data: Vec<u8> = (0..1024 * 1024usize).map(|i| (i % 251) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-pprogress");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-pprogress");
         let save_dir = dir.to_string_lossy().into_owned();
 
         let tmp_meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
@@ -4132,7 +4152,7 @@ mod tests {
                 break;
             };
             match evt {
-                Evt::BtProgress {
+                BtEvt::BtProgress {
                     downloaded,
                     partial_blocks,
                     ..
@@ -4143,11 +4163,11 @@ mod tests {
                         break;
                     }
                 }
-                Evt::BtDone { .. } => {
+                BtEvt::BtDone { .. } => {
                     saw_done = true;
                     break;
                 }
-                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                BtEvt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
                 _ => {}
             }
         }
@@ -4165,7 +4185,7 @@ mod tests {
     pub(crate) async fn engine_task_speed_limit_throttles_download() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..512 * 1024usize).map(|i| (i % 251) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-tlimit");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-tlimit");
         let save_dir = dir.to_string_lossy().into_owned();
 
         let tmp_meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
@@ -4219,12 +4239,12 @@ mod tests {
                 panic!("限速下载超时（已等 {:.1}s）", start.elapsed().as_secs_f64());
             };
             match evt {
-                Evt::BtDone { id, total } => {
+                BtEvt::BtDone { id, total } => {
                     assert_eq!(id, 79);
                     assert_eq!(total, data.len() as u64);
                     done_seen = true;
                 }
-                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                BtEvt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
                 _ => {}
             }
             if done_seen {
@@ -4246,7 +4266,7 @@ mod tests {
     pub(crate) async fn engine_downloads_multi_block_pieces() {
         let piece_len = 64 * 1024;
         let data: Vec<u8> = (0..160_000usize).map(|i| (i % 253) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-multipiece");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-multipiece");
         let save_dir = dir.to_string_lossy().into_owned();
 
         let tmp_meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
@@ -4301,12 +4321,12 @@ mod tests {
                 panic!("多块 piece 未在时限内完成下载");
             };
             match evt {
-                Evt::BtDone { id, total } => {
+                BtEvt::BtDone { id, total } => {
                     assert_eq!(id, 78);
                     assert_eq!(total, data.len() as u64);
                     break;
                 }
-                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                BtEvt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
                 _ => {}
             }
         }
@@ -4663,8 +4683,8 @@ mod tests {
         port
     }
 
-    pub(crate) fn expect_ban_toast(evt: &Evt) -> bool {
-        matches!(evt, Evt::Toast(m) if m.contains("⛔ 已封禁"))
+    pub(crate) fn expect_ban_toast(evt: &BtEvt) -> bool {
+        matches!(evt, BtEvt::Toast(m) if m.contains("⛔ 已封禁"))
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -4672,7 +4692,7 @@ mod tests {
         use std::sync::atomic::AtomicUsize;
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..16_384usize).map(|i| (i % 7) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-unkmsg");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-unkmsg");
         let save_dir = dir.to_string_lossy().into_owned();
         let counter = std::sync::Arc::new(AtomicUsize::new(0));
         let meta0 = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
@@ -4755,7 +4775,7 @@ mod tests {
         use std::sync::atomic::AtomicUsize;
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..16_384usize).map(|i| (i % 11) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-badreq");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-badreq");
         let save_dir = dir.to_string_lossy().into_owned();
         let counter = std::sync::Arc::new(AtomicUsize::new(0));
         let meta0 = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
@@ -4834,7 +4854,7 @@ mod tests {
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
-            tunables: crate::engine::BtTunables {
+            tunables: crate::tunables::BtTunables {
                 rechoke_interval_secs: 1,
                 ..Default::default()
             },
@@ -4875,7 +4895,7 @@ mod tests {
         use std::sync::atomic::AtomicUsize;
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..16_384usize).map(|i| (i % 13) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-badpiece");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-badpiece");
         let save_dir = dir.to_string_lossy().into_owned();
         let counter = std::sync::Arc::new(AtomicUsize::new(0));
         let meta0 = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
@@ -4946,7 +4966,7 @@ mod tests {
         use std::sync::atomic::AtomicUsize;
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..16_384usize).map(|i| (i % 5) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-trksta");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-trksta");
         let save_dir = dir.to_string_lossy().into_owned();
         let counter = std::sync::Arc::new(AtomicUsize::new(0));
         let meta0 = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
@@ -4992,7 +5012,7 @@ mod tests {
             else {
                 continue;
             };
-            if let Evt::BtTrackers {
+            if let BtEvt::BtTrackers {
                 url: u,
                 working,
                 seeds,
@@ -5018,7 +5038,7 @@ mod tests {
         use std::sync::atomic::{AtomicUsize, Ordering};
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..40_960usize).map(|i| (i % 241) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-blacklist");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-blacklist");
         let save_dir = dir.to_string_lossy().into_owned();
 
         let counter = std::sync::Arc::new(AtomicUsize::new(0));
@@ -5072,7 +5092,7 @@ mod tests {
                 else {
                     continue;
                 };
-                if let Evt::BtConns { conns, .. } = evt {
+                if let BtEvt::BtConns { conns, .. } = evt {
                     if let Some(v) = conns.first() {
                         break v.id;
                     }
@@ -5116,8 +5136,8 @@ mod tests {
                 continue;
             };
             match evt {
-                Evt::BtPeers { .. } => saw_announce = true,
-                Evt::BtConns { conns, .. } if !conns.is_empty() => saw_conn = true,
+                BtEvt::BtPeers { .. } => saw_announce = true,
+                BtEvt::BtConns { conns, .. } if !conns.is_empty() => saw_conn = true,
                 _ => {}
             }
         }
@@ -5139,7 +5159,7 @@ mod tests {
     pub(crate) async fn bt_sidecar_written_at_start_with_task_shape() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..20_480usize).map(|i| (i % 199) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btsc-start");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-btsc-start");
         let save_dir = dir.to_string_lossy().into_owned();
 
         let seeder_port = fake_udp_tracker(1).await;
@@ -5171,7 +5191,7 @@ mod tests {
             tunables: Default::default(),
             sequential: false,
         };
-        let sc_path = crate::model::namegen::sidecar_path_of(&save_dir, "sc.bin");
+        let sc_path = crate::model::sidecar_path_of(&save_dir, "sc.bin");
         let (evt_tx, _evt_rx) = mpsc::channel(256);
         let (cmd_tx, cmd_rx) = mpsc::channel::<BtTaskCmd>(8);
         let shared = crate::engine::shared_for_tests();
@@ -5190,7 +5210,7 @@ mod tests {
         }
         let text = std::fs::read_to_string(&sc_path).unwrap();
         let v: serde_json::Value = serde_json::from_str(&text).unwrap();
-        assert_eq!(v["version"], crate::model::bt::BT_SIDECAR_VERSION);
+        assert_eq!(v["version"], crate::model::BT_SIDECAR_VERSION);
         assert_eq!(
             crate::model::BtSidecar::load_done(&sc_path),
             Some(Vec::<u32>::new()),
@@ -5210,7 +5230,7 @@ mod tests {
     pub(crate) async fn bt_sidecar_prefill_resumes_and_removed_on_completion() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..20_480usize).map(|i| (i % 199) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btsc-resume");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-btsc-resume");
         let save_dir = dir.to_string_lossy().into_owned();
 
         let tmp_meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
@@ -5225,7 +5245,7 @@ mod tests {
         assert_eq!(meta.infohash, tmp_meta.infohash);
         let num_pieces = data.len().div_ceil(piece_len) as u32;
 
-        let sc_path = crate::model::namegen::sidecar_path_of(&save_dir, "sc2.bin");
+        let sc_path = crate::model::sidecar_path_of(&save_dir, "sc2.bin");
         crate::model::BtSidecar::build(0..num_pieces)
             .save(&sc_path)
             .unwrap();
@@ -5269,12 +5289,12 @@ mod tests {
                 panic!("sidecar 全量预填应秒完成（磁盘校验通过）");
             };
             match evt {
-                Evt::BtDone { id, total } => {
+                BtEvt::BtDone { id, total } => {
                     assert_eq!(id, 93);
                     assert_eq!(total, data.len() as u64);
                     break;
                 }
-                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                BtEvt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
                 _ => {}
             }
         }
@@ -5349,7 +5369,7 @@ mod tests {
             ("f1.bin", 40 * 1024u64),
             ("f2.bin", 48 * 1024u64),
         ];
-        let dir = crate::model::testenv::uniq_tmp_dir(tag);
+        let dir = crate::testutil::uniq_tmp_dir(tag);
         let save_dir = dir.to_string_lossy().into_owned();
         let (meta, data) =
             make_multi_file_meta(&files_meta, piece_len, "udp://127.0.0.1:1/announce");
@@ -5378,7 +5398,7 @@ mod tests {
                 selected: false,
             },
         ];
-        let covered = crate::model::bt::covered_pieces_of(&files, piece_len as u32);
+        let covered = crate::model::covered_pieces_of(&files, piece_len as u32);
         let total_selected: u64 = files.iter().filter(|f| f.selected).map(|f| f.size).sum();
         (save_dir, meta, files, covered, total_selected)
     }
@@ -5414,7 +5434,7 @@ mod tests {
     }
 
     async fn expect_boundary_resume_done(
-        evt_rx: &mut mpsc::Receiver<Evt>,
+        evt_rx: &mut mpsc::Receiver<BtEvt>,
         handle: tokio::task::JoinHandle<()>,
         total_selected: u64,
     ) {
@@ -5430,12 +5450,12 @@ mod tests {
                 break;
             };
             match evt {
-                Evt::BtDone { total, .. } => {
+                BtEvt::BtDone { total, .. } => {
                     assert_eq!(total, total_selected, "BtDone total = 选中字节总量");
                     done = true;
                     break;
                 }
-                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                BtEvt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
                 _ => {}
             }
         }
@@ -5451,7 +5471,7 @@ mod tests {
         let (save_dir, meta, files, covered, total_selected) =
             boundary_resume_fixture("ezr-bt-bnd-side");
         assert_eq!(covered, vec![1, 2], "夹具：选中文件跨 p1/p2 两片皆跨界");
-        let sc_path = crate::model::namegen::sidecar_path_of(&save_dir, "mseed");
+        let sc_path = crate::model::sidecar_path_of(&save_dir, "mseed");
         crate::model::BtSidecar::build([1u32, 2])
             .save(&sc_path)
             .unwrap();
@@ -5523,7 +5543,7 @@ mod tests {
         // ok == total 直接来自磁盘校验，seeder 未提供任何字节）。
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..20_480usize).map(|i| (i % 199) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btsc-recheck");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-btsc-recheck");
         let save_dir = dir.to_string_lossy().into_owned();
         std::fs::write(format!("{save_dir}/rc4.bin"), &data).unwrap();
         let probe_meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
@@ -5565,7 +5585,7 @@ mod tests {
                 panic!("recheck 校验/完成事件缺失 verified={verified}");
             };
             match evt {
-                Evt::BtVerified {
+                BtEvt::BtVerified {
                     id,
                     ok,
                     total,
@@ -5577,13 +5597,13 @@ mod tests {
                     assert!(!seeding, "下载态重启校验完成仍为下载形态");
                     verified = true;
                 }
-                Evt::BtDone { id, total } => {
+                BtEvt::BtDone { id, total } => {
                     assert!(verified, "BtDone 必须晚于 BtVerified");
                     assert_eq!(id, 95);
                     assert_eq!(total, data.len() as u64);
                     done = true;
                 }
-                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                BtEvt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
                 _ => {}
             }
         }
@@ -5602,7 +5622,7 @@ mod tests {
         for b in &mut data[17_000..17_100] {
             *b = b.wrapping_add(1);
         }
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btsc-demote");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-btsc-demote");
         let save_dir = dir.to_string_lossy().into_owned();
         std::fs::write(format!("{save_dir}/rc5.bin"), &data).unwrap();
         let tracker_port = fake_udp_tracker(1).await;
@@ -5638,19 +5658,19 @@ mod tests {
                 panic!("降级校验事件缺失");
             };
             match evt {
-                Evt::BtVerified { id, ok, total, .. } => {
+                BtEvt::BtVerified { id, ok, total, .. } => {
                     assert_eq!(id, 96);
                     assert_eq!(ok, 1, "piece 0 完整、piece 1 缺损");
                     assert_eq!(total, 2);
                     break (ok, total);
                 }
-                Evt::BtDone { .. } => panic!("缺损数据不得转做种完成"),
-                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                BtEvt::BtDone { .. } => panic!("缺损数据不得转做种完成"),
+                BtEvt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
                 _ => {}
             }
         };
         let _ = verified;
-        let sc_path = crate::model::namegen::sidecar_path_of(&save_dir, "rc5.bin");
+        let sc_path = crate::model::sidecar_path_of(&save_dir, "rc5.bin");
         let sc =
             crate::model::BtSidecar::load_full(&sc_path).expect("降级做种重启必须重建 sidecar");
         assert_eq!(sc.done_pieces, vec![0], "sidecar 只含校验通过子集");
@@ -5658,7 +5678,7 @@ mod tests {
         // seeder 缺席：缺口补不齐，窗口内不得出现 BtDone（未对缺损数据做种）。
         let deadline = std::time::Instant::now() + Duration::from_secs(3);
         while let Some(remain) = deadline.checked_duration_since(std::time::Instant::now()) {
-            if let Ok(Some(Evt::BtDone { id, .. })) =
+            if let Ok(Some(BtEvt::BtDone { id, .. })) =
                 tokio::time::timeout(remain, evt_rx.recv()).await
             {
                 panic!("缺损数据任务 id={id} 不得转做种完成");
@@ -5675,7 +5695,7 @@ mod tests {
         // （本来就已完成），无 sidecar 重建（做种态无 sidecar）。
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..20_480usize).map(|i| (i % 199) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btsc-seedok");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-btsc-seedok");
         let save_dir = dir.to_string_lossy().into_owned();
         std::fs::write(format!("{save_dir}/rc6.bin"), &data).unwrap();
         let probe_meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
@@ -5713,7 +5733,7 @@ mod tests {
                 panic!("做种重启校验事件缺失");
             };
             match evt {
-                Evt::BtVerified {
+                BtEvt::BtVerified {
                     id,
                     ok,
                     total,
@@ -5725,12 +5745,12 @@ mod tests {
                     assert!(seeding, "校验通过保持做种形态");
                     break;
                 }
-                Evt::BtDone { .. } => panic!("做种重启不得重发 BtDone"),
-                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                BtEvt::BtDone { .. } => panic!("做种重启不得重发 BtDone"),
+                BtEvt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
                 _ => {}
             }
         }
-        let sc_path = crate::model::namegen::sidecar_path_of(&save_dir, "rc6.bin");
+        let sc_path = crate::model::sidecar_path_of(&save_dir, "rc6.bin");
         assert!(
             !std::path::Path::new(&sc_path).exists(),
             "做种态不落 sidecar（完成时已删）"
@@ -5743,7 +5763,7 @@ mod tests {
     pub(crate) async fn bt_sidecar_pause_keeps_resume_state() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..1_572_864usize).map(|i| (i % 199) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btsc-pause");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-btsc-pause");
         let save_dir = dir.to_string_lossy().into_owned();
 
         let tmp_meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
@@ -5780,7 +5800,7 @@ mod tests {
             tunables: Default::default(),
             sequential: false,
         };
-        let sc_path = crate::model::namegen::sidecar_path_of(&save_dir, "sc3.bin");
+        let sc_path = crate::model::sidecar_path_of(&save_dir, "sc3.bin");
         std::fs::write(format!("{save_dir}/sc3.bin"), &data).unwrap();
         crate::model::BtSidecar::build(0..half)
             .save(&sc_path)
@@ -5805,7 +5825,7 @@ mod tests {
             else {
                 break;
             };
-            if matches!(evt, Evt::BtStopped { .. }) {
+            if matches!(evt, BtEvt::BtStopped { .. }) {
                 stopped = true;
                 break;
             }
@@ -5911,7 +5931,7 @@ mod tests {
         let data: Vec<u8> = (0..piece_len * num_pieces)
             .map(|i| (i % 199) as u8)
             .collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bt-antileech");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bt-antileech");
         let save_dir = dir.to_string_lossy().into_owned();
         let name = "al.bin";
         std::fs::write(format!("{save_dir}/{name}"), &data).unwrap();
@@ -5922,7 +5942,7 @@ mod tests {
             size: data.len() as u64,
             selected: true,
         }];
-        let sc_path = crate::model::namegen::sidecar_path_of(&save_dir, name);
+        let sc_path = crate::model::sidecar_path_of(&save_dir, name);
 
         let (served_tx, mut served_rx) = mpsc::unbounded_channel();
         let log1 = Arc::new(std::sync::Mutex::new(std::collections::BTreeSet::new()));
@@ -5993,7 +6013,7 @@ mod tests {
             else {
                 break;
             };
-            if matches!(evt, Evt::BtStopped { .. }) {
+            if matches!(evt, BtEvt::BtStopped { .. }) {
                 stopped = true;
                 break;
             }
@@ -6092,7 +6112,7 @@ mod tests {
     pub(crate) async fn bt_conns_mark_full_bitfield_peer_as_seeder() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..8 * 1024 * 1024usize).map(|i| (i % 199) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btsc-seederflag");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-btsc-seederflag");
         let save_dir = dir.to_string_lossy().into_owned();
 
         let tmp_meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
@@ -6145,7 +6165,7 @@ mod tests {
                 break;
             };
             match evt {
-                Evt::BtConns { conns, .. } if !conns.is_empty() => {
+                BtEvt::BtConns { conns, .. } if !conns.is_empty() => {
                     for c in &conns {
                         if c.seeder {
                             saw_seeder = true;
@@ -6160,8 +6180,8 @@ mod tests {
                 // 逐块事件 250ms 节流后，全量 bitfield 的 seeder 标志
                 // 最早也随第一个节流后的 BtConns 到达；BtDone 不提前退出，
                 // 完成后的 1s tick 必发 BtConns。
-                Evt::BtDone { .. } => {}
-                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                BtEvt::BtDone { .. } => {}
+                BtEvt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
                 _ => {}
             }
         }
@@ -6318,8 +6338,8 @@ mod tests {
         );
     }
 
-    pub(crate) fn shared_for_fill_test() -> EngineShared {
-        EngineShared::for_test()
+    pub(crate) fn shared_for_fill_test() -> BtShared {
+        BtShared::for_test()
     }
 
     pub(crate) fn spec_for_fill_test(concurrency: usize) -> crate::engine::BtSpec {
@@ -6348,47 +6368,6 @@ mod tests {
             sequential: false,
         }
     }
-
-    #[test]
-    pub(crate) fn bt_tunables_default_from_config() {
-        let t = BtTunables::default();
-        let c = crate::model::config::Config::default();
-        assert_eq!(
-            t.peer_pipeline, c.peer_pipeline,
-            "管线深度缺省 = [bt] peer_pipeline 缺省"
-        );
-        assert_eq!(
-            t.progress_emit_min_interval_ms, c.progress_emit_min_interval_ms,
-            "逐块事件节流缺省 250ms（qBittorrent UI 同为秒级刷新）"
-        );
-        assert_eq!(t.upload_slots, c.upload_slots);
-        assert_eq!(t.idle_eviction_secs, c.idle_eviction_secs);
-        assert_eq!(t.tracker_numwant, c.tracker_numwant);
-    }
-
-    pub(crate) fn flags_case(
-        conn_id: usize,
-        covered: &[u32],
-        done: &HashSet<u32>,
-        peer_choking: bool,
-        am_choking: bool,
-        peer_interested: bool,
-        has: &[u32],
-        inbound: bool,
-        optimistic: Option<usize>,
-    ) -> String {
-        let mut st = new_conn_stat(format!("10.0.0.{conn_id}:6881"));
-        st.peer_id = Some([conn_id as u8; 20]);
-        st.peer_choking = peer_choking;
-        st.am_choking = am_choking;
-        st.peer_interested = peer_interested;
-        st.inbound = inbound;
-        for &p in has {
-            st.has.insert(p);
-        }
-        conn_flags(&st, covered, done, optimistic, conn_id)
-    }
-
     pub(crate) async fn flaky_then_good_seeder(
         data: Vec<u8>,
         piece_len: usize,
@@ -6422,7 +6401,7 @@ mod tests {
         use std::sync::atomic::{AtomicUsize, Ordering};
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..40_960usize).map(|i| (i % 227) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-reconnect");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-reconnect");
         let save_dir = dir.to_string_lossy().into_owned();
 
         let counter = Arc::new(AtomicUsize::new(0));
@@ -6474,7 +6453,7 @@ mod tests {
             else {
                 break;
             };
-            if matches!(evt, Evt::BtDone { .. }) {
+            if matches!(evt, BtEvt::BtDone { .. }) {
                 done_evt = true;
                 break;
             }
@@ -6496,7 +6475,7 @@ mod tests {
         use std::sync::atomic::{AtomicUsize, Ordering};
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..20_480usize).map(|i| (i % 229) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-fanout");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-fanout");
         let save_dir = dir.to_string_lossy().into_owned();
 
         let meta0 = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
@@ -6654,7 +6633,7 @@ mod tests {
         use std::sync::atomic::AtomicUsize;
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..40_960usize).map(|i| (i % 233) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-completed");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-completed");
         let save_dir = dir.to_string_lossy().into_owned();
 
         let counter = Arc::new(AtomicUsize::new(0));
@@ -6707,7 +6686,7 @@ mod tests {
             else {
                 panic!("下载未在时限内完成");
             };
-            if matches!(evt, Evt::BtDone { .. }) {
+            if matches!(evt, BtEvt::BtDone { .. }) {
                 break;
             }
         }
@@ -6740,7 +6719,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    pub(crate) async fn wait_bt_conns_established(evt_rx: &mut mpsc::Receiver<Evt>, n: usize) {
+    pub(crate) async fn wait_bt_conns_established(evt_rx: &mut mpsc::Receiver<BtEvt>, n: usize) {
         let deadline = std::time::Instant::now() + Duration::from_secs(15);
         loop {
             assert!(
@@ -6754,7 +6733,7 @@ mod tests {
             else {
                 continue;
             };
-            if let Evt::BtConns { conns, .. } = evt {
+            if let BtEvt::BtConns { conns, .. } = evt {
                 if conns.len() >= n {
                     break;
                 }
@@ -6809,7 +6788,7 @@ mod tests {
     pub(crate) async fn reconfigure_grows_connection_count_without_restart() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..80_000usize).map(|i| (i % 251) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-reconf-grow");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-reconf-grow");
         let save_dir = dir.to_string_lossy().into_owned();
         let counter = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
 
@@ -6897,7 +6876,7 @@ mod tests {
     pub(crate) async fn reconfigure_shrinks_connections_and_keeps_downloading() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..400_000usize).map(|i| (i % 241) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-reconf-shrink");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-reconf-shrink");
         let save_dir = dir.to_string_lossy().into_owned();
         let counter = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
 
@@ -6969,10 +6948,10 @@ mod tests {
                 continue;
             };
             match evt {
-                Evt::BtConns { conns, .. } => {
+                BtEvt::BtConns { conns, .. } => {
                     established_seen = conns.len().max(established_seen);
                 }
-                Evt::BtProgress { downloaded, .. } => {
+                BtEvt::BtProgress { downloaded, .. } => {
                     assert!(
                         downloaded >= last_downloaded,
                         "已下载字节单调不减：{last_downloaded} → {downloaded}"
@@ -7007,7 +6986,7 @@ mod tests {
                 continue;
             };
             match evt {
-                Evt::BtConns { conns, .. } => {
+                BtEvt::BtConns { conns, .. } => {
                     if !shrunk {
                         assert!(
                             conns.len() <= 2,
@@ -7025,7 +7004,7 @@ mod tests {
                         );
                     }
                 }
-                Evt::BtProgress { downloaded, .. } => {
+                BtEvt::BtProgress { downloaded, .. } => {
                     assert!(
                         downloaded >= last_downloaded,
                         "收缩后字节单调不减：{last_downloaded} → {downloaded}"
@@ -7110,7 +7089,7 @@ mod tests {
     pub(crate) async fn pause_resume_reuses_session_peer_id() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..40_960usize).map(|i| (i % 241) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-session-pid");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-session-pid");
         let save_dir = dir.to_string_lossy().into_owned();
         let counter = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let probe = std::sync::Arc::new(std::sync::Mutex::new(SeederProbe::default()));
@@ -7183,7 +7162,7 @@ mod tests {
     pub(crate) async fn pause_closes_peer_connections_with_eof_not_reset() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..40_960usize).map(|i| (i % 241) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-graceful-eof");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-graceful-eof");
         let save_dir = dir.to_string_lossy().into_owned();
         let counter = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let probe = std::sync::Arc::new(std::sync::Mutex::new(SeederProbe::default()));
@@ -7259,7 +7238,7 @@ mod tests {
     pub(crate) async fn shed_then_grow_respects_self_close_cooldown() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..400_000usize).map(|i| (i % 241) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-selfclose-cool");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-selfclose-cool");
         let save_dir = dir.to_string_lossy().into_owned();
         let counter = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
 
@@ -7310,7 +7289,7 @@ mod tests {
             upload_paused: false,
             max_download_speed: 0,
             max_upload_speed: 0,
-            tunables: crate::engine::BtTunables {
+            tunables: crate::tunables::BtTunables {
                 peer_retry_base_secs: 1,
                 ..Default::default()
             },
@@ -7348,7 +7327,7 @@ mod tests {
                 else {
                     continue;
                 };
-                if let Evt::BtConns { conns, .. } = evt {
+                if let BtEvt::BtConns { conns, .. } = evt {
                     if conns.len() <= 1 {
                         break;
                     }
@@ -7379,7 +7358,7 @@ mod tests {
                 else {
                     continue;
                 };
-                if let Evt::BtConns { conns, .. } = evt {
+                if let BtEvt::BtConns { conns, .. } = evt {
                     if conns.len() >= 2 {
                         break;
                     }
@@ -7450,7 +7429,7 @@ mod tests {
         let file_list: Vec<(&str, u64)> =
             vec![("mftor/a.bin", 20_000), ("mftor/sub/b.bin", 30_000)];
         let data = concat_bytes(&file_list);
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-reconf-deldisk");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-reconf-deldisk");
         let save_dir = dir.to_string_lossy().into_owned();
         let counter = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let seeder_ip = std::net::IpAddr::V4(std::net::Ipv4Addr::new(127, 0, 0, 7));
@@ -7519,7 +7498,7 @@ mod tests {
             else {
                 continue;
             };
-            if matches!(evt, Evt::BtDone { .. }) {
+            if matches!(evt, BtEvt::BtDone { .. }) {
                 break;
             }
         }
@@ -7637,7 +7616,7 @@ mod tests {
     }
 
     pub(crate) fn gap_hybrid_meta(data: &[u8], piece_len: usize) -> TorrentMeta {
-        use libtorrent::merkle::build_layer;
+        use crate::merkle::build_layer;
         let mut pieces = Vec::new();
         for chunk in data.chunks(piece_len) {
             let mut h = Sha1::new();
@@ -7970,7 +7949,7 @@ mod tests {
         let file_list: Vec<(&str, u64)> = files.iter().map(|f| (f.path.as_str(), f.size)).collect();
         let selected_total: u64 = files.iter().filter(|f| f.selected).map(|f| f.size).sum();
         let data = concat_bytes(&file_list);
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-partial-progress");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-partial-progress");
         let save_dir = dir.to_string_lossy().into_owned();
         let meta0 = make_meta_files(&file_list, piece_len, "udp://127.0.0.1:1/announce");
         let seeder_port = fake_seeder_slow(
@@ -8025,7 +8004,7 @@ mod tests {
                 panic!("超时未完成 first={first_nonzero:?} seen={seen:?}");
             };
             match evt {
-                Evt::BtProgress { downloaded, .. } => {
+                BtEvt::BtProgress { downloaded, .. } => {
                     if downloaded > 0 {
                         if first_nonzero.is_none() {
                             first_nonzero = Some(t0.elapsed());
@@ -8033,10 +8012,10 @@ mod tests {
                         seen.push(downloaded);
                     }
                 }
-                Evt::BtDone { total, .. } => {
+                BtEvt::BtDone { total, .. } => {
                     done_total = Some(total);
                 }
-                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                BtEvt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
                 _ => {}
             }
         }
@@ -8081,7 +8060,7 @@ mod tests {
         let file_list: Vec<(&str, u64)> = files.iter().map(|f| (f.path.as_str(), f.size)).collect();
         let selected_total: u64 = files.iter().filter(|f| f.selected).map(|f| f.size).sum();
         let data = concat_bytes(&file_list);
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-partial-reseed");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-partial-reseed");
         let save_dir = dir.to_string_lossy().into_owned();
         let meta0 = make_meta_files(&file_list, piece_len, "udp://127.0.0.1:1/announce");
         let seeder_port = fake_seeder(data.clone(), piece_len, meta0.infohash).await;
@@ -8091,7 +8070,7 @@ mod tests {
             piece_len,
             &format!("udp://127.0.0.1:{tracker_port}/announce"),
         );
-        let covered = crate::model::bt::covered_pieces_of(&files, piece_len as u32);
+        let covered = crate::model::covered_pieces_of(&files, piece_len as u32);
         let make_spec = |id: u32, seeding: bool, trusted: Vec<u32>| crate::engine::BtSpec {
             id,
             source: "/tmp/e2e-partial-reseed.torrent".into(),
@@ -8132,12 +8111,12 @@ mod tests {
                 panic!("首轮下载未完成");
             };
             match evt {
-                Evt::BtDone { id, total } => {
+                BtEvt::BtDone { id, total } => {
                     assert_eq!(id, 89);
                     assert_eq!(total, selected_total);
                     done_seen = true;
                 }
-                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                BtEvt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
                 _ => {}
             }
         }
@@ -8153,7 +8132,7 @@ mod tests {
             else {
                 break;
             };
-            if matches!(evt, Evt::BtStopped { .. }) {
+            if matches!(evt, BtEvt::BtStopped { .. }) {
                 stopped = true;
             }
         }
@@ -8180,7 +8159,7 @@ mod tests {
                 panic!("做种重启校验事件缺失 verified={verified}");
             };
             match evt {
-                Evt::BtVerified {
+                BtEvt::BtVerified {
                     id,
                     ok,
                     total,
@@ -8196,21 +8175,21 @@ mod tests {
                     assert!(seeding, "部分勾选做种重启不得降级");
                     verified = true;
                 }
-                Evt::BtProgress { downloaded, .. } => {
+                BtEvt::BtProgress { downloaded, .. } => {
                     assert_eq!(
                         downloaded, selected_total,
                         "做种重启不得回退重下（降级会以校验子集口径上报 downloaded）"
                     );
                 }
-                Evt::BtDone { .. } => panic!("做种重启不得重发 BtDone"),
-                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                BtEvt::BtDone { .. } => panic!("做种重启不得重发 BtDone"),
+                BtEvt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
                 _ => {}
             }
             if verified {
                 break;
             }
         }
-        let sc_path = crate::model::namegen::sidecar_path_of(&save_dir, "mftor");
+        let sc_path = crate::model::sidecar_path_of(&save_dir, "mftor");
         assert!(
             !std::path::Path::new(&sc_path).exists(),
             "做种态不落 sidecar"
@@ -8226,8 +8205,8 @@ mod gap112_backfill_tests {
 
     use super::tests::*;
     use super::*;
-    use crate::bt::tracker::{WsAnnounceResponse, WsSession, WsSignal};
-    use crate::bt::webrtc::PendingOffer;
+    use crate::tracker::{WsAnnounceResponse, WsSession, WsSignal};
+    use crate::webrtc::PendingOffer;
 
     const GAP644_REMOTE_ID: [u8; 20] = *b"GAP644REMOTE00000000";
 
@@ -8239,7 +8218,7 @@ mod gap112_backfill_tests {
         let mut sess_ws = WsSession::connect(&url).await.expect("ws 会话可建立");
         let remote = GAP644_REMOTE_ID;
         let offer_id = "gap644-offer".to_string();
-        let pc = crate::bt::webrtc::new_peer_connection()
+        let pc = crate::webrtc::new_peer_connection()
             .await
             .expect("webrtc pc 沙箱可创建");
         ctx.signals.lock().unwrap().pending_offers.insert(
@@ -8281,8 +8260,8 @@ mod seeding_tests {
     use tokio::net::TcpStream;
 
     use super::*;
-    use crate::bt::bencode::{encode, BValue};
-    use crate::bt::metainfo::TorrentMeta;
+    use crate::bencode::{encode, BValue};
+    use crate::metainfo::TorrentMeta;
     use crate::model::BtFile;
 
     fn make_meta(data: &[u8], piece_len: usize, tracker: &str) -> TorrentMeta {
@@ -8351,7 +8330,7 @@ mod seeding_tests {
     async fn engine_seeds_to_leecher_with_metadata_exchange() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..20_480usize).map(|i| (i % 199) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-seed");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-seed");
         let save_dir = dir.to_string_lossy().into_owned();
 
         let meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
@@ -8461,7 +8440,7 @@ mod seeding_tests {
         leech_eh.insert(b"p".to_vec(), BValue::Int(51413));
         let leech_eh_msg = peer::encode_msg(&peer::PeerMsg::Extended {
             ext_id: 0,
-            payload: crate::bt::bencode::encode(&BValue::Dict(leech_eh)),
+            payload: crate::bencode::encode(&BValue::Dict(leech_eh)),
         });
         sock.write_all(&leech_eh_msg).await.unwrap();
 
@@ -8529,7 +8508,7 @@ mod seeding_tests {
             else {
                 continue;
             };
-            if let Evt::BtProgress { uploaded, .. } = evt {
+            if let BtEvt::BtProgress { uploaded, .. } = evt {
                 uploaded_seen = uploaded.max(uploaded_seen);
                 if uploaded_seen >= 4096 {
                     break;
@@ -8600,7 +8579,7 @@ mod seeding_tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn seed_peers_command_dials_candidate_without_trackers() {
         let data: Vec<u8> = (0..16_384usize).map(|i| (i % 211) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-seedpeers");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-seedpeers");
         let save_dir = dir.to_string_lossy().into_owned();
         let meta = make_meta(&data, 16 * 1024, "udp://127.0.0.1:1/announce");
 
@@ -8695,7 +8674,7 @@ mod seeding_tests {
     async fn pex_first_full_uses_peer_declared_id_after_ext_handshake() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..8192usize).map(|i| (i % 173) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-pexid");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-pexid");
         let save_dir = dir.to_string_lossy().into_owned();
         let meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
         std::fs::write(format!("{save_dir}/pexid.bin"), &data).unwrap();
@@ -8788,7 +8767,7 @@ mod seeding_tests {
     async fn pex_first_full_skipped_when_peer_never_declares_ut_pex() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..8192usize).map(|i| (i % 157) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-pexskip");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-pexskip");
         let save_dir = dir.to_string_lossy().into_owned();
         let meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
         std::fs::write(format!("{save_dir}/pexskip.bin"), &data).unwrap();
@@ -8871,16 +8850,15 @@ mod seeding_tests {
         engine_handle.abort();
         let _ = std::fs::remove_dir_all(&dir);
     }
-    fn v2_two_file_meta() -> crate::bt::metainfo::TorrentMeta {
-        use libtorrent::merkle::build_layer;
-
-        use crate::bt::bencode::{encode, BValue};
+    fn v2_two_file_meta() -> crate::metainfo::TorrentMeta {
+        use crate::bencode::{encode, BValue};
+        use crate::merkle::build_layer;
         let d1: Vec<u8> = (0..50_000usize).map(|i| (i % 173) as u8).collect();
         let d2: Vec<u8> = (0..100usize).map(|i| (i % 11) as u8).collect();
         let (r1, _l1) = build_layer(&d1, 16 * 1024);
         let (r2, _l2) = build_layer(&d2, 16 * 1024);
-        fn leaf(root: Option<&[u8; 32]>, len: u64) -> crate::bt::bencode::BValue {
-            use crate::bt::bencode::BValue;
+        fn leaf(root: Option<&[u8; 32]>, len: u64) -> crate::bencode::BValue {
+            use crate::bencode::BValue;
             let mut inner = BTreeMap::new();
             inner.insert(b"length".to_vec(), BValue::Int(len as i64));
             if let Some(r) = root {
@@ -8896,7 +8874,7 @@ mod seeding_tests {
         info.insert(b"piece length".to_vec(), BValue::Int(16 * 1024));
         info.insert(b"meta version".to_vec(), BValue::Int(2));
         info.insert(b"file tree".to_vec(), BValue::Dict(tree));
-        crate::bt::metainfo::TorrentMeta::from_info_bytes(&encode(&BValue::Dict(info))).unwrap()
+        crate::metainfo::TorrentMeta::from_info_bytes(&encode(&BValue::Dict(info))).unwrap()
     }
 
     #[test]
@@ -8913,13 +8891,13 @@ mod seeding_tests {
     #[test]
     fn hash_fetch_init_skips_when_verify_present() {
         let mut meta = v2_two_file_meta();
-        meta.v2_verify = Some(crate::bt::metainfo::V2Verify::default());
+        meta.v2_verify = Some(crate::metainfo::V2Verify::default());
         assert!(HashFetch::init(&meta).is_none());
         assert!(HashFetch::init(&v1_meta_shell()).is_none());
     }
 
-    fn v1_meta_shell() -> crate::bt::metainfo::TorrentMeta {
-        use crate::bt::bencode::{encode, BValue};
+    fn v1_meta_shell() -> crate::metainfo::TorrentMeta {
+        use crate::bencode::{encode, BValue};
         let mut info = BTreeMap::new();
         info.insert(b"name".to_vec(), BValue::Bytes(b"a".to_vec()));
         info.insert(b"length".to_vec(), BValue::Int(1));
@@ -8927,12 +8905,12 @@ mod seeding_tests {
         info.insert(b"pieces".to_vec(), BValue::Bytes(vec![0u8; 20]));
         let mut root_dict = BTreeMap::new();
         root_dict.insert(b"info".to_vec(), BValue::Dict(info));
-        crate::bt::metainfo::TorrentMeta::parse(&encode(&BValue::Dict(root_dict))).unwrap()
+        crate::metainfo::TorrentMeta::parse(&encode(&BValue::Dict(root_dict))).unwrap()
     }
 
     #[test]
     fn hash_fetch_feed_completes_layer_then_all_done() {
-        use libtorrent::merkle::build_layer;
+        use crate::merkle::build_layer;
         let meta = v2_two_file_meta();
         let d1: Vec<u8> = (0..50_000usize).map(|i| (i % 173) as u8).collect();
         let (root, layer) = {
@@ -8958,7 +8936,7 @@ mod seeding_tests {
             hf.feed(root, 0, 0, &layer),
             FeedOutcome::UnknownRoot
         ));
-        let v = crate::bt::metainfo::V2Verify::new(
+        let v = crate::metainfo::V2Verify::new(
             &meta.v2_tree_files,
             &{
                 let mut m = meta.piece_layers.clone();
@@ -8987,7 +8965,7 @@ mod seeding_tests {
         assert!(!hf.asked.contains_key(&big_root));
         hf.drop_conn_state(7);
         let chunk = hf.sinks[&big_root].next_chunk().unwrap();
-        for _ in 0..libtorrent::hashfetch::STALL_TRIES {
+        for _ in 0..crate::hashfetch::STALL_TRIES {
             hf.sinks.get_mut(&big_root).unwrap().note_issued(chunk.0);
         }
         let _ = hf.feed(big_root, 0, 0, &[0u8; 32]);
@@ -9008,33 +8986,32 @@ mod bep47_e2e_tests {
 
     use super::run;
     use super::tests::*;
-    use crate::bt::BtTaskCmd;
-    use crate::engine::Evt;
+    use crate::engine::{BtEvt, BtTaskCmd};
 
     #[tokio::test]
     async fn engine_bep47_v1_pad_download_e2e() {
         let d1: Vec<u8> = (0..40_000u32).map(|i| (i % 191) as u8).collect();
         let d2: Vec<u8> = (0..30_000u32).map(|i| (i % 223) as u8).collect();
-        let mk = |announce: String| libtorrent::mktorrent::MktInput {
+        let mk = |announce: String| crate::mktorrent::MktInput {
             name: "ptor".into(),
-            version: crate::bt::metainfo::MetaVersion::V1,
+            version: crate::metainfo::MetaVersion::V1,
             piece_len: 64 * 1024,
             announce: Some(announce),
             announce_list: vec![],
             private: false,
             optimize_alignment: true,
             files: vec![
-                libtorrent::mktorrent::MktFile {
+                crate::mktorrent::MktFile {
                     rel: "a.bin".into(),
                     data: d1.clone(),
                 },
-                libtorrent::mktorrent::MktFile {
+                crate::mktorrent::MktFile {
                     rel: "b.bin".into(),
                     data: d2.clone(),
                 },
             ],
         };
-        let meta0 = libtorrent::mktorrent::build(&mk("udp://placeholder:1/ann".into()))
+        let meta0 = crate::mktorrent::build(&mk("udp://placeholder:1/ann".into()))
             .unwrap()
             .meta;
         let mut stream = Vec::new();
@@ -9049,7 +9026,7 @@ mod bep47_e2e_tests {
         }
         let seeder_port = fake_seeder(stream, 64 * 1024, meta0.infohash).await;
         let tracker_port = fake_udp_tracker(seeder_port).await;
-        let meta = libtorrent::mktorrent::build(&mk(format!("udp://127.0.0.1:{tracker_port}/ann")))
+        let meta = crate::mktorrent::build(&mk(format!("udp://127.0.0.1:{tracker_port}/ann")))
             .unwrap()
             .meta;
         assert_eq!(
@@ -9065,7 +9042,7 @@ mod bep47_e2e_tests {
                 selected: !f.is_pad_file(),
             })
             .collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bep47-e2e");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bep47-e2e");
         let save_dir = dir.to_string_lossy().into_owned();
         let spec = crate::engine::BtSpec {
             id: 47,
@@ -9101,12 +9078,12 @@ mod bep47_e2e_tests {
                 panic!("pad 种子下载未在期限内完成");
             };
             match evt {
-                Evt::BtDone { id, total } => {
+                BtEvt::BtDone { id, total } => {
                     assert_eq!(id, 47);
                     assert_eq!(total, 70_000, "BtDone total = 选中真实字节（pad 不计入）");
                     break;
                 }
-                Evt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                BtEvt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
                 _ => {}
             }
         }

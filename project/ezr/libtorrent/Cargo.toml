@@ -15,7 +15,9 @@ tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+base64 = "0.22"
 sha1 = "0.10"
+url = "2"
 sha2 = "0.10"
 webrtc = "0.14"
 
@@ -33,4 +35,5 @@ too_many_arguments = "warn"
 cargo = { level = "warn", priority = -1 }
 
 [dev-dependencies]
+proptest = "1"
 tokio = { version = "1", features = ["test-util"] }

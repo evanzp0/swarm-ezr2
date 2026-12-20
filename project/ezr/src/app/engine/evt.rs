@@ -296,7 +296,7 @@ impl App {
                 conns,
                 availability,
             } => {
-                if let Ok(path) = std::env::var("EZR_QAPROBE") {
+                if let Some(path) = crate::model::config::qa_probe_path() {
                     if let Ok(mut lf) = std::fs::OpenOptions::new()
                         .create(true)
                         .append(true)

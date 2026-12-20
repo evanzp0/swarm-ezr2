@@ -1429,7 +1429,9 @@ checksum = "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2"
 name = "libtorrent"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "futures",
+ "proptest",
  "reqwest",
  "rustls",
  "serde",
@@ -1439,6 +1441,7 @@ dependencies = [
  "socket2 0.6.5",
  "tokio",
  "tokio-tungstenite",
+ "url",
  "webrtc",
 ]
 

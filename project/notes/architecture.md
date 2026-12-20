@@ -9,13 +9,18 @@
 - **ut_holepunch 中继的发送端 id 是「对端声明 id」的又一出站点**：BEP-55 二进制载荷（msg_type/addr_type/addr/port/err_code 全大端，err_code 恒在场、非错误消息为 0——12/24 字节定长，不是变长 bencode dict）；中继（收到 Rendezvous 的一端）向两端发 Connect 时，各自取其 ext_map 声明的 ut_holepunch id，未声明者静默不发（宪法口径：忽略）。Connect 到达后经 candidates 注入 + fill_peer_slots 走既有拨号路径（TCP 直连——本实现无 uTP，BEP-55 原文为 uTP 发起，偏差登记）。**判据：新增扩展消息时沿用「出站 id 一律取 st.ext_map」纪律；BEP-55 载荷是定长二进制而非 bencode，解析校验严格等长**。
 - **端口映射客户端（NAT-PMP/UPnP）按会话级任务编排，生命周期与 DHT/LSD 同级**：NAT-PMP（RFC 6886）= UDP 53571 定长帧（map 请求 10 字节！version+opcode+端口×2+lifetime），重试窗 250ms 指数退避 ×5；UPnP = SSDP M-SEARCH（单播目标可注入便于测试）→ 设备描述 XML 服务扫描（WANIPConnection/WANPPPConnection 过滤）→ SOAP AddPortMapping（SOAPACTION 头 + fault errorCode 透传）。ezr 侧 nat::spawn 会话级任务：映射成功一次 + lifetime/2 周期续约，结果经 Evt::Toast 通报（成功不带 ⚠、失败带）；配置键默认 false（沙箱/测试环境不外呼），匿名模式强制禁用。**判据：端口映射是「会话资源」不是「任务资源」，放 EngineHandle::start 与 DHT/LSD 同层；测试用可注入目标地址的 SSDP + 假 HTTP 路由器端到端，不依赖真实网关**。
 
-## libtorrent crate 边界：协议核心下沉、引擎编排层留在 ezr、门面再导出保路径
-- **现状**：`project/ezr/libtorrent/`（cargo workspace 成员）承载 BT 协议核心 = bencode/
-  metainfo/magnet/metasession/tracker(http·udp·ws)/dht/lsd/peer/peer_id/pieces/webrtc/
-  proxy(socks5)/tunables(BtTunables+DEFAULT_*)/model(BtFile·TrackerUrl·PeerTransport(s)·
-  covered_pieces_of)/error(BtError)；ezr 保留引擎编排层（bt/engine/{mod,conn,peerwire,
-  pieceio,trackpool}）与 UI/app/model——引擎依赖 EngineShared/sidecar/throttle/testenv，
-  下沉需先解耦（本轮未拆，登记待办）。
+## libtorrent crate 边界：协议核心 + 引擎编排层全量下沉、门面再导出保路径（20261220 architect 收口）
+- **现状（销 20261106 登记「引擎编排层下沉」待办）**：`project/ezr/libtorrent/`（cargo
+  workspace 成员）承载 BT 协议核心 = bencode/metainfo/magnet/metasession/tracker(http·udp·
+  ws)/dht/lsd/peer/peer_id/pieces/webrtc/proxy/tunables/model/error/**throttle**/
+  **engine/{mod,conn,peerwire,pieceio,trackpool,shared}**——引擎编排层（原 ezr bt/engine
+  五文件 16.7k 行）已整体下沉；ezr 保留 UI/app/model 与 HTTP 引擎（EngineHandle/
+  EngineShared/supervisor）。前置解耦四轴：①EngineShared→BtShared（BT 资源面单源，见下节）；
+  ②sidecar（BtSidecar/BtPartialPiece/BtPartialBlock + save_json_atomic/remove_missing_ok
+  + sidecar_path_of 移 libtorrent::model，crate::model:: 路径经 bt.rs 再导出保持）；
+  ③testenv（uniq_tmp_dir + sidecar_path_of → libtorrent testutil/model，引擎测试随迁）；
+  ④throttle（libtorrent::throttle，HTTP/BT 共享同一 Arc<Throttle> 实例，HTTP 热调经
+  EngineShared.bt.dl_throttle().set_rate 直达同一桶）。
 - **门面纪律**：`ezr/src/bt/mod.rs` 只做 `pub use libtorrent::…` 再导出 + BtTaskCmd
   （app↔engine 命令契约），ezr 侧 `crate::bt::tracker::…` 等路径全部保持；BT 域类型
   （TrackerUrl/PeerTransport/BtFile/covered_pieces_of/BtTunables/DEFAULT_*）以
@@ -1564,3 +1569,13 @@ B 类快照（任务启动烘焙、sidecar 格式即引擎 D89）使 mode 断言
 - **pad-only piece 预填**：引擎启动 pad_only_pieces() ∩ verify_zero_piece（v1 层全零 SHA-1）→ done；预填循环 is_pad_only(p) 短路（免盘验免 trusted_done 门）；预填失败不插 done → 永不完成（BEP-47「内部不一致种子无法完成下载」同构）。
 - **mktorrent 对齐插入锚定 libtorrent RC_2_1 canonicalize**：pad 前置于未对齐非空文件（add_pad_file `fe.size > 0` 锚——空文件前不插 pad，本轮实测修正旧断言）、pad 命名 .pad/<pad_len>（BEP-47 推荐 [".pad","N"] + create_torrent.cpp snprintf 锚）、pad 条目写 attr "p"；v1 由 MktInput.optimize_alignment 门控（默认 true，qBt「优化对齐」勾选锚——qBt 恒传 optimize_alignment 旗标；CLI --no-optimize-alignment 关闭）；hybrid 恒对齐（BEP-52 跨格式字节等同强制，flag 不作用）；v2-only 恒无 pad（对齐间隙隐式）。
 - **UI 树排除 pad 的对账前提**：树与进度按路径匹配（file_dl find by path / dir_dl 前缀和），故 bt_prog_files 保留全量文件表（与引擎 bt_file_bytes 向量下标对齐——exact 快路径依赖 len 相等）、只过滤 bt_build_tree 输入；files_in_metainfo_order 对 pad 强制 selected=false（不在树中 sel 表无键，默认 true 臂会误放行）。删除语义天然安全：pad 恒未选 → delete_deselected_files 的 was-selected 门永不触发。
+
+## 引擎编排层下沉 libtorrent 的四项边界决策（20261220 architect 轮追加）
+- **EngineShared 瘦身 = BT 资源面单源 BtShared（libtorrent::engine::shared.rs）**：引擎消费的全部 EngineShared 方法（is_blacklisted/blacklist_add_with/note_peer_v2/peer_supports_v2/bt_tracker_client/dl·ul_throttle/utp_hub/bt_listener(6)/upload_read_permits/bt_udp_port）经 grep 实测**外部零调用方**后整体迁入 BtShared；EngineShared 保留纯 HTTP 面（pool/http_dl/host_limits/client_for）+ `bt: Arc<BtShared>` + dht/lsd 访问器。**判据：进程级共享状态类型按「消费方集合」切分——某字段簇只有引擎消费就随引擎走；两端共用（throttle 桶）持同一 Arc 实例，热调语义不变**。
+- **黑名单持久化倒置为 BanSink 注入**：原 EngineShared.blacklist_add_with 直写 crate::model::blacklist::record（ezr 路径）；下沉后 BtShared 持内存态黑名单 + `ban_sink: Option<BanSink>`（Arc<dyn Fn(IpAddr,&str)+Send+Sync>），ezr start() 用 blacklist.yaml 路径构造闭包注入。**判据：协议库只管内存态语义，落盘副作用以回调注入；库不得反向依赖宿主的持久化模块**。
+- **BT 事件桥：BtEvt（libtorrent::engine::BtEvt）+ ezr 单点映射**：引擎不再感知应用事件枚举——9 个 BT 变体（BtPeers/BtConns/BtProgress/BtDone/BtTrackers/BtStopped/BtFailed/BtVerified/Toast）在 libtorrent 定义 BtEvt（payload 全为协议侧类型）；ezr engine/mod.rs `bt_evt_relay`（mpsc 中继任务）+ `map_bt_evt`（单点逐变体映射）桥回 Evt，保序零丢失；app/UI/Evt 零改动。**判据：跨 crate 的事件面以「低层自有事件枚举 + 高层单点适配缝」解耦，映射收口一处（arch_check 规则 23 锁死）；relay 的单消费者转发保序，64 缓冲为背压窗**。
+- **测试计数随迁移重排，且消除了历史双份计数**：引擎族 190 测试此前在 `cargo test --bin`（1620 基线内）与 `tests/hardening_g_live.rs`（#[path] 直接含 src/bt/mod.rs → 编译进其测试树）**双份重复运行**；下沉后归位 `cargo test -p libtorrent` 单份（342→532 精确 +190）。对账公式：bin 1620+crate 342+集成 2876 = 4838（含 190×2 双计）→ 新 bin 1430+crate 532+集成 2496 = 4458（单计）；差 380 = 双计消除，**零失败零回归**。**判据：#[path] 手搭测试树会把被含文件的 cfg(test) 测试一并编译——引擎搬家时新基线对账必须按「测试归属」而非「总数守恒」复算，双计消除是重构收益不是回归**。
+- **跨 crate 测试辅助的可见性陷阱**：libtorrent 内 cfg(test) 项（BtShared::for_test/shared_for_tests）对 ezr 的测试构建不可见（cfg(test) 随编译单元激活）——ezr 侧测试构造 BtShared 一律走 pub 的 `BtShared::new`（单构造函数，测试与生产同形）；libtorrent 自身测试用 crate 内 cfg(test) 助手。**判据：跨 crate 复用的测试构造器不能做成 cfg(test)——公开一个全参构造函数让宿主侧测试填测试值**。
+- **flags_case/make_meta 升 pub 的判据**：ezr 属性测试（property_tests.rs）引用 crate::bt::engine::flags_case，原经 cfg(test) 再导出跨 crate 后失效——纯函数（无 IO 无测试依赖）升为 libtorrent::engine 正式 pub API；有测试依赖的助手（make_meta_files）留在 tests 模块。**判据：跨 crate 测试引用的项按依赖纯度分流——纯函数上提为正式 API，带测试依赖的随测试树走**。
+- **ClientPool 工厂注入保住 dns/redirect 收口**：reqwest 客户端池（client_for/指纹缓存/build_endpoint_client）下沉 libtorrent::proxy，但 base builder 的 ezr 专属配置（BuiltinResolver DNS、redirect 上限）不随迁——ClientPool::new(impl Fn()->reqwest::ClientBuilder) 工厂注入，ezr start() 传 base_client_builder。**判据：下沉「客户端池」这类机制时，策略（builder 配置）与机制（池化/指纹）分离——机制下沉，策略留宿主以闭包/工厂注入**。
+- **arch_check.sh 新增规则 20–23（阳性对照四则实测）**：20 bt 门面纯再导出（禁 fn 定义）；21 BT 契约类型（BtShared/BtEvt/BtConnView/BtTaskCmd/BtSpec）只在 libtorrent 定义（pattern 须含 `{;:` 覆盖 unit-struct）；22 libtorrent 零 ezr 专属路径（pattern 须 `submodule::` 全匹配防 sidecar_path_of 误报——词表边界陷阱）；23 BtEvt 解包单源 engine/mod.rs。另把预存违规 EVR_QAPROBE 环境直读（app/engine/evt.rs）按规则 8 收口到 model/config.rs qa_probe_path()（行为等价：同刻读 env，QA 探针契约不变）。

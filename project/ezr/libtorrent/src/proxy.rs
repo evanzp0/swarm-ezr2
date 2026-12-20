@@ -1057,3 +1057,390 @@ pub(crate) mod tests {
         }
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProxyKind {
+    Http,
+    Https,
+    Socks5,
+}
+
+impl ProxyKind {
+    #[must_use]
+    pub fn from_label(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "http" => Some(Self::Http),
+            "https" => Some(Self::Https),
+            "socks5" => Some(Self::Socks5),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        self.scheme()
+    }
+
+    #[must_use]
+    pub fn scheme(self) -> &'static str {
+        match self {
+            Self::Http => "http",
+            Self::Https => "https",
+            Self::Socks5 => "socks5",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProxyEndpoint {
+    pub url: String,
+    pub kind: ProxyKind,
+    pub username: Option<String>,
+    pub password: Option<String>,
+}
+
+pub fn proxy_fingerprint(ep: &ProxyEndpoint) -> String {
+    format!(
+        "{}\u{1f}{}\u{1f}{}",
+        ep.url,
+        ep.username.as_deref().unwrap_or(""),
+        ep.password.as_deref().unwrap_or("")
+    )
+}
+
+pub fn socks5_auth_url(base: &str, user: &str, pass: &str) -> Option<String> {
+    let mut u = url::Url::parse(base).ok()?;
+    if u.scheme() != "socks5" {
+        return None;
+    }
+    u.set_username(user).ok()?;
+    u.set_password(Some(pass)).ok()?;
+    Some(u.to_string())
+}
+
+pub fn bt_socks5_endpoint(ep: Option<&ProxyEndpoint>) -> Option<Socks5Endpoint> {
+    let ep = ep?;
+    if ep.kind != ProxyKind::Socks5 {
+        return None;
+    }
+    let parsed = Socks5Endpoint::parse(&ep.url)?;
+    Some(parsed.with_auth(ep.username.clone(), ep.password.clone()))
+}
+
+fn build_endpoint_client(
+    builder_factory: &dyn Fn() -> reqwest::ClientBuilder,
+    ep: &ProxyEndpoint,
+) -> Option<reqwest::Client> {
+    let px = match ep.kind {
+        ProxyKind::Socks5 => {
+            let target = match (&ep.username, &ep.password) {
+                (Some(u), Some(pw)) => {
+                    socks5_auth_url(&ep.url, u, pw).unwrap_or_else(|| ep.url.clone())
+                }
+                _ => ep.url.clone(),
+            };
+            reqwest::Proxy::all(&target).ok()?
+        }
+        ProxyKind::Http | ProxyKind::Https => {
+            let mut px = reqwest::Proxy::all(&ep.url).ok()?;
+            if let (Some(u), Some(pw)) = (&ep.username, &ep.password) {
+                px = px.basic_auth(u, pw);
+            }
+            px
+        }
+    };
+    builder_factory().proxy(px).build().ok()
+}
+
+pub struct ClientPool {
+    base: reqwest::Client,
+    builder_factory: Box<dyn Fn() -> reqwest::ClientBuilder + Send + Sync>,
+    clients: std::sync::Mutex<std::collections::HashMap<String, reqwest::Client>>,
+}
+
+impl ClientPool {
+    #[must_use]
+    pub fn new(
+        builder_factory: impl Fn() -> reqwest::ClientBuilder + Send + Sync + 'static,
+    ) -> Self {
+        ClientPool {
+            base: builder_factory().build().expect("HTTP 客户端构建失败"),
+            builder_factory: Box::new(builder_factory),
+            clients: std::sync::Mutex::new(std::collections::HashMap::new()),
+        }
+    }
+
+    #[must_use]
+    pub fn base(&self) -> &reqwest::Client {
+        &self.base
+    }
+
+    #[must_use]
+    pub fn client_for(&self, ep: Option<&ProxyEndpoint>) -> reqwest::Client {
+        let Some(ep) = ep else {
+            return self.base.clone();
+        };
+        let key = proxy_fingerprint(ep);
+        let mut map = self.clients.lock().expect("代理客户端池锁");
+        if let Some(c) = map.get(&key) {
+            return c.clone();
+        }
+        let client =
+            build_endpoint_client(&self.builder_factory, ep).unwrap_or_else(|| self.base.clone());
+        map.insert(key, client.clone());
+        client
+    }
+
+    #[cfg(test)]
+    pub(crate) fn pooled_count(&self) -> usize {
+        self.clients.lock().expect("代理客户端池锁").len()
+    }
+}
+
+#[cfg(test)]
+mod endpoint_tests {
+    use super::*;
+
+    fn pct_decode(s: &str) -> String {
+        let b = s.as_bytes();
+        let mut out: Vec<u8> = Vec::with_capacity(b.len());
+        let mut i = 0;
+        while i < b.len() {
+            if b[i] == b'%'
+                && i + 2 < b.len()
+                && b[i + 1].is_ascii_hexdigit()
+                && b[i + 2].is_ascii_hexdigit()
+            {
+                out.push(u8::from_str_radix(&s[i + 1..i + 3], 16).unwrap());
+                i += 3;
+            } else {
+                out.push(b[i]);
+                i += 1;
+            }
+        }
+        String::from_utf8(out).expect("userinfo 解码应为 UTF-8")
+    }
+
+    fn ep(kind: ProxyKind, url: &str, user: Option<&str>, pass: Option<&str>) -> ProxyEndpoint {
+        ProxyEndpoint {
+            url: url.to_string(),
+            kind,
+            username: user.map(str::to_string),
+            password: pass.map(str::to_string),
+        }
+    }
+
+    fn plain_factory() -> reqwest::ClientBuilder {
+        reqwest::Client::builder().no_proxy()
+    }
+
+    #[test]
+    fn socks5_auth_url_basic() {
+        let out =
+            socks5_auth_url("socks5://127.0.0.1:1080", "u", "p").expect("socks5 应构造认证 url");
+        let u = url::Url::parse(&out).expect("认证 url 应可解析");
+        assert_eq!(u.scheme(), "socks5");
+        assert_eq!(u.host_str(), Some("127.0.0.1"));
+        assert_eq!(u.port(), Some(1080));
+        assert_eq!(pct_decode(u.username()), "u");
+        assert_eq!(pct_decode(u.password().unwrap_or_default()), "p");
+    }
+
+    #[test]
+    fn socks5_auth_url_special_chars_roundtrip() {
+        let out =
+            socks5_auth_url("socks5://h:1", "p@ss:wo/rd", "100%").expect("特殊字符凭证应构造成功");
+        let u = url::Url::parse(&out).expect("认证 url 应可解析");
+        assert_eq!(u.host_str(), Some("h"), "凭证中的 @ 不破坏 authority");
+        assert_eq!(u.port(), Some(1), "凭证中的 : 不破坏端口解析");
+        assert_eq!(pct_decode(u.username()), "p@ss:wo/rd");
+        assert_eq!(pct_decode(u.password().unwrap_or_default()), "100%");
+    }
+
+    #[test]
+    fn socks5_auth_url_unicode_and_space_roundtrip() {
+        let out =
+            socks5_auth_url("socks5://h:1", "用 户", "密 码").expect("非 ASCII 凭证应构造成功");
+        let u = url::Url::parse(&out).expect("认证 url 应可解析");
+        assert_eq!(u.host_str(), Some("h"));
+        assert_eq!(u.port(), Some(1));
+        assert_eq!(pct_decode(u.username()), "用 户");
+        assert_eq!(pct_decode(u.password().unwrap_or_default()), "密 码");
+    }
+
+    #[test]
+    fn socks5_auth_url_rejects_non_socks5() {
+        assert_eq!(socks5_auth_url("http://127.0.0.1:8080", "u", "p"), None);
+        assert_eq!(socks5_auth_url("https://127.0.0.1:8443", "u", "p"), None);
+        assert_eq!(
+            socks5_auth_url(":://bad", "u", "p"),
+            None,
+            "解析失败 → None"
+        );
+    }
+
+    #[test]
+    fn build_client_socks5_with_credentials() {
+        let e = ep(
+            ProxyKind::Socks5,
+            "socks5://127.0.0.1:1080",
+            Some("u"),
+            Some("p"),
+        );
+        let pool = ClientPool::new(plain_factory);
+        let _c = pool.client_for(Some(&e));
+        assert_eq!(pool.pooled_count(), 1, "socks5 带凭证 → 代理客户端入池");
+    }
+
+    #[test]
+    fn build_client_socks5_without_credentials_defensive() {
+        let e = ep(ProxyKind::Socks5, "socks5://127.0.0.1:1080", None, None);
+        let pool = ClientPool::new(plain_factory);
+        let _c = pool.client_for(Some(&e));
+        assert_eq!(pool.pooled_count(), 1, "socks5 无凭证防御 → 代理客户端入池");
+    }
+
+    #[test]
+    fn build_client_http_regression() {
+        let anon = ep(ProxyKind::Http, "http://127.0.0.1:8080", None, None);
+        let auth = ep(
+            ProxyKind::Http,
+            "http://127.0.0.1:8080",
+            Some("u"),
+            Some("p"),
+        );
+        let pool = ClientPool::new(plain_factory);
+        let _a = pool.client_for(Some(&anon));
+        let _b = pool.client_for(Some(&auth));
+        assert_eq!(
+            pool.pooled_count(),
+            2,
+            "http 匿名/成对凭证 → 代理客户端入池"
+        );
+    }
+
+    #[test]
+    fn build_client_https_with_credentials() {
+        let auth = ep(
+            ProxyKind::Https,
+            "https://127.0.0.1:8443",
+            Some("u"),
+            Some("p"),
+        );
+        let anon = ep(ProxyKind::Https, "https://127.0.0.1:8443", None, None);
+        let pool = ClientPool::new(plain_factory);
+        let _a = pool.client_for(Some(&auth));
+        let _b = pool.client_for(Some(&anon));
+        assert_eq!(
+            pool.pooled_count(),
+            2,
+            "https 成对凭证/匿名 → 代理客户端入池"
+        );
+    }
+
+    #[test]
+    fn bt_peer_and_udp_channels_only_accept_socks5_task_proxy() {
+        assert!(
+            bt_socks5_endpoint(Some(&ep(
+                ProxyKind::Socks5,
+                "socks5://10.0.0.7:1080",
+                Some("u1"),
+                Some("p1")
+            )))
+            .is_some(),
+            "socks5 任务级代理应放行 peer/udp 通道"
+        );
+        assert!(
+            bt_socks5_endpoint(Some(&ep(
+                ProxyKind::Http,
+                "http://10.0.0.7:8080",
+                None,
+                None
+            )))
+            .is_none(),
+            "http 任务级代理不得用于 peer/udp 通道（仅 socks5）"
+        );
+        assert!(
+            bt_socks5_endpoint(Some(&ep(
+                ProxyKind::Https,
+                "https://10.0.0.7:8443",
+                None,
+                None
+            )))
+            .is_none(),
+            "https 任务级代理不得用于 peer/udp 通道"
+        );
+        assert!(bt_socks5_endpoint(None).is_none(), "无代理 = 直连");
+    }
+
+    #[test]
+    fn bt_socks5_endpoint_carries_task_credentials() {
+        let got = bt_socks5_endpoint(Some(&ep(
+            ProxyKind::Socks5,
+            "socks5://10.0.0.7:1080",
+            Some("u1"),
+            Some("p1"),
+        )))
+        .unwrap();
+        assert_eq!(got.host, "10.0.0.7");
+        assert_eq!(got.port, 1080);
+        assert_eq!(got.username.as_deref(), Some("u1"));
+        assert_eq!(got.password.as_deref(), Some("p1"));
+    }
+
+    #[test]
+    fn client_for_caches_by_fingerprint_and_falls_back_to_direct() {
+        let pool = ClientPool::new(plain_factory);
+        let a = ep(ProxyKind::Socks5, "socks5://127.0.0.1:1080", None, None);
+        assert_eq!(pool.pooled_count(), 0, "前置：池为空");
+
+        let _first = pool.client_for(Some(&a));
+        assert_eq!(pool.pooled_count(), 1, "首次构建入池");
+
+        let _hit = pool.client_for(Some(&a));
+        assert_eq!(
+            pool.pooled_count(),
+            1,
+            "同指纹（url+user+pass 四元组）命中缓存不重建"
+        );
+
+        let b = ep(ProxyKind::Socks5, "socks5://127.0.0.1:1081", None, None);
+        let _other = pool.client_for(Some(&b));
+        assert_eq!(pool.pooled_count(), 2, "不同指纹独立入池");
+
+        let _direct = pool.client_for(None);
+        assert_eq!(pool.pooled_count(), 2, "直连臂不经过代理池");
+    }
+
+    #[test]
+    fn proxy_fingerprint_distinguishes_url_user_and_password() {
+        let base = ep(ProxyKind::Socks5, "socks5://127.0.0.1:1080", None, None);
+        let with_user = ep(
+            ProxyKind::Socks5,
+            "socks5://127.0.0.1:1080",
+            Some("u1"),
+            None,
+        );
+        let other_user = ep(
+            ProxyKind::Socks5,
+            "socks5://127.0.0.1:1080",
+            Some("u2"),
+            None,
+        );
+        let other_url = ep(ProxyKind::Socks5, "socks5://127.0.0.1:1082", None, None);
+        let f = |e: &ProxyEndpoint| proxy_fingerprint(e);
+        assert_ne!(f(&base), f(&with_user), "无凭据与有凭据指纹不同");
+        assert_ne!(f(&with_user), f(&other_user), "不同用户指纹不同");
+        assert_ne!(f(&base), f(&other_url), "不同地址指纹不同");
+        assert_eq!(
+            f(&base),
+            f(&ep(
+                ProxyKind::Socks5,
+                "socks5://127.0.0.1:1080",
+                None,
+                None
+            )),
+            "同构指纹稳定"
+        );
+    }
+}

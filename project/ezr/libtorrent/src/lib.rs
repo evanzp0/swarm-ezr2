@@ -16,6 +16,7 @@
 
 pub mod bencode;
 pub mod dht;
+pub mod engine;
 pub mod error;
 pub mod hashfetch;
 pub mod holepunch;
@@ -31,8 +32,13 @@ pub mod natpmp;
 pub mod peer;
 pub mod peer_id;
 pub mod pieces;
+#[cfg(test)]
+mod property_tests;
 pub mod proxy;
 pub mod superseed;
+#[cfg(test)]
+pub(crate) mod testutil;
+pub mod throttle;
 pub mod tracker;
 pub mod tunables;
 pub mod upnp;

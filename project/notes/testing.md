@@ -1835,3 +1835,8 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 ## coder 遗留销项轮（20261220）追加
 - **clippy 新 lint 漂移按 target 面分账，修一处 ≠ 清零**：bool_assert_comparison 轮十一已在 crate 测试面全量 assert! 化，本轮 nightly 1.103 在 bin 测试面（ezr-mktorrent.rs:157）再现同 lint——clippy --all-targets 口径下 crate/bin/集成各 target 测试面独立报账，交接登记「1 warning」是 build --bin ezr 口径，接手轮先跑全 target clippy 重对账再销。
 - **守卫几何断言与代码常量脱节会静默红，归因先跑守卫取实渲染值**：demo META_W 64→69 改码时守卫断言（bar 全宽 58 列、填充 29）未同步，测试红了但被登记为「文档面漂移」掩盖——实跑守卫取渲染真值（bar 63 列 = 内框 67 − 4 padding，python 探针数 ░ 字节 189/3 终审）再按实值改断言，比推算可靠；窗口宽同步四件套 = 代码常量 + 守卫断言 + docs 尺寸/速查 + docs 内框推算列。
+
+## architect 引擎下沉轮（20261220）测试口径追加
+- **基线对账按测试归属复算（双计消除）**：本轮迁移后基线 = bin 1430P/0F/0ig + crate 536P/0F/4ig（含随迁引擎族 190 + 新属性 5）+ 集成 2496P/0F/0ig（hardening_g_live 992 = 1182−190，#[path] 双树不再重复编译引擎测试）。对账明细见 architecture.md「测试计数随迁移重排」条目。
+- **libtorrent 属性测试面新增（independent 口径，`cargo test -p libtorrent property_tests`）**：5 属性 256/64 cases——①BtSidecar::build_full 归一不变量（done 排序去重/partial 严格升序/空块组丢弃/非 done 块集守恒/JSON 往返）；②piece_layers hex+base64 往返稳定；③bt_socks5_endpoint 通道准入策略（仅 socks5 放行+凭证透传）；④proxy_fingerprint ⟺ 四元组全等；⑤delete_deselected_files 只删取消选中（fs 实盘 64 cases）。proptest 以 dev-dependency 进 libtorrent（`proptest = "1"`，不进发布物）。
+- **proptest 借用陷阱再一例**：`prop_assert_eq!(sc.done_pieces, …)` 按值接参会 move 掉后续断言所需的 sc——传 `&sc.done_pieces` 借用形态（同 rust.md 既有条目口径）。

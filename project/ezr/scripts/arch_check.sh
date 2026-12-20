@@ -11,7 +11,10 @@
 # architect v145：新增规则 15——supervisor 目录化后实现子模块保持私有
 # （pub(super) 暴露纪律），阳性对照实测本轮会话；
 # architect v151：新增规则 16——engine/model 机制层禁入渲染框架导入，
-# 阳性对照实测本轮会话）
+# 阳性对照实测本轮会话；
+# architect 20261220：新增规则 20–23——引擎编排层下沉 libtorrent 后的新边界
+# （bt 门面只准再导出 / 引擎实现不得回流 ezr / 协议库自足 / BtEvt 映射单源），
+# 阳性对照实测本轮会话
 #
 # 分层基线（依赖方向：低层指向高层，model 为最内层纯逻辑）：
 #   main.rs → app → engine → model；ui → app + model；model → ∅
@@ -316,6 +319,42 @@ if [ -n "$hit" ]; then
   echo "[FAIL] base64 手写字母表出现第二实现点（单源于 base64 crate STANDARD 引擎）:"; echo "$hit"; fails=$((fails+1))
 else
   echo "[ OK ] base64 编码单源 base64 crate 引擎（手写实现已退役）"
+fi
+
+# 规则 20【门面纯度】src/bt/ 门面只准再导出（architect 20261220：引擎编排层下沉
+# libtorrent 后，bt 模块是 libtorrent::engine 的路径保持层，不得再承载逻辑定义）
+hit=$(grep -nE '^[[:space:]]*(pub[^ ]*[[:space:]]+)?(async[[:space:]]+)?fn[[:space:]]+[a-z_]+' src/bt/*.rs || true)
+if [ -n "$hit" ]; then
+  echo "[FAIL] src/bt/ 门面出现函数定义（只准 use 再导出）:"; echo "$hit"; fails=$((fails+1))
+else
+  echo "[ OK ] src/bt/ 门面零函数定义（纯再导出）"
+fi
+
+# 规则 21【下沉不可逆】BT 引擎契约类型只在 libtorrent 定义（architect 20261220：
+# BtShared/BtEvt/BtConnView/BtTaskCmd/BtSpec 不得在 ezr 侧重定义或回流）
+hit=$(grep -rnE '(struct[[:space:]]+BtShared|enum[[:space:]]+BtEvt|struct[[:space:]]+BtConnView|enum[[:space:]]+BtTaskCmd|struct[[:space:]]+BtSpec)[[:space:]]*[{;:]' src/ --include='*.rs' || true)
+if [ -n "$hit" ]; then
+  echo "[FAIL] BT 引擎契约类型在 ezr 侧重定义（应 libtorrent::engine 单源）:"; echo "$hit"; fails=$((fails+1))
+else
+  echo "[ OK ] BT 引擎契约类型单源于 libtorrent"
+fi
+
+# 规则 22【协议库自足】libtorrent 不引用 ezr 专属模块路径（architect 20261220：
+# 协议核心只依赖自身 crate；ezr-only 的 model 子模块/config/app/ui/sentinel 出现即耦合回流）
+hit=$(grep -rnE 'crate::(app|ui|sentinel|engine::supervisor|model::(config|registry|sidecar|namegen|task)::)' libtorrent/src/ --include='*.rs' || true)
+if [ -n "$hit" ]; then
+  echo "[FAIL] libtorrent 出现 ezr 专属模块路径引用:"; echo "$hit"; fails=$((fails+1))
+else
+  echo "[ OK ] libtorrent 零 ezr 专属路径（协议库自足）"
+fi
+
+# 规则 23【映射单源】BtEvt→Evt 适配唯一收口 engine/mod.rs（architect 20261220：
+# 引擎事件桥是单一适配缝；其他文件解包 BtEvt 即旁路适配层）
+hit=$(grep -rln 'BtEvt' src/ --include='*.rs' | grep -v '^src/engine/mod.rs$' || true)
+if [ -n "$hit" ]; then
+  echo "[FAIL] engine/mod.rs 之外出现 BtEvt 解包（映射必须单源 bt_evt_relay）:"; echo "$hit"; fails=$((fails+1))
+else
+  echo "[ OK ] BtEvt 适配单源于 engine/mod.rs"
 fi
 
 if [ "$fails" -gt 0 ]; then

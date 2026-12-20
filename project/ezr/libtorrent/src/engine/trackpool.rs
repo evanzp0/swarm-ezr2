@@ -6,17 +6,16 @@ use tokio::sync::mpsc;
 
 use super::conn::{DlFlow, PeerIn};
 use super::peerwire::run_peer_loop;
-use crate::bt::tracker::{
+use crate::engine::BtShared;
+use crate::model::{udp_host_port, PeerTransports, TrackerUrl};
+use crate::tracker::{
     announce_http, announce_udp, announce_ws, build_announce_json, build_answer_announce_json,
     classify_ws_message, AnnounceParams, PeerAddr, TrackerEvent, WsAnnounceResponse, WsInbound,
     WsOffer, WsSession, WsSignal,
 };
-use crate::bt::webrtc::{
-    PendingOffer, RtcReady, SignalState, OFFERS_PER_ANNOUNCE, PENDING_OFFER_CAP,
-};
-use crate::bt::BtError;
-use crate::engine::{BtTunables, EngineShared};
-use crate::model::bt::{udp_host_port, PeerTransports, TrackerUrl};
+use crate::tunables::BtTunables;
+use crate::webrtc::{PendingOffer, RtcReady, SignalState, OFFERS_PER_ANNOUNCE, PENDING_OFFER_CAP};
+use crate::BtError;
 
 pub(super) const FIRST_ANNOUNCE_DELAY: u64 = 2;
 
@@ -39,7 +38,7 @@ pub(super) struct AnnounceCtx {
     pub(super) transports: PeerTransports,
     pub(super) rtc_retry_base_secs: u64,
     pub(super) rtc_retry_cap_secs: u64,
-    pub(super) udp_socks5: Option<libtorrent::proxy::Socks5Endpoint>,
+    pub(super) udp_socks5: Option<crate::proxy::Socks5Endpoint>,
 }
 
 #[derive(Default)]
@@ -75,7 +74,7 @@ pub(super) fn spawn_tracker(
         let mut first = true;
         let mut completed_sent = false;
         let mut last_announce = tokio::time::Instant::now();
-        let mut udp_chan: Option<libtorrent::proxy::UdpChannel> = None;
+        let mut udp_chan: Option<crate::proxy::UdpChannel> = None;
         loop {
             let wait = delay.max(min_interval_secs as u64);
             tokio::select! {
@@ -125,7 +124,7 @@ pub(super) fn spawn_tracker(
                 numwant: ctx.numwant,
             };
             last_announce = tokio::time::Instant::now();
-            let res: Result<crate::bt::tracker::TrackerResponse, BtError> = match &url {
+            let res: Result<crate::tracker::TrackerResponse, BtError> = match &url {
                 TrackerUrl::Http(u) => announce_http(u, &params, &ctx.client).await,
                 TrackerUrl::Ws(u) => {
                     // 持久会话：连接保持打开、推送即时处理；会话结束（断开/
@@ -139,8 +138,8 @@ pub(super) fn spawn_tracker(
                     };
                     if udp_chan.is_none() {
                         udp_chan = match ctx.udp_socks5.as_ref() {
-                            Some(px) => libtorrent::proxy::UdpChannel::via_socks5(px).await,
-                            None => libtorrent::proxy::UdpChannel::bind_direct("0.0.0.0:0").await,
+                            Some(px) => crate::proxy::UdpChannel::via_socks5(px).await,
+                            None => crate::proxy::UdpChannel::bind_direct("0.0.0.0:0").await,
                         }
                         .ok();
                     }
@@ -209,7 +208,7 @@ pub(super) fn start_tracker_pool(
     signals: &Arc<std::sync::Mutex<SignalState>>,
     rtc_tx: &mpsc::Sender<RtcReady>,
     reannounce_notify: &Arc<tokio::sync::Notify>,
-    udp_socks5: Option<libtorrent::proxy::Socks5Endpoint>,
+    udp_socks5: Option<crate::proxy::Socks5Endpoint>,
 ) -> (Vec<Arc<tokio::sync::Notify>>, Vec<tokio::task::AbortHandle>) {
     let mut notifies = Vec::with_capacity(trackers.len());
     let mut handles = Vec::with_capacity(trackers.len());
@@ -269,13 +268,13 @@ pub(super) fn spawn_stopped_announce(
     spec: &crate::engine::BtSpec,
     peer_id: &[u8; 20],
     port: u16,
-    shared: &Arc<EngineShared>,
+    shared: &Arc<BtShared>,
     uploaded: u64,
     downloaded: u64,
     left: u64,
 ) {
     let client = shared.bt_tracker_client(spec.proxy_endpoint.as_ref());
-    let udp_socks5 = crate::engine::bt_socks5_endpoint(spec.proxy_endpoint.as_ref());
+    let udp_socks5 = crate::proxy::bt_socks5_endpoint(spec.proxy_endpoint.as_ref());
     let urls = trackers.to_vec();
     let pid = *peer_id;
     let udp_base = spec.tunables.udp_base_timeout_secs;
@@ -309,10 +308,8 @@ pub(super) fn spawn_stopped_announce(
                     TrackerUrl::Udp(u) => {
                         if let Some((host, p)) = udp_host_port(u) {
                             let chan = match udp_socks5.as_ref() {
-                                Some(px) => libtorrent::proxy::UdpChannel::via_socks5(px).await,
-                                None => {
-                                    libtorrent::proxy::UdpChannel::bind_direct("0.0.0.0:0").await
-                                }
+                                Some(px) => crate::proxy::UdpChannel::via_socks5(px).await,
+                                None => crate::proxy::UdpChannel::bind_direct("0.0.0.0:0").await,
                             };
                             if let Ok(ref chan) = chan {
                                 let _ =
@@ -343,7 +340,7 @@ pub(super) async fn ws_tracker_session(
     tx: &mpsc::Sender<TrackerReport>,
 ) -> Result<(), BtError> {
     let mut sess = tokio::time::timeout(
-        Duration::from_secs(crate::bt::tracker::WS_CONNECT_TIMEOUT_SECS),
+        Duration::from_secs(crate::tracker::WS_CONNECT_TIMEOUT_SECS),
         WsSession::connect(url),
     )
     .await
@@ -487,7 +484,7 @@ pub(super) async fn ws_prepare_offers(ctx: &AnnounceCtx) -> Vec<WsOffer> {
     };
     let mut offers = Vec::new();
     for target in targets {
-        let pc = match crate::bt::webrtc::new_peer_connection().await {
+        let pc = match crate::webrtc::new_peer_connection().await {
             Ok(pc) => pc,
             Err(_) => {
                 ctx.signals
@@ -497,7 +494,7 @@ pub(super) async fn ws_prepare_offers(ctx: &AnnounceCtx) -> Vec<WsOffer> {
                 continue;
             }
         };
-        match crate::bt::webrtc::create_data_channel_offer(
+        match crate::webrtc::create_data_channel_offer(
             &pc,
             &ctx.peer_id,
             Some(target),
@@ -553,11 +550,11 @@ pub(super) async fn ws_prepare_offers(ctx: &AnnounceCtx) -> Vec<WsOffer> {
             if !room {
                 break;
             }
-            let pc = match crate::bt::webrtc::new_peer_connection().await {
+            let pc = match crate::webrtc::new_peer_connection().await {
                 Ok(pc) => pc,
                 Err(_) => break,
             };
-            match crate::bt::webrtc::create_data_channel_offer(
+            match crate::webrtc::create_data_channel_offer(
                 &pc,
                 &ctx.peer_id,
                 None,
@@ -619,7 +616,7 @@ pub(super) async fn ws_handle_offer(ctx: &AnnounceCtx, sess: &mut WsSession, sig
     if busy || sig.peer_id == ctx.peer_id {
         return;
     }
-    match crate::bt::webrtc::create_data_channel_answer(sig, ctx.rtc_tx.clone()).await {
+    match crate::webrtc::create_data_channel_answer(sig, ctx.rtc_tx.clone()).await {
         Ok((pc, ans)) => {
             {
                 let mut st = ctx.signals.lock().expect("signals 锁");
@@ -652,7 +649,7 @@ pub(super) async fn ws_handle_answer(ctx: &AnnounceCtx, sig: &WsSignal) {
         .pending_offers
         .remove(&sig.offer_id);
     let Some(po) = entry else { return };
-    match crate::bt::webrtc::accept_answer(&po.pc, sig).await {
+    match crate::webrtc::accept_answer(&po.pc, sig).await {
         Ok(()) => {
             if let Ok(mut slot) = po.remote_slot.lock() {
                 *slot = Some(sig.peer_id);
@@ -713,7 +710,7 @@ pub(super) fn spawn_outgoing_peer(
     supports_utp: bool,
     spec: &crate::engine::BtSpec,
     peer_id: &[u8; 20],
-    shared: &crate::engine::EngineShared,
+    shared: &crate::engine::BtShared,
     tx: mpsc::Sender<(usize, PeerIn)>,
     dl_flow: Arc<DlFlow>,
 ) {
@@ -721,12 +718,12 @@ pub(super) fn spawn_outgoing_peer(
     let pid = *peer_id;
     let connect_timeout = spec.tunables.connect_timeout_secs;
     let handshake_timeout = spec.tunables.handshake_timeout_secs;
-    let socks5 = crate::engine::bt_socks5_endpoint(spec.proxy_endpoint.as_ref());
+    let socks5 = crate::proxy::bt_socks5_endpoint(spec.proxy_endpoint.as_ref());
     let utp_hub = if supports_utp
         && spec
             .tunables
             .transports
-            .allows(libtorrent::model::PeerTransport::Utp)
+            .allows(crate::model::PeerTransport::Utp)
     {
         shared.utp_hub(socks5.clone())
     } else {
@@ -745,7 +742,7 @@ pub(super) fn spawn_outgoing_peer(
         },
         alt: None,
         v2_upgrade: has_v2 && !v2_dial,
-        v2: v2_dial || meta.meta_version == libtorrent::metainfo::MetaVersion::V2,
+        v2: v2_dial || meta.meta_version == crate::metainfo::MetaVersion::V2,
     };
     tokio::spawn(async move {
         let addr = format!("{}:{}", p.ip, p.port);
@@ -773,12 +770,7 @@ pub(super) fn spawn_outgoing_peer(
             Some(px) => {
                 match tokio::time::timeout(
                     Duration::from_secs(connect_timeout),
-                    libtorrent::proxy::connect_tunnel(
-                        &p.ip.to_string(),
-                        p.port,
-                        px,
-                        connect_timeout,
-                    ),
+                    crate::proxy::connect_tunnel(&p.ip.to_string(), p.port, px, connect_timeout),
                 )
                 .await
                 {
@@ -887,8 +879,8 @@ mod tests {
     use super::super::pieceio::fill_peer_slots;
     use super::super::tests::*;
     use super::*;
-    use crate::engine::Throttle;
     use crate::model::BtFile;
+    use crate::throttle::Throttle;
 
     /// 本地 ws announce 计数服务器：每收到一条 announce 回一条响应
     /// （interval/min interval 可配），返回 ws:// 地址供会话连接。
@@ -1233,7 +1225,7 @@ mod tests {
             selected: true,
         }];
         let spec = gap_spec(meta, files, "/tmp/gap112-stopped");
-        let shared = Arc::new(EngineShared::for_test());
+        let shared = Arc::new(BtShared::for_test());
         spawn_stopped_announce(
             &[TrackerUrl::Ws(url)],
             &spec,
@@ -1306,9 +1298,9 @@ mod tests {
             selected: true,
         }];
         let mut spec = gap_spec(meta, files, "/tmp/bt14-socks5-dial");
-        spec.proxy_endpoint = Some(crate::model::config::ProxyEndpoint {
+        spec.proxy_endpoint = Some(crate::proxy::ProxyEndpoint {
             url: format!("socks5://{}", fake_addr),
-            kind: crate::model::config::ProxyKind::Socks5,
+            kind: crate::proxy::ProxyKind::Socks5,
             username: None,
             password: None,
         });

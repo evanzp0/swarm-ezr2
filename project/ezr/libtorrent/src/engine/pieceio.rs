@@ -12,12 +12,15 @@ use super::conn::{
 use super::peerwire::{assemble_contiguous, send, BanKind, BAD_PIECE_BAN_THRESHOLD};
 use super::trackpool::spawn_outgoing_peer;
 use super::{addr_sock, PartialPieces};
-use crate::bt::metainfo::TorrentMeta;
-use crate::bt::pieces::PieceMap;
-use crate::bt::tracker::PeerAddr;
-use crate::bt::{peer, BtError, REQUEST_BLOCK_LEN};
-use crate::engine::{BtTunables, EngineShared};
-use crate::model::bt::PeerTransport;
+#[cfg(test)]
+use crate::engine::make_meta;
+use crate::engine::BtShared;
+use crate::metainfo::TorrentMeta;
+use crate::model::PeerTransport;
+use crate::pieces::PieceMap;
+use crate::tracker::PeerAddr;
+use crate::tunables::BtTunables;
+use crate::{peer, BtError, REQUEST_BLOCK_LEN};
 
 pub(super) async fn write_piece_to_files(
     files: &mut HashMap<usize, tokio::fs::File>,
@@ -449,7 +452,7 @@ pub(super) fn fill_peer_slots(
     spec: &crate::engine::BtSpec,
     peer_id: &[u8; 20],
     peer_tx: &mpsc::Sender<(usize, PeerIn)>,
-    shared: &EngineShared,
+    shared: &BtShared,
     conns: &mut HashMap<usize, ConnStat>,
     candidates: &mut HashMap<(IpAddr, u16), PeerCandidate>,
     next_conn: &mut usize,
@@ -758,7 +761,7 @@ pub(super) async fn verify_piece_from_disk(
     files: &HashMap<usize, tokio::fs::File>,
     pmap: &PieceMap,
     piece: u32,
-    meta: &crate::bt::metainfo::TorrentMeta,
+    meta: &crate::metainfo::TorrentMeta,
 ) -> bool {
     matches!(
         read_piece_from_disk(files, pmap, piece).await,
@@ -1033,7 +1036,7 @@ mod tests {
             },
         ];
         let pmap = PieceMap::new(&files, 64);
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-rpr");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-rpr");
         let a: Vec<u8> = (0..100u32).map(|i| (i % 251) as u8).collect();
         let b: Vec<u8> = (100..200u32).map(|i| (i % 251) as u8).collect();
         std::fs::write(dir.join("a.bin"), &a).unwrap();
@@ -1054,8 +1057,8 @@ mod tests {
 
     #[test]
     fn save_bt_sidecar_full_persists_done_and_partial_blocks() {
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btsc-full");
-        let path = crate::model::namegen::sidecar_path_of(&dir.to_string_lossy(), "full.bin");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-btsc-full");
+        let path = crate::model::sidecar_path_of(&dir.to_string_lossy(), "full.bin");
         let mut done = HashSet::new();
         done.insert(0);
         let mut partial: PartialPieces = HashMap::new();
@@ -1085,7 +1088,7 @@ mod tests {
     async fn restore_sidecar_partial_writes_verified_and_filters_invalid() {
         let piece_len = 3 * REQUEST_BLOCK_LEN as usize;
         let data: Vec<u8> = (0..2 * piece_len).map(|i| (i % 211) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bt-restore");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bt-restore");
         let save_dir = dir.to_string_lossy().into_owned();
         let meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
         let files = vec![BtFile {
@@ -1152,7 +1155,7 @@ mod tests {
     async fn restore_sidecar_partial_keeps_incomplete_for_resume() {
         let piece_len = 3 * REQUEST_BLOCK_LEN as usize;
         let data: Vec<u8> = (0..piece_len).map(|i| (i % 223) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bt-restore-inc");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bt-restore-inc");
         let save_dir = dir.to_string_lossy().into_owned();
         let meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
         let files = vec![BtFile {
@@ -1332,7 +1335,7 @@ mod tests {
 
     #[test]
     fn gap112_pieceio_save_bt_sidecar_plain_roundtrip() {
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-gap112-sc");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-gap112-sc");
         let path = dir.join("t.ezr");
         let path_s = path.to_string_lossy().into_owned();
         let mut done: HashSet<u32> = HashSet::new();
@@ -1466,7 +1469,7 @@ mod tests {
     async fn gap112_pieceio_read_verify_piece_from_disk_roundtrip() {
         let data: Vec<u8> = (0..128u32).map(|i| (i % 251) as u8).collect();
         let meta = gap_meta(&data, 64);
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-gap112-disk");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-gap112-disk");
         let file_path = dir.join("gap112.bin");
         std::fs::write(&file_path, &data).unwrap();
         let files = vec![BtFile {
@@ -1533,7 +1536,7 @@ mod tests {
             },
         ];
         let pmap = PieceMap::new(&files, 64);
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-gap112-wp");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-gap112-wp");
         let mut handles: HashMap<usize, tokio::fs::File> = HashMap::new();
         for (fi, f) in files.iter().enumerate() {
             let fh = open_selected_file_handle(&dir.to_string_lossy(), f)
@@ -1561,7 +1564,7 @@ mod tests {
 
     #[tokio::test]
     async fn gap112_pieceio_open_selected_file_handle_creates_parents_sets_len() {
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-gap112-open");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-gap112-open");
         let f = BtFile {
             path: "sub/dir/gap112.bin".into(),
             size: 77,
@@ -1797,7 +1800,7 @@ mod tests {
 
     #[test]
     fn gap112_pieceio_save_bt_sidecar_full_filters_done_and_roundtrips() {
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-gap112-scf");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-gap112-scf");
         let path = dir.join("t.ezr");
         let path_s = path.to_string_lossy().into_owned();
         let mut done: HashSet<u32> = HashSet::new();
@@ -1826,7 +1829,7 @@ mod tests {
             selected: true,
         }];
         let pmap = PieceMap::new(&files, 64);
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-gap112-ro");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-gap112-ro");
         std::fs::write(dir.join("a.bin"), &data).unwrap();
         let fh = tokio::fs::File::open(dir.join("a.bin")).await.unwrap();
         let mut handles: HashMap<usize, tokio::fs::File> = HashMap::new();
@@ -1840,7 +1843,7 @@ mod tests {
 
     #[tokio::test]
     async fn gap112_pieceio_open_selected_file_handle_zero_size_preserves_existing() {
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-gap112-open2");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-gap112-open2");
         let abs = dir.join("pre.bin");
         std::fs::write(&abs, vec![7u8; 50]).unwrap();
         let f = BtFile {
@@ -1918,26 +1921,26 @@ mod tests {
     fn pad_meta() -> (TorrentMeta, Vec<BtFile>, Vec<u8>) {
         let d1: Vec<u8> = (0..40_000u32).map(|i| (i % 191) as u8).collect();
         let d2: Vec<u8> = (0..30_000u32).map(|i| (i % 223) as u8).collect();
-        let input = libtorrent::mktorrent::MktInput {
+        let input = crate::mktorrent::MktInput {
             name: "ptor".into(),
-            version: crate::bt::metainfo::MetaVersion::V1,
+            version: crate::metainfo::MetaVersion::V1,
             piece_len: 64 * 1024,
             announce: Some("udp://127.0.0.1:1/ann".into()),
             announce_list: vec![],
             private: false,
             optimize_alignment: true,
             files: vec![
-                libtorrent::mktorrent::MktFile {
+                crate::mktorrent::MktFile {
                     rel: "a.bin".into(),
                     data: d1.clone(),
                 },
-                libtorrent::mktorrent::MktFile {
+                crate::mktorrent::MktFile {
                     rel: "b.bin".into(),
                     data: d2.clone(),
                 },
             ],
         };
-        let out = libtorrent::mktorrent::build(&input).unwrap();
+        let out = crate::mktorrent::build(&input).unwrap();
         let meta = out.meta;
         let files: Vec<BtFile> = meta
             .files
@@ -1985,7 +1988,7 @@ mod tests {
     async fn bep47_assembly_zero_fills_pad_and_download_without_pad_disk() {
         let (meta, files, stream) = pad_meta();
         let pmap = PieceMap::for_meta(&files, &meta);
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bep47-assemble");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bep47-assemble");
         let save_dir = dir.to_string_lossy().into_owned();
         let mut handles: HashMap<usize, tokio::fs::File> = HashMap::new();
         for (i, f) in files.iter().enumerate() {
@@ -2032,7 +2035,7 @@ mod tests {
     async fn bep47_upload_serves_pad_ranges_as_zeros_without_disk() {
         let (meta, files, stream) = pad_meta();
         let pmap = PieceMap::for_meta(&files, &meta);
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bep47-upload");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bep47-upload");
         let save_dir = dir.to_string_lossy().into_owned();
         for f in files.iter().filter(|f| f.selected) {
             let body = if f.path.ends_with("a.bin") {

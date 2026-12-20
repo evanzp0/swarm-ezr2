@@ -11,9 +11,11 @@ use super::pieceio::{
     claimed_blocks, issue_requests, on_block, read_upload_blocks, upload_read_plan,
 };
 use super::{addr_ip, addr_sock, PartialPieces};
-use crate::bt::pieces::PieceMap;
-use crate::bt::{peer, BtError};
-use crate::engine::{BtTunables, EngineShared, Evt, Throttle};
+use crate::engine::{BtEvt, BtShared};
+use crate::pieces::PieceMap;
+use crate::throttle::Throttle;
+use crate::tunables::BtTunables;
+use crate::{peer, BtError};
 
 pub(super) const UPLOAD_BLOCK: usize = 16 * 1024;
 
@@ -101,7 +103,7 @@ pub(super) async fn run_peer_loop<S>(
                     .await;
                 return;
             }
-            let client = crate::bt::peer_id::client_display(None, &ok.peer_id);
+            let client = crate::peer_id::client_display(None, &ok.peer_id);
             let ext_metadata = ok.reserved[5] & 0x10 != 0;
             let fast = ok.reserved[7] & 0x04 != 0;
             let v2 = dial_v2 || ok.v2_matched || peer_claims_v2;
@@ -279,7 +281,7 @@ pub(super) struct PeerMsgOutcome {
     pub(super) ban: Option<BanKind>,
     pub(super) pex: Option<peer::PexState>,
     pub(super) ext_handshake: bool,
-    pub(super) holepunch: Option<crate::bt::holepunch::HolepunchMsg>,
+    pub(super) holepunch: Option<crate::holepunch::HolepunchMsg>,
     pub(super) hashes: Option<HashesIn>,
     pub(super) hash_reject: Option<[u8; 32]>,
 }
@@ -308,7 +310,7 @@ pub(super) async fn handle_peer_msg(
     partial: &mut PartialPieces,
     order: &mut PieceOrderCache,
     upload_paused: bool,
-    superseed: &mut Option<crate::bt::superseed::SuperSeedState>,
+    superseed: &mut Option<crate::superseed::SuperSeedState>,
 ) -> PeerMsgOutcome {
     let mut out = PeerMsgOutcome {
         ban: None,
@@ -588,7 +590,7 @@ pub(super) async fn handle_peer_msg(
                         }
                     }
                     if let Some(v) = eh.v {
-                        let disp = crate::bt::peer_id::client_display(
+                        let disp = crate::peer_id::client_display(
                             Some(&v),
                             &st.peer_id.unwrap_or([0u8; 20]),
                         );
@@ -643,7 +645,7 @@ pub(super) async fn handle_peer_msg(
                     out.ban = Some(BanKind::Protocol);
                 } else if let Some(ps) = peer::parse_ut_pex(&payload) {
                     out.pex = Some(ps);
-                } else if let Ok(hp) = crate::bt::holepunch::parse_holepunch(&payload) {
+                } else if let Ok(hp) = crate::holepunch::parse_holepunch(&payload) {
                     out.holepunch = Some(hp);
                 }
             }
@@ -655,7 +657,7 @@ pub(super) async fn handle_peer_msg(
             length,
             proof,
         } => {
-            let granule = libtorrent::hashfetch::piece_granule(spec.meta.piece_length);
+            let granule = crate::hashfetch::piece_granule(spec.meta.piece_length);
             let layer = if base == granule && proof == 0 && length > 0 {
                 spec.meta.piece_layers.get(&root)
             } else {
@@ -735,8 +737,8 @@ pub(super) async fn ban_and_drop(
     order: &mut PieceOrderCache,
     pmap: &PieceMap,
     conn_id: usize,
-    shared: &Arc<EngineShared>,
-    evt_tx: &mpsc::Sender<Evt>,
+    shared: &Arc<BtShared>,
+    evt_tx: &mpsc::Sender<BtEvt>,
     kind: BanKind,
 ) {
     let Some(st) = conns.remove(&conn_id) else {
@@ -754,7 +756,7 @@ pub(super) async fn ban_and_drop(
             BanKind::BadPiece => format!("⛔ 已封禁对端 {ip}（连续提供坏块）"),
             BanKind::Protocol => format!("⛔ 已封禁对端 {ip}（协议违规）"),
         };
-        let _ = evt_tx.send(Evt::Toast(toast)).await;
+        let _ = evt_tx.send(BtEvt::Toast(toast)).await;
     }
     for &p in st
         .has
@@ -793,20 +795,22 @@ pub(super) fn assemble_contiguous(entry: &BTreeMap<u32, Vec<u8>>, plen: usize) -
 
 #[cfg(test)]
 mod tests {
-    use sha1::{Digest, Sha1};
+    #[cfg(test)]
+    use sha1::{Digest as _, Sha1};
 
     use super::super::conn::new_conn_stat;
     use super::super::tests::*;
     use super::*;
-    use crate::bt::bencode::{encode, BValue};
-    use crate::bt::metainfo::TorrentMeta;
+    use crate::bencode::{encode, BValue};
+    use crate::engine::make_meta;
+    use crate::metainfo::TorrentMeta;
     use crate::model::BtFile;
 
     #[tokio::test]
     pub(crate) async fn request_handler_serves_only_when_not_choking() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..16_384usize).map(|i| (i % 211) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-serve-gate");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-serve-gate");
         let save_dir = dir.to_string_lossy().into_owned();
         let files = vec![BtFile {
             path: "g.bin".into(),
@@ -827,7 +831,7 @@ mod tests {
             let mut h = Sha1::new();
             h.update(&data);
             pieces.extend_from_slice(&h.finalize());
-            use crate::bt::bencode::{encode, BValue};
+            use crate::bencode::{encode, BValue};
             let mut info = BTreeMap::new();
             info.insert(b"length".to_vec(), BValue::Int(data.len() as i64));
             info.insert(b"name".to_vec(), BValue::Bytes(b"g.bin".to_vec()));
@@ -949,7 +953,7 @@ mod tests {
     pub(crate) async fn request_serve_does_not_block_engine_loop_when_out_channel_full() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..16_384usize).map(|i| (i % 211) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-serve-nonblock");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-serve-nonblock");
         let save_dir = dir.to_string_lossy().into_owned();
         let files = vec![BtFile {
             path: "g.bin".into(),
@@ -962,7 +966,7 @@ mod tests {
             let mut h = Sha1::new();
             h.update(&data);
             pieces.extend_from_slice(&h.finalize());
-            use crate::bt::bencode::{encode, BValue};
+            use crate::bencode::{encode, BValue};
             let mut info = BTreeMap::new();
             info.insert(b"length".to_vec(), BValue::Int(data.len() as i64));
             info.insert(b"name".to_vec(), BValue::Bytes(b"g.bin".to_vec()));
@@ -1053,7 +1057,7 @@ mod tests {
     pub(crate) async fn request_serve_keeps_engine_handle_cursor_untouched() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..16_384usize).map(|i| (i % 211) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-serve-cursor");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-serve-cursor");
         let save_dir = dir.to_string_lossy().into_owned();
         let files = vec![BtFile {
             path: "g.bin".into(),
@@ -1066,7 +1070,7 @@ mod tests {
             let mut h = Sha1::new();
             h.update(&data);
             pieces.extend_from_slice(&h.finalize());
-            use crate::bt::bencode::{encode, BValue};
+            use crate::bencode::{encode, BValue};
             let mut info = BTreeMap::new();
             info.insert(b"length".to_vec(), BValue::Int(data.len() as i64));
             info.insert(b"name".to_vec(), BValue::Bytes(b"g.bin".to_vec()));
@@ -1173,7 +1177,7 @@ mod tests {
     pub(crate) async fn request_silenced_while_upload_paused() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..16_384usize).map(|i| (i % 211) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-upause");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-upause");
         let save_dir = dir.to_string_lossy().into_owned();
         let files = vec![BtFile {
             path: "g.bin".into(),
@@ -1695,7 +1699,7 @@ mod tests {
     async fn gap112_peerwire_handle_peer_msg_request_serve_table_and_accounting() {
         let data: Vec<u8> = (0..25600u32).map(|i| (i % 251) as u8).collect();
         let meta = gap_meta(&data, 32768);
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-gap112-req");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-gap112-req");
         std::fs::write(dir.join("gap112.bin"), &data).unwrap();
         let files = vec![BtFile {
             path: "gap112.bin".into(),
@@ -1811,7 +1815,7 @@ mod tests {
     async fn gap112_peerwire_handle_peer_msg_request_rejects_paused_invalid_and_missing_have() {
         let data: Vec<u8> = (0..25600u32).map(|i| (i % 251) as u8).collect();
         let meta = gap_meta(&data, 32768);
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-gap112-req2");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-gap112-req2");
         std::fs::write(dir.join("gap112.bin"), &data).unwrap();
         let files = vec![BtFile {
             path: "gap112.bin".into(),
@@ -2267,7 +2271,7 @@ mod tests {
     pub(crate) async fn superseed_serves_only_assigned_and_advances_on_proof() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..2 * piece_len).map(|i| (i % 173) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-superseed-gate");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-superseed-gate");
         let save_dir = dir.to_string_lossy().into_owned();
         let (spec, mut handles) = superseed_fixture(&save_dir, &data, piece_len);
         let pmap = PieceMap::new(&spec.files, spec.meta.piece_length);
@@ -2276,8 +2280,8 @@ mod tests {
         done.insert(1);
         let mut downloaded = data.len() as u64;
         let mut partial: PartialPieces = HashMap::new();
-        let mut ss: Option<crate::bt::superseed::SuperSeedState> =
-            Some(crate::bt::superseed::SuperSeedState::new(2));
+        let mut ss: Option<crate::superseed::SuperSeedState> =
+            Some(crate::superseed::SuperSeedState::new(2));
         let assigned = match ss.as_mut().unwrap().assign(1, None) {
             Some(p) => p,
             None => unreachable!(),
@@ -2371,7 +2375,7 @@ mod tests {
     pub(crate) async fn superseed_no_state_serves_normally() {
         let piece_len = 16 * 1024;
         let data: Vec<u8> = (0..piece_len).map(|i| (i % 99) as u8).collect();
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-bteng-superseed-off");
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-superseed-off");
         let save_dir = dir.to_string_lossy().into_owned();
         let (spec, mut handles) = superseed_fixture(&save_dir, &data, piece_len);
         let pmap = PieceMap::new(&spec.files, spec.meta.piece_length);
@@ -2418,7 +2422,7 @@ mod tests {
         }
     }
     fn v2_meta_fixture(file_len: usize, piece_len: usize) -> TorrentMeta {
-        use libtorrent::merkle::build_layer;
+        use crate::merkle::build_layer;
         let data: Vec<u8> = (0..file_len).map(|i| (i % 233) as u8).collect();
         let (root, layer) = build_layer(&data, piece_len as u32);
         let mut inner = BTreeMap::new();
@@ -2445,7 +2449,7 @@ mod tests {
         let piece_len = 16 * 1024;
         let file_len = 50_000usize;
         let spec_meta = v2_meta_fixture(file_len, piece_len);
-        let granule = libtorrent::hashfetch::piece_granule(spec_meta.piece_length);
+        let granule = crate::hashfetch::piece_granule(spec_meta.piece_length);
         assert_eq!(granule, 0, "16KiB piece → 叶层即 piece 层");
         let root = *spec_meta
             .v2_tree_files

@@ -98,7 +98,7 @@ pub(super) fn build_hub(
         save_dir: launch.spec.save_dir.clone(),
         size,
         file: Arc::new(file),
-        direct: direct_client(&launch.spec.url).unwrap_or_else(|| launch.shared.client.clone()),
+        direct: direct_client(&launch.spec.url).unwrap_or_else(|| launch.shared.client_for(None)),
         cookies: launch.spec.cookies.clone(),
         shared: Arc::clone(&launch.shared),
         planner: Mutex::new(None),
@@ -144,7 +144,7 @@ pub(super) async fn probe_once(
         let ep = (*ep_rx.borrow_and_update()).clone();
         let client = match ep.as_ref() {
             Some(ep) => shared.client_for(Some(ep)),
-            None => direct_client(&url).unwrap_or_else(|| shared.client.clone()),
+            None => direct_client(&url).unwrap_or_else(|| shared.client_for(None)),
         };
         let mut req = identity_get(&client, &url, &cookies);
         if let Some(r) = &range {

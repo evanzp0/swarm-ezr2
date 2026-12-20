@@ -6,10 +6,13 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 
 use super::{addr_sock, PartialPieces};
-use crate::bt::pieces::PieceMap;
-use crate::bt::{peer, REQUEST_BLOCK_LEN};
-use crate::engine::{BtConnView, Throttle};
-use crate::model::bt::PeerTransport;
+#[cfg(test)]
+use crate::engine::flags_case;
+use crate::engine::BtConnView;
+use crate::model::PeerTransport;
+use crate::pieces::PieceMap;
+use crate::throttle::Throttle;
+use crate::{peer, REQUEST_BLOCK_LEN};
 
 pub(super) const PIPELINE_QUEUE_TIME_SECS: u64 = 3;
 
@@ -493,7 +496,6 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::super::apply_choker;
-    use super::super::tests::*;
     use super::*;
     use crate::model::BtFile;
 

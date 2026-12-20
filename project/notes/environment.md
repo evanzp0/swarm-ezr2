@@ -1106,3 +1106,9 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - **fresh git clone（非归档解包）重建口径**：.tools/ 与 .work/ 全缺——bb v1.12.197 static（gh-proxy ~24MB 秒级）+ APS clone（gh-proxy HTTP/1.1）按收口三轮配方 ~1 分钟复刻（bb 落 .tools/bin/bb）；RAG 索引 `index project --types rs,md,toml,py,feature` 2.2s 重建（284 文件/3023 分块）。
 - **nightly 1.103 lint 漂移交接账面口径差**：交接登记「1 warning」为 `cargo build --bin ezr` 口径（pieceio.rs Zeros.dst dead-code，derive(Debug) 展开使用被新版 dead-code 分析忽略——`#[allow(dead_code)]` 沿 conn.rs:162 先例字段级标注销案）；clippy --all-targets 口径另有 bool_assert_comparison 1 条（ezr-mktorrent.rs:157，轮十一 crate 面同 lint 的 bin 面残留）——两类同轮销案后 build/clippy 双零。
 - **demo crate fmt 校验须显式 +nightly**：ezr-demo 无 rust-toolchain.toml（stable active）而 stable 工具链 minimal profile 缺 rustfmt 组件——`cargo fmt --check` 报 not installed（非代码问题）；`cargo +nightly fmt --check` 一次过。
+
+## architect 引擎下沉轮（20261220）环境追加
+- **沙箱预置复用**：本沙箱 ~/.cargo/config.toml（rsproxy sparse）与 nightly 1.103.0-nightly (1e69bab43 2026-12-19, rustfmt+clippy) 在会话开工时即已就位（与收口三轮基线同 commit）——rustup-init 21MB 经 rsproxy.cn `/rustup/dist/x86_64-unknown-linux-gnu/rustup-init` 130ms 探测/秒级下载，stable 1.100.1 minimal 前台装齐后 `rustup show` 发现 nightly 已在位；复刻环境先 `rustup show` 探在位性再决定补装。
+- **增量编译快路径**：fresh clone + rsproxy 冷依赖下 `cargo check -p ezr -p libtorrent --all-targets` 全程 10-25s/次、`cargo test -p libtorrent` 6-38s——大重构轮以 check+crate 套件为快反馈环，bin 全量（186-218s）只在迁移收敛后跑两次（基线对账 + 终验）。
+- **执行器重启中断的长测试**：工具调用中途执行器重启会孤儿化进程组——测试进程实际存活并继续写 tee 落盘日志（0 字节日志才是被回收信号）；恢复协议 = `pgrep -af cargo` 探活 + 进程在则轮询等待读完日志，不盲目重跑（本轮 bin 全量经此协议无损回收结果）。
+- **本轮受限项**：bb/APS 工具链未装（architect 验证面 = cargo test/clippy/fmt + proptest，不含 APS 验收；下游 specifier/QA 轮按既有配方补装）；pip/pyte/wcwidth 未装（QA 轮开工项沿袭）。

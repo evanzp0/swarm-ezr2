@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+pub use libtorrent::proxy::{ProxyEndpoint, ProxyKind};
 pub use libtorrent::tunables::{
     DEFAULT_CONNECT_TIMEOUT_SECS, DEFAULT_HANDSHAKE_TIMEOUT_SECS, DEFAULT_IDLE_EVICTION_SECS,
     DEFAULT_OPTIMISTIC_INTERVAL_SECS, DEFAULT_PEER_PIPELINE, DEFAULT_PEER_RETRY_BASE_SECS,
@@ -50,39 +51,6 @@ impl SeedExitRule {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ProxyKind {
-    Http,
-    Https,
-    Socks5,
-}
-
-impl ProxyKind {
-    #[must_use]
-    pub fn from_label(s: &str) -> Option<Self> {
-        match s.trim().to_ascii_lowercase().as_str() {
-            "http" => Some(Self::Http),
-            "https" => Some(Self::Https),
-            "socks5" => Some(Self::Socks5),
-            _ => None,
-        }
-    }
-
-    #[must_use]
-    pub fn label(self) -> &'static str {
-        self.scheme()
-    }
-
-    #[must_use]
-    pub fn scheme(self) -> &'static str {
-        match self {
-            Self::Http => "http",
-            Self::Https => "https",
-            Self::Socks5 => "socks5",
-        }
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProxyConfig {
     pub name: String,
@@ -111,12 +79,11 @@ pub enum ProxyChoice {
     Named(String),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ProxyEndpoint {
-    pub url: String,
-    pub kind: ProxyKind,
-    pub username: Option<String>,
-    pub password: Option<String>,
+#[must_use]
+pub fn qa_probe_path() -> Option<std::path::PathBuf> {
+    std::env::var("EZR_QAPROBE")
+        .ok()
+        .map(std::path::PathBuf::from)
 }
 
 #[derive(Clone, Debug, PartialEq)]

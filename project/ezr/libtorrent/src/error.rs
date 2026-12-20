@@ -1,5 +1,12 @@
 use std::fmt;
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
+pub enum FailKind {
+    Transient,
+    Fatal,
+    Verify,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BtError {
     Bencode(String),
