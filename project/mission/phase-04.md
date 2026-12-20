@@ -4,6 +4,7 @@
 > 本文档是 04 的唯一需求详述依据：04 的 feature 与 QA 文档依本文生成，产出文件在文件名或头部标注期号 04（宪法第一章）。
 > **状态：定稿**（specifier 20261219 回补建档轮：操作者指令「执行 six-pack/specifier 根据 ezr 的实现的代码，回补文档，并删除过期的内容」+「ezr 不需要兼容旧的版本」；Inversion 受限退化沿 v1.45 起先例——操作者指令文本 + 上游 handoff（coder 轮五～轮十一）即阶段 1 答案，行为面以 ezr 实现代码与测试为锚逐项回补，残余微口径按钦定参考源（libtorrent RC_2_1 源码 / qBittorrent）裁决登记 D151–D162；无遗留歧义未触发阶段 2）。
 > **定案注记（specifier spec 后补债收口二轮 20261220，语义零变更不递增版本号）**：操作者 chat 指令「自行决策」（20261220）落定上轮否决窗口——§3 **D151–D162 实现定义值与 D163–D166 常量登记定案生效**；features/01-config-template **v1.69 钦定文本（227 行/45 键/48 取值范围注释）定案生效**（产品端 AUTHORIZED_TEMPLATE 211 行对齐仍归 coder 轮，与本定案无关）；**D153「config 全局代理键不建模」定案**（hub 隧道维持进程级单例 first-wins；libtorrent session 级全局代理 vs ezr 任务级命名代理的建模差异如需收敛，由操作者另开需求轮，届时 hub 两旋钮 D154/send_local_ep D155 一并复核）。
+> **定案补记（specifier spec 后补债收口三轮 20261220）**：上注「产品端 AUTHORIZED_TEMPLATE 211 行对齐仍归 coder 轮」就此销案——操作者本轮指令「按合理性自行决策解决遗留问题」授权下，本轮 specifier 会话落地产品模板对齐（config.rs 四键三行式块 + peer_connection_protocol 取值范围注释 utp + 测试锚 211 → 227 族；纯模板文本零行为面，解析面四键/utp 此前已接线）；验证 = template_ 族 11 测全绿 + QA-CT-01–05 实跑全 P（逐字节 cmp 恢复绿）。授权模板 227 行/45 键/48 取值范围注释自此为产品端实况（qa/01-config-template-qa 收口三轮同步注）。
 > 承接：phase-02 已交付 TCP 下载基线与 BT 引擎，phase-03 已交付 DHT/扩展协议基线，phase-05 已交付 HTTP 引擎 MDM 移植。
 > v0.1 为操作者 20261027 钦定 phase4 实现计划登记稿（仅分期登记）；本 v1.0 详述建档后计划登记稿条款全部销项，BEP 29/47 编号勘误注记沿袭备考（原文将 padding files 标注为 BEP 29，现行编号 uTP = BEP 29、padding = BEP 47）。
 > **实现事实为锚**：本档全部条款 = ezr 产品端已实现行为（coder 轮五～轮十一，20261219，操作者「代码先行，spec 后补」授权轴）的规格化回写；验证锚 = crate 342P + bin 1620P + 集成 2876P（含 live rasterbar 互操作）。

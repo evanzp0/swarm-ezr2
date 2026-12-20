@@ -320,7 +320,7 @@ Feature: 09-bt-engine BT 下载与做种引擎（tracker / peer / 上传 / 文�
     Given 配置文件 [bt] 表设 bt_concurrency = <conns>、default_seed_duration_m = <seed_m>、
       idle_eviction_secs = <evict>（其余调优键未配置；v1.51：seed_duration_secs 键退役废弃——按未知键口径直接废弃（FR-02-35 ⑤/FR-02-40：零迁移零警告不报错），改 default_seed_duration_m 单位分钟）
     When 添加 BT 任务（不经修改对话框改并发）并观察至下载完成转做种
-    Then 新任务并发预填/默认 = <conns>（v1.35：BT_DEFAULT_CONCURRENCY 硬编码退役，缺省回退代码常量 20）
+    Then 新任务并发预填/默认 = <conns>（v1.35：BT_DEFAULT_CONCURRENCY 硬编码退役，缺省回退代码常量 64——v1.68 同步：默认 20 → 64，六轮 FR-02-25 v1.22）
     And 做种时长默认 = <seed_m> 分钟（v1.35：SEED_DURATION_SECS 硬编码退役；v1.51：seed_duration_secs 键退役改 default_seed_duration_m，未配置默认 30 分钟（原 1800s 等值）；[bt.seed_exit_rule] 任一键配置时本键失效（FR-02-40/D79）；做种列表行不再显示剩余做种倒计时（FR-02-38 v1.21），退出时点经 fixture 侧观察）
     And 空闲连接置换按 <evict> 秒阈值执行（无新增进账超时即断开重拨；缺省回退 60，操作者已批默认值）
     And 其余 [bt] 调优键（peer_pipeline / upload_slots / upload_read_concurrency /

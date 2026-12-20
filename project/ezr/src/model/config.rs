@@ -1211,7 +1211,7 @@ use_lsd = true
 dht_entries = ["dht.libtorrent.org:25401", "dht.transmissionbt.com:6881", "router.bt.ouinet.work:6881"]
 
 # BT peer 连接与数据传输的传输协议全局开关（无序数组；无跨协议回退）
-# 取值范围：无序字符串数组，元素限 tcp / webrtc（大小写不敏感、去重）；未知值或重复项拒绝启动
+# 取值范围：无序字符串数组，元素限 tcp / utp / webrtc（大小写不敏感、去重，1–3 项）；未知值或重复项拒绝启动
 peer_connection_protocol = ["tcp", "webrtc"]
 
 # BT 任务默认并发数（新任务预填）
@@ -1297,6 +1297,22 @@ default_seed_duration_m = 30
 # BT 监听端口（0 = 随机绑定）
 # 取值范围：0 = 随机绑定；1–65535 = 指定端口（占用时回退随机 + 启动警告）；负值或非法值回退随机
 listen_port = 0
+
+# 超级种子模式（任务做种期逐片分配，qBt/libtorrent super seeding 同源）
+# 取值范围：true / false；非法值拒绝启动（v1.69 新增，FR-02-41）
+super_seeding = false
+
+# 匿名模式（强制禁用 DHT/PeX/LSD/UPnP/NAT-PMP + 扩展握手 v 字段抑制）
+# 取值范围：true / false；非法值拒绝启动（v1.69 新增，FR-02-41）
+anonymous_mode = false
+
+# UPnP IGD 端口映射（会话级；SSDP 发现 → 设备服务扫描 → SOAP AddPortMapping，lease 7200s 半周期续约；匿名模式强制禁用）
+# 取值范围：true / false；非法值拒绝启动（v1.69 新增，FR-02-41）
+upnp = false
+
+# NAT-PMP 端口映射（会话级；UDP 53571 定长帧，lifetime 7200s 半周期续约；匿名模式强制禁用）
+# 取值范围：true / false；非法值拒绝启动（v1.69 新增，FR-02-41）
+natpmp = false
 
 # 做种退出条件（可选，[bt.seed_exit_rule]；全部已配置条件同时满足后任务停止做种，未配置项不参与判定）
 # 任一键取消注释后上方 default_seed_duration_m 即失效；三键全部保持注释时其生效
@@ -1502,7 +1518,7 @@ mod tests {
         assert!(t.contains("# tracker 列表（BT 任务默认 tracker 池来源之一，三来源合并入池）"));
         assert!(t.contains("# 取值范围：字符串数组，每项为 http(s)://、ws(s):// 或 udp:// 开头的 tracker announce URL（scheme 大小写不敏感）；未知 scheme 或重复项拒绝启动"));
         assert!(t.contains("# BT peer 连接与数据传输的传输协议全局开关（无序数组；无跨协议回退）"));
-        assert!(t.contains("# 取值范围：无序字符串数组，元素限 tcp / webrtc（大小写不敏感、去重）；未知值或重复项拒绝启动"));
+        assert!(t.contains("# 取值范围：无序字符串数组，元素限 tcp / utp / webrtc（大小写不敏感、去重，1–3 项）；未知值或重复项拒绝启动"));
         assert_eq!(t.matches("peer_connection_protocol").count(), 1);
         assert!(!t.contains("http_trackers"));
         assert!(!t.contains("udp_trackers"));
@@ -1512,8 +1528,8 @@ mod tests {
         );
         assert_eq!(
             t.matches("拒绝启动").count(),
-            37,
-            "翻转后的拒绝启动注释计数（v1.65/D97① + phase-03 发现四键各含一处）"
+            41,
+            "翻转后的拒绝启动注释计数（v1.65/D97① + phase-03 发现四键 + v1.69 回补四键各含一处）"
         );
         assert!(
             t.contains("占用时回退随机 + 启动警告"),
@@ -2227,8 +2243,8 @@ mod tests {
     fn template_line_count_is_212() {
         assert_eq!(
             Config::default_template().lines().count(),
-            211,
-            "钦定模板 v1.65+phase-03 四键 = 211 行（37+4 键；lines 计数 211）"
+            227,
+            "钦定模板 v1.69 = 227 行（211 + 16 期号 02 回补四键块，45 键；lines 计数 227）"
         );
         assert!(Config::default_template().ends_with('\n'));
         assert!(
@@ -2269,8 +2285,8 @@ mod tests {
         assert!(t.contains("# 取值范围"), "用途/取值范围注释保持");
         assert_eq!(
             t.matches("取值范围").count(),
-            44,
-            "41 键 + [bt.seed_exit_rule] 注释块三键（phase-03 发现四键入模板）"
+            48,
+            "45 键 + [bt.seed_exit_rule] 注释块三键（phase-03 发现四键 + 期号 02 回补四键入模板）"
         );
         let active: Vec<&str> = t
             .lines()
@@ -2278,8 +2294,8 @@ mod tests {
             .collect();
         assert_eq!(
             active.len(),
-            44,
-            "活跃行 = 41 键值行 + 3 表声明行，实际 {active:?}"
+            48,
+            "活跃行 = 45 键值行 + 3 表声明行，实际 {active:?}"
         );
     }
 
@@ -2328,8 +2344,12 @@ mod tests {
             "use_pex",
             "use_lsd",
             "dht_entries",
+            "super_seeding",
+            "anonymous_mode",
+            "upnp",
+            "natpmp",
         ];
-        assert_eq!(keys.len(), 41);
+        assert_eq!(keys.len(), 45);
         for k in keys {
             assert!(
                 t.contains(&format!("\n{k} = ")),
@@ -2361,8 +2381,8 @@ mod tests {
         }
         assert_eq!(
             t.matches("取值范围").count(),
-            44,
-            "41 键 + [bt.seed_exit_rule] 注释块三键（phase-03 发现四键入模板）"
+            48,
+            "45 键 + [bt.seed_exit_rule] 注释块三键（phase-03 发现四键 + 期号 02 回补四键入模板）"
         );
     }
 
@@ -2407,6 +2427,10 @@ mod tests {
             "udp_retries = 3",
             "default_seed_duration_m = 30",
             "listen_port = 0",
+            "super_seeding = false",
+            "anonymous_mode = false",
+            "upnp = false",
+            "natpmp = false",
         ] {
             assert!(t.contains(expected), "模板缺默认值行：{expected}");
         }
@@ -2532,6 +2556,10 @@ mod tests {
         );
         assert_eq!(val_of("udp_retries"), c.udp_retries.to_string());
         assert_eq!(val_of("default_seed_duration_m"), "30");
+        assert_eq!(val_of("super_seeding"), c.bt_super_seeding.to_string());
+        assert_eq!(val_of("anonymous_mode"), c.bt_anonymous_mode.to_string());
+        assert_eq!(val_of("upnp"), c.bt_upnp.to_string());
+        assert_eq!(val_of("natpmp"), c.bt_natpmp.to_string());
     }
 
     #[test]

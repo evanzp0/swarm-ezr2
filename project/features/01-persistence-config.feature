@@ -253,7 +253,7 @@ Feature: 01-persistence-config 持久化 · 配置 · 单实例与退出语义
       无任何新表头）
     When 启动 ezr 并正常使用（含添加任务与打开添加对话框代理下拉）
     Then 全部旧键按未知键静默忽略：启动不报错、无任何忽略类 toast/警告（零警告零迁移，FR-01-71 口径）
-    And 相关配置项全部按默认值生效（槽位 5、块大小 1 MB、并发默认 4、不限速）
+    And 相关配置项全部按默认值生效（槽位 5、动态分段 min_split 默认 1 MiB、并发默认 8、不限速——现行口径：v1.62 并发默认 8、v1.65/D97① 块概念随 blocks 引擎退役）
     And 旧 [[proxies]] 条目不出现在代理下拉（proxy 键已改名迁入 [common.proxy]，旧表不读）
     And 同文件追加新表头（[common] download_slots = 3 等）后新表键正常生效（新格式不受旧键干扰）
     And 表内退役键拒绝启动口径（v1.65/D97①）：已知表含 block_size_http / throttle_burst_secs / throttle_sleep_ms / dns_race_grace_ms / scheduler 任一键（任意值）→ 启动失败并报错（孤儿键无替代 = 拒绝，D91 口径推广）——顶层平铺旧格式（无表头）整体忽略口径不变（本场景主臂）
@@ -261,7 +261,7 @@ Feature: 01-persistence-config 持久化 · 配置 · 单实例与退出语义
     And 退役键 seed_duration_secs 同口径（v1.24，FR-02-40②）：配置含旧键 [bt] seed_duration_secs（任意取值）时按未知键静默忽略——不迁移、不报错、无警告 toast、启动成功（退役键静默忽略正探针，与场景 04 拒绝行改判 default_seed_duration_m = 0 对账；runner 口径见 suite_persistence_config.py QA-PC-04 v1.24 正探针）
 
   Scenario: 01-persistence-config-13 全量配置键合法值生效冒烟（v1.18 新增，D62③）
-    Given 配置文件一次性写入全部 37 键的合法非默认值（[common] 6 键 + [[common.proxy]] 双条目 + [http] 8 键 + [bt] 23 键——proxy 双条目不计入 37（可选附加面）；[bt] 23 = trackers/peer_connection_protocol/bt_concurrency 3 核心键 + 20 调优键；v1.63/族A：scheduler 键退役（42 → 41 = 6+12+23，D91）；v1.65：block_size_http/throttle_burst_secs/throttle_sleep_ms/dns_race_grace_ms 四键退役（41 → 37 = 6+8+23，D97①）；另可选子表 [bt.seed_exit_rule] 保持未配置（默认形态，default_seed_duration_m 生效）；取值均在模板注明取值范围内且非代码默认）
+    Given 配置文件一次性写入全部 45 键的合法非默认值（[common] 6 键 + [[common.proxy]] 双条目 + [http] 8 键 + [bt] 31 键——proxy 双条目不计入 45（可选附加面）；[bt] 31 = trackers/peer_connection_protocol/bt_concurrency 3 核心键 + 20 调优键 + 发现四键（期号 03，FR-03-11/D131）+ 回补四键 super_seeding/anonymous_mode/upnp/natpmp（v1.69，FR-02-41）；v1.63/族A：scheduler 键退役（42 → 41 = 6+12+23，D91）；v1.65：block_size_http/throttle_burst_secs/throttle_sleep_ms/dns_race_grace_ms 四键退役（41 → 37 = 6+8+23，D97①）；期号 03：37 → 41（[bt] 23 → 27）；v1.69：41 → 45（[bt] 27 → 31）；runner _case_13 键集补齐（+8 键）归下一 QA 轮（沿期号 03「runner 同步归下一 coder/QA 轮」先例）；另可选子表 [bt.seed_exit_rule] 保持未配置（默认形态，default_seed_duration_m 生效）；取值均在模板注明取值范围内且非代码默认）
     When 启动 ezr 并正常使用（添加 HTTP 下载、打开添加对话框与代理下拉、打开 BT 对话框）
     Then 启动不报错且无任何警告 toast（全量合法值零警告）
     And 可观察键逐项生效：download_dir = 添加对话框保存目录字段预填值；download_slots = 任务队列栏「n/<slots>」；global_max_download_speed = 下载限速生效（速度曲线封顶）、global_max_upload_speed = BT 上传限速生效、task_max_download_speed/task_max_upload_speed = 添加对话框（HTTP/BT）限速字段预填值；命名代理 = 代理下拉按配置顺序出现且可选；min_split_kib = 切分粒度按写入值生效（动态分段行为对齐，v1.65/D97②）；http_concurrency = HTTP 对话框并发自动回填值；auto_retry/max_retries/backoff_initial/backoff_cap = 失败重试行为按配置推进（序列与上限一致）；progress_tick_ms/sidecar_flush_secs = 运行期无异常（行为不劣化，无错误 toast）

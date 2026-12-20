@@ -23,7 +23,9 @@
 Feature: 01-download-engine HTTP 下载内核（探测 · 分块 · 重定向 · HTTPS · 速度）
 
   期号 01。依据 project/mission/phase-01.md FR-01-10~17、FR-01-82 与本会话澄清决定
-  （等待任务不预取、重定向边界停等）。块大小默认 1 MB（可配置），AIR2 分块队列模型。
+  （等待任务不预取、重定向边界停等）。分段由 MDM planner 动态决定（min_split_kib 默认
+  1024 KiB，phase-05 v1.3/D95 移植口径；原「块大小默认 1 MB、AIR2 分块队列模型」随
+  blocks 引擎整体退役，v1.65/D97①）。
   v1.28 修订（操作者 URL 权威模型改版，FR-01-14）：原始输入 URL 为任务级唯一权威，
   跳转后 URL 仅为每条连接内部的当前值；各连接（探测与分块）各自从原始 URL 独立跟跳转；
   详情 URL 显示原始 URL（场景 08 重写，原「详情 URL 显示最终 URL」退役）。

@@ -1826,3 +1826,8 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 - **pad 行为测试必须 piece_len > 块长（16KiB）才显形**：REQUEST_BLOCK_LEN=16KiB 且 pad 直接续接真实数据尾 ⇒ piece_len==块长时 pad 永远混在含真实字节的块里，claim 跳过/零填充路径全不可达；夹具用 piece_len=64KiB + a.bin=40000（pad [40000..65536) 跨块 3 全 pad）才打到 pad-only 块三挂点。e2e 用 mktorrent build 现造种子（两次 build 换 announce，info 不含 announce → infohash 恒等）+ fake_seeder 喂含 pad 零的整流，断言 BtDone total=选中字节 + .pad 目录不存在 + 两文件逐字节一致。
 - **手写 bencode 夹具改 BValue 构造**：嵌套 file tree 手写字节串三连失败（键序、闭合计数、32B 二进制根嵌入），换 dict()/BValue::Dict + bencode_dict_from_parts 一次过——32 字节二进制串绝不出现在手写 ASCII 字面量里。
 - **断言面三处翻转向前兼容零回退**：v1 直列测试改 optimize_alignment=false 显式关闭（旧行为可复现而非删除）；hybrid 空文件 pad 断言改 1 块（RC_2_1 fe.size>0 锚，空文件前不插 pad）；crate 测试 bool 断言全量 assert! 化（clippy bool_assert_comparison/const_is_empty 三型机械修）。
+
+## specifier 收口三轮（20261220）追加
+- **钦定文本类同步的产品锚点清点五件套**：模板/钦定原文对齐落地时，锚点分散于多个测试函数（本轮实例：行数断言、取值范围计数、活跃行计数、键数组长度+`keys.len()` 断言、历史命名测试内的注释行断言 template_v16_*）——收口判据 = `rg <旧数字>` 全仓零残留（本轮 `rg 211` 于 src/tests/features/qa/mission 全零）+ 字节级 difflib 逐行一致 + runner 实跑 cmp 臂绿三连；只改行数锚不改计数/数组锚会漏红。
+- **探针本身也会踩子串陷阱**：验证「无 ttp] 损坏」的布尔探针若写 `count('ttp]') == 0` 会把合法 `[http]`（含 ttp] 子串）误判为损坏——验证探针与业务代码一样要用负向前瞻口径（`(?<!\[h)ttp\]`），写探针前先过一遍 notes 伪象条目。
+- **删除类行内句同步的「总账对≠分项对」又一例**：QA-PC-13 行总账（41）已随期号 03 更新、分项（6+12+23）仍是 v1.63 口径，且判据值（min_split 256）与 runner 实写（512）脱节——规格行修订时总账/分项/实写值三方对账缺一不可；判定表长行整行重写用 python 行索引替换（锚点断言 + 读回布尔探针），沿 bug21 轮纪律。
