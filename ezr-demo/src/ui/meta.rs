@@ -72,7 +72,7 @@ pub(crate) fn draw_meta(f: &mut Frame, app: &mut App, area: Rect) {
 
     let (peers, k, n) = meta_session_progress(app.meta_start.elapsed().as_secs_f64());
     let status = if peers == 0 {
-        "未发现 peer，持续重试中…".to_string()
+        "正在发现并连接 peer…".to_string()
     } else {
         format!("连接 peer {peers} 个 · 元数据 {k}/{n} 分片")
     };

@@ -2571,8 +2571,8 @@ mod ui_phase3_tests {
             "磁力行 = magnet 原文只读（wrap 首行载原文前缀）"
         );
         assert!(
-            text.contains("未发现 peer，持续重试中…"),
-            "无 peer 稳态状态行（D123③）"
+            text.contains("正在发现并连接 peer…"),
+            "零连接稳态状态行（D123②③ v1.3 口径，产品 popups 同构）"
         );
         assert!(
             text.contains("关闭窗口将终止本次任务创建"),
@@ -2581,7 +2581,7 @@ mod ui_phase3_tests {
         assert!(text.contains("[ 取消 ]"), "底部 [ 取消 ] 按钮");
         let status_row = text
             .lines()
-            .position(|l| l.contains("未发现 peer，持续重试中…"))
+            .position(|l| l.contains("正在发现并连接 peer…"))
             .expect("无 peer 状态行在位");
         let bar_row = text.lines().nth(status_row + 1).unwrap();
         assert!(
@@ -2589,15 +2589,21 @@ mod ui_phase3_tests {
             "无 peer 态进度条为空轨道: {bar_row:?}"
         );
         let meta_only = render_meta_only(&mut app);
+        let meta_area = app.meta_area.expect("meta area 回填");
+        assert_eq!(
+            (meta_area.width, meta_area.height),
+            (69, 9),
+            "窗口 69×9（demo 同构，操作者 20261215 钦定 +5，v1.3 ①双侧锁定）"
+        );
         let status_row = meta_only
             .lines()
-            .position(|l| l.contains("未发现 peer"))
+            .position(|l| l.contains("正在发现并连接 peer…"))
             .expect("无 peer 状态行在位");
         let bar_row = meta_only.lines().nth(status_row + 1).unwrap();
         let track = bar_row.matches('░').count();
         assert!(
-            track == 58 && !bar_row.contains('█'),
-            "进度条 = 内容行全宽 58 列（内框 62 − 左右各 2 列 S2 padding；操作者 bug 轮全宽改判，原 40 列定宽退役）: {bar_row:?}"
+            track == 63 && !bar_row.contains('█'),
+            "进度条 = 内容行全宽 63 列（内框 67 − 左右各 2 列 S2 padding；v1.3 窗口 64→69 同步，操作者 bug 轮全宽改判沿袭，原 40 列定宽退役）: {bar_row:?}"
         );
 
         app.meta_start -= Duration::from_secs(3);
@@ -2616,8 +2622,8 @@ mod ui_phase3_tests {
         let fill = bar_row.matches('█').count();
         let track = bar_row.matches('░').count();
         assert!(
-            fill == 29 && fill + track == 58,
-            "2/4 分片 → 全宽 58 列内 29 填充 + 29 空轨道（filled = 58×2/4）: fill={fill} track={track}"
+            fill == 31 && fill + track == 63,
+            "2/4 分片 → 全宽 63 列内 31 填充 + 32 空轨道（filled = 63×2/4）: fill={fill} track={track}"
         );
     }
 

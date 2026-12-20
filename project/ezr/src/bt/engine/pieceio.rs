@@ -848,6 +848,7 @@ pub(super) enum UploadSrc {
         n: usize,
     },
     Zeros {
+        #[allow(dead_code)]
         dst: usize,
         n: usize,
     },

@@ -154,7 +154,7 @@ mod tests {
         assert_eq!(meta.files.len(), 3, "a.bin + pad + b.bin");
         let pad = meta.files.iter().find(|f| f.is_pad_file()).unwrap();
         assert_eq!(pad.length, 16_384 - 50_000 % 16_384);
-        assert_eq!(pad.attrs.pad, true);
+        assert!(pad.attrs.pad);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
