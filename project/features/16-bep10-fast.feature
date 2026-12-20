@@ -4,6 +4,7 @@
 #   16-bep10-fast-03 Fast 协商与消息编解码（reserved[7]&0x04 双端协商 / 五消息编解码 / 单端置位关闭 / 非 fast 向下兼容）
 #   16-bep10-fast-04 choke/reject 与 request 必应答（choke 时 reject 在飞 / request→piece 或 reject / cancel 竞态容忍 / 未请求 piece 断连 / reject 未请求忽略+警告）
 #   16-bep10-fast-05 allowed fast 与 HAVE_ALL/HAVE_NONE（k=10 算法 / 主动发送 / 被 choke 可请求 allowed fast / 恰全有 Have All / 恰全无 Have None / IPv6 不发送）
+#   16-bep10-fast-06 BEP 52 hash 消息族（v1.2 新增，FR-03-09 v1.1：hash request/hashes/hash reject 三消息编解码 / 48B 定长头 / reject 臂 / 层哈希喂 merkle 校验链）
 # 期号 03（phase-03）。需求依据 project/mission/phase-03.md FR-03-09/10、D129/D130。
 # BEP 10 完整框架（FR-02-18 最小子集升级）：extended handshake（ext id 0）补全 m/p/v/reqq/
 # metadata_size；v = `ezr 2.0`（与 peer_id -EZ2000- 同源）、reqq = 5、yourip/e 不上报（裁剪）；
@@ -13,6 +14,13 @@
 # （allowed fast 除外）；request 必应答（piece 或 reject）；未请求 piece 断连；reject 未请求
 # 忽略+警告（宽容裁定 D130④ 维持——v1.2 补证（源码测试级）：lt RC_1_2 test_fast_extension.cpp reject_fast/reject_suggest REJECT 交换后连接存活 + request_dropped_alert 信息性语义；cpp 行级锚点配额受限未采得，宽容裁定（忽略 + 警告）维持，判据面不变）；allowed fast k=10（BEP 6 算法，仅 IPv4）；
 # HAVE_ALL/HAVE_NONE 替代 bitfield 仅恰全有/恰全无两态；非 fast 对端全关闭。
+# v1.2（spec 后补债收口轮 20261219，phase-03 v1.5/FR-03-09 v1.1；实现事实为锚）：本端 m 字典
+# 实际注册 = {ut_metadata:1, ut_pex:2（use_pex ∧ 非 private）, ut_holepunch:4}（ut_holepunch =
+# BEP 55 隧道引入，20261218 第二轮落地——原「{ut_metadata:1, ut_pex:2}」口径过时）；
+# BEP 52 hash 消息族 = hash request(0x15)/hashes(0x16)/hash reject(0x17)，定长头 48B =
+# root(32B)+base u32+index u32+length u32+proof u32（hashes = 48B 头 + 32B×n 层哈希）——
+# 轮五真实 rasterbar 2.1.3 对端核证，BEP 52 文本 u8/42B 旧口径退役（以生态实现为锚）；
+# 固定消息 id 直派不经 m 字典注册。
 # fixture：本地扩展握手对端（可编程 reserved 位与消息序列，行为规格见 qa/16-bep10-fast-qa.md）。
 Feature: 16-bep10-fast BEP 10 完整扩展框架与 Fast Extension
 
@@ -28,7 +36,7 @@ Feature: 16-bep10-fast BEP 10 完整扩展框架与 Fast Extension
 
   Scenario: 16-bep10-fast-01 扩展握手完整框架
     When fixture 对端与本端建立 BT 连接（reserved byte5 & 0x10 双方置位）
-    Then 本端 extended handshake（ext id 0）载荷 = m（{ut_metadata:1, ut_pex:2}，use_pex 裁剪）+ p（listen_port 实际值）+ v = `ezr 2.0` + reqq = 5 + metadata_size（有元数据时）（D129）
+    Then 本端 extended handshake（ext id 0）载荷 = m（{ut_metadata:1, ut_pex:2, ut_holepunch:4}，use_pex 裁剪 ut_pex 项，v1.2）+ p（listen_port 实际值）+ v = `ezr 2.0` + reqq = 5 + metadata_size（有元数据时）（D129）
     And yourip 与 e 字段不出现在本端握手（裁剪，D129）
     And 本端按对端握手 m 字典逐项登记 per-peer 映射（对端 ut_metadata/ut_pex id 与本端无关）
     And 对端握手 m 含未知扩展名（如 ut_foo）→ 忽略该名（连接与既有映射不受影响）
@@ -94,3 +102,18 @@ Feature: 16-bep10-fast BEP 10 完整扩展框架与 Fast Extension
     Examples:
       | sz |
       | 40 |
+
+  # v1.2 新增（spec 后补债收口轮 20261219，phase-03 v1.5/FR-03-09 v1.1；BEP 52 hash 消息族，
+  # 线宽以真实对端 rasterbar 2.1.3 核证 = 48B 定长头）。
+  Scenario: 16-bep10-fast-06 BEP 52 hash 消息族
+    Given fixture 对端与本端连接（扩展握手已完成）且任务为 v2 或 hybrid（piece layers 可用）
+    When 本端对缺失层发起 hash request（root = <root>、base = <base>、index、length、proof）
+    Then 消息 id = 0x15 且载荷头 48 字节（root 32B + base/index/length/proof 各 u32，大端）
+    And fixture 对端回 hashes（id = 0x16）：48B 头 + 32B×n 层哈希 → 本端解析并喂 merkle 校验链（层就绪后对应 piece 可校验可下载）
+    When fixture 对端回 hash reject（id = 0x17，同 48B 头——层缺/坏 base）
+    Then 本端记录该 (root, 连接) refused（note_refused）并转其他候选重拨（连接不断、不崩溃）
+    And 非 v2/hybrid 任务（纯 v1）零 hash 消息收发
+
+    Examples:
+      | root                                                             | base |
+      | 525f4a8dccaf8da4b3b4e2b6f5f5c3a1b2e3f4a5b6c7d8e9f0a1b2c3d4e5f607 | 0    |

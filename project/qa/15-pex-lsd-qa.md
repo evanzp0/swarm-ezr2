@@ -2,8 +2,14 @@
 
 > 对应规格：`project/features/15-pex-lsd.feature`（5 场景）。
 > 需求依据：`project/mission/phase-03.md` FR-03-07/08/11、D127/D128/D131（BEP 11/14 原文核证）。
-> 行为口径：ut_pex 经 BEP 10 扩展消息双向交换（m.ut_pex 注册、首条全量 ≤50 + added.f 旗标
-> 0x02 seed/0x10 outgoing、增量合并每分钟至多 1 条、dropped 对称、added6 族 IPv6 对称、
+> **v1.2 修订（spec 后补债收口轮 20261219，phase-03 v1.5/FR-03-07 v1.1；实现事实为锚）**：
+> added.f 旗标改构建时计算 **0x02 seed | 0x04 uTP | 0x08 holepunch**（0x10 outgoing/0x01
+> encryption 不置位——原「0x02/0x10」口径退役；0x80 = lt 内部旗标发送不编码、接收强制屏蔽）；
+> 首条全量 cap 50（转口资格过滤）+ 周期增量 added cap **100**；接收守卫四件 = 洪泛环（60s 窗
+> 第 10 条断连）/载荷 >500KB 断连/is_local 守卫/dropped 仅移除仍未连接者；候选记录
+> supports_utp/supports_holepunch（uTP 拨号与 rendezvous 前置）；PEX 新候选做种态立即补拨。
+> 行为口径：ut_pex 经 BEP 10 扩展消息双向交换（m.ut_pex 注册、首条全量 ≤50 + added.f 构建时
+> 旗标、增量合并每分钟至多 1 条、dropped 对称（仅仍未连接者）、added6 族 IPv6 对称、
 > 收方向宽容解析、不含来源 peer）；LSD 多播 239.192.152.143:6771 + [ff15::efc0:988f]:6771
 > （BT-SEARCH 宣告 Port+Infohash ≤5 行/包、启动即宣告 + 每 5 分钟、BT-MSG 单播应答、
 > 同源同 infohash 60s 去重）；private 任务 PeX/LSD 全豁免；use_pex/use_lsd 全局开关。
@@ -25,8 +31,8 @@
 
 | 用例 | 场景 | 操作 | 通过判据 |
 |---|---|---|---|
-| QA-PL-01 | 15-pex-lsd-01 | 任务运行 + fixture 对端双向握手（两组：含 2 个其他连接 / 无其他连接）；观察首条与增量 ut_pex；B 断开一连接观察 dropped；含 IPv6 连接用例观察 added6 族 | 握手 m 含 ut_pex；首条全量 added = 其他活跃连接紧凑列表（≤50）+ added.f 旗标（seed=0x02、outgoing=0x10）+ 不含对端自身；增量每分钟 ≤1 条、无变化不发；断开进 dropped；IPv6 条目进 added6/dropped6 |
-| QA-PL-02 | 15-pex-lsd-02 | fixture 发送 7 臂 ut_pex：added 2 个可达 peer / added.f=0x02 / dropped 已断开候选 / added6 IPv6 / added 含本端地址 / 混入非法长度条目 / 同 peer 双源报告 | 逐臂对账：候选入池（来源 PeX）并建连（旗标含 X）；0x02 预标 seed；dropped 移除；IPv6 候选入池；自连地址不拨号；非法段忽略合法段照常不断连；双源单候选（旗标 X 与 tracker 来源并存） |
+| QA-PL-01 | 15-pex-lsd-01 | 任务运行 + fixture 对端双向握手（两组：含 2 个其他连接 / 无其他连接）；观察首条与增量 ut_pex；B 断开一连接观察 dropped；含 IPv6 连接用例观察 added6 族；uTP 连接与声明 ut_holepunch 对端的 added.f 字节核对 | 握手 m 含 ut_pex；首条全量 added = 其他活跃连接紧凑列表（≤50、转口资格过滤）+ added.f 构建时旗标（seed=0x02、uTP=0x04、holepunch=0x08；无 0x10/0x01）+ 不含对端自身；增量每分钟 ≤1 条、added cap ≤100、无变化不发；断开进 dropped；IPv6 条目进 added6/dropped6 |
+| QA-PL-02 | 15-pex-lsd-02 | fixture 发送 12 臂 ut_pex：added 2 个可达 peer / added.f=0x02 / added.f=0x04（uTP）/ added.f=0x08（holepunch）/ dropped 已断开候选 / dropped 仍连接中候选 / added6 IPv6 / added 含本端地址 / 混入非法长度条目 / 同 peer 双源报告 / 本地网段条目（对端非本地）/ 60s 第 10 条洪泛与 >500KB 载荷（独立连接各一） | 逐臂对账：候选入池（来源 PeX）并建连（旗标含 X）且立即补拨（做种态同口径）；0x02 预标 seed；0x04 记录 supports_utp（出站先试 uTP）；0x08 记录 supports_holepunch（rendezvous 前置）；dropped 仅移除仍未连接者；IPv6 候选入池；自连地址不拨号；非法段忽略合法段照常不断连；双源单候选（旗标 X 与 tracker 来源并存）；本地网段条目忽略连接不断；洪泛第 10 条断连；>500KB 断连 |
 | QA-PL-03 | 15-pex-lsd-03 | private=0 与 private=1 两个种子任务分别运行 + fixture 发送 ut_pex；观察握手 m、收发与旗标 | private=0：连接旗标 X、正常收发；private=1：握手 m 不含 ut_pex、零发送、对端消息忽略、候选不入池 |
 | QA-PL-04 | 15-pex-lsd-04 | 任务启动/运行/暂停/恢复观察 BT-SEARCH 节拍与格式；fixture 发 BT-SEARCH（匹配 infohash）观察 BT-MSG 应答与候选；60s 内重复宣告；任务数 >5 分包；private 任务臂 | BT-SEARCH 格式逐行对账（Host/Port/Infohash 40 位大写 hex/空行收尾）；启动即宣告 + 5 分钟节拍；暂停停止宣告；BT-MSG 单播应答且候选入池（来源 LSD、旗标含 L）；60s 去重；>5 任务分包轮发；private 零宣告零应答零候选 |
 | QA-PL-05 | 15-pex-lsd-05 | use_pex=false 与 use_lsd=false 各启一轮（对端活跃）；观察握手/流量/sticky 行；Ctrl+R 翻转 | use_pex=false：m 无 ut_pex、零收发、PeX 候选不入池、[PeX] 行停用；use_lsd=false：不加入多播组、零 BT-SEARCH/BT-MSG、[LSD] 行停用；翻转 = C 类需重启语义（运行中不热切换） |

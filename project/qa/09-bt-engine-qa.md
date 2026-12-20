@@ -37,6 +37,8 @@
 > 为主；本地 fixture（tracker/seeder/leecher）与其控制脚本属于暴露给 QA 智能体的用户界面入口
 > （SKILL 允许口径），用于驱动「正常/失败/冗余」场景并做字节级对账。
 
+> **v1.66 修订（spec 后补债收口轮 20261219，期号 04 建档 phase-04 v1.0 + FR-02-34 v1.16/FR-02-41 回补；实现事实为锚）**：QA-BE-19/20 判据同步（peer_connection_protocol 取值集 = {tcp, utp, webrtc} 去重后 1–3 项、协议列三值 TCP/uTP/WebRTC）；**QA-BE-25 新增**（uTP 传输链路端到端：先试 uTP 4s 回退 TCP、入站 claim、SACK/RTO/MTU 棘轮/Nagle/keepalive、socks5 UDP 隧道三态 + first-wins、双栈）、**QA-BE-26 新增**（BEP 47 引擎行为面：attr 五旗标/pad 不申领不落盘零校验/pad-only 防御预填/v2 叶透明/申领序）、**QA-BE-27 新增**（BEP 47 建种对齐 + ezr-mktorrent --no-optimize-alignment CLI）、**QA-BE-28 新增**（[bt] 四键 super_seeding/anonymous_mode/upnp/natpmp + 匿名门控）；需求依据 = mission/phase-04.md FR-04-01–10/D151–D166 + phase-02 v1.29。
+
 ## 环境前置
 
 - 伪终端驱动：按键注入、画面捕获、toast/浮层断言。
@@ -81,6 +83,10 @@
 | QA-BE-22 | 09-bt-engine-22 | ①BT 任务（下载中/做种中）并发明细逐行读「相关度」列（fixture seeder/leecher 多 peer）；②fixture 驱动 Have/本端收块后观察下一明细帧；③做种任务读全部行 | ①每行相关度 = （对端拥有 ∧ 本端缺失的 piece 数）÷（本端缺失 piece 总数）（qBt PeerInfo::calcRelevance 同源；逐连接独立）；②格式 = 百分数保留 1 位小数 + `%`（"100.0%"/"37.5%"/"0.0%"；"100.0%" 6 显示列在列宽 7 内恒完整无截断）；③做种/本端无缺失任务全行恒 "0.0%"；刷新与速度列同帧（本端收块 → 缺失下降 → 相关度上升；下一明细帧可见）；④仅 BT 并发行显示（HTTP 三列不变）；显示形态（列位/列宽/对齐/色）判据 = QA-UC-08 v1.47 |
 | QA-BE-23 | 09-bt-engine-23 | 配置 [bt.seed_exit_rule] 各组合（仅 share_ratio_gt=1.5 / 仅 seeders_count_gt=3 / 仅 seed_duration_m=60 / 三键全配）→ BT 任务下载完成转做种观察至退出；另轮 default_seed_duration_m 与 exit rule 生效关系；另轮非法值（0/负/非整数）启动 | 已配置条件全部满足（AND）→ toast `✓ 做种结束: <name>`、转「已完成」、上传连接清空、tracker 收 stopped（与时长臂收尾同口径）；未配置条件不参与判定（只配 ratio 即纯分享率退出）；exit rule 任一键配置 → default_seed_duration_m 失效（无 30 分钟兜底）；子表未配置 → default_seed_duration_m 生效（默认 30 分钟，QA-BE-14 对账）；seeders_count_gt 实时跟随 x1、share_ratio_gt 实时跟随分享率（累计上传 ÷ 累计下载，FR-02-38 口径；v1.52：share_ratio_gt = 正浮点保留 1 位小数/D79① 细化，seeders_count_gt/seed_duration_m = 正整数追认）、做种时长跨暂停/重启累计续走；D73③ 回做种在 rule 臂 = 时长累计清零；非法值 → 启动失败并报错（错误含配置文件路径、键点路径与非法原因，FR-02-35 ③） |
 | QA-BE-24 | 09-bt-engine-24 | BT 任务勾选「按顺序下载」创建（或修改勾选确认）→ fixture seeder 侧 request 日志观察 piece 请求顺序；修改取消勾选确认再观察；重启恢复再观察 | 开启后 piece 请求顺序 = 按 piece 索引升序线性推进（自当前首个缺口 piece 起，qBt/libtorrent sequential_download 同源）；修改取消 → 立即恢复 rarest-first（任务不中断、进度不重置、连接保持，FR-02-26）；修改补下臂顺序开启时按索引升序；顺序臂只改领用顺序（在飞窗口/校验/choke 礼仪/限速/上传统计不变）；勾选状态随任务持久化（重启恢复保持）；既有任务默认不勾选 |
+| QA-BE-25 | 09-bt-engine-25 | ①peer_connection_protocol=["tcp","utp"] + fixture seeder 声明 uTP（PEX added.f 0x04）→ 出站建连观察协议列与下载完成；②seeder 仅 TCP 可达（无 UDP 应答）→ 观察回退臂；③非旗标候选直连观察零试探延迟（4s 窗不出现）；④fixture 经 uTP 主动拨入观察入站受理；⑤socks5 代理任务（同 UDP 口）观察隧道三态与退避重连（断开控制连接重连 5s 级） | ①uTP 建连下载推进（SHA-1 全通过、产物逐字节一致、协议列 = "uTP"、完成转做种口径不变；SACK/RTO/MTU/Nagle/keepalive 常量面按 phase-04 D164–D166 登记）；②4s 试探窗后回退 TCP 完成（协议列 = "TCP"）；③非旗标候选直接 TCP（D151）；④入站 claim-once 受理参与下载（协议列 = "uTP"）；⑤隧道 Active 帧化发 BND 中继口、Pending 丢弃不回退直连、None 直发；重连 delay = min(120,n²/2)+5s、hung_up 不自增成功清零（D153 first-wins：不同代理任务共享首隧道） |
+| QA-BE-26 | 09-bt-engine-26 | ①v1 pad 种子（.pad 条目 attr p）添加下载至完成：磁盘核对无 .pad/ 条目、总量 = 真实字节、piece 校验全通过；②pad 续接文件尾的 pad-only 块种子：组装/上传零段观察（fixture 请求 pad 区间）；③v2/hybrid 含 pad 叶种子解析与下载；④畸形 pad-only piece 种子启动观察预填；⑤边界 piece 申领序观察（request 日志块序） | ①pad 区间零申领零落盘、以零参与校验、BtDone total = 真实字节；②合成零块不进 partial 不落 sidecar、上传零段计入 filled 服务对端请求（BEP 47 对等义务）；③v2 pad 叶透明（不占地址空间/免 root/一致性过滤，D160）、下载逐字节一致；④预填成功即 done、失败永不完成（D161）；⑤选中段相交块先于未选段（各段内升序稳定、字节守恒） |
+| QA-BE-27 | 09-bt-engine-27 | ①ezr-mktorrent 建 v1 种子（多文件含未对齐大小与空文件）观察 .pad 条目与 attr；②--no-optimize-alignment 重跑；③hybrid/v2-only 建种观察 pad 分派；④产物回灌 ezr 下载逐字节对账 | ①v1 默认插入 .pad/<pad_len> + attr "p"、空文件前不插（fe.size>0 锚）；②关闭旗标零 pad；③hybrid 恒对齐、v2 恒无 pad（D162）；④回灌下载完成且产物字节一致 |
+| QA-BE-28 | 09-bt-engine-28 | ①config 四键逐键 true 启动（沙箱环境）观察引擎行为面；②anonymous_mode=true + use_dht/use_pex/use_lsd/upnp/natpmp=true 全配观察压制；③非法值（"yes"）启动；④干净启动生成模板核对四键收录 | ①super_seeding 做种分配轮转（首态无 HaveAll/全 bitfield、逐片 Have；非分配片 request 证据换片 + RejectRequest）、upnp/natpmp 会话级映射任务启动（无网关 → 失败 Toast 带 ⚠）；②匿名门压住全部发现与端口映射、扩展握手无 v 字段；③启动失败并报错（FR-02-35）；④模板 [bt] 表含四键三行式块（qa/01-config-template v1.69 对账） |
 
 ## 通过准则
 

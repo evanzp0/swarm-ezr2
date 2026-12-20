@@ -14,6 +14,10 @@
 # —— v1.1 按 qBt/libtorrent RC_1_2 源码核证（锚点见 phase-03.md D125 依据列；原 α=3/5s×2 重发/
 # 桶刷新 15 分钟/引导 60s 重试口径随操作者二轮裁决退役）。
 # BEP 32：IPv4+IPv6 双栈 UDP，nodes6/values6 对称解析，单栈环境静默省略。
+# v1.1（spec 后补债收口轮 20261219，phase-03 v1.5/FR-03-05 v1.1；实现事实为锚）：DHT 出站
+# 统一经共享 UDP gate（UtpGate/UdpOut Direct|Relay）——v6 socket IPV6_V6ONLY 显式置位与
+# v4 同端口共存；出站与 uTP 共享同一隧道决策点（None 直发/Pending 丢弃/Active socks5 帧化，
+# phase-04 FR-04-04/05）；shared 模式 v6 自绑死绑缺陷修复（v6 出站此前静默全弃）。
 # BEP 51：sample_infohashes 全局采样每 15 分钟，样本仅并入节点表（不自动建任务），interval 让步。
 # fixture：本地 mini DHT 节点（UDP KRPC 响应器，行为规格见 qa/14-dht-qa.md 环境前置）。
 Feature: 14-dht DHT 网络发现（BEP 5/32/51）
@@ -84,10 +88,11 @@ Feature: 14-dht DHT 网络发现（BEP 5/32/51）
 
   Scenario: 14-dht-05 BEP 32 IPv6 DHT
     When ezr 启动（双栈环境：IPv4 + IPv6 均可用）
-    Then DHT IPv4 与 IPv6 两个 UDP socket 分别绑定 listen_port（双栈复用端口号）
+    Then DHT IPv4 与 IPv6 两个 UDP socket 分别绑定 listen_port（双栈复用端口号；v6 socket IPV6_V6ONLY 显式置位，v1.1）
     And fixture IPv6 DHT 节点响应 get_peers 携带 nodes6（20+18B 紧凑）与 values6（18B）时均被解析
     And values6 的 IPv6 peer 入任务候选池（来源 = DHT，地址族 IPv6；连接面沿既有 IPv6 连接口径）
-    And 对 IPv6 节点的 find_node/get_peers/announce_peer 经 IPv6 socket 发送（字段对称）
+    And 对 IPv6 节点的 find_node/get_peers/announce_peer 经 IPv6 socket 发送（字段对称；出站经共享 UDP gate 的 v6 relay 通道，族路由 v1.1）
+    And 出站与 uTP 共享同一隧道决策点：无 socks5 代理直发（None）、关联进行中丢弃（Pending）、隧道活跃经 socks5 UDP 帧化透传（Active，phase-04 FR-04-04/05）
     When ezr 启动（单栈环境：无 IPv6 路由）
     Then IPv6 臂静默省略（能力探测失败即不启用，无启动警告、IPv4 面不受影响）
 

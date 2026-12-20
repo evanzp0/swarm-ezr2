@@ -5,9 +5,15 @@
 #   15-pex-lsd-04 LSD 宣告与应答（BT-SEARCH 格式·节拍 / 单包 ≤5 infohash / BT-MSG 应答 / 候选 source=LSD / 60s 去重）
 #   15-pex-lsd-05 use_pex/use_lsd 关闭面（握手不上报 / 零 ut_pex 流量 / 零多播流量 / sticky 行 停用）
 # 期号 03（phase-03）。需求依据 project/mission/phase-03.md FR-03-07/08/11、D127/D128/D131。
-# BEP 11 ut_pex：m.ut_pex 注册（use_pex=true）、首条全量 added ≤50 + added.f（0x02 seed/0x10
-# outgoing；0x01/0x04/0x08 非本期能力不置）、增量合并每分钟至多 1 条、无变化不发、
-# dropped 对称、added6/added6.f/dropped6 IPv6 对称、收方向宽容解析、不含来源 peer。
+# v1.2（spec 后补债收口轮 20261219，phase-03 v1.5/FR-03-07 v1.1）：ut_pex 旗标与节流口径按
+# RC_2_1 ut_pex.cpp 对齐回写——added.f 改构建时计算 0x02 seed | 0x04 uTP | 0x08 holepunch
+# （0x10 outgoing/0x01 encryption 不置位、0x80 = lt 内部旗标发送不编码接收强制屏蔽——原
+# 「0x02/0x10 两旗标、0x01/0x04/0x08 不置」口径退役）；增量 added cap 50 → 100；转口资格/
+# 洪泛环 10 条 60s/>500KB 断连/is_local 守卫/旗标联动（supports_utp → uTP 拨号、
+# supports_holepunch → rendezvous）/做种态候选立即补拨。
+# BEP 11 ut_pex：m.ut_pex 注册（use_pex=true）、首条全量 added ≤50（转口资格过滤）+ added.f
+# 构建时旗标、增量合并每分钟至多 1 条（added cap 100）、无变化不发、dropped 对称（仅移除
+# 仍未连接者）、added6/added6.f/dropped6 IPv6 对称、收方向宽容解析、不含来源 peer。
 # BEP 14 LSD：多播组 239.192.152.143:6771（IPv4）+ [ff15::efc0:988f]:6771（IPv6 可用时）；
 # BT-SEARCH * HTTP/1.1 宣告（Port + Infohash 40 位大写 hex，单包 ≤5 行）；任务启动即宣告
 # + 每 5 分钟重宣告；BT-MSG 单播应答；同（源, infohash）60s 去重。
@@ -19,6 +25,8 @@ Feature: 15-pex-lsd PeX 与本地发现（BEP 11/14）
   期号 03。peer 交换（ut_pex 经 BEP 10 扩展消息）与本地服务发现（UDP 多播）：
   双向 added/dropped 交换喂候选（来源 PeX）、多播宣告与应答喂候选（来源 LSD）；
   config [bt] use_pex/use_lsd 全局开关；private 任务豁免。
+  v1.2：PEX 旗标/节流/接收守卫按 RC_2_1 对齐回写（phase-03 v1.5/FR-03-07 v1.1，
+  spec 后补债收口轮 20261219）。
 
   Background:
     Given ezr 以干净环境启动（独立 HOME）
@@ -31,10 +39,11 @@ Feature: 15-pex-lsd PeX 与本地发现（BEP 11/14）
     And BT 任务运行中（下载中或做种中）且活跃连接含 <conn_state>
     When fixture 对端与本端完成双向扩展握手
     Then 握手 m 字典含 ut_pex（本地 ext id，FR-03-09 注册面）
-    And 双向握手完成后本端发送首条全量 ut_pex：added = 当前任务其他活跃连接紧凑列表（≤50，超出丢弃）、added.f 逐 peer（0x02 seed / 0x10 outgoing）、不含 fixture 对端自身
-    And 此后连接集变化合并为增量：每分钟至多 1 条（BEP 11 批处理节拍）、added/dropped 各 ≤50、无变化不发
+    And 双向握手完成后本端发送首条全量 ut_pex：added = 当前任务其他活跃连接紧凑列表（≤50，超出丢弃；**转口资格过滤**——出连取已验证拨号口、入连取扩展握手 p 声明的监听口，未声明者不转发）、added.f 逐 peer **构建时计算（0x02 seed | 0x04 uTP | 0x08 holepunch，v1.2）**、不含 fixture 对端自身
+    And 此后连接集变化合并为增量：每分钟至多 1 条（BEP 11 批处理节拍）、added cap ≤100（v1.2）、dropped = 旧集差分、无变化不发
     And 对端断开（B 断开/淘汰/对端下线）进入下一条增量消息的 dropped（6B 紧凑）
     And IPv6 连接条目进 added6/added6.f/dropped6（对称字段，仅有 IPv6 条目时携带）
+    And uTP 连接的 added.f 字节含 0x04、对端 m 声明 ut_holepunch 的连接含 0x08（旗标联动，phase-04 FR-04-01 前置）
 
     Examples:
       | conn_state                        |
@@ -45,6 +54,7 @@ Feature: 15-pex-lsd PeX 与本地发现（BEP 11/14）
     Given config [bt] use_pex = true 且 BT 任务运行中
     When fixture 对端发送 ut_pex <case>
     Then 本端行为 = <expect>
+    And PEX 新候选入池后立即补拨（做种态同口径，十轮 BugB qBt 外拨对齐）
 
     Examples:
       | case                                                                                     | expect                                                                     |
@@ -55,6 +65,12 @@ Feature: 15-pex-lsd PeX 与本地发现（BEP 11/14）
       | added 含本端自身地址                                                                     | 不拨号自连（候选去重）                                                      |
       | added 混入 1 条结构非法条目（长度非 6/18 倍数）                                          | 非法段忽略（宽容解析 D127④）、合法段照常入池、连接不断                      |
       | 同一 peer 既经 tracker 又经 ut_pex 报告                                                  | 单一候选（去重），连接来源集合 = {tracker, PeX}（旗标 X 与计数两行同计）     |
+      | added.f 对应字节 0x04（uTP）                                                             | 候选记录 supports_utp——出站对该候选先试 uTP（phase-04 FR-04-01/D151）      |
+      | added.f 对应字节 0x08（holepunch）                                                       | 候选记录 supports_holepunch——出站失败可触发 rendezvous 引入者择优           |
+      | added 条目落在本地网段且对端地址非本地（is_local 守卫）                                   | 本地网段条目忽略（不拨号），非本地条目照常入池、连接不断（v1.2）            |
+      | dropped 指向当前仍连接中的 peer                                                          | 候选不移除（仅移除仍未连接者，v1.2）                                        |
+      | 60s 内向本端发送第 10 条 ut_pex（洪泛环）                                                 | 连接断开（too_frequent_pex 同源，v1.2）                                     |
+      | 单条 ut_pex 载荷 >500KB                                                                  | 连接断开（v1.2）                                                            |
 
   Scenario: 15-pex-lsd-03 PeX 旗标与私有豁免
     Given 任务元数据 <privacy>

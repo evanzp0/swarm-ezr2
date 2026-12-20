@@ -16,6 +16,7 @@
 #   07-add-bt-10 限速两字段预填 config 任务级默认值且随任务创建落库（v1.38 新增，FR-02-29；v1.39 修订：二进制单位 + 输入即规范化显示）
 #   07-add-bt-11 trackers scheme 校验与留空 trackers（v1.9.1：wss 等拒绝不落库；v1.43 反转：ws(s) 同权放行、白名单外 ftp 等拒绝、toast 文案更新，FR-02-31 v1.15；v1.52：留空臂改产品实际行为——「默认 4 条」退役，FR-02-21，操作者规格分歧①裁决）
 #   07-add-bt-12 按顺序下载复选项（v1.51 新增，FR-02-39/D76：默认不勾选 / Space·Enter·点击切换 / 确认随任务创建落库）
+#   （v1.56 修订，spec 后补债收口轮 20261219：场景 02/05 增 BEP 47 pad 排除与真实字节口径——phase-04 FR-04-08，features 无新增场景、稳定序号不变）
 # 期号 02（phase-02）。需求依据 project/mission/phase-02.md FR-02-02/04、D44/D47–D50/D55/D59。
 # UI 基线 = ezr-demo phase2 源码（specifier 逐条核证：ui/dialogs.rs draw_bt_dialog /
 # app/dialogs.rs dlg_confirm_add_bt / ui/tree.rs / ui/multiline.rs；焦点表 0–8、
@@ -113,6 +114,7 @@ Feature: 07-add-bt 添加任务：BT 对话框
     When 打开「添加任务：BT」对话框（多文件种子、树含目录）
     And 在文件列表焦点按 ↓ / ↑
     Then 光标在可见行间移动（收拢目录跳过子树）、光标行 SEL_BG 整行背景、视口按需跟随
+    And BEP 47 padding 文件（attrs "p" 或 `.pad/` 路径段，phase-04 FR-04-08/D159）整行排除不入树（树无该行、勾选统计不含、pad 恒未选——files_in_metainfo_order 对 pad 强制 selected=false）
     And 对目录行按 → 展开显示子行（▾）、按 ← 收拢（光标钳制界内）
     When 对文件行按 Space
     Then 该文件勾选翻转（[x] 绿 ⇄ [ ] 暗）、祖先目录三态自底向上重算（[x] 全选 / [-] 黄部分 / [ ] 全不选）
@@ -158,7 +160,7 @@ Feature: 07-add-bt 添加任务：BT 对话框
     When 打开「添加任务：BT」对话框（种子 = "<source>"、勾选 <selected> 个文件）后按 Enter 确认
     Then 对话框关闭、任务列表新增任务 "<name>"（重名同目录自动 ".1" 后缀递增）、状态「等待中」或「下载中」
     And toast 逐字显示 "✓ 已添加任务 #<id>: <name>（BT，已选 <selected>/<total> 文件）"
-    And 任务 total = 选中文件大小合计、协议徽标 "[BT]"（黄色）、详情类型行 = "BT · 支持断点续传"、详情无校验字段
+    And 任务 total = 选中文件大小合计（**BEP 47 pad 文件不计入**——真实文件字节，v1.56/phase-04 FR-04-08）、协议徽标 "[BT]"（黄色）、详情类型行 = "BT · 支持断点续传"、详情无校验字段
     And 保存到按归一口径落盘为绝对路径（v1.36/D62：~ 展开用户主目录、相对路径按创建时工作目录转绝对、末尾 / 去除；预填层不改写）
     And 任务 url = 种子来源归一后绝对路径（v1.37/D63：详情「URL」字段与注册表来源为绝对路径，~ 展开与相对转绝对同保存到口径）
     And 保存目录下按元数据路径结构重建目录结构（多文件）；磁盘随下载推进只落盘选中文件（FR-02-19）

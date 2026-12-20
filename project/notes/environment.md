@@ -1085,3 +1085,8 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - **执行器中途重启杀长命令（新形态）**：cargo test 全量编译贴窗时 executor 重启（"The executor in environment local restarted"），cwd 复位到会话根——沿「被杀段产物视为零」纪律重跑即可，无残留损坏（INC=0 前提）。
 - **磁盘 100% 三连（ENOSPC 414 假红）**：bin 全量 414 失败全是 testenv 建目录 StorageFull 非代码回归；分层清理 = target/debug/build+deps 全删（1.9G）+ my-project 备份工作区副本里的 target/ 缓存（535M）+ venv 无关 ML 包裁剪（nvidia/catboost/aspose 等 ~2.5G，保 libtorrent/pyte/wcwidth）——pyte 随裁剪丢失需 aliyun pip 重装；清理后余量 1.8G 才稳跑全量（bin 编译期峰值 ~1.5G）。
 - **备份副本清理边界**：/home/z/my-project/swarm-ezr2 是历轮 complete 后的归档复制品，其 target/ 属可再生构建缓存可直接删；project/ 源码与归档 tar.gz 不动（操作者备份纪律）。
+
+## specifier spec 后补债收口轮（20261219/20）追加
+- **github.com 直连不可达 → gh-proxy.com 镜像通吃**：git clone 与 GitHub release 资产下载（curl -L）直连均 connect 超时（443 不可达），统一改走 `https://gh-proxy.com/https://github.com/<owner>/<repo>` 前缀镜像——clone（--depth 1）与 release 资产（babashka 静态二进制 tar.gz ~24MB）一次过；判据：新会话需要外部 GitHub 资源时先探直连，超时即切镜像前缀，不必反复重试直连。
+- **APS 工具链从零安装配方（.tools/ 复刻）**：babashka = release 静态二进制（v1.12.197 linux-amd64-static.tar.gz，解压出 `bb` 单文件）+ Acceptance-Pipeline-Specification 仓库 clone（bb 任务形态）——两者都置 `.tools/`（bb 放 `.tools/bb`，APS 在 `.tools/Acceptance-Pipeline-Specification/`），调用 = 进入 APS 目录 `PATH=<swarm>/.tools:$PATH bb gherkin-parser <绝对路径 feature> <绝对路径 out>`；本仓 `.tools/` 为会话新建（上游归档不含），后续会话缺则按此复刻（约 1 分钟）。
+- **dry-checker findings 是全仓既有基线不是回归信号**：gherkin-ir-dry-checker 对文档型 feature 的 near-duplicate 建议（01-add-task 241 条、09 136 条、07 103 条）为存量口径，判「改动是否引入结构问题」以 parser exit 0 + dry-check exit 0 为准，findings 计数只与自身基线比（新增场景带 Examples 表与 Given 重复属本仓规格风格）。

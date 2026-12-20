@@ -1,18 +1,60 @@
-# 04 · 传输优化与种子规范补全（第四期详细需求）(v0.1 计划登记稿)
+# 04 · 传输优化与种子规范补全（第四期详细需求）(v1.0 定稿)
 
 > 期号：**04**（分期模式；需求大纲见 `../mission.md`）。
-> **状态：计划登记稿**——操作者 20261027 指令提供的 phase4 实现计划，仅作分期登记；
-> 详述条款（FR-04-xx / D 值 / 验收口径）由首角色在 phase-04 开工会话中依操作者输入补写定稿
-> （宪法第一章），**phase-02 不处理本文件任何条款**。
-> 承接：phase-02 已交付 TCP 下载基线，phase-03 已交付 DHT/扩展协议基线。
+> 本文档是 04 的唯一需求详述依据：04 的 feature 与 QA 文档依本文生成，产出文件在文件名或头部标注期号 04（宪法第一章）。
+> **状态：定稿**（specifier 20261219 回补建档轮：操作者指令「执行 six-pack/specifier 根据 ezr 的实现的代码，回补文档，并删除过期的内容」+「ezr 不需要兼容旧的版本」；Inversion 受限退化沿 v1.45 起先例——操作者指令文本 + 上游 handoff（coder 轮五～轮十一）即阶段 1 答案，行为面以 ezr 实现代码与测试为锚逐项回补，残余微口径按钦定参考源（libtorrent RC_2_1 源码 / qBittorrent）裁决登记 D151–D162；无遗留歧义未触发阶段 2）。
+> 承接：phase-02 已交付 TCP 下载基线与 BT 引擎，phase-03 已交付 DHT/扩展协议基线，phase-05 已交付 HTTP 引擎 MDM 移植。
+> v0.1 为操作者 20261027 钦定 phase4 实现计划登记稿（仅分期登记）；本 v1.0 详述建档后计划登记稿条款全部销项，BEP 29/47 编号勘误注记沿袭备考（原文将 padding files 标注为 BEP 29，现行编号 uTP = BEP 29、padding = BEP 47）。
+> **实现事实为锚**：本档全部条款 = ezr 产品端已实现行为（coder 轮五～轮十一，20261219，操作者「代码先行，spec 后补」授权轴）的规格化回写；验证锚 = crate 342P + bin 1620P + 集成 2876P（含 live rasterbar 互操作）。
 
-## phase4 实现计划（操作者钦定，20261027）
+## 1. 需求总览
 
-- **BEP 29（uTorrent Transport Protocol / uTP）**：在连接建立逻辑中加入
-  「**先试 uTP（UDP），失败则回退 TCP**」（操作者钦定的实际实现口径）。
-  （并发连接面板「协议」列的 `uTP` 形态随本期落地——phase-02 D51 预留承接。）
-- **BEP 47（Padding files and extended file attributes）**：为多文件种子定义
-  padding 文件与扩展文件属性机制。
-  （核证注记：操作者指令原文将本条标注为「BEP 29」；padding files/extended file
-  attributes 的现行 BEP 编号为 **47**，uTorrent Transport Protocol 为 BEP 29——
-  两条均为操作者钦定实现计划，编号勘误不影响条款内容，登记备考。）
+- **BEP 29 uTP（uTorrent Transport Protocol）**：BT peer 数据传输新增 UDP 承载臂——协议核（编解码/序号代数/LEDBAT 拥塞控制/状态机）+ 进程级 UDP hub 分流（与 DHT 共享 listen_port）+ 出站「先试 uTP 失败回退 TCP」+ 入站受理 + 并发面板「协议」列 uTP 形态（FR-04-01）；拥塞与可靠性深化 = SACK/RTT-RTO/MTU 探测棘轮/Nagle/keepalive/时间戳双基线（FR-04-02）。
+- **socks5 UDP 与隧道透传**：UDP 通道 socks5 化（ASSOCIATE 中继帧/keepalive/域名目标代理解析/错误分层）（FR-04-03）+ uTP/DHT/UDP tracker 共享 UDP socket 的隧道透传（三态分派/退避重连/first-wins 定案）（FR-04-04）。
+- **IPv6 双栈**：UDP hub 双 socket（v4 + V6ONLY v6）、DHT 出站 v6 化（gate 桥接统一族路由）、BT TCP 监听双栈（FR-04-05）。
+- **BEP 47 padding files 与扩展文件属性**：读侧五旗标解析/symlink 路径/v2 pad 叶透明/零 piece 校验（FR-04-06）+ 传输与校验侧（pad 区不申领不落盘以零参与校验/pad-only 防御/上传零段）（FR-04-07）+ 选择树与统计（树排除/总量真实字节）（FR-04-08）+ 建种对齐（optimize_alignment 三版本分派 + CLI 旗标）（FR-04-09）。
+- **申领序优化**：边界 piece 选中段优先申领（FR-04-10）。
+- 配套修订面（归属他期，本文只登记引用）：[bt] peer_connection_protocol 取值集扩展 utp（phase-02 FR-02-34 v1.16）；[bt] super_seeding/anonymous_mode/upnp/natpmp 四键（phase-02 FR-02-41）；PEX 旗标 RC_2_1 对齐（phase-03 FR-03-07 v1.1）；BEP 10 m 字典 ut_holepunch 与 BEP 52 hash 消息族（phase-03 FR-03-09 v1.1）；DHT 出站通道 gate 化（phase-03 FR-03-05 v1.1）。
+
+## 2. 功能需求（FR-04-01–10）
+
+| 编号 | 优先级 | 需求 |
+|---|---|---|
+| FR-04-01 | P0 | **uTP 传输链路（BEP 29，操作者钦定「先试 uTP（UDP），失败则回退 TCP」）**：①**协议核**（`libtorrent/src/utp.rs`，纯协议无 I/O、时钟显式注入可测）：20B 头（`type<<4|ver`，ver=1）+ 扩展链 TLV 跳读（偏移 20 起 `[next,len,data]`，解码容错截断链）+ wrap 序号代数（`seq_lt = (a−b)&0xFFFF > 0x7FFF`）+ LEDBAT 拥塞控制（16.16 定点、linear_gain = window_factor×delay_factor×gain 3000、window_factor 封顶 `1<<16`、慢启动指数增益、MSS 下限）+ 状态机（SYN/STATE/FIN/RESET、dup-ack≥3 快重传、FIN ack 且 delivered_eof 才 Closed）。②**UDP hub 分流**（`utp_hub.rs`）：进程级 UdpSocket 独占收包——uTP 数据报形态判别（低半字节==1 ∧ 高半字节≤4 且 len≥20）归 uTP 会话表（(addr,conn_id)），非 uTP 形态转发 DHT 通道（uTP/DHT 共享 listen_port UDP 口，D15 架构登记）；per-session pump（select 收包/tick/cmd）+ `UtpStream`（AsyncRead/AsyncWrite：读侧 pending 缓冲、写侧软背压）。③**出站先试 uTP**：候选声明 uTP 能力（PEX added.f 0x04 旗标，D151）∧ 允许集含 uTP（`peer_connection_protocol`）→ 经 hub.connect 试探（窗 4s，D166）→ 失败回退原 TCP 分支（socks5 隧道或直连）；BEP 55 holepunch Connect 触发的拨号走同一出站路径（uTP 旗标对端直连 uTP）。④**入站受理**：hub 收到新 uTP 会话广播 Claimable、引擎 claim-once 领取（多引擎共享端口与 TCP accept 负载均衡同语义），门控 = 允许集含 uTP ∧ 连接准入 ∧ 非黑名单。⑤**协议列**：并发面板「协议」列第三值 **`uTP`**（label 表 TCP/uTP/WebRTC，`PeerTransport::label`；config 解析同时接受 `utp`/`µtp`）。规格 `features/09-bt-engine.feature` 场景 25 + `features/04-ui-conns.feature` 场景 08 v1.65。
+| FR-04-02 | P0 | **uTP 拥塞与可靠性深化（RC_2_1 源码直译）**：①**SACK**（扩展 id 1）：位图从 ack_nr+2 起 LSB-first 每字节 8 包、字节覆盖 span=(last−first)&0xFFFF、上限 max_sack = eff_mtu−20−2；接收侧置位 = 选择性 ack（移出 outbuf、计 acked_bytes 喂 LEDBAT、rtt 采样），未置位且 ≥ fast_resend_seq 的包入快重传候选（cap 5），**隐式丢失候选 = peer_ack+1**；close_reason 扩展 id 3。②**RTT/RTO**：sliding_average(16) 移植、rtt 按 acked 包逐个采；RTO = max(500ms, smrtt+2×avg_dev) + (1<<(n−1))×1000 退避、cap 60s、SYN 相恒 3000ms、n≥7 直接 60s；**num_timeouts 任何有效包处理后清零**；dead = n>resends ∨ (n>0 ∧ !confirmed)；超时 cwnd 语义 = idle 方向衰减 2/3、有在飞重置 1 MSS + 慢启动。③**MTU 探测棘轮**：floor=548/ceiling=1472/初值 mid=1010（D164）；探测条件 mtu_seq==0 ∧ seq_nr≠0 ∧ (cwnd>>16)>floor×3，探测包用 mid、常规包用 floor；收敛三路径（探测被 ack → floor=max(floor,size)；探测前驱被快重传命中 → ceiling=size−1；仅探测在飞超时 → ceiling=mtu−1 且 ignore_loss 不计超时不切 cwnd）。④**Nagle**：欠尺寸包首个直接上线；扣留条件 = 在飞>0 ∧ 欠尺寸 ∧ !force ∧ seq_lt(acked_seq_nr, nagle_seq_nr)（永不多于一个欠尺寸在飞）；pickup 续写 cap = min(allocated−size, write, eff_mtu−size)、续写满即发；finish 冲刷扣留包后才发 FIN；实发后 seq_nr 递增、held 期不递增。⑤**keepalive/idle**：20s 无发即 keepalive、60s idle 关闭（D165）。⑥**时间戳双基线与钟漂补偿**：timestamp_history 20 桶 ×1 分钟步进（仅当该分钟样本数 >120、fill 初始化、全桶取 min、adjust_base 钳低槽）；their_delay_hist/delay_hist 双基线 + 对方时钟前漂补偿（闸门 prev_base≠0 ∧ Δ∈(−10000,0) ∧ 已初始化；大跳变 >10ms 不补偿；base_change 走 u32 回绕域作差）；LEDBAT 采样门控 = sample≠0 ∧ acked_bytes>0 ∧ prev_bytes_in_flight>0，delay = 最近 3 样本环取 min 再钳 min_rtt；SYN-ACK 必须携带非零 ts_diff（reply_micro）。规格 `features/09-bt-engine.feature` 场景 25 判据引用。
+| FR-04-03 | P1 | **socks5 UDP 通道**：①UDP tracker announce 经 socks5 UDP ASSOCIATE 中继（RFC 1928：控制连接 CONNECT 握手后同一 TcpStream 保持 + 中继帧 [RSV,FRAG,ATYP,ADDR,PORT]）；ASSOCIATE 生命周期 = 每 tracker URL 任务一条通道、announce 循环外提复用，stopped-announce 一次性任务单次新建。②**控制连接 keepalive**：TCP keepalive 30s idle / 1s interval（失败非致命继续握手）。③**域名目标代理解析**：Relay 通道 announce 目标按 UdpTarget 分派——Relay→Domain(host,port)（socks5 帧 ATYP=3 原生携域名，**本地 DNS 不解析 = DNS 泄漏销项**）、Direct→本地解析为 Ip。④**错误分层**：发送/接收 IO 错误 → Io 类（丢弃通道，控制连接疑似亡）；超时/解析错误 → Tracker 类（保留通道，tracker 抖动不拆隧道）。⑤ASSOCIATE 应答 BND.ADDR 0.0.0.0 以代理服务器解析 IP 补全（D156）、BND ATYP=4（IPv6）接受（超集）。规格 `features/09-bt-engine.feature` 场景 03/25 + `qa/09-bt-engine-qa.md`。
+| FR-04-04 | P1 | **UDP hub socks5 隧道透传（RC_2_1 udp_socket 同策略）**：uTP/DHT/UDP tracker 共享的 UDP gate 单点分派 TunnelState 三态——**None** 直发直收；**Pending**（关联进行中）收发全弃（丢包不回退直连）；**Active** 发送按目标族帧化（ATYP 1/4）发往 BND 中继口、接收仅收 BND 源包解帧分派（源过滤，frag≠0 弃）。**隧道代理取首个带 socks5 代理的 BT 出站（进程级单例 first-wins，D153）**；proxy_peer_connections/proxy_tracker_connections 两旋钮不建模（= libtorrent 默认同真：隧道建立即全量代理 peer 与 tracker UDP，D154）；send_local_ep 不建模（ASSOCIATE 恒 0.0.0.0:0，D155）。**退避重连**：delay = min(120, failures²/2)+5 秒、failures 封顶 200（仅作延迟输入）、**成功清零、关联失败自增、hung_up（控制连接 EOF/任何字节/错误）不自增**（长活隧道断线 5s 即重连）；控制连接挂断检测 = 关联完成后对控制流常驻 read。规格 `features/09-bt-engine.feature` 场景 25 + `qa/09`；裁决登记 D153–D156。
+| FR-04-05 | P1 | **IPv6 双栈**：①**UDP hub 双 socket**：v4 必选 + v6 Option（socket2 IPV6_V6ONLY 显式置位绑 [::]:同端口）——Linux bindv6only=0 下 [::]:p 与 0.0.0.0:p 重叠必须 V6ONLY 才能共存；族路由 sock_for(dst)（隧道 Active 期帧按 DST 族打包、按 RELAY 族选 socket 发送）；v4-only 降级形态 v6 目标静默丢弃（能力降级，D157）。②**DHT 出站 v6 化**：DhtHandle::start_shared(entries, port, pkt_rx, out_v4, out_v6) 双参数，产品将 gate relay 通道 clone 成两个 UdpOut::Relay（v4/v6 各持一份）——DHT 出站与 uTP 出站共享同一隧道决策点（None 直发/Pending 丢弃/Active 帧化一致）；shared 模式 v6 自绑退役（与 gate v4 绑定 EADDRINUSE 冲突的死绑缺陷修复）。③**BT TCP 监听双栈**：bind_bt_listener 三元组（v4 必选 + v6 Option + warnings），v6 臂 = bind_tcp_v6_only（IPV6+STREAM set_only_v6(true) 绑 [::]:同端口）；accept_either 双臂受理（v6 Some 时 select 双 accept）——入站 v6 peer 全链零改动（地址列 [::1]:p 直达 UI）；v4 回退随机端口后 v6 跟随实际端口；v6 绑定失败静默 None（D157）。规格 `features/09-bt-engine.feature` 场景 25 + `features/14-dht.feature` 场景 05 v1.1。
+| FR-04-06 | P0 | **BEP 47 读侧（padding files 与扩展文件属性）**：①**FileAttrs**{pad, symlink, hidden, executable, readonly}：attr 字符串逐字符解析（v1 files 条目 attr 键 + 单文件 info 级 attr + v2 file tree 叶 attr 三挂点；'p'=pad、'l'=symlink、'h'=hidden、'x'=executable、'r'=readonly 零行为保留 D158；未知字符忽略 = BEP 47 明文）；encode 往返对称。②**symlink path**：files 条目 `symlink path` 键解析为相对种子根目录目标串。③**is_pad_file 判定（D159）**：attrs.p ∥ 路径含 `.pad/` 段（超集判定：路径形态 pad 恒零参与，兼容第三方无 attr 旧种子）；V2TreeFile 由 (path,length,root) 三元组改结构体（+attrs/symlink_target）。④**v2 pad 叶完全透明（D160）**：V2Verify 对 pad 叶跳过且不推进 acc——不占 v2 地址空间、不要求 pieces root、不入校验器；hybrid 一致性比对两侧按 is_pad_file 过滤（第三方 pad 叶放 v2 树也可解析）。⑤**verify_zero_piece**：pad-only piece 的 v1 层全零 SHA-1 校验值（畸形种子防御，D161）。规格 `features/09-bt-engine.feature` 场景 26。
+| FR-04-07 | P0 | **BEP 47 传输与校验侧**：pad 字节布局语义全部由 PieceMap 承载（BtFile 零字段增量；for_meta 与 meta.files 同下标对齐 attrs，files.len() 不匹配回退路径判定）：①**write_plan 跳 pad** + covered = selected∥pad（v1 布局；v2 布局 pad 不贡献覆盖——v2 层 pad 不可校验）+ selected_total 排除 pad（下游 downloaded/任务总量统计全走 write_plan 自动排除）。②**claim 跳过**：claim_visit_begins 以 real_file_spans 判定，pad-only 块不申领不下载；endgame_active 跳过 pad-only 块（否则 endgame 永假卡死收尾）。③**组装零填充**：assemble_piece 对 pad-only 块注入合成零块再 assemble_contiguous（on_block 与 sidecar 恢复两臂同源；零块不进 partial 不落 sidecar；pad 区间不落盘 `.pad/` 不存在）。④**零校验**：read_piece_from_disk 零初始化 + 仅读选中段——pad 区以零参与 piece SHA-1 校验天然成立；**引擎启动 pad_only_pieces ∩ verify_zero_piece 预填 done**（预填循环 is_pad_only 短路免盘验免 trusted_done 门；预填失败不插 done → 永不完成 = BEP 47「内部不一致种子无法完成下载」同构，D161）。⑤**上传零段**：upload_read_plan 产出 UploadSrc::File|Zeros——pad 区间零段免读盘、Zeros 臂计入 filled。⑥**BEP 47 对等义务**：感知客户端不申请 pad 区间但必须服务此类请求（上传零段即服务面）。规格 `features/09-bt-engine.feature` 场景 26。
+| FR-04-08 | P0 | **BEP 47 选择树与统计（UI 对账前提）**：①树与进度按路径匹配（file_dl find by path / dir_dl 前缀和）——**添加/修改 BT 对话框文件树整行排除 pad 文件**（bt_build_tree 输入过滤）；②files_in_metainfo_order 对 pad **强制 selected=false**（树中无键、默认 true 臂会误放行）；③**bt_prog_files 保全量文件表**（与引擎 bt_file_bytes 向量下标对齐，exact 快路径依赖 len 相等；修改对话框「下载进度」列口径 D150 不变）；④**任务总量 = 真实文件字节合计**（pad 不计入 selected_total 与 toast/明细行 <总字节>）；删除语义天然安全（pad 恒未选 → was-selected 门永不触发）。规格 `features/07-add-bt.feature` 场景 02/05 v1.56 + `features/08-modify-bt.feature` 场景 02 v1.56。
+| FR-04-09 | P1 | **BEP 47 建种对齐（qBt「优化对齐」锚）**：MktInput.optimize_alignment（默认 true，D162）：①**v1**：未对齐非空文件前插入 pad 文件（命名 `.pad/<pad_len>` = BEP 47 推荐 [".pad","N"] + RC_2_1 create_torrent.cpp 同源；attr 写 "p"；**空文件前不插 pad = RC_2_1 fe.size>0 锚**）；②**hybrid**：恒对齐（BEP 52 跨格式字节等同强制，旗标不作用）；③**v2-only**：恒无 pad（对齐间隙隐式）；④**CLI**：`ezr-mktorrent --no-optimize-alignment` 关闭 v1 对齐插入。规格 `features/09-bt-engine.feature` 场景 27。
+| FR-04-10 | P2 | **边界 piece 选中段优先申领**：request_blocks_of_piece 的块枚举从线性铺开改为 write_plan(piece) 派生的申领序（选中段相交块先、未选段块后，各段内升序稳定）——未选中前缀不再先占管线、选中字节提前到手；piece 总时长与字节守恒不变（只动枚举序不动守卫语义：inflight/claimed/endgame 判定逐块不变）。规格 `features/09-bt-engine.feature` 场景 26 判据⑤。
+
+## 3. 实现定义值登记（D151–D162，本轮 specifier 回补建档登记）
+
+| 编号 | 内容 | 依据 |
+|---|---|---|
+| D151 | **uTP 出站旗标门控**：「先试 uTP 失败回退 TCP」的实现细化 = 仅对候选已声明 uTP 能力（PEX added.f 0x04 / holepunch 旗标面）的出站执行 uTP 试探，未声明候选直接 TCP——避免对全量对端各付 4s 试探延迟；uTP 试探窗 4s 超时即回退原 TCP 分支 | coder 轮五 trackpool.rs spawn_outgoing_peer 源码锚 + 操作者 phase-04 钦定口径 |
+| D152 | **uTP 简化定案**：①DF 位未置（跨平台 dontfrag 不可移植，与 rasterbar TORRENT_HAS_DONT_FRAGMENT 未定义形态同构）；②Nagle 无 set_nagle(false) 运行时开关（与 qBt/libtorrent 默认一致）；③选择性 ack/timestamp 全解码、delay-base 校正不进 RTO 按源码口径。三项由「沿袭登记」转**定案**（操作者 20261219 chat「自行决策即可」授权），后续轮不再回滚 | 操作者 20261219 授权 + coder 轮六/七登记 |
+| D153 | **hub 隧道 first-wins 定案**：socks5 UDP 隧道 = 进程级单例，取首个带 socks5 代理的 BT 出站所持代理建立；后续任务不同代理共享首隧道。**config 全局代理键不建模**（本轮 specifier 裁决：libtorrent 为 session 级全局代理而 ezr 代理为任务级命名代理，改建模需新增 config 全局键面 + 模板修订，非本轮「回补文档」授权范围——如需由操作者另开需求轮） | coder 轮八登记 + 操作者 20261219 授权 + specifier 20261219 裁决 |
+| D154 | **hub 两旋钮不建模定案**：proxy_peer_connections/proxy_tracker_connections 未建模 = libtorrent 默认同真口径（隧道建立即全量代理 peer 与 tracker UDP） | 同上 |
+| D155 | **send_local_ep 不建模定案**：ASSOCIATE 不携带本地监听端点选项，恒 0.0.0.0:0 | 同上 |
+| D156 | **BND 超集定案**：BND.ADDR 0.0.0.0 以代理服务器解析 IP 补全（严格优于 RC_2_1 本尊——其 BND 0.0.0.0 时源过滤永不命中）；BND ATYP=4（IPv6）接受（RC_2_1 断言不支持，Rust 帧层原生 v6 = 超集） | coder 轮六/八登记 |
+| D157 | **v6 绑定失败静默定案**：UDP hub v6 臂与 BT TCP v6 臂绑定失败均静默 None（沿袭「IPv6 失败静默」口径），降级 v4-only；v6 目标能力缺失时静默丢弃 | coder 轮九/十登记 |
+| D158 | **'r' readonly 旗标零行为**：FileAttrs 解析保留 'r' 位（readonly）但落盘语义未建模（libtorrent 完成时 chmod/建符号链接行为未移植）；symlink/hidden/executable 解析暴露同属非建模边界——登记为读侧超集、无 config/UI 面 | BEP 47 原文 + RC_2_1 torrent_info.cpp L339-349 + coder 轮十一登记 |
+| D159 | **pad 判定超集定案**：is_pad_file = attrs.p ∥ 路径含 `.pad/` 段（路径形态 pad 恒零参与，兼容第三方无 attr 旧种子） | coder 轮十一 |
+| D160 | **v2 pad 叶透明定案**：pad 叶不占 v2 地址空间、不要求 pieces root、不入校验器、hybrid 一致性两侧过滤（BEP 52 canonical 树无 pad 叶，第三方 pad 叶透明容忍） | 同上 |
+| D161 | **pad-only piece 防御态定案**：pad < piece_len 不变式 ⇒ pad-only piece 恒不存在于合规种子；pad_only_pieces/verify_zero_piece 为畸形种子防御态，预填失败 → 永不完成（BEP 47 不一致种子语义） | 同上 |
+| D162 | **optimize_alignment 分派定案**：v1 默认 true（qBt「优化对齐」勾选锚）、hybrid 恒对齐（BEP 52 强制）、v2 恒无 pad；CLI --no-optimize-alignment 关闭 v1 对齐 | coder 轮十一 |
+| D163 | **uTP/DHT 共享 UDP socket 形态（架构登记）**：hub 独占收包 + 形态判别转发 DHT + DHT 收发分离（start_shared），两子系统争同一 UDP 口的落法 | coder 轮五登记 |
+| D164 | **MTU 探测常量**：floor=548（576−IP−UDP，「已验证可过尺寸」语义）/ceiling=1472（1500−IP−UDP）/初值 mid=1010 | RC_2_1 update_mtu_limits/mtu_for_dest + coder 轮六 |
+| D165 | **uTP 定时常量**：RTO base 500ms/cap 60s/SYN 相 3000ms/n≥7 直取 60s；keepalive 20s/idle 关闭 60s；dup-ack≥3 快重传、候选 cap 5 | RC_2_1 packet_timeout 直译 + coder 轮五/六 |
+| D166 | **uTP 出站试探窗 4s**：hub.connect 超时即回退 TCP | coder 轮五源码锚 |
+
+## 4. 验收口径
+
+- 端到端 QA 面：uTP 传输链路/协议列/hub 隧道三态/双栈/PEX 旗标联动见 `features/09-bt-engine.feature` 场景 25 与 `qa/09-bt-engine-qa.md` QA-BE-25；BEP 47 行为面见场景 26/27 与 QA-BE-26/27；树排除见 `qa/07-add-bt-qa.md`/`qa/08-modify-bt-qa.md` 同步判据；协议列显示面见 `features/04-ui-conns.feature` 场景 08 v1.65。
+- 引擎单测锚（已实现，回补登记）：crate attrs/pad 读侧 +8（解析/编码往返/v1 attr/symlink/v2 pad 叶透明/hybrid 一致性/verify_zero_piece/mktorrent 对齐两件）+ bin +8（pieceio 5：claim 跳过/组装零填充不落盘/write_plan 与 selected_total/upload 零段/endgame 跳过；engine e2e 1：v1 pad 种子下载全链 BtDone total=70000 + .pad 不存在 + 逐字节一致；dialog 2：树排除/全量对齐）。
+- 互操作锚：live rasterbar（pip libtorrent 2.1.3.0）v2-only 全链不回归（0.65s PASS）；BEP 52 hash 消息线宽 48B 以真实对端核证（root32+base u32+index u32+length u32+proof u32，非 BEP 52 文本 u8——42B 旧口径退役）。
+- ezr-demo 不涉：本档全部条款为产品引擎/协议面，demo 镜像零改动。

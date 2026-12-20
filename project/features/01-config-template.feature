@@ -183,7 +183,7 @@ Feature: 01-config-template 配置模板自动生成
     Given 不存在配置文件 <config_path>
     When 启动 ezr 并正常使用
     Then 配置文件 <config_path> 已生成
-    And 3 个表声明行（[common]/[http]/[bt]）与 41 个键值行为活跃 TOML（v1.13 取消注释：无 # 前缀；v1.14：36 → 40 键；v1.17：seed_duration_secs → default_seed_duration_m 键数不变；v1.51：40 → 42 键，新增 scheduler/min_split_kib；v1.63/族A：42 → 41 键，scheduler 键随 blocks 引擎退役移除，D91；v1.65：41 → 37 键，block_size_http/throttle_burst_secs/throttle_sleep_ms/dns_race_grace_ms 四键随 MDM 完全移植退役移除，D97①；期号 03：37 → 41 键，[bt] 表新增 use_dht/use_pex/use_lsd/dht_entries 四键，FR-03-11/D131）且其余行（用途/取值范围注释、3 条分隔头注释、proxy 一句头注释、双示例块、[bt.seed_exit_rule] 做种退出条件子表注释块——含子表声明行整块 # 注释）保持 # 注释
+    And 3 个表声明行（[common]/[http]/[bt]）与 41 个键值行为活跃 TOML（v1.13 取消注释：无 # 前缀；v1.14：36 → 40 键；v1.17：seed_duration_secs → default_seed_duration_m 键数不变；v1.51：40 → 42 键，新增 scheduler/min_split_kib；v1.63/族A：42 → 41 键，scheduler 键随 blocks 引擎退役移除，D91；v1.65：41 → 37 键，block_size_http/throttle_burst_secs/throttle_sleep_ms/dns_race_grace_ms 四键随 MDM 完全移植退役移除，D97①；期号 03：37 → 41 键，[bt] 表新增 use_dht/use_pex/use_lsd/dht_entries 四键，FR-03-11/D131；v1.69：41 → 45 键，[bt] 表新增 super_seeding/anonymous_mode/upnp/natpmp 四键，FR-02-41）且其余行（用途/取值范围注释、3 条分隔头注释、proxy 一句头注释、双示例块、[bt.seed_exit_rule] 做种退出条件子表注释块——含子表声明行整块 # 注释）保持 # 注释
     And 生成的文件可解析且解析结果与文件缺失一致（示例值 = 代码常量默认逐键一致，全部默认值生效；活跃模板不改变默认行为）
     And 模板内容与操作者钦定文本逐字节一致（钦定原文行集内嵌于本场景下方注释块：标题行、3 组「分隔头注释 + 空行 + 表声明行（活跃）」、37 键三行式（首行注释无键名前缀、键值行活跃；v1.51：40 → 42 键；v1.63/族A：42 → 41 键；v1.65：41 → 37 键，四退役键移除，D97①）、[[common.proxy]] 一句头注释 + 双示例块、空行位置与行序、EOF 单换行收尾全部一致，v1.13）
     And 键 "<key>" 以注释形式给出默认值 "<default_line>"
@@ -208,7 +208,11 @@ Feature: 01-config-template 配置模板自动生成
       | sidecar_flush_secs           | sidecar_flush_secs = 2                  | 断点 sidecar 落盘间隔（秒）                      | 正整数（≥1）；0 或非法值拒绝启动            |
       （v1.65 退役行：原 throttle_burst_secs / throttle_sleep_ms / dns_race_grace_ms 三断言行——随键退役自 Examples 移除，D97①；行位保留追溯不重排）
       | trackers                     | trackers = []                           | BT 任务默认 tracker 池（默认池来源之一，三来源合并） | 字符串数组；元素限 http(s)/ws(s)/udp scheme（大小写不敏感）；未知 scheme 或重复项拒绝启动 |
-      | peer_connection_protocol     | peer_connection_protocol = ["tcp", "webrtc"] | BT peer 连接与数据传输的传输协议全局开关（v1.16 新增） | 无序字符串数组；元素限 tcp/webrtc（大小写不敏感、去重）；未知值或重复项拒绝启动 |
+      | peer_connection_protocol     | peer_connection_protocol = ["tcp", "webrtc"] | BT peer 连接与数据传输的传输协议全局开关（v1.16 新增） | 无序字符串数组；元素限 tcp/utp/webrtc（大小写不敏感、去重，1–3 项；v1.69 修订）；未知值或重复项拒绝启动 |
+      | super_seeding                | super_seeding = false                   | 超级种子模式（v1.69 新增，FR-02-41）             | true / false；非法值拒绝启动 |
+      | anonymous_mode               | anonymous_mode = false                  | 匿名模式（v1.69 新增，FR-02-41）                 | true / false；非法值拒绝启动 |
+      | upnp                         | upnp = false                            | UPnP IGD 端口映射（v1.69 新增，FR-02-41）        | true / false；非法值拒绝启动 |
+      | natpmp                       | natpmp = false                          | NAT-PMP 端口映射（v1.69 新增，FR-02-41）         | true / false；非法值拒绝启动 |
       | bt_concurrency               | bt_concurrency = 64                     | BT 任务默认并发数（v1.68 同步：默认 20 → 64，六轮）    | 1–64 的整数；0 或越界拒绝启动                 |
       | peer_pipeline                | peer_pipeline = 64                      | 单 peer 在飞请求块数上限                         | 正整数（≥1）；0 或非法值拒绝启动            |
       | upload_slots                 | upload_slots = 4                        | 同时获得上传槽位的 peer 数                       | 正整数（≥1）；0 或非法值拒绝启动            |
@@ -237,8 +241,8 @@ Feature: 01-config-template 配置模板自动生成
       | dht_entries                  | dht_entries = ["dht.libtorrent.org:25401", "dht.transmissionbt.com:6881", "router.bt.ouinet.work:6881"] | DHT 引导节点（期号 03 新增；v1.68 同步：默认改 qBt 5.3.1 三节点，六轮）   | 元素 = host:port（port 1–65535）；非字符串/空 host/无端口/端口越界/重复拒绝启动；空数组 = 仅监听被动接入 |
 
   （v1.13 操作者钦定模板原文——default_template() 输出与其逐字节一致，coder 不得增删改
-  任何字符/空行；钦定原文共 165 行 = 标题行 + 3 组「分隔头注释 + 空行 + 表声明行（活跃）」+（v1.51：174 → 180 行，新增 scheduler/min_split_kib 两键×3 行；v1.63/族A：180 → 177 行，scheduler 键三行式退役移除，D91；v1.65：177 → 165 行，block_size_http/throttle_burst_secs/throttle_sleep_ms/dns_race_grace_ms 四键三行式退役移除，D97①；期号 03：165 → 约 207 行，[bt] 表新增 use_dht/use_pex/use_lsd/dht_entries 四键×3 行——插于 [bt] 表声明行之后 trackers 键之前，行数以实测为准；v1.68：实测 211 行（195 + 16 四键块），四键块内嵌于 trackers 键之后 peer_connection_protocol 键之前（位置随实现修正登记），bt_concurrency/requests_per_piece 两键值行修订）
-  37 键×3 行三行式（首行注释无键名前缀、键值行活跃；v1.51：40 → 42 键；v1.63：42 → 41 键；v1.65：41 → 37 键）+ [[common.proxy]] 一句头注释 +
+  任何字符/空行；钦定原文共 165 行 = 标题行 + 3 组「分隔头注释 + 空行 + 表声明行（活跃）」+（v1.51：174 → 180 行，新增 scheduler/min_split_kib 两键×3 行；v1.63/族A：180 → 177 行，scheduler 键三行式退役移除，D91；v1.65：177 → 165 行，block_size_http/throttle_burst_secs/throttle_sleep_ms/dns_race_grace_ms 四键三行式退役移除，D97①；期号 03：165 → 约 207 行，[bt] 表新增 use_dht/use_pex/use_lsd/dht_entries 四键×3 行——插于 [bt] 表声明行之后 trackers 键之前，行数以实测为准；v1.68：实测 211 行（195 + 16 四键块），四键块内嵌于 trackers 键之后 peer_connection_protocol 键之前（位置随实现修正登记），bt_concurrency/requests_per_piece 两键值行修订；v1.69：实测 227 行（211 + 16 期号 02 回补四键块），[bt] 表新增 super_seeding/anonymous_mode/upnp/natpmp 四键×3 行——插于 listen_port 键之后 [bt.seed_exit_rule] 注释块之前（FR-02-41，spec 后补债收口轮），peer_connection_protocol 取值范围注释行修订（tcp/utp/webrtc 1–3 项））
+  37 键×3 行三行式（首行注释无键名前缀、键值行活跃；v1.51：40 → 42 键；v1.63：42 → 41 键；v1.65：41 → 37 键；期号 03：37 → 41 键；v1.69：41 → 45 键）+ [[common.proxy]] 一句头注释 +
   双示例块（各 7 行 = 1 表头行 + 6 字段行）+ 空行分隔（空行总数以内嵌原文实测为准），
   EOF 以一个换行符收尾。下为权威原文逐字节内嵌（空行即真实空行；示例值与代码常量
   默认逐键比对 40/40 一致，specifier v1.14；总行数 v1.14 实测见修订注）：
@@ -351,7 +355,7 @@ Feature: 01-config-template 配置模板自动生成
   dht_entries = ["dht.libtorrent.org:25401", "dht.transmissionbt.com:6881", "router.bt.ouinet.work:6881"]
   
   # BT peer 连接与数据传输的传输协议全局开关（无序数组；无跨协议回退）
-  # 取值范围：无序字符串数组，元素限 tcp / webrtc（大小写不敏感、去重）；未知值或重复项拒绝启动
+  # 取值范围：无序字符串数组，元素限 tcp / utp / webrtc（大小写不敏感、去重，1–3 项）；未知值或重复项拒绝启动
   peer_connection_protocol = ["tcp", "webrtc"]
   
   # BT 任务默认并发数（新任务预填）
@@ -437,6 +441,22 @@ Feature: 01-config-template 配置模板自动生成
   # BT 监听端口（0 = 随机绑定）
   # 取值范围：0 = 随机绑定；1–65535 = 指定端口（占用时回退随机 + 启动警告）；负值或非法值回退随机
   listen_port = 0
+  
+  # 超级种子模式（任务做种期逐片分配，qBt/libtorrent super seeding 同源）
+  # 取值范围：true / false；非法值拒绝启动（v1.69 新增，FR-02-41）
+  super_seeding = false
+  
+  # 匿名模式（强制禁用 DHT/PeX/LSD/UPnP/NAT-PMP + 扩展握手 v 字段抑制）
+  # 取值范围：true / false；非法值拒绝启动（v1.69 新增，FR-02-41）
+  anonymous_mode = false
+  
+  # UPnP IGD 端口映射（会话级；SSDP 发现 → 设备服务扫描 → SOAP AddPortMapping，lease 7200s 半周期续约；匿名模式强制禁用）
+  # 取值范围：true / false；非法值拒绝启动（v1.69 新增，FR-02-41）
+  upnp = false
+  
+  # NAT-PMP 端口映射（会话级；UDP 53571 定长帧，lifetime 7200s 半周期续约；匿名模式强制禁用）
+  # 取值范围：true / false；非法值拒绝启动（v1.69 新增，FR-02-41）
+  natpmp = false
   
   # 做种退出条件（可选，[bt.seed_exit_rule]；全部已配置条件同时满足后任务停止做种，未配置项不参与判定）
   # 任一键取消注释后上方 default_seed_duration_m 即失效；三键全部保持注释时其生效

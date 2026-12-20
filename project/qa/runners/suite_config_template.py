@@ -31,14 +31,18 @@ FIVE_M = QA_FILE_SIZES["five-m.bin"]
 
 
 def operator_template_text() -> str:
-    """从 feature 场景 01 注释块解析操作者钦定模板原文（v1.68 实测 211 行，逐字节权威）。
+    """从 feature 场景 01 注释块解析操作者钦定模板原文（v1.69 实测 227 行，逐字节权威）。
 
     块起点 = 以「修订注）：」结尾的说明行；块终点 = 独立全角括号行
     「）」；内容行统一 2 空格缩进（feature 文件风格），空行即真实空行；
     EOF 以一个换行符收尾。总行数锚点随钦定文本修订同步（v1.14 实测 190 →
     v1.18 实测 206 → v1.65 MDM 移植四键退役 → v1.66 实测 195：37 键 +
     3 表声明 → v1.68 实测 211（195 + 16 期号 03 四键块；41 键 + 3 表声明，
-    specifier 20261217 十三轮后规格面同步轮与产品 AUTHORIZED_TEMPLATE 逐字节对齐）。
+    specifier 20261217 十三轮后规格面同步轮与产品 AUTHORIZED_TEMPLATE 逐字节对齐）
+    → v1.69 实测 227（211 + 16 期号 02 回补四键块；45 键 + 3 表声明，
+    specifier 20261219 spec 后补债收口轮 FR-02-41：super_seeding/anonymous_mode/
+    upnp/natpmp 插于 listen_port 之后 seed_exit_rule 注释块之前——产品
+    AUTHORIZED_TEMPLATE 对齐归下一 coder 轮）。
     """
     with open(FEATURE_PATH, encoding="utf-8") as f:
         lines = f.read().split("\n")
@@ -46,7 +50,7 @@ def operator_template_text() -> str:
                  if l.rstrip().endswith("修订注）："))
     end = next(i for i, l in enumerate(lines) if i > start and l.strip() == "）")
     body = [l[2:] if l.startswith("  ") else l for l in lines[start + 1:end]]
-    assert len(body) == 211, f"钦定原文应为 211 行（v1.68 = 195 + 16 期号 03 四键块），解析得 {len(body)}"
+    assert len(body) == 227, f"钦定原文应为 227 行（v1.69 = 211 + 16 期号 02 回补四键块），解析得 {len(body)}"
     for sep, decl in (("# ===== 公共配置 =====", "[common]"),
                       ("# ===== HTTP 引擎配置 =====", "[http]"),
                       ("# ===== BT 引擎配置 =====", "[bt]")):
@@ -59,10 +63,10 @@ def operator_template_text() -> str:
     assert not any(_re.match(r"^# [a-z_][a-z_0-9]*：", l) for l in body), \
         "v1.12：键注释首行不得再带键名前缀"
     active = [l for l in body if l.strip() and not l.startswith("#")]
-    assert len(active) == 44, \
-        f"v1.68 活跃行 = 41 键值 + 3 表声明（期号 03 四键 v1.68 同步），解析得 {len(active)}"
-    assert sum(1 for l in body if l.startswith("# 取值范围")) == 44, \
-        "v1.68：41 键取值范围注释保持"
+    assert len(active) == 48, \
+        f"v1.69 活跃行 = 45 键值 + 3 表声明（期号 02 回补四键 v1.69 同步），解析得 {len(active)}"
+    assert sum(1 for l in body if l.startswith("# 取值范围")) == 48, \
+        "v1.69：45 键取值范围注释保持"
     assert sum(1 for l in body if l.startswith("# [[common.proxy]]")) == 2, \
         "v1.13：proxy 双示例块保持注释（D63②）"
     for commented in ("# [bt.seed_exit_rule]",
@@ -113,11 +117,13 @@ class ConfigTemplateSuite(Suite):
                     body = f.read().split("\n")
                 nonblank = [l for l in body if l.strip()]
                 active = [l for l in nonblank if not l.startswith("#")]
-                assert len(active) == 44, \
-                    f"v1.68 活跃行 = 41 键值 + 3 表声明，实得 {len(active)}"
-                # 41 键示例值与默认值口径逐一相符（v1.68：期号 03 四键 + 六轮
-                # bt_concurrency 64 + 十一轮 requests_per_piece 64；http_concurrency 默认 8
-                # （v1.62）、min_split_kib 默认 1024（v1.67/D105 改判））
+                assert len(active) == 48, \
+                    f"v1.69 活跃行 = 45 键值 + 3 表声明，实得 {len(active)}"
+                # 45 键示例值与默认值口径逐一相符（v1.69：期号 02 回补四键
+                # super_seeding/anonymous_mode/upnp/natpmp 默认 false（FR-02-41）+
+                # v1.68：期号 03 四键 + 六轮 bt_concurrency 64 + 十一轮
+                # requests_per_piece 64；http_concurrency 默认 8（v1.62）、
+                # min_split_kib 默认 1024（v1.67/D105 改判））
                 text = "\n".join(body)
                 for key_line in ("download_dir = \"\"",
                                  "download_slots = 5",
@@ -160,6 +166,10 @@ class ConfigTemplateSuite(Suite):
                                  "udp_retries = 3",
                                  "default_seed_duration_m = 30",
                                  "listen_port = 0",
+                                 "super_seeding = false",
+                                 "anonymous_mode = false",
+                                 "upnp = false",
+                                 "natpmp = false",
                                  "# [[common.proxy]]"):
                     assert_in(key_line, text, f"键示例行 {key_line}")
                 assert_not_in("# [[proxies]]", text, "旧 [[proxies]] 表头退役")

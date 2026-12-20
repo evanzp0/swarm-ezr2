@@ -22,12 +22,16 @@
 #   09-bt-engine-16 BT 监听端口 [bt] listen_port（v1.38，FR-02-32：配置生效 / 未配置随机 / 占用回退+警告 / 进程级共享）
 #   09-bt-engine-17 partial 进度持久化与恢复不重下（v1.39，FR-02-22/D68：暂停重启不重发已收块 / 篡改自愈 / 重校验窗二次暂停允许边界）
 #   09-bt-engine-18 并发 panel 标志列数据语义（v1.40，FR-02-33/D69：qBt Peers Flags 子集 D/d/U/u/O/I/K/? 判定表 / 连写顺序 / 实时刷新）
-#   09-bt-engine-19 [bt] peer_connection_protocol 全局开关与 WebRTC 数据传输（v1.41 新增，FR-02-34/D70：无序数组 / 大小写不敏感 / 无跨协议回退；协议列 TCP·WebRTC）
-#   09-bt-engine-20 ws(s) tracker announce 与 peer_connection_protocol 严格校验（v1.41 新增，FR-02-34/35/D70：ws(s) tracker harness e2e；未知值/重复项启动失败）
+#   09-bt-engine-19 [bt] peer_connection_protocol 全局开关与 WebRTC 数据传输（v1.41 新增，FR-02-34/D70：无序数组 / 大小写不敏感 / 无跨协议回退；协议列 TCP·WebRTC；v1.66：取值集扩 utp 三值 1–3 项）
+#   09-bt-engine-20 ws(s) tracker announce 与 peer_connection_protocol 严格校验（v1.41 新增，FR-02-34/35/D70：ws(s) tracker harness e2e；未知值/重复项启动失败；v1.66：合法集合 = {tcp, utp, webrtc} 去重后 1–3 项）
 #   09-bt-engine-21 BT 下载列表行布局与种子健康度/分享率（v1.47 新增，v1.48 布局修订，v1.49 全类型扩面，v1.51 x1(x2)/y1(y2)+SR/LT+做种剩余做种退役，v1.52 D77② 落定/D78② 追认，v1.53 y1 取值改排除种子（FR-02-37 v1.3/D80），FR-02-37/38：任务行 [状态] 后 <总字节>（全类型尺寸已知） / 明细行 <x1(x2)/y1(y2)>/<h> / SR 2 位小数粉红 / LT 缩写（HTTP 同改 v1.52） / v1.56 零速 LT dash（FR-02-38 v1.23/D108） / ∞ 边界 / 非活跃 dash）
 #   09-bt-engine-22 并发 panel 相关度列数据语义（v1.47 新增，FR-02-36/D74：qBt calcRelevance 口径——对端有∧本端缺 ÷ 本端缺）
 #   09-bt-engine-23 [bt.seed_exit_rule] 做种退出规则（v1.51 新增，v1.52 share_ratio_gt 保留 1 位小数细化，FR-02-40/D79：三键 AND 满足停止做种 / 未配置项不参与 / default_seed_duration_m 生效关系 / 非法值拒绝启动）
 #   09-bt-engine-24 BT 顺序下载引擎语义（v1.51 新增，FR-02-39/D76：piece 索引升序线性领用 / 取消恢复 rarest-first / 随任务持久化）
+#   09-bt-engine-25 uTP 传输链路端到端（v1.66 新增，期号 04，FR-04-01/02/03/04/05、D151–D166：先试 uTP 4s 回退 TCP / 入站 claim / SACK·RTO·MTU 棘轮·Nagle·keepalive / socks5 UDP 隧道三态与 first-wins / 双栈）
+#   09-bt-engine-26 BEP 47 padding files 引擎行为面（v1.66 新增，期号 04，FR-04-06/07/10、D158–D161：attr 五旗标 / pad 不申领不落盘零校验 / pad-only 防御预填 / v2 叶透明 / 申领序）
+#   09-bt-engine-27 BEP 47 建种对齐与 ezr-mktorrent CLI（v1.66 新增，期号 04，FR-04-09、D162：v1 对齐默认开 / hybrid 恒对齐 / v2 恒无 / --no-optimize-alignment）
+#   09-bt-engine-28 [bt] 扩展四键与匿名模式门控（v1.66 新增，期号 02 回补，FR-02-41：super_seeding/anonymous_mode/upnp/natpmp 默认 false / 匿名与门 / 会话级端口映射）
 # 期号 03 修订注（specifier 20261214，phase-03 v1.0，FR-03-13/D133）：场景 18 旗标集扩充——
 #   qBt 图例 ezr 可产生子集 {D,d,U,u,O,I,K,?} 扩为 {D,d,U,u,O,I,K,?,X,H,L}（X = 候选经 ut_pex、
 #   H = 经 DHT、L = 经 LSD；判定 = 连接候选来源集，多源连写；D69④ 顺序扩展）；P/S/E/e 仍不出现
@@ -426,12 +430,12 @@ Feature: 09-bt-engine BT 下载与做种引擎（tracker / peer / 上传 / 文�
   # FR-02-34/D70；无跨协议回退；并发面板「协议」列按连接实际传输显示 TCP/WebRTC，见 04-ui-conns-08 v1.43；
   # QA 经 ws(s) tracker harness 端到端验证，见场景 20 与 QA-BE-19/20）。
   Scenario: 09-bt-engine-19 [bt] peer_connection_protocol 全局开关与 WebRTC 数据传输（v1.41 新增，FR-02-34/D70）
-    Given 配置文件 [bt] 表 peer_connection_protocol = <modes>（无序字符串数组；大小写不敏感；全局开关——决定 BT 任务 peer 连接与数据传输可用的传输协议集合；未配置时默认 ["tcp","webrtc"]，与模板示例值逐键一致）
+    Given 配置文件 [bt] 表 peer_connection_protocol = <modes>（无序字符串数组；大小写不敏感；全局开关——决定 BT 任务 peer 连接与数据传输可用的传输协议集合；元素限 {tcp, utp, webrtc}（v1.66：两值集退役，`utp`/`µtp` 同归 Utp）、去重后 1–3 项；未配置时默认 ["tcp","webrtc"]，与模板示例值逐键一致）
     When BT 任务经 tracker（含 ws(s) tracker harness）获取 peers 并下载至完成
     Then 允许集 <expect>（Webrtc 臂 = WebRTC DataChannel 承载 peer wire 全消息族：握手后 bitfield/have/request/piece/cancel 收发与 TCP 臂同语义；piece SHA-1 校验、在飞窗口、上传统计、下载完成转做种口径不变）
     And 无跨协议回退：peer 在允许集内某传输上失败时，不对该 peer 换用另一允许传输重拨（按 FR-02-27 同传输重试礼仪退避；允许集之外的传输一律不发起、不回退、不接受）
     And 未配置时默认 ["tcp","webrtc"]：TCP 连接行为与既有基线一致、WebRTC 连接同为合法通道（缺省不改变既有 TCP 链路可用性）
-    And 并发面板「协议」列 = 该连接实际传输（"TCP" / "WebRTC"，列宽 8，见 04-ui-conns-08 v1.43）
+    And 并发面板「协议」列 = 该连接实际传输（"TCP" / "uTP" / "WebRTC" 三值，v1.66，列宽 8，见 04-ui-conns-08 v1.65；uTP 链路判据见 09-bt-engine-25）
 
     Examples:
       | modes                 | expect                                 |
@@ -439,6 +443,8 @@ Feature: 09-bt-engine BT 下载与做种引擎（tracker / peer / 上传 / 文�
       | ["tcp"]               | 仅 TCP（现行基线）                     |
       | ["tcp", "webrtc"]     | TCP 与 WebRTC 均可（按 peer 能力择一） |
       | ["WEBRTC", "Tcp"]     | 大小写不敏感，等价 ["webrtc","tcp"]    |
+      | ["tcp", "utp"]        | TCP 与 uTP 均可（uTP 臂见 09-bt-engine-25） |
+      | ["µTP", "Tcp"]        | `µtp` 变体归一 Utp，等价 ["utp","tcp"] |
 
 
   # v1.41 新增（操作者修订轮指令：ws(s) tracker harness 用于测试 + WebRTC 数据传输经 harness 验收；
@@ -448,7 +454,7 @@ Feature: 09-bt-engine BT 下载与做种引擎（tracker / peer / 上传 / 文�
     When 配置 [bt] trackers = ["<ws_url>"]、peer_connection_protocol = ["webrtc"]，添加 harness 做种任务的 .torrent 下载至完成
     Then announce 经 ws(s) tracker 完成（trackers 弹窗该行状态 = 工作中、Peers/Seeds 真实计数；peer 列表经 ws(s) tracker 下发并被引擎接续拨号）
     And 下载数据经 WebRTC DataChannel 完成（SHA-1 全部通过、产物字节与做种侧一致、完成后转做种口径不变；并发面板该连接「协议」列 = "WebRTC"）
-    And [bt] peer_connection_protocol = <bad>（未知值或重复项，FR-02-35）时启动失败并报错（错误含配置文件路径、键点路径与非法元素；合法集合 = {tcp, webrtc} 去重后 1–2 项）
+    And [bt] peer_connection_protocol = <bad>（未知值或重复项，FR-02-35）时启动失败并报错（错误含配置文件路径、键点路径与非法元素；合法集合 = {tcp, utp, webrtc} 去重后 1–3 项，v1.66）
 
     Examples:
       | ws_url                           | bad            |
@@ -579,3 +585,73 @@ Feature: 09-bt-engine BT 下载与做种引擎（tracker / peer / 上传 / 文�
     And 顺序臂只改领用顺序：在飞窗口、SHA-1 校验、choke 礼仪（FR-02-27）、限速、
       做种上传/互惠上传（D58）全部不变
     And 勾选状态随任务持久化（重启恢复保持，FR-02-22 机制）；既有任务（无该字段）默认不勾选
+
+  # v1.66 新增（spec 后补债收口轮 20261219，期号 04：mission/phase-04.md FR-04-01/02/03/04/05、
+  # D151–D166；uTP 全链 + hub 隧道 + 双栈；实现事实为锚，协议列/旗标联动归场景 19/18）。
+  Scenario: 09-bt-engine-25 uTP 传输链路端到端（期号 04，FR-04-01/02/03/04/05）
+    Given config [bt] peer_connection_protocol = ["tcp","utp"] 且 fixture seeder 对端声明 uTP 能力（PEX added.f 0x04 或 holepunch 旗标面）
+    When 本端对该候选发起出站连接
+    Then 本端先经共享 UDP 口（listen_port，与 DHT 分流 hub）发起 uTP 握手（BEP 29，20B 头 type<<4|ver=1）
+    And 4s 试探窗内 uTP 建连成功 → 数据经 uTP 传输下载推进（piece SHA-1 全通过、在飞窗口/上传统计/完成转做种口径与 TCP 臂同语义；并发面板「协议」列 = "uTP"）
+    And uTP 拥塞与可靠性语义生效：SACK 选择性 ack（扩展 id 1，隐式丢失候选 = peer_ack+1）、RTO 退避（base 500ms 翻倍 cap 60s、SYN 3000ms、有效包清零超时计数）、MTU 探测棘轮（floor 548/ceiling 1472/初值 1010；ack 升 floor、快重传命中降 ceiling、孤探测超时 ignore_loss）、Nagle 单欠尺寸包扣留、20s keepalive/60s idle 关闭
+    When fixture seeder 不监听 UDP（仅 TCP 可达）或 uTP 握手 4s 无应答
+    Then 本端回退 TCP 分支完成下载（socks5 代理任务经 socks5 CONNECT 隧道或直连，同既有口径；协议列 = "TCP"）
+    And 非 uTP 旗标候选（无 0x04）直接 TCP，不付 uTP 试探延迟（D151）
+    When fixture 对端主动经 uTP 拨入本端共享 UDP 口
+    Then 入站受理（claim-once；允许集含 uTP ∧ 连接准入 ∧ 非黑名单）并参与下载或上传（协议列 = "uTP"）
+    And config socks5 代理任务存在时：共享 UDP 口的 uTP/DHT/UDP tracker 出站经 socks5 UDP ASSOCIATE 隧道透传（TunnelState 三态——None 直发/Pending 丢弃/Active 帧化发 BND 中继口、接收仅 BND 源解帧；退避重连 delay = min(120, n²/2)+5s、hung_up 不自增成功清零；first-wins 单例 D153——不同代理任务共享首隧道）
+
+    Examples:
+      | root                       |
+      | uTP 先试成功下载           |
+
+  # v1.66 新增（spec 后补债收口轮 20261219，期号 04：mission/phase-04.md FR-04-06/07/08/10、
+  # D158–D161；BEP 47 padding files 引擎行为面；实现事实为锚）。
+  Scenario: 09-bt-engine-26 BEP 47 padding files 引擎行为面（期号 04，FR-04-06/07/10）
+    Given v1 多文件种子含 padding 文件（`.pad/<N>` 条目 attr "p"）与真实文件混排
+    Then 元数据解析：FileAttrs 五旗标逐字符解析（p/l/h/x/r；'r' readonly 解析保留零行为、未知字符忽略，D158）；symlink path 键解析为相对种子根目标；is_pad_file = attrs.p ∥ `.pad/` 路径段（超集判定 D159）
+    And 任务总量 = 真实文件字节合计（selected_total 排除 pad；列表/详情/toast 全链一致）
+    When 下载推进
+    Then pad 区间不申领不下载（claim_visit_begins 跳 pad-only 块）、不落盘（磁盘无 .pad/ 条目）、以零参与 piece SHA-1 校验（read_piece_from_disk 零初始化）
+    And pad 直接续接真实文件尾的整块 pad-only 块：组装注入合成零块（不进 partial 不落 sidecar）、endgame 跳过、上传面 UploadSrc::Zeros 零段免读盘且服务对端此类请求（BEP 47 对等义务）
+    And v2/hybrid 种子：v2 pad 叶完全透明（不占 v2 地址空间/免 pieces root/不入校验器；hybrid 一致性两侧过滤，D160）
+    When 种子为畸形 pad-only piece（pad-only 整 piece）
+    Then 引擎启动预填 = pad_only_pieces ∩ verify_zero_piece（v1 全零 SHA-1）→ 直接 done；预填失败 → 永不完成（BEP 47 不一致种子语义，D161）
+    And 边界 piece 申领序 = write_plan 派生选中段优先（选中段相交块先、未选段块后，各段内升序稳定；字节守恒不变，FR-04-10）
+
+    Examples:
+      | root                |
+      | pad 种子全链下载    |
+
+  # v1.66 新增（spec 后补债收口轮 20261219，期号 04：mission/phase-04.md FR-04-09、D162；
+  # 建种对齐与 CLI；ezr-mktorrent 为暴露给 QA 的命令行入口）。
+  Scenario: 09-bt-engine-27 BEP 47 建种对齐与 ezr-mktorrent CLI（期号 04，FR-04-09）
+    When `ezr-mktorrent --out <x.torrent> [--version v1|v2|hybrid] [--piece-len N] [--announce url] [--name root] <file>...` 建种
+    Then v1：默认优化对齐——未对齐非空文件前插入 `.pad/<pad_len>` 条目（attr "p"；空文件前不插 pad）
+    And hybrid：恒对齐（BEP 52 跨格式字节等同强制，旗标不作用）；v2-only：恒无 pad（对齐间隙隐式）
+    When 追加 `--no-optimize-alignment`
+    Then v1 建种零 pad 插入（其余参数不变）
+    And 产物 .torrent 可被 ezr 添加为 BT 任务且按场景 26 语义下载逐字节一致
+
+    Examples:
+      | root                |
+      | v1 对齐建种回灌下载 |
+
+  # v1.66 新增（spec 后补债收口轮 20261219，期号 02 回补：mission/phase-02.md FR-02-41；
+  # 产品端 20261218 第二轮已接线，规格回补 + 模板收录归 01-config-template v1.69）。
+  Scenario: 09-bt-engine-28 [bt] 扩展四键与匿名模式门控（FR-02-41）
+    Given config [bt] 表写入 <keys>
+    When ezr 启动并运行 BT 任务
+    Then <expect>
+    And 四键默认全 false（未配置 = 缺省行为）；标量非法值（非 true/false）启动失败并报错（FR-02-35）
+    And super_seeding=true 且任务做种（全部选中 piece 完成）：首态对 peer 逐片分配 Have（轮转跳占用），不再发 HaveAll/全 bitfield；非分配片 request = 证据换片 Have(next) + fast RejectRequest + 不上传；conn 关闭 release
+    And anonymous_mode=true：DHT/PeX/LSD/UPnP/NAT-PMP 全部强制禁用（config 各开关键置 true 亦被匿名门压住）、扩展握手 v 字段抑制（不报客户端版本）
+    And upnp=true / natpmp=true：会话级端口映射启动（UPnP = SSDP 发现→设备 XML 服务扫描→SOAP AddPortMapping；NAT-PMP = UDP 53571 定长帧；lease/lifetime 7200s、半周期续约；成功/失败 Toast 通报；anonymous_mode=true 时强制禁用）
+    And 模板收录：[bt] 表含四键三行式注释块（features/01-config-template v1.69）
+
+    Examples:
+      | keys                                | expect                                     |
+      | super_seeding = true                | 做种态超级种子分配轮转生效                 |
+      | anonymous_mode = true               | 发现/端口映射全禁用 + v 抑制               |
+      | upnp = true                         | UPnP 映射任务启动（沙箱无网关 → 失败 Toast） |
+      | natpmp = true                       | NAT-PMP 映射任务启动（同上）               |

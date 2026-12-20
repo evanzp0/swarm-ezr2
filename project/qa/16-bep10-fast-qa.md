@@ -1,12 +1,16 @@
 # QA 套件 · 16-bep10-fast BEP 10 完整扩展框架与 Fast Extension（期号 03，v1.0 新建 / v1.1 注记同步）
 
-> 对应规格：`project/features/16-bep10-fast.feature`（5 场景）。
+> 对应规格：`project/features/16-bep10-fast.feature`（6 场景）。
 > 需求依据：`project/mission/phase-03.md` FR-03-09/10、D129/D130（BEP 10/6 原文核证；
 > FR-02-18 最小子集升级承接；v1.1 二轮裁决 D130④ 改按 qBt/lt 源码核证——v1.2 补证（源码测试级）：lt RC_1_2 test_fast_extension.cpp reject_fast/reject_suggest REJECT 交换后连接存活 + request_dropped_alert 信息性语义；cpp 行级锚点配额受限未采得，宽容裁定（忽略 + 警告）维持，判据面不变。
 > 行为口径：extended handshake（ext id 0）补全 m={ut_metadata,ut_pex}/p（listen_port）/v=`ezr 2.0`/
 > reqq=5/metadata_size（yourip/e 裁剪不上报）；per-peer m 映射、未知扩展名忽略、重复握手增量
 > 更新（id 置 0 停用）、未注册/未声明 ext 消息忽略不断连；Fast Extension：reserved[7]&0x04 双端
 > 协商、五消息（Suggest 0x0D/Have All 0x0E/Have None 0x0F/Reject 0x10/Allowed Fast 0x11）编解码、
+> **v1.2 增补（spec 后补债收口轮 20261219，FR-03-09 v1.1）**：m 字典实际注册 = {ut_metadata:1,
+> ut_pex:2, ut_holepunch:4}（use_pex 裁剪 ut_pex 项）；BEP 52 hash 消息族（0x15/0x16/0x17），
+> 定长头 48B = root32+base u32+index u32+length u32+proof u32（hashes = 头 + 32B×n）——真实
+> rasterbar 2.1.3 对端核证，42B/u8 旧口径退役；reject 臂 = note_refused 转候选重拨连接不断。
 > choke→逐 reject 在飞（allowed fast 除外）、request 必应答（piece 或 reject）、未请求 piece 断连、
 > reject 未请求忽略+警告（宽容裁定维持，v1.1 待补证登记）、allowed fast k=10（BEP 6 算法仅 IPv4）、Have All/None 仅恰全有/恰全无、
 > 非 fast 对端向下兼容。
@@ -25,11 +29,12 @@
 
 | 用例 | 场景 | 操作 | 通过判据 |
 |---|---|---|---|
-| QA-EF-01 | 16-bep10-fast-01 | fixture 与本端握手（双方扩展位）读取本端 extended handshake 载荷；对端 m 含未知扩展名 ut_foo；对端二次握手（新增扩展 + ut_pex id 置 0） | 载荷逐字段对账：m={ut_metadata:1, ut_pex:2}（use_pex=true 时）+ p=listen_port 实际值 + v=`ezr 2.0` + reqq=5 + metadata_size（有元数据时）；无 yourip/e 字段；未知扩展名忽略（连接与映射不受影响）；二次握手增量更新（新 id 生效、置 0 后本端不再发该消息） |
+| QA-EF-01 | 16-bep10-fast-01 | fixture 与本端握手（双方扩展位）读取本端 extended handshake 载荷；对端 m 含未知扩展名 ut_foo；对端二次握手（新增扩展 + ut_pex id 置 0） | 载荷逐字段对账：m={ut_metadata:1, ut_pex:2, ut_holepunch:4}（use_pex=true 时；v1.2 补 ut_holepunch 项）+ p=listen_port 实际值 + v=`ezr 2.0` + reqq=5 + metadata_size（有元数据时）；无 yourip/e 字段；未知扩展名忽略（连接与映射不受影响）；二次握手增量更新（新 id 生效、置 0 后本端不再发该消息） |
 | QA-EF-02 | 16-bep10-fast-02 | fixture 发送 ext id=99 / 对端 m 自报 ut_foo id / ext id=0 二次握手含未知字段 | 三臂均忽略消息、连接保持、无回包、既有映射与下载推进不受影响 |
 | QA-EF-03 | 16-bep10-fast-03 | 三组 reserved 矩阵（双置位/仅本端/仅对端）握手；双置位组五消息编解码 round-trip 对账（fixture 发五消息各一帧，读本端响应面） | 双置位：fast 启用，五消息收发编解码逐字节对账（Suggest/Have All/Have None/Reject/Allowed Fast）；仅本端：零 fast 消息发送、普通语义不变；仅对端：对端 fast 消息按未知消息忽略、本端按普通 peer wire 交互 |
 | QA-EF-04 | 16-bep10-fast-04 | 双 fast 对端下载中：①本端发 choke 后 fixture 观察在飞 request 的响应；②对端 choke 后本端立即 request；③cancel 竞态（cancel 后对端回 piece）；④fixture 发未请求 piece；⑤fixture reject 未发出的 request | ①在飞 3 个 request 逐个收 Reject（allowed fast piece 除外）；②本端最终收 piece 或 reject 其一（无悬挂）；③piece 照常入账或丢弃、不判违规不断连；④连接断开（并发 panel 移除、候选按退避重拨）；⑤忽略 + 警告、连接不断（宽容裁定维持——v1.1 二轮裁决 qBt/lt 源码级补证 pending 登记可回退，phase-03.md D130④） |
 | QA-EF-05 | 16-bep10-fast-05 | 双 fast 对端（piece 数 40）：读本端发出的 Allowed Fast 集并按 BEP 6 算法复算对账；IPv6 对端臂；seeder（恰全有）/零进度（恰全无）/中间进度三种首态消息 | Allowed Fast ≤10 条且与算法复算集一致（k=10、x=0xFFFFFF00&ip 拼接 infohash SHA-1 迭代取模去重）；IPv6 对端零 Allowed Fast（其余 fast 消息不受影响）；seeder → Have All（调度立即可请求）、零进度 → Have None（不调度）、中间进度 → bitfield；被 choke 时 allowed fast piece request 不被 reject |
+| QA-EF-06 | 16-bep10-fast-06 | v2/hybrid 任务 + fixture 对端：读本端发出的 hash request（id 0x15）逐字段对账；fixture 回 hashes（id 0x16，48B 头 + 32B×n）观察层就绪与 piece 校验；fixture 回 hash reject（id 0x17）观察 refused 记录与候选重拨；纯 v1 任务零 hash 消息 | hash request 载荷头 48 字节（root 32B + base/index/length/proof 各 u32 大端）；hashes 解析后对应 piece 层就绪、SHA-256 merkle 校验通过可下载完成；hash reject → 连接不断、note_refused 后转其他候选；纯 v1 零收发 |
 
 ## 通过准则
 
