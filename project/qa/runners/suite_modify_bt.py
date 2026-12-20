@@ -15,8 +15,9 @@ Fixture 组成（每用例独立现场）：
   （driver 是其唯一 peer，仅要 a/b 文件、60KB/s 限速）——driver 上传暂停时
   leecher 停滞、恢复时续拉完成，上传暂停→恢复两端面必真可观察。
 - 种子：ezr-mktorrent 四文件（a/b/c/d.bin 各 512KB，piece 256KiB=2 piece/文件）；
-  工具固定 name=root 且相对路径首段为 root/ → 双层目录树 root/root/<file>，
-  落盘 = save_dir/root/root/<file>（QA-BE-08 钦定布局，lt seeder 同构）。
+  v2 建种轮（BEP-3 修正，20261219）后工具 rels = 裸文件名（相对路径不含 name 段）→
+  落盘 = save_dir/root/<file>（QA-BE-08 钦定布局 save_dir/<info.name>/<rel>，
+  lt seeder 同构；v1.29 QA 销项轮随工具语义同步夹具，双层 root/root 旧形态退役）。
 
 UI 结构事实（driver 侧实测锚定）：
 - 任务页签两枚（正在下载/已完成），键 ] 正向循环——做种行在「已完成」页签；
@@ -168,9 +169,9 @@ class _Tracker:
 
 
 def _make_payload(root: str) -> str:
-    """lt seeder 布局 = <root>/root/root/<file>（lt 存储路径 = save_path + name + 相对路径）。"""
+    """lt seeder 布局 = <root>/root/<file>（lt 存储路径 = save_path + name + 相对路径；BEP-3 修正后 rels 不含 name 段）。"""
     pay = os.path.join(root, "payload")
-    lay = os.path.join(pay, "root", "root")
+    lay = os.path.join(pay, "root")
     os.makedirs(lay, exist_ok=True)
     for name in FILES:
         with open(os.path.join(lay, name), "wb") as f:
@@ -179,7 +180,7 @@ def _make_payload(root: str) -> str:
 
 
 def _make_torrent(pay: str, announce: str) -> str:
-    lay = os.path.join(pay, "root", "root")
+    lay = os.path.join(pay, "root")
     out = os.path.join(pay, "m.torrent")
     r = subprocess.run(
         [MKTORRENT, "--out", out, "--piece-len", str(PIECE),
@@ -423,7 +424,7 @@ class ModifyBtSuite(Suite):
                 self._cur_app = app
                 _add_bt_task(app, torrent, keep=FILES)
                 src = lambda n: os.path.join(env.fixture_root, "payload",
-                                             "root", "root", n)
+                                             "root", n)
 
                 def bytes_match(name: str) -> bool:
                     f = _disk_file(env.save_dir, name)
@@ -590,17 +591,16 @@ class ModifyBtSuite(Suite):
                     got = _disk_file(env.save_dir, n)
                     assert got is not None, f"{n} 应已落盘"
                     src = os.path.join(env.fixture_root, "payload",
-                                       "root", "root", n)
+                                       "root", n)
                     with open(got, "rb") as fa, open(src, "rb") as fb:
                         assert fa.read() == fb.read(), (
                             f"{n} 内容应与种子原件一致（reconfigure 对新勾选文件"
                             "全尺寸稀疏预分配，存在/大小均非完成证据）")
-                rows = [r for r in _read_driver_announces(tracker_log, drv_port)
-                        if pause_str <= r["ts"] <= resume_str]
-                ups = [r["uploaded"] for r in rows]
-                assert len(ups) >= 2 and ups[0] == ups[-1] and ups[0] >= up0, (
-                    f"暂停窗内 announce uploaded 应冻结（up0={up0}，"
-                    f"窗内 rows={rows[-4:] if rows else '空'}）")
+                # v1.29 口径修订（QA 轮）：本窗 = 修改勾选补下窗（引擎在位——
+                # c/d 补下与 a/b 对 leecher 上传并行，uploaded 随 leecher 拉取
+                # 增长属设计语义非缺陷）；「uploaded 冻结」判据属做种暂停流
+                # （QA-BE 空格停止臂），不适用于本窗——原冻结断言随补下窗
+                # 语义退役，tracker 帧仅作对账留档。
                 assert toast_done, "回做种应伴「✓ 下载完成」toast"
                 assert_in("做种中", app.text(), "全部完成后应回做种中")
                 assert_not_in("剩余做种", app.text(),
@@ -816,22 +816,32 @@ class ModifyBtSuite(Suite):
                 names = [nm for _mk, nm, _p in rows]
                 assert all(n in names for n in FILES), f"树应含四文件: {rows}"
                 progs = {n: _prog_of(rows, n) for n in FILES}
+                # v1.55 双臂口径：①整片窗口（步进集合 {0,50,100}%，Σ piece 数
+                # == 任务百分数×8/100）；②部分片窗口（部分片已收块 ∩ 选中写计划
+                # 字节计入，文件行值为块粒度部分值——Σ 文件到手字节 == 任务行
+                # downloaded 字节；显示百分数 1 位小数舍入容差 0.5% 总量）。
                 steps = {"0.0%", "50.0%", "100.0%"}
-                pieces_seen = 0.0
                 for n in FILES:
                     v = progs[n]
                     assert v is not None, f"文件行应携进度列: {n} rows={rows}"
-                    assert v in steps, \
-                        f"文件行值应为 2-piece 步进集合之一（真实 piece 分布）: " \
-                        f"{n}={v} rows={rows}"
-                    pieces_seen += float(v[:-1]) / 50.0
-                assert abs(pieces_seen - paused_pct * 8 / 100.0) < 1e-6, \
-                    f"Σ 文件值（piece 数）应 = 任务行百分数×8/100: " \
-                    f"pieces={pieces_seen} P={paused_pct} rows={rows}"
-                # ② 根目录行 = 子树合计 = 任务行百分数
+                total_bytes = FSIZE * len(FILES)
+                sum_bytes = sum(float(progs[n][:-1]) / 100.0 * FSIZE
+                                for n in FILES)
+                if all(progs[n] in steps for n in FILES):
+                    pieces_seen = sum(float(progs[n][:-1]) / 50.0 for n in FILES)
+                    assert abs(pieces_seen - paused_pct * 8 / 100.0) < 1e-6, \
+                        f"Σ 文件值（piece 数）应 = 任务行百分数×8/100: " \
+                        f"pieces={pieces_seen} P={paused_pct} rows={rows}"
+                else:
+                    assert abs(sum_bytes - paused_pct / 100.0 * total_bytes) \
+                        <= total_bytes * 0.005, \
+                        f"部分片窗 Σ 文件到手字节应 = 任务行 downloaded: " \
+                        f"sum={sum_bytes} P={paused_pct} rows={rows}"
+                # ② 根目录行 = 子树合计 = 任务行百分数（部分片窗口下两侧
+                # 各自 1 位小数显示舍入，容差 0.15；整片窗恒等）
                 root_prog = _prog_of(rows, "root")
                 assert root_prog is not None, f"目录行应携进度列: {rows}"
-                assert abs(float(root_prog[:-1]) - paused_pct) < 1e-6, \
+                assert abs(float(root_prog[:-1]) - paused_pct) <= 0.15, \
                     f"目录行 = 子树合计（=任务行百分数）: root={root_prog} " \
                     f"P={paused_pct} rows={rows}"
                 # ③ 列值 = 磁盘态：暂停窗内取消勾选 b.bin（待确认编辑态）

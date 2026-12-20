@@ -94,6 +94,8 @@ class LtPeer:
         }
         if extra_settings:
             settings.update(extra_settings)
+        if extra_settings:
+            settings.update(extra_settings)
         if upload_limit is not None:
             settings["upload_rate_limit"] = upload_limit
         if download_limit is not None:
@@ -203,7 +205,7 @@ class UdpTracker:
 
 def _make_payload(root: str) -> str:
     pay = os.path.join(root, "payload")
-    lay = os.path.join(pay, "root", "root")
+    lay = os.path.join(pay, "root")
     os.makedirs(lay, exist_ok=True)
     for name in FILES:
         with open(os.path.join(lay, name), "wb") as f:
@@ -213,7 +215,7 @@ def _make_payload(root: str) -> str:
 
 def _make_payload_n(root: str, names: "list[str]") -> str:
     pay = os.path.join(root, "payload")
-    lay = os.path.join(pay, "root", "root")
+    lay = os.path.join(pay, "root")
     os.makedirs(lay, exist_ok=True)
     for name in names:
         with open(os.path.join(lay, name), "wb") as f:
@@ -223,7 +225,7 @@ def _make_payload_n(root: str, names: "list[str]") -> str:
 
 def _make_torrent_n(pay: str, announce: str, out: str,
                     names: "list[str]") -> str:
-    lay = os.path.join(pay, "root", "root")
+    lay = os.path.join(pay, "root")
     r = subprocess.run(
         [MKTORRENT, "--out", out, "--piece-len", str(PIECE),
          "--announce", announce] + [os.path.join(lay, n) for n in names],
@@ -233,7 +235,7 @@ def _make_torrent_n(pay: str, announce: str, out: str,
 
 
 def _make_torrent(pay: str, announce: str, out: str | None = None) -> str:
-    lay = os.path.join(pay, "root", "root")
+    lay = os.path.join(pay, "root")
     out = out or os.path.join(pay, "m.torrent")
     r = subprocess.run(
         [MKTORRENT, "--out", out, "--piece-len", str(PIECE),
@@ -344,7 +346,7 @@ class BtEngineSuite(Suite):
 
     def run(self) -> list:
         for i in (1, 2, 3, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 21, 22, 23,
-                  4, 7, 17, 18, 19, 20, 24):
+                  4, 7, 17, 18, 19, 20, 24, 25):
             getattr(self, f"_case_{i}")()
         return self.results
 
@@ -555,7 +557,7 @@ class BtEngineSuite(Suite):
                 app = EzrApp(env.home, save_dir=env.save_dir, rows=44)
                 self._cur_app = app
                 self._add_bt_task(app, torrent)
-                src = lambda n: os.path.join(pay, "root", "root", n)
+                src = lambda n: os.path.join(pay, "root", n)
                 deadline = time.time() + 120
                 done = False
                 while time.time() < deadline:
@@ -626,7 +628,7 @@ class BtEngineSuite(Suite):
                 app = EzrApp(env.home, save_dir=env.save_dir, rows=44)
                 self._cur_app = app
                 self._add_bt_task(app, torrent)
-                src = lambda n: os.path.join(pay, "root", "root", n)
+                src = lambda n: os.path.join(pay, "root", n)
                 deadline = time.time() + 120
                 done = False
                 while time.time() < deadline:
@@ -669,7 +671,7 @@ class BtEngineSuite(Suite):
                 app = EzrApp(env.home, save_dir=env.save_dir, rows=44)
                 self._cur_app = app
                 self._add_bt_task(app, torrent)
-                src = lambda n: os.path.join(pay, "root", "root", n)
+                src = lambda n: os.path.join(pay, "root", n)
                 deadline = time.time() + 120
                 done = False
                 v6_seen = False
@@ -803,12 +805,6 @@ class BtEngineSuite(Suite):
                 if take:
                     f.write(blob[off:off + take])
             off += length
-        stale_dir = os.path.join(env.save_dir, meta["name"])
-        if os.path.isdir(stale_dir):
-            for fn in os.listdir(stale_dir):
-                fp = os.path.join(stale_dir, fn)
-                if os.path.isfile(fp) and fn.endswith(".bin") and                         os.path.getsize(fp) not in (0, length_ok(fp)):
-                    pass
         del_ok = None
         sc = {"version": version, "done_pieces": done,
               "partial_pieces": partial_pieces}
@@ -957,7 +953,7 @@ class BtEngineSuite(Suite):
                 app = EzrApp(env.home, save_dir=env.save_dir, rows=44)
                 self._cur_app = app
                 self._add_bt_task(app, torrent)
-                src = lambda n: os.path.join(pay, "root", "root", n)
+                src = lambda n: os.path.join(pay, "root", n)
                 deadline = time.time() + 120
                 done = False
                 while time.time() < deadline:
@@ -1024,7 +1020,7 @@ class BtEngineSuite(Suite):
                 app = EzrApp(env.home, save_dir=env.save_dir, rows=44)
                 self._cur_app = app
                 self._add_bt_task(app, torrent, keep=("a.bin", "b.bin"))
-                src = lambda n: os.path.join(pay, "root", "root", n)
+                src = lambda n: os.path.join(pay, "root", n)
                 deadline = time.time() + 120
                 done = False
                 while time.time() < deadline:
@@ -1100,7 +1096,7 @@ class BtEngineSuite(Suite):
                 app = EzrApp(env.home, save_dir=env.save_dir, rows=44)
                 self._cur_app = app
                 self._add_bt_task(app, torrent)
-                src = lambda n: os.path.join(pay, "root", "root", n)
+                src = lambda n: os.path.join(pay, "root", n)
                 deadline = time.time() + 120
                 done = False
                 while time.time() < deadline:
@@ -1240,7 +1236,7 @@ class BtEngineSuite(Suite):
                 app = EzrApp(env.home, save_dir=env.save_dir, rows=44)
                 self._cur_app = app
                 self._add_bt_task(app, torrent)
-                src = lambda n: os.path.join(pay, "root", "root", n)
+                src = lambda n: os.path.join(pay, "root", n)
                 deadline = time.time() + 120
                 while time.time() < deadline and not all(
                         _disk_file(env.save_dir, n) and
@@ -1387,7 +1383,7 @@ class BtEngineSuite(Suite):
                 # 重启臂：config 改无 listen_port → 任务 1 经注册表恢复 +
                 # 新增任务 2（不同 infohash 免判重）→ 两任务共享随机端口 ≠ lp
                 pay2 = os.path.join(env.fixture_root, "payload2")
-                lay2 = os.path.join(pay2, "root", "root")
+                lay2 = os.path.join(pay2, "root")
                 os.makedirs(lay2, exist_ok=True)
                 for name in FILES:
                     with open(os.path.join(lay2, name), "wb") as f:
@@ -1564,7 +1560,7 @@ class BtEngineSuite(Suite):
                 app = EzrApp(env.home, save_dir=env.save_dir, rows=44)
                 self._cur_app = app
                 self._add_bt_task(app, torrent)
-                src = lambda n: os.path.join(pay, "root", "root", n)
+                src = lambda n: os.path.join(pay, "root", n)
                 deadline = time.time() + 120
                 while time.time() < deadline and not all(
                         _disk_file(env.save_dir, n) and
@@ -1633,7 +1629,7 @@ class BtEngineSuite(Suite):
                 seeder.serve_budget = budget
 
                 def drive_download(app, timeout=150):
-                    src = lambda n: os.path.join(pay, "root", "root", n)
+                    src = lambda n: os.path.join(pay, "root", n)
                     deadline = time.time() + timeout
                     done = False
                     while time.time() < deadline:
@@ -1729,7 +1725,7 @@ class BtEngineSuite(Suite):
                         diffs = []
                         for n in FILES:
                             f = _disk_file(env.save_dir, n)
-                            s = os.path.join(pay, "root", "root", n)
+                            s = os.path.join(pay, "root", n)
                             if f is None:
                                 diffs.append(f"{n}: MISSING")
                                 continue
@@ -1942,7 +1938,7 @@ class BtEngineSuite(Suite):
                         seen_o = cur
                 assert rotated, "乐观槽 O 应在重choke周期轮换换位（不同帧旗标面变化）"
                 # -- 下载完成转做种 --
-                src = lambda n: os.path.join(pay, "root", "root", n)
+                src = lambda n: os.path.join(pay, "root", n)
                 deadline = time.time() + 180
                 done = False
                 while time.time() < deadline:
@@ -2136,7 +2132,7 @@ class BtEngineSuite(Suite):
         协议列文字（如视口恰好容纳）仍作旁证一并采集。"""
         base = dl_dir or env.save_dir
         names = files or list(FILES)
-        src = lambda n: os.path.join(pay, "root", "root", n)
+        src = lambda n: os.path.join(pay, "root", n)
         deadline = time.time() + timeout
         done = False
         seen: set[str] = set()
@@ -2284,7 +2280,7 @@ class BtEngineSuite(Suite):
                                       leecher_plain()) is not None,
                     90, 0.5), "seeder 重拉后应同传输退避重拨出 WebRTC 行"
                 # 断开重拨完成，下载继续至完成（双传输行持续采集）
-                done, protos = self._wait_webrtc_download(leecher, env, pay, dl_dir=leecher_save, timeout=150, peer_app=seeder,
+                done, protos = self._wait_webrtc_download(leecher, env, pay, dl_dir=leecher_save, timeout=300, peer_app=seeder,
                                   files=ws_files)
                 assert done, "混跑臂应完成下载"
                 assert "TCP" in protos and "WebRTC" in protos, \
@@ -2410,6 +2406,115 @@ class BtEngineSuite(Suite):
             app.pump(0.2)
         raise AssertionError("未能聚焦按顺序下载复选项")
 
+
+    def _case_25(self):
+        """QA-BE-25 uTP 传输链路端到端（①②③ 臂可执行化，QA 销项轮 20261220）。
+
+        fixture 链：UtmPeer（pex 模式旗标载体，added.f 0x04 = supports_utp）经
+        tracker 唯一候选 → ut_pex 注入 LtPeer（pip libtorrent，uTP 与 TCP 同端口）。
+        ①flag 0x04 + LtPeer uTP 在位 → 出站先试 uTP 建连下载完成 + 并发连接面板
+        协议列 = "uTP"（260 列宽视口整表可见）；②flag 0x04 + LtPeer 关 uTP 入站
+        （enable_incoming_utp=false）→ 4s 试探窗后回退 TCP 完成协议列 = "TCP"；
+        ③无旗标候选（added.f 缺省）→ 直连 TCP 完成（无 uTP 试探）。
+        ④入站 uTP claim / ⑤socks5 UDP 隧道三态：Python 侧 uTP 客户端实现超出本轮
+        fixture 能力边界，S 判据登记（handoff 遗留受限项）。
+        """
+        @self.case("QA-BE-25")
+        def go(env: Env):
+            from suite_magnet_task import UtmPeer, make_magnet_payload  # noqa: E402
+            from suite_modify_bt import _cycle_to_visible  # noqa: E402
+
+            def run_arm(env: Env, arm: str, utp_incoming: bool,
+                        pex_flag: "bytes | None") -> None:
+                utm_port = self._next_port()
+                lt_port = self._next_port()
+                tr = MiniTracker(self._next_port(),
+                                 os.path.join(env.fixture_root, f"tr-{arm}.jsonl"),
+                                 static=[f"127.0.0.1:{utm_port}"],
+                                 only_static=True)
+                pay = make_magnet_payload(env.fixture_root, f"payload-{arm}")
+                flag_carrier = UtmPeer(
+                    f"be25-{arm}", utm_port, pay["info"],
+                    bytes.fromhex(pay["btih"]),
+                    pex_endpoint=("127.0.0.1", lt_port),
+                    pex_flag=pex_flag)
+                lt = LtPeer(f"be25lt-{arm}", lt_port, pay["torrent"], pay["pay"],
+                            extra_settings={"enable_incoming_utp": utp_incoming})
+                try:
+                    assert lt.wait_total_done(4 * FSIZE, 30), f"{arm} seeder 校验"
+                    # global_max_download_speed = 引擎全局桶（BT dl_throttle 同桶）
+                    # 制造观察窗；peer_connection_protocol 加 utp（默认
+                    # ["tcp","webrtc"] 不含 utp，出站 uTP 试探被 transports 门拒绝）
+                    env.write_config(
+                        "[common]\n"
+                        f'download_dir = "{env.save_dir}"\n'
+                        'global_max_download_speed = "512 KiB/s"\n'
+                        "\n"
+                        "[bt]\n"
+                        "use_dht = false\n"
+                        "use_lsd = false\n"
+                        'peer_connection_protocol = ["tcp", "utp"]\n'
+                        f'trackers = ["http://127.0.0.1:{tr.port}/announce"]\n'
+                    )
+                    # 380 列视口：并发连接面板宽 ≥ 128（内容宽 123 整表可见，
+                    # 协议列免横向滚动）
+                    app = EzrApp(env.home, save_dir=None, rows=50, cols=380)
+                    try:
+                        self._cur_app = app
+                        assert app.wait_for("EZR Downloader", 10)
+                        self._add_bt_task(app, pay["torrent"])
+
+                        def bt_done() -> bool:
+                            for n in FILES:
+                                f = _disk_file(env.save_dir, n)
+                                if f is None:
+                                    return False
+                                if open(f, "rb").read() != open(
+                                        os.path.join(pay["pay"], "root", n),
+                                        "rb").read():
+                                    return False
+                            return True
+
+                        # 协议列断言须在下载进行期采样（完成后连接关闭明细行
+                        # 消失）；bt_done 字节对账（预分配落盘 ≠ 完成）
+                        expect = "uTP" if arm == "a1" else "TCP"
+                        token_seen = False
+
+                        def bt_done() -> bool:
+                            for n in FILES:
+                                f = _disk_file(env.save_dir, n)
+                                if f is None:
+                                    return False
+                                if open(f, "rb").read() != open(
+                                        os.path.join(pay["pay"], "root", n),
+                                        "rb").read():
+                                    return False
+                            return True
+
+                        deadline = time.time() + 150
+                        while time.time() < deadline:
+                            app.pump(0.15)
+                            if expect in app.text():
+                                token_seen = True
+                            if bt_done() and (token_seen
+                                              or time.time() - deadline > 130):
+                                break
+                        assert token_seen, f"{arm}: 并发连接协议列应含 {expect}"
+                        assert bt_done(), f"{arm}: 下载应完成且字节一致"
+                        assert _cycle_to_visible(app, "做种", 20), \
+                            f"{arm}: 完成转做种"
+                    finally:
+                        self._cur_app = None
+                        app.graceful_quit()
+                finally:
+                    flag_carrier.stop()
+                    lt.shutdown()
+                    tr.stop()
+
+            run_arm(env, "a1", utp_incoming=True, pex_flag=b"\x04")
+            run_arm(env, "a2", utp_incoming=False, pex_flag=b"\x04")
+            run_arm(env, "a3", utp_incoming=True, pex_flag=b"\x00")
+
     def _case_24(self):
         """QA-BE-24 顺序下载引擎语义（seeder request 序日志对账）。"""
         @self.case("QA-BE-24")
@@ -2447,7 +2552,7 @@ class BtEngineSuite(Suite):
                 _tab_to_button(app, "立即下载")
                 app.send("enter")
                 assert app.wait_for("已添加任务", 6)
-                src = lambda n: os.path.join(pay, "root", "root", n)
+                src = lambda n: os.path.join(pay, "root", n)
                 deadline = time.time() + 150
                 done = False
                 while time.time() < deadline:

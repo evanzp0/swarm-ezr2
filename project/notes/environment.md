@@ -1112,3 +1112,11 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - **增量编译快路径**：fresh clone + rsproxy 冷依赖下 `cargo check -p ezr -p libtorrent --all-targets` 全程 10-25s/次、`cargo test -p libtorrent` 6-38s——大重构轮以 check+crate 套件为快反馈环，bin 全量（186-218s）只在迁移收敛后跑两次（基线对账 + 终验）。
 - **执行器重启中断的长测试**：工具调用中途执行器重启会孤儿化进程组——测试进程实际存活并继续写 tee 落盘日志（0 字节日志才是被回收信号）；恢复协议 = `pgrep -af cargo` 探活 + 进程在则轮询等待读完日志，不盲目重跑（本轮 bin 全量经此协议无损回收结果）。
 - **本轮受限项**：bb/APS 工具链未装（architect 验证面 = cargo test/clippy/fmt + proptest，不含 APS 验收；下游 specifier/QA 轮按既有配方补装）；pip/pyte/wcwidth 未装（QA 轮开工项沿袭）。
+
+## QA 销项轮（20261220）追加
+- **沙箱整机回收恢复实录（本轮实证）**：工具链（rustup/cargo/llvm-tools）与 .work/session 全清、工作区（project/、.work/plan.md、.tools/bb+APS、target/ 构建缓存）存活；恢复顺序 = bin/swarm begin 重建会话 → rustup 重装（rsproxy 直链 rustup-init + channel=nightly 经 rsproxy dist 即得 1e69bab43 基线 commit）→ ~/.cargo/config.toml rsproxy sparse → cargo build --bins 增量秒级（target 指纹存活）→ 依赖 pip 重装（pyte/wcwidth/libtorrent/bencodepy aliyun 一条龙）。
+- **llvm-tools-preview 2026-12-20 nightly 官方 artifact 各镜像未同步**（TUNA/USTC/SJTU/NJU dist/2026-12-20/llvm-tools-*.tar.xz 全 404，官方清单在架 hash 1baa12a1…）——复用配方：rsproxy 直链下载 + sha256 对官方清单核证 + 本地 python http.server 伪装 RUSTUP_DIST_SERVER（/dist/channel-rust-nightly.toml + artifact 两路由）喂 rustup component add，一条龙前台。
+- **PMD 7.30.0**：gh-proxy 直链 pmd-dist-7.30.0-bin.zip（135MB）秒级 + zipfile.testzip 完整性探针；java 21 预装在位无需装机。
+- **bb 任务调用的 $PWD 陷阱**：`(cd $APS && bb … "$PWD/…")` 中 $PWD 在 cd 后展开为 APS 目录——仓库内路径一律先 REPO=$PWD 固定变量再引用；症状 = 全部 27 feature parser 瞬间报 No such file。
+- **channel=nightly 无日期钉版的当期基线复现**：rust-toolchain.toml channel=nightly（无日期）→ rustup 取镜像最新 dist（rsproxy 当期 = 2026-12-20 dist，rustc 1.103.0-nightly 1e69bab43 2026-12-19）——与上轮基线同 commit 的复现口径 = 首跑 cargo 前先 rustup toolchain install nightly（项目目录外），防首跑静默安装超时假象。
+- **度量装机**：cargo-llvm-cov 0.9.4 gh-proxy 直链预编译二进制落 ~/.cargo/bin；llvm-cov 覆盖率跑 bin（bin 1430 测）+ crate（537 测）各一次 chunk 内完成（增量缓存复用）；PMD cpd 双目录 4.5 万行秒级。

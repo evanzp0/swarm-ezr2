@@ -591,6 +591,12 @@ async fn pull_from_peer(
                             .filter(|&id| id != 0);
                         if let Some(sz) = eh.metadata_size.filter(|&sz| sz > 0) {
                             metadata_size = Some(sz);
+                            {
+                                let mut s = shard.lock().expect("shard 锁");
+                                if s.total.is_none() {
+                                    s.total = Some(sz as usize);
+                                }
+                            }
                         }
                         if peer_ut_metadata.is_none() {
                             // 对端不支持 ut_metadata，继续等待只会白占槽位。

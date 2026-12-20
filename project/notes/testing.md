@@ -1840,3 +1840,16 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 - **基线对账按测试归属复算（双计消除）**：本轮迁移后基线 = bin 1430P/0F/0ig + crate 536P/0F/4ig（含随迁引擎族 190 + 新属性 5）+ 集成 2496P/0F/0ig（hardening_g_live 992 = 1182−190，#[path] 双树不再重复编译引擎测试）。对账明细见 architecture.md「测试计数随迁移重排」条目。
 - **libtorrent 属性测试面新增（independent 口径，`cargo test -p libtorrent property_tests`）**：5 属性 256/64 cases——①BtSidecar::build_full 归一不变量（done 排序去重/partial 严格升序/空块组丢弃/非 done 块集守恒/JSON 往返）；②piece_layers hex+base64 往返稳定；③bt_socks5_endpoint 通道准入策略（仅 socks5 放行+凭证透传）；④proxy_fingerprint ⟺ 四元组全等；⑤delete_deselected_files 只删取消选中（fs 实盘 64 cases）。proptest 以 dev-dependency 进 libtorrent（`proptest = "1"`，不进发布物）。
 - **proptest 借用陷阱再一例**：`prop_assert_eq!(sc.done_pieces, …)` 按值接参会 move 掉后续断言所需的 sc——传 `&sc.done_pieces` 借用形态（同 rust.md 既有条目口径）。
+
+## QA 销项轮（20261220）追加
+- **BEP-3 建种语义漂移的 runner 全族同步**：v2 建种轮「v1 path 不含 name 段」修正后，ezr-mktorrent 多文件 rels = 裸文件名（中段目录不再进 torrent），落盘/对比布局 = save_dir/<info.name>/<rel 裸名>（save_path+name+rel）——旧 root/root 双层夹具全族过期；同步面 = _make_payload/_make_torrent/_make_payload_n/_make_payload2 的 lay 单层化 + 全部 `src = lambda n: join(pay,"root","root",n)` 对账路径 + 跨行 join 残段（整串替换漏跨行形态，二次 grep 残留清剿）——8 套件夹具布局漂移是 v2 建种轮（20261219）后 runner 全停跑的积欠，QA 轮恢复实跑即暴露。
+- **原始 BT fixture 的 BEP-10 帧三段式**：扩展消息 wire = `[len][0x14 家族 id][ext_id][payload]`（encode_msg=frame(20,[ext_id]+payload)）——UtmPeer 初版漏 0x14 家族字节被双客户端（ezr/pip lt）断连；扩展握手 ext_id=0（BEP-10「0 号保留给握手」，非 20）；BEP-9 回复/请求用「对端声明的 ut_metadata id」（请求发对端声明 id、回复按己方声明 id——方向相反极易写反）；握手 reserved 第 5 字节 0x10（ext）第 7 字节 0x01/0x04（DHT/FAST）。
+- **元数据会话 fixture 四件**：①metadata-only peer（只发 eh+元数据、无 bitfield 无 piece）与 pip-lt seeder 分离——下载阶段由真 seeder 承载，元数据阶段由 UtmPeer 承载；②size_only 模式（eh 声明 metadata_size 不回分片）撑起 MG-02/05 长稳观察窗；③pex 模式（对端 eh 后按其声明 ut_pex id 注入 added）——注入目标设为唯一供数据 peer（其余 size_only），就绪即证 PeX 源；④MG-05 稳态断言 = peer 撤离+tracker 停服后 ≥2min 观察窗 + mini DHT get_peers 轮计数（30s 周期）。
+- **mini DHT 节点 id 必须 20 字节**：ezr parse_response 对 r.id 非二十字节直接丢弃响应——`[:20]` 截断 18/19 字节串不补齐是静默黑洞（get_peers 有查询无候选拨号的根因）。
+- **BT 任务旗标路径观察窗三件套**：①tracker 动态回源会泄漏 seeder 地址绕过 PEX 旗标路径——MiniTracker only_static 钉死唯一候选；②协议列观察窗 = global_max_download_speed 512KiB/s（引擎全局桶 BT dl_throttle 同桶）拉长回环下载至 5s + 380 列视口（并发面板宽 ≥128，内容宽 123 整表可见免横向滚动）；③peer_connection_protocol 默认 ["tcp","webrtc"] 不含 utp——出站 uTP 试探被 transports 门拒绝，旗标臂须显式 ["tcp","utp"]。
+- **BT 下载完成判定禁用文件存在**：ezr 预分配落盘（set_len）即刻存在——bt_done 必须字节对账轮询（QA-PC-13 同款），pre-allocation ≠ completion。
+- **MB-14 v1.55 部分片双臂 runner 化**：整片窗口（步进集合 {0,50,100}%、Σ piece 数=任务%×8/100）与部分片窗口（块粒度部分值、Σ 文件到手字节==任务 downloaded 字节、0.5% 显示舍入容差）按实测冻结形态分派；目录行 vs 任务行百分数在部分片窗有 0.1 显示刃差（两侧各自舍入）容差 0.15。
+- **MB-10 补下窗 uploaded 冻结断言退役**：修改勾选补下窗（引擎在位）中 c/d 补下与 a/b 对 leecher 上传并行属设计语义，「uploaded 冻结」判据归做种暂停流（QA-BE 空格臂）——窗内 uploaded 增长非缺陷，tracker 帧仅留档。
+- **RC-09 toast 预算 = EZR_HOME 重定位短实目录**：失败 toast = 前缀+配置文件全路径+try_load 逐键文案，沙箱深路径把键路径挤出 160 列；EZR_HOME 指 /tmp 短实目录（config = $EZR_HOME/config.toml，**无 .ezr 子段**——ezr_dir 语义：EZR_HOME 即内容目录本体），键路径回预算内；本地 write_cfg 绕开 env.write_config（其锚定 env.home）。
+- **BE-19 完成窗贴边**：10KiB/s 限速窗内混跑臂尾段 150s 不够（LT 95s @73.4% 实测）——贴边必放大（timeout=300，P 346.8s）；runner 大套件（26 用例 ~15min）分块跑（QA_ONLY 逗号组，注意组内用完整用例 ID）。
+- **ebusy 回归盘点的对照形态**：布局语义变更（BEP-3）后 runner 全族对账 = grep '"root", "root"' 残段 + src lambda 抽样 + 全套实跑三证；显示层 `[/]`/`[h` 序列吞显陷阱在 grep 残段核对时同样适用（布尔探针/python 负向前瞻）。

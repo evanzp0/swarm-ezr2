@@ -26,6 +26,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import re
 import sys
 import time
@@ -125,7 +126,7 @@ def _wait_file_content(path: str, size: int, app: EzrApp,
 def _make_payload2(root: str) -> str:
     """第二份 BT payload（同布局异内容 → 异 infohash，t2 任务身份独立）。"""
     pay = os.path.join(root, "payload2")
-    lay = os.path.join(pay, "root", "root")
+    lay = os.path.join(pay, "root")
     os.makedirs(lay, exist_ok=True)
     for name in FILES:
         with open(os.path.join(lay, name), "wb") as f:
@@ -607,7 +608,7 @@ class ReloadConfigSuite(Suite):
                 _reload(app, env, bt_cfg(read_conc="256"))
                 assert_not_in("重启", app.text(), "C 类改动不再呈现重启提示段（D81③）")
 
-                src = lambda n: os.path.join(pay, "root", "root", n)
+                src = lambda n: os.path.join(pay, "root", n)
                 deadline = time.time() + 120
                 done = False
                 while time.time() < deadline:
@@ -658,10 +659,27 @@ class ReloadConfigSuite(Suite):
         """
         @self.case("QA-RC-09")
         def go(env: Env):
-            env.write_config('[common]\n'
-                             'download_slots = 5\n'
-                             'global_max_download_speed = "1 MiB/s"\n')
-            app = EzrApp(env.home, save_dir=env.save_dir, rows=44, cols=160)
+            # 失败 toast = 「前缀 + 配置文件全路径 + try_load 逐键文案」——沙箱
+            # 深路径会把键路径挤出 160 列视口。经 EZR_HOME 重定位（产品
+            # FR-01-71 语义）指到短实目录，路径回到可见预算内；config 写入
+            # 走重定位路径（本用例本地写入器），其余环境（fixture/save_dir）
+            # 与规程默认一致。
+            short_home = "/tmp/ezr-qa09-home"
+            shutil.rmtree(short_home, ignore_errors=True)
+            os.makedirs(short_home, exist_ok=True)
+
+            def write_cfg(body: str) -> None:
+                # EZR_HOME = .ezr 内容目录本体（config = $EZR_HOME/config.toml，
+                # 无 .ezr 子段——FR-01-71/D16 ezr_dir 语义）
+                with open(os.path.join(short_home, "config.toml"),
+                          "w", encoding="utf-8") as f:
+                    f.write(body)
+
+            write_cfg('[common]\n'
+                      'download_slots = 5\n'
+                      'global_max_download_speed = "1 MiB/s"\n')
+            app = EzrApp(env.home, save_dir=env.save_dir, rows=44, cols=160,
+                         env_extra={"EZR_HOME": short_home})
             self._cur_app = app
             try:
                 add_task_via_dialog(app, env, env.fixture.url("big-100m.bin"))
@@ -671,10 +689,11 @@ class ReloadConfigSuite(Suite):
                 assert 820_000 <= r0 <= 1_300_000, \
                     f"初值 1 MiB/s 基线: {r0/1e6:.2f} MB/s"
 
-                _reload(app, env, '[common]\n'
-                                  'download_slots = "abc"\n'
-                                  'global_max_download_speed = "1 MiB/s"\n',
-                        expect=TOAST_FAIL)
+                write_cfg('[common]\n'
+                          'download_slots = "abc"\n'
+                          'global_max_download_speed = "1 MiB/s"\n')
+                app.send(CTRL_R)
+                assert app.wait_for(TOAST_FAIL, 3), "reload toast 未出现"
                 # 逐键文案断言：页脚 toast 含完整键点路径（160 列不截断）。
                 text = app.text()
                 assert_in("common.download_slots", text, "逐键文案语义")
@@ -684,18 +703,21 @@ class ReloadConfigSuite(Suite):
                     f"限速旧值保留: {r1/1e6:.2f} MB/s"
                 assert_in("下载中", app.text(), "无半新半旧中间态")
 
-                _reload(app, env, '[common]\n'
-                                  'download_slots = "abc"\n'
-                                  'global_max_download_speed = "2 MiB/s"\n',
-                        expect=TOAST_FAIL)
+                write_cfg('[common]\n'
+                          'download_slots = "abc"\n'
+                          'global_max_download_speed = "2 MiB/s"\n')
+                app.send(CTRL_R)
+                assert app.wait_for(TOAST_FAIL, 3), "reload toast 未出现"
                 assert_in("common.download_slots", app.text(), "整体拒绝")
                 r2 = _avg_rate(app, 8.0)
                 assert 820_000 <= r2 <= 1_300_000, \
                     f"合法键也不生效: {r2/1e6:.2f} MB/s"
 
-                _reload(app, env, '[common]\n'
-                                  'download_slots = 3\n'
-                                  'global_max_download_speed = "2 MiB/s"\n')
+                write_cfg('[common]\n'
+                          'download_slots = 3\n'
+                          'global_max_download_speed = "2 MiB/s"\n')
+                app.send(CTRL_R)
+                assert app.wait_for(TOAST_OK, 3), "reload toast 未出现"
                 assert app.wait_for("下载槽位 1/3", 3), "全部合法后槽位生效"
                 _wait_detail_dl(app, _detail_dl(app) + 4 * MB, 60)
                 r3 = _avg_rate(app, 10.0)

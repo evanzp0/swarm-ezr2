@@ -752,7 +752,7 @@ class PersistenceConfigSuite(Suite):
                 app.graceful_quit()
 
     def _case_13(self):
-        """QA-PC-13（v1.18 新增，v1.26 键集补齐）全量 40 键合法非默认值生效冒烟（D62③）。
+        """QA-PC-13（v1.18 新增，v1.29 键集补齐 45 键）全量 45 键合法非默认值生效冒烟（D62③）。
 
         零警告 + 可观察键逐项生效（download_dir 预填/落盘、download_slots、min_split_kib
         （v1.66 同步 D97①：block_size_http/throttle_burst_secs/throttle_sleep_ms/
@@ -777,6 +777,16 @@ class PersistenceConfigSuite(Suite):
         单值臂下 ezr 无跨协议回退，无法与 libtorrent seeder（TCP only）建立
         连接，BT 下载流程不可达成；判据「[bt] 其余键 = 下载做种全程无错误」
         在 TCP 臂下达成。
+        v1.29 键集补齐（QA 销项轮 20261220，销收口三轮登记待办「runner _case_13
+        键集补齐 +8 键」）：[bt] 补发现四键 use_dht/use_pex/use_lsd = false（默认
+        true）+ dht_entries 单条目 "router.bittorrent.com:6881"（默认 = qBt 5.3.1
+        三节点集，单条目即非默认；host:port 合法形态以 config.rs dht_entries_val
+        校验为锚）+ 回补四键 super_seeding/anonymous_mode/upnp/natpmp = true
+        （默认 false）。anonymous_mode=true 与 upnp/natpmp=true 并存自洽：
+        FR-02-41 匿名模式同与门在 BtTunables 构建处关断 DHT/LSD/PEX/UPnP/
+        NAT-PMP（写值合法性与非默认性不受生效门控影响，判据「[bt] 其余键 =
+        下载做种全程无错误」同臂承载）；键数 37 → 45（[bt] 23 → 31，对齐
+        features/01-config-template v1.69 钦定 45 键口径）。
         """
         @self.case("QA-PC-13")
         def go(env: Env):
@@ -835,6 +845,10 @@ class PersistenceConfigSuite(Suite):
                 "[bt]\n"
                 f'trackers = ["http://127.0.0.1:{tr_port}/announce", "http://cfg13a/ann", '
                 '"http://cfg13b/ann", "udp://cfg13u:6969/ann"]\n'
+                "use_dht = false\n"
+                "use_pex = false\n"
+                "use_lsd = false\n"
+                'dht_entries = ["router.bittorrent.com:6881"]\n'
                 'peer_connection_protocol = ["tcp"]\n'
                 "bt_concurrency = 61\n"
                 "peer_pipeline = 32\n"
@@ -857,6 +871,10 @@ class PersistenceConfigSuite(Suite):
                 "udp_retries = 2\n"
                 f"listen_port = {listen_port}\n"
                 "default_seed_duration_m = 25\n"
+                "super_seeding = true\n"
+                "anonymous_mode = true\n"
+                "upnp = true\n"
+                "natpmp = true\n"
             )
             env.write_config(cfg)
             app = EzrApp(env.home, save_dir=None)
@@ -913,7 +931,7 @@ class PersistenceConfigSuite(Suite):
                 _tab_to_button(app, "立即下载")
                 app.send("enter")
                 assert app.wait_for("已添加任务", 6), "确认应创建 BT 任务"
-                src = lambda n: os.path.join(pay, "root", "root", n)
+                src = lambda n: os.path.join(pay, "root", n)
 
                 def bt_done() -> bool:
                     for n in FILES:
@@ -951,7 +969,10 @@ class PersistenceConfigSuite(Suite):
 
         首启生成 v1.13 活跃模板 → 直接改 bt_concurrency=10 / http_concurrency=3 /
         download_slots=2 / download_dir → 重启 → 槽位 2 生效 + BT 对话框并发预填 10
-        （修 bug：改值后仍显示默认 20）+ HTTP 对话框并发 3 与目录预填。
+        （修 bug：改值后仍显示默认）+ HTTP 对话框并发 3 与目录预填。
+        v1.29 同步（QA 销项轮 20261220）：bt_concurrency 断言/替换由字面 "20" 改活跃
+        行正则锚（模板默认已随 FR-02-25 v1.22 20→64，字面锚属 runner 同步欠账——
+        正则锚只锁「活跃键值行在位 + 改值生效」语义，不再耦合模板默认值）。
         """
         @self.case("QA-PC-14")
         def go(env: Env):
@@ -963,13 +984,14 @@ class PersistenceConfigSuite(Suite):
                 assert os.path.exists(cfgp), "v1.13 活跃模板应已生成"
                 with open(cfgp, encoding="utf-8") as f:
                     body = f.read()
-                assert_in("bt_concurrency = 20", body, "活跃键值行应在位")
+                assert re.search(r"(?m)^bt_concurrency = \d+$", body), \
+                    "活跃键值行应在位（bt_concurrency）"
                 app.graceful_quit()
             except Exception:
                 app.graceful_quit()
                 raise
             edited = (
-                body.replace("bt_concurrency = 20", "bt_concurrency = 10")
+                re.sub(r"(?m)^bt_concurrency = \d+$", "bt_concurrency = 10", body)
                 .replace("http_concurrency = 8", "http_concurrency = 3")
                 .replace("download_slots = 5", "download_slots = 2")
                 .replace('download_dir = ""', f'download_dir = "{dl_dir}"')

@@ -6,7 +6,7 @@
 
 Fixture 组成（每用例独立现场）：
 - 四文件种子 multi.torrent（a-d.bin 各 512KiB，piece 256KiB；ezr-mktorrent name=root
-  固定 → 树 root→root→文件双层，与 suite_modify_bt 同构布局）；
+  固定、BEP-3 修正后 rels = 裸文件名 → 树 root→文件单层，与 suite_modify_bt 同构布局）；
 - 十文件种子 wide.torrent（树 12 行 > 7 可视行，AB-02 滚动条臂）；
 - 单文件种子 single.torrent（AB-05）；
 - env.home/qatorrents/<seed>.torrent（AB-09 相对路径形态；app cwd = env.home）。
@@ -111,7 +111,7 @@ class AddBtSuite(Suite):
 
     def _mk_torrent(self, pay_root: str, rel_files: "tuple[str, ...]",
                     out: str) -> str:
-        lay = os.path.join(pay_root, "root", "root")
+        lay = os.path.join(pay_root, "root")
         os.makedirs(lay, exist_ok=True)
         for rel in rel_files:
             p = os.path.join(lay, rel)
@@ -144,13 +144,46 @@ class AddBtSuite(Suite):
             assert r.returncode == 0, f"mktorrent({name}) 失败: {r.stderr.strip()}"
         return out
 
+    def _mk_wide_nested(self, env: Env) -> str:
+        """宽种子（10 文件嵌套 sub/ 层，树 12 行 > 7 可视行，AB-02 滚动条臂）。
+
+        ezr-mktorrent CLI 多文件 rels = 裸文件名（BEP-3 修正后扁平，树嵌套能力
+        缺口登记 handoff 观察）——嵌套形态由 QA 夹具手工构 info 字典承载：
+        落盘 pay/root/sub/fXX.bin，info.files path = [sub, fXX.bin]（与
+        save_path/name/rel 存储语义一致），pieces 按文件序拼接 SHA-1。"""
+        import hashlib as _hl
+        pay_root = env.fixture_root
+        lay = os.path.join(pay_root, "wide", "root", "sub")
+        os.makedirs(lay, exist_ok=True)
+        files = []
+        blob = bytearray()
+        for i in range(10):
+            name = f"f{i:02d}.bin"
+            data = os.urandom(FSIZE)
+            with open(os.path.join(lay, name), "wb") as f:
+                f.write(data)
+            files.append({"path": ["sub", name], "length": FSIZE})
+            blob.extend(data)
+        pieces = bytearray()
+        for off in range(0, len(blob), PIECE):
+            pieces.extend(_hl.sha1(blob[off:off + PIECE]).digest())
+        info = {"name": "root", "piece length": PIECE, "files": files,
+                "pieces": bytes(pieces)}
+        from suite_magnet_task import _bencode as _enc
+        torrent = _enc({"announce": "http://127.0.0.1:1/announce",
+                        "info": info})
+        out = os.path.join(env.fixture_root, "qatorrents", "wide.torrent")
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        with open(out, "wb") as f:
+            f.write(torrent)
+        return out
+
     def _make_fixtures(self, env: Env) -> dict:
         qdir = os.path.join(env.fixture_root, "qatorrents")
         os.makedirs(qdir, exist_ok=True)
         multi = self._mk_torrent(env.fixture_root, FILES,
                                  os.path.join(qdir, "multi.torrent"))
-        wide = self._mk_torrent(env.fixture_root, WIDE_FILES,
-                                os.path.join(qdir, "wide.torrent"))
+        wide = self._mk_wide_nested(env)
         single_src = os.path.join(env.fixture_root, "payload-s.bin")
         if not os.path.exists(single_src):
             with open(single_src, "wb") as f:
@@ -277,7 +310,8 @@ class AddBtSuite(Suite):
                               "并发", "下载限速", "上传限速", "代理", "按顺序下载",
                               "trackers", "[ 立即下载 ]", "[ 仅添加 ]", "[ 取消 ]"):
                     assert_in(label, text, f"布局应含 {label}")
-                assert re.search(r"并发\s*>\s*20\b", text), "并发预填 = 20"
+                assert re.search(r"并发\s*>\s*64\b", text), \
+                    "并发预填 = 64（FR-02-25 v1.22 模板默认，v1.29 QA 轮同步）"
                 assert "qatorrents/multi.torrent" in text, \
                     "种子行预填路径（… 头截断尾部可见）"
                 assert "Downloads" in text or env.save_dir.rsplit("/", 1)[-1] in text, \
