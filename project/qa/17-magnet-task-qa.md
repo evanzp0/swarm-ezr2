@@ -1,6 +1,6 @@
-# QA 套件 · 17-magnet-task 磁力元数据获取会话与任务端到端（期号 03，v1.0 新建 / v1.1 裁决落实轮修订 / v1.2 十三轮后规格面同步轮修订）
+# QA 套件 · 17-magnet-task 磁力元数据获取会话与任务端到端（期号 03，v1.0 新建 / v1.1 裁决落实轮修订 / v1.2 十三轮后规格面同步轮修订 / v1.3 spec 后补债收口二轮修订）
 
-> 对应规格：`project/features/17-magnet-task.feature`（7 场景）+ `features/06-cmd-window.feature`
+> 对应规格：`project/features/17-magnet-task.feature`（8 场景）+ `features/06-cmd-window.feature`
 > 期号 03 修订（磁力分流）+ `features/07-add-bt.feature` 场景 07（磁力确认对话框层）。
 > 需求依据：`project/mission/phase-03.md` FR-03-01/02/03/14、D121–D124/D134（D53 解封；FR-02-12/20
 > 退役条款本期承接复活；QA-AB-07 判据由 QA-MG-02/03 承接）。
@@ -9,6 +9,10 @@
 > （八轮口径，D123② 补定义）；③零连接态文案 = **`正在发现并连接 peer…`**（八轮 conns=0 文案改版，
 > 产品守卫锁定；demo 镜像零连接文案与 docs 几何仍沿旧形态，同步归下一 coder 轮 FR-03-14⑤ demo
 > 面——handoff 待办登记）。
+> **v1.3 回补注（specifier spec 后补债收口二轮 20261220，phase-03 v1.6 联动）**：v2-only 磁力链
+> （`magnet:?xt=urn:btmh:1220<64hex>`，coder 20261219 轮二落地）入套件——QA-MG-08 新增；
+> 分流扩臂（btmh 臂/裸 64hex 落「暂不支持该类型的链接」臂/非法变体）记 QA-MG-01 扩面执行，
+> 对账分派 sha256 双对账（sha256(info)==btv2 ∧ 截断==btih）、判重 btih = sha256 截断小写。
 > **v1.1 二轮裁决重设计（操作者 20261214：D123①）**：命令窗口磁力确认 → 「获取元数据」窗口
 >（可关闭，关闭后终止本次下载任务的创建）→ 元数据就绪 → 「添加任务：BT」窗口（后续流程和界面
 > 同现有 bt 下载）——获取元数据没有创建下载任务、无「下载中」状态；元数据窗口同步进 ezr-demo。
@@ -45,6 +49,7 @@
 | QA-MG-05 | 17-magnet-task-05 | 元数据 total_size=65536（n=4）窗口状态行/进度条观察；全源无 peers 稳态（tracker 停服 + DHT 空表 + 无连接）观察 ≥2 分钟 + 30s 重试帧对账；稳态中关闭窗口 | 状态行 `连接 peer <c> 个 · 元数据 <k>/<n> 分片`、进度条随 k 推进；无 peers → `正在发现并连接 peer…` + 空进度条（v1.2 同步——八轮 conns=0 文案 established 口径，D123③；无超时不失败，D134④）；fixture 观测 30s 周期 DHT 查询轮 + tracker 周期照常；关闭窗口 = 唯一退出通道（关闭后无会话残留） |
 | QA-MG-06 | 17-magnet-task-06 | 会话中 Q 退出 / kill -9 重启（无痕核对）；任务确认创建后 Q 退出重启（恢复不重拉 + 注册表核对）；任务三态全交互（下载中：M/T/B/P/空格/Ctrl+R；做种中：SR/LT/exit rule/D 删除含文件删除臂）；T 窗口 tr 来源行；做种侧 fixture leecher 磁力拉取元数据 | 会话退出无注册表痕迹（重启后需重新添加，D124①）；任务恢复不重拉（info b64 重建、直接下载续传、无 ut_metadata request 帧发出）；注册表含 magnet 原文 + btih + info b64 字节级核对（无 dn 独立字段，D124②）；全交互与 .torrent 任务同构（各臂既有判据复用：QA-MB/QA-TW/QA-BE 对应用例判据）；T 窗口含 tr= 参数行（四来源合并去重）；做种侧：fixture leecher 磁力连接 → 本端握手上报 ut_metadata + metadata_size → request 回 data（分片对账） |
 | QA-MG-07 | 17-magnet-task-07 | ezr-demo 演示臂：demo 命令窗口输入演示磁力 → 观察「获取元数据」演示窗口（结构/假数据）→ 假进度就绪转演示 BT 对话框；关闭演示窗口臂 | demo 演示窗口结构与产品同构（标题/种子行/状态行 `连接 peer 3 个 · 元数据 2/4 分片` 演示假数据/进度条/提示行/[ 取消 ]，FR-03-14④）；假进度就绪 → 演示对话框打开（演示树）；关闭演示窗口 = 终止演示流程不建演示任务（与产品语义同构）；demo 守卫单测含元数据窗口断言 |
+| QA-MG-08 | 17-magnet-task-08 | v2-only 磁力（v1.3 新增，fixture = v2-only 种子 seeder + ut_metadata 响应）：btmh 链经命令窗口 → 元数据窗口（种子行 btmh 原文）→ sha256 双对账就绪 → BT 对话框（种子行 btmh 原文只读、v2 真实树全选）→ 确认下载完成转做种 → 同链判重；非法 btmh 变体臂（不足 64 hex / multihash 前缀非 1220）与裸 64hex 臂（`暂不支持该类型的链接`）随 QA-MG-01 扩面执行 | btmh 臂全程同 v1 磁力形态（窗口/对话框/任务创建即就绪态 D123①）；对账 = sha256(info 字节)==btv2 ∧ sha256 截断 20 字节==btih（digest_matches 分派锚，SHA-1 对账臂不适用）；判重 btih = sha256 截断小写（任务域 + 会话域）；注册表持久化 magnet 原文/btih/info b64（D124②）；产物逐字节一致；非法变体 → `无效的磁力链`、裸 64hex → `暂不支持该类型的链接`（不进磁力臂） |
 
 ## 通过准则
 

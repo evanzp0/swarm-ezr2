@@ -6,6 +6,7 @@
 #   17-magnet-task-05 元数据进度与无 peer 稳态（窗口状态行 连接 peer c 个 · 元数据 k/n 分片 / 无超时持续重试 / 关闭窗口唯一退出）
 #   17-magnet-task-06 磁力任务持久化与全交互做种联动（会话不持久化 / 任务 .torrent 同构持久化恢复 / M/T/B/D 全交互 / tr 四来源池 / 做种侧 ut_metadata 响应）
 #   17-magnet-task-07 ezr-demo 磁力演示臂（demo 命令窗口磁力 → 元数据窗口演示形态假进度 → 就绪转演示 BT 对话框 / 关闭终止同构）
+#   17-magnet-task-08 v2-only 磁力 urn:btmh（btmh 臂与非法变体 / sha256 双对账分派 / BT 对话框与持久化同构 / 裸 64hex 不进磁力臂）
 # 期号 03（phase-03，v1.2 十三轮后规格面同步轮修订）。需求依据 project/mission/phase-03.md FR-03-01/02/03/14、
 # D121–D124/D134（操作者 20261214 二轮裁决：D123① 重设计——元数据阶段不建任务、无「下载中」状态）；
 # **v1.2 同步注（specifier 20261217，phase-03 v1.3 联动）**：①元数据窗口 64×9 → **69×9**（操作者
@@ -13,6 +14,15 @@
 # （八轮口径，D123② 补定义）；③零连接态文案 = **`正在发现并连接 peer…`**（八轮 conns=0 文案改版，
 # 产品守卫锁定；demo 镜像零连接文案与 docs 几何仍沿旧形态，同步归下一 coder 轮 FR-03-14⑤ demo 面——
 # handoff 待办登记）。
+# **v1.3 回补注（specifier spec 后补债收口二轮 20261220，phase-03 v1.6 联动）**：v2-only 磁力链
+# （magnet:?xt=urn:btmh:1220<64hex>，coder 20261219 轮二落地）入规格：btv2 = 32 字节 hash、
+# btih = sha256 截断 20 字节；多 xt 两族各自首个胜出（D121③ 沿袭）、大写 hex 归一小写；裸 64hex
+# 不进磁力臂（命令窗口路由判据 is_bare_40hex → 裸 64hex 落「暂不支持该类型的链接」臂，cmd.rs 锚；
+# magnet.rs bare_infohash_prefill 的 64hex 分支 UI 层不可达，产品侧如需裸 64hex 支持归 coder 轮裁决）；
+# 非法 btmh 变体（63/65 hex、multihash 前缀非 1220）→ 「错误」窗口 `无效的磁力链`；元数据对账按
+# btv2 分派 sha256 双对账（sha256(info 字节)==btv2 ∧ 截断 20 字节==btih，metasession.rs
+# digest_matches 锚），SHA-1 v1 对账臂仅 v1 磁力适用；任务/持久化/全交互与 v1 磁力同构
+# （info b64、判重 btih = sha256 截断小写）。规格场景 08 新增 + 17-01 分流表扩臂。
 # D53 解封（phase-02 FR-02-12/20 退役条款由本期承接复活；07-add-bt-07/QA-AB-07 复活）。
 # 命令窗口磁力一等公民：magnet:?xt=urn:btih:<40hex>[&dn=&tr=…] → 「获取元数据」窗口（种子行 = magnet 原文）；
 # 裸 40 位 infohash（整行恰 40 hex）→ 补头 magnet:?xt=urn:btih: 预填元数据窗口（D121② 维持）；
@@ -47,6 +57,10 @@ Feature: 17-magnet-task 磁力元数据获取会话与任务端到端（命令�
       | input                                                                                              | outcome                                | prefill                                                                                              |
       | magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-amd64.iso   | 打开「获取元数据」（磁力臂）             | magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-amd64.iso      |
       | 08ADA5A7A6183AAE1E09D831DF6748D566095A10                                                           | 打开「获取元数据」（补头臂）             | magnet:?xt=urn:btih:08ADA5A7A6183AAE1E09D831DF6748D566095A10                                          |
+      | magnet:?xt=urn:btmh:12200e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1b2c3d4e5f60718293a4b5c6d7e8f90&dn=v2.iso  | 打开「获取元数据」（btmh 磁力臂，v1.3）  | magnet:?xt=urn:btmh:12200e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1b2c3d4e5f60718293a4b5c6d7e8f90&dn=v2.iso    |
+      | 0E8F3B8BA7A26A2ED3B0E0E8E0E5E8E0A1B2C3D4E5F60718293A4B5C6D7E8F90                                    | 「错误」窗口 消息 `暂不支持该类型的链接` | （无——裸 64hex 不进磁力臂，v1.3）                                                                     |
+      | magnet:?xt=urn:btmh:12200e8f（btmh 不足 64 hex）                                                    | 「错误」窗口 消息 `无效的磁力链`        | （无——错误臂不开元数据窗口）                                                                          |
+      | magnet:?xt=urn:btmh:22000e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1b2c3d4e5f60718293a4b5c6d7e8f90            | 「错误」窗口 消息 `无效的磁力链`        | （无——multihash 前缀非 1220）                                                                         |
       | magnet:?dn=ubuntu.iso（无 xt）                                                                      | 「错误」窗口 消息 `无效的磁力链`        | （无——错误臂不开元数据窗口）                                                                          |
       | magnet:?xt=urn:sha1:0123456789012345678901234567890123456789                                       | 「错误」窗口 消息 `无效的磁力链`        | （无——xt 非 urn:btih）                                                                                |
       | magnet:?xt=urn:btih:zzzz（infohash 非 40 hex）                                                      | 「错误」窗口 消息 `无效的磁力链`        | （无——错误臂不开元数据窗口）                                                                          |
@@ -147,3 +161,21 @@ Feature: 17-magnet-task 磁力元数据获取会话与任务端到端（命令�
     Examples:
       | demo_magnet                                                                                       |
       | magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-amd64.iso  |
+
+  Scenario: 17-magnet-task-08 v2-only 磁力 urn:btmh（期号 03 v1.3，coder 20261219 轮二行为面回补）
+    Given ezr 以干净环境启动（独立 HOME）且本地 BT fixture 含 v2-only 种子 seeder（info dict 含 file tree 与 piece layers，v2-only 无 v1 字段；seeder 支持 ut_metadata 响应同 17-magnet-task-04）
+    When 命令窗口输入 <btmh_input> 后按 Enter
+    Then <btmh_outcome>（分流臂语义同 17-magnet-task-01，btmh 行判据见其 Examples v1.3 行）
+    And 磁力臂打开「获取元数据」窗口且种子行显示 btmh 磁力原文（所见即所输，v1 同构）
+    And 元数据窗口期间任务列表无新任务、下载槽位不变（会话非注册表任务，D123①）
+    When 元数据就绪（对账分派：btv2 在场 → sha256(info 字节) == btv2 且 sha256 截断 20 字节 == btih，digest_matches 双对账；SHA-1 对账臂仅 v1 磁力适用）
+    Then 元数据窗口关闭且「添加任务：BT」对话框打开（种子行 = btmh 原文只读、文件树 = v2 真实树默认全选 D49）
+    When 按 Enter 确认
+    Then 任务创建即就绪态（name = info.name；判重 btih = sha256 截断小写；注册表持久化 magnet 原文/btih/info b64——与 v1 磁力同构，D124②）
+    And 下载推进至完成（产物逐字节一致）并转做种（FR-02-23 既有口径）
+    And 同 btmh 链再次经命令窗口输入 → 「错误」窗口 `该链接的任务已存在`（btih 判重含会话域，D134①）
+
+    Examples:
+      | btmh_input                                                                                            | btmh_outcome                           |
+      | magnet:?xt=urn:btmh:12200e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1b2c3d4e5f60718293a4b5c6d7e8f90&dn=v2.iso     | 打开「获取元数据」（btmh 磁力臂）         |
+      | magnet:?xt=urn:btmh:12200e8f（不足 64 hex）                                                            | 「错误」窗口 消息 `无效的磁力链`         |
