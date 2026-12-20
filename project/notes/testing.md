@@ -1867,3 +1867,7 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 - **socks5 隧道 e2e 的挂断臂必须只对首个连接生效**：hangup-after 作用于每个 accept 时，gate 无限重连（assoc 计数线性膨胀、Active 窗口碎片化），下载窗口撞不上 Active 常假超时；按 ordinal 首连挂断后 assoc=2、gap=挂断延时+delay(0)≈6.5s，断言 `gap ≥ 4.5s` 即钉住「重连 delay = min(120,n²/2)+5s」的 5s 级形态。
 - **隧道 e2e 的中继夹具要全双工分帧泵**：既有 fake 的「转发一帧→等一回复」窗形态只适配单请求 roundtrip；uTP/BT 双向流必须按「可解帧 = 客户端出站帧 / 不可解帧 = 对端回包」在同一 recv 循环分派双向转发，并记录 frames/targets/associate 时刻作为 Active 帧化与重连断言的观察面。
 - **mktorrent CLI 嵌套树测试的平铺回归锚**：rels 推导改嵌套树后，同目录平铺形态（QA runner 建种入口）必须保留显式断言（flat_same_dir_inputs_keep_bare_name_rels）——CLI 行为变更的 runner 兼容性以单测锚定，不靠 runner 实跑发现。
+
+## coder 全新环境基线轮（20261220）追加
+
+- **满载敏感点两处登记（判据沿用「双测试二进制并发跑的假 FAIL 判据与重跑口径」条）**：①`engine::supervisor::tests::reconfigure_task_limit_slows_within_burst_window`——限速切换过渡窗的在途缓冲字节随负载放大（断言界 600KB 在 4 核满载整账跑实测破界 1016KB；隔离复跑绿 + 整账复跑全绿即假 FAIL，非产品限速缺陷——限速行为另有 task_speed_limit_throttles_multi_conn_aggregate 独立锁定）；②`proxy_tests::socks5_non_connect_command_replies_07`——探针 `read_exact().unwrap()` 在负载下可吃 ECONNRESET（engineering.md「网络 fixture」条的同款形态；隔离复跑 ×3 全绿）。判别命令：`cargo test --bin ezr-proxy <测试名>` 子串过滤隔离复跑。
