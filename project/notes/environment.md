@@ -1161,3 +1161,9 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - **9.9G overlay 盘的 coverage 贴边处置（ENOSPC 假 FAIL 判别）**：cov-target（九目标插桩）1.5G + 主 target 666M 同存即爆盘——1430 个测试中 6+ 个 `testenv.rs unwrap Os{code:28 StorageFull}` 假 FAIL（判据：失败集中于 fixture 建文件的测试 + Os code 28）。处置：删双 target（套件收账后主 target 可弃，需时 registry 缓存重建 ~1min）→ `--test-threads=8` 降并发磁盘峰值 → 一次过；report 双份出完立即删 cov-target。
 - **镜像整链路当期复证（20261221）**：rsproxy dist 前台装 nightly-2026-12-20（直链 rustup-init 二进制 + RUSTUP_DIST_SERVER，官方脚本 UPDATE_ROOT 双层路径 404 沿袭再证；与上轮基线同 commit 1e69bab43 零漂移）+ crates rsproxy sparse 一次过 + aliyun pip（pyte/wcwidth/bencodepy/libtorrent cp312 wheel）+ gh-proxy 资产直链（llvm-cov 0.9.4 秒装、PMD 7.29.0 128MB 1 分钟 testzip 过）。stable 工具链用后即卸可释放 1.5G（rust-toolchain.toml 钉 nightly 的项目无需 stable）。
 - **mv 跨设备陷阱**：`/home/z/projects`（挂载点）与 `/home/z` 同名路径不同设备——`mv` 退化为 copy+delete，磁盘不足时半途而废（文件分裂两处）。恢复次序：先清两侧可再生大头（target/），再 rsync `--remove-source-files` 续迁，最后补符号链接。会话状态（.work/session）无绝对路径引用，迁移无损。
+
+## 裁决收口轮（20261221，six-pack/specifier）追加
+
+- **bb/APS 重建（本轮实录）**：api.github.com release 清单直连可用（babashka v1.13.232 资产实名秒回）；release 资产 CDN 直连 300s 超时零字节 → gh-proxy.com 前缀一次过（static 26.6MB）；APS 仓 git clone 直连首连 GnuTLS -110、重试即成（「失败重试 2–4 次」口径再证）。bb 落位 `.tools/babashka/bb`（调用前逐 shell PATH export）、APS 落 `.tools/Acceptance-Pipeline-Specification`；两步式流水线（parser → dry-checker）与仓目录内调用沿袭不变。
+- **本沙箱挂载形态实测**：/home/z/my-project 与 /home/z/swarm-ezr2 同处单一 rootfs（df 同设备）——20261123「持久区迁移」判据在本形态下无持久性差异，clone 落 `/home/z/swarm-ezr2` 即满足上轮「仓库落位路径是断言几何的一部分」条款；交付纪律照旧 = complete 归档立即复制 `/home/z/my-project/download/`。
+- **镜像当期复测（20261221）**：TUNA rustup dist 整链路最快（channel-rust-stable.toml 797KB/0.18s ≈ 4.4MB/s、组件 range 探针 15MB/s；aliyun 3.4MB/s 次之、官方 0.8MB/s；rsproxy/USTC/SJTU 该路径 404——布局陷阱沿袭），stable 1.100.1 前台装齐；本轮规格面零 cargo 使用，度量件未装机（.tools 缓存不随归档流转，后续 coder/QA 轮按 handoff 工具清单重建）。

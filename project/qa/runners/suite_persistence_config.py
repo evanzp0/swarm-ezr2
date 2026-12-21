@@ -1064,7 +1064,8 @@ class PersistenceConfigSuite(Suite):
 
         ①四键全缺省 → 默认 true 全生效（sticky 三行全「工作中」）；
         ②三 bool 全 false + dht_entries 缺省 → 三行全「停用」；
-        ③dht_entries 双重复条目 → 去重后单条目引导（mini_dht_node 恰 1 帧 ping）；
+        ③dht_entries 双重复条目 → 拒绝启动（FR-02-35；specifier 20261221 互斥裁决落定，
+        原「去重后单条目引导（恰 1 帧 ping）」判词随裁决退役）；
         ④dht_entries = [] → 启动成功零警告、仅监听被动接入（DHT 行非停用）。
         每轮独立 HOME 写 config → 启动 → 加 BT 任务 → 开窗观察 → Ctrl+R 翻转
         use_dht → 重启后翻转生效。
@@ -1078,8 +1079,10 @@ class PersistenceConfigSuite(Suite):
         ③ 重复条目臂按实现口径断言拒绝启动（FR-02-35；与 QA-PC-04 行集/
         config.rs dht_entries_val 单测/模板注释「非法元素或重复项拒绝启动」
         四方一致）——规程与 feature 的「启动成功、字符串精确去重」臂与
-        FR-02-35 互斥（其引用的 tracker 池同为拒绝语义），互斥条款登记
-        handoff 待操作者/specifier 裁决。
+        FR-02-35 互斥（其引用的 tracker 池同为拒绝语义），互斥条款
+        specifier 20261221 裁决落定：操作者钦定「规格随实现：拒绝启动」，
+        D126/feature 场景 15/规程行三层同步修订，产品源码零改动，
+        runner 断言不变。
         期号 03 规程注记「runner 同步归下一 coder/QA 轮」欠账由本轮（QA
         20261221）补齐；MiniDhtNode 每轮独立实例先于被测进程就位。
         """

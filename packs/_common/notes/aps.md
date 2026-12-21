@@ -9,6 +9,10 @@
   near-duplicate / possible-synonym 因此大面积误报。按其 spec「findings 为 advisory、
   synonym 须人工复核后处置」的规则逐条人工复核后判定为假阳性、不修改规格文本即可；
   不要据此改写中文规格或绕开 dry-check。
+- **修订轮的 dry-check 有效性核对用基线差分，不用绝对计数**：原始 findings 数恒非零
+  （FP 面本底），绝对数无判别力——对 git HEAD 基线版本跑同管线（parser → dry-checker），
+  diff findings 数与类型分布（delta=0 即证明本轮修订零新增、本底全为既有 FP 类）；
+  比逐条人工复核更省且更严。
 - **IR 场景行数与 feature 场景名计数口径不同**：gherkin-parser 的 IR 把 Scenario
   Outline 按 Examples 行展开，IR 场景行数 > feature 内场景名个数——对账 pass/skip
   增量时先统一口径（执行行数 vs 场景数），差异属展开口径而非丢场景。

@@ -29,6 +29,11 @@
 #   ②场景 13 全量键合法值生效冒烟 37 → 41 键（+use_dht/use_pex/use_lsd/dht_entries）；
 #   ③新增场景 15（发现四键生效与关闭面，详见场景体）；④空数组 [] 合法（仅监听被动接入，D126）；
 #   运行时域名解析失败条目跳过 + 启动警告非 fail-fast（D126 运行时不可达非配置非法）。
+# 期号 03 互斥裁决落注（specifier 20261221，操作者钦定「规格随实现：拒绝启动」）：场景 15
+#   「重复项去重」臂退役改判拒绝启动——原「字符串精确去重（与 tracker 池同构）」与 FR-02-35
+#   全局严格校验及 FR-03-11⑤、实现四方口径（config.rs dht_entries_val/单测/模板注释/QA-PC-04
+#   行集）互斥，其「同构」引用的 tracker 池 config 来源实为拒绝语义；D126 尾句同轮修订；
+#   产品源码零改动，runner ③ 臂断言不变（docstring 同步裁决落定）。
 Feature: 01-persistence-config 持久化 · 配置 · 单实例与退出语义
 
   期号 01。依据 project/mission/phase-01.md FR-01-70~73、FR-01-84 与本会话澄清决定
@@ -282,12 +287,12 @@ Feature: 01-persistence-config 持久化 · 配置 · 单实例与退出语义
     Given 配置文件设 [bt] 发现四键组合 "<case>"
     When 启动 ezr 并正常使用
     Then <expect>
-    And 重复项去重按字符串精确去重（与 tracker 池同构）；空数组 [] = 仅监听被动接入无警告
+    And 重复项拒绝启动并报错（FR-02-35/FR-03-11⑤：报错含 bt.dht_entries 键点路径与重复项说明；specifier 20261221 互斥裁决落定——操作者钦定「规格随实现：拒绝启动」，原「字符串精确去重（与 tracker 池同构）」臂退役，tracker 池 config 来源同为拒绝语义）；空数组 [] = 仅监听被动接入无警告
     And Ctrl+R 热加载：四键变更 = C 类需重启语义（新进程生效，运行中不热切换，D81③ 口径）
 
     Examples:
       | case                                                          | expect                                   |
       | use_dht/use_pex/use_lsd 全缺省（未配置）                        | 默认 true 全生效（D131，与模板缺省一致）   |
       | 三 bool 全 false + dht_entries 缺省                            | 启动成功，发现面全停（零 KRPC/零 ut_pex/零多播） |
-      | dht_entries = ["127.0.0.1:16999", "127.0.0.1:16999"]          | 启动成功，去重后单条目引导                 |
+      | dht_entries = ["127.0.0.1:16999", "127.0.0.1:16999"]          | 启动失败，报错含重复项说明（FR-02-35）       |
       | dht_entries = []                                              | 启动成功，仅监听被动接入                  |
