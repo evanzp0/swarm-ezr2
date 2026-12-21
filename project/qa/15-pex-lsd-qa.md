@@ -16,6 +16,7 @@
 > 同源同 infohash 60s 去重）；private 任务 PeX/LSD 全豁免；use_pex/use_lsd 全局开关。
 > 端到端验证：按键注入 + 画面断言 + fixture 对端消息日志对账（ut_pex added/dropped 逐条、
 > BT-SEARCH/BT-MSG 逐帧）+ 并发 panel 旗标 X/L 与 trackers 窗口 [PeX]/[LSD] 行计数交叉核对。
+> **立项注（specifier 20261221 同窗更长行裁决轮，操作者 chat 选择题面板裁决「立项」；流程立项注，无判据改动不递增文档版本）**：本套件 QA-PL-01–05 五用例 runner 臂可执行化专项轮已立项——补独立 runner 臂（suite_pex_lsd.py 形态）与实跑验证归操作者届时显式启动的 QA/coder 专项轮；LSD 多播 e2e 拨号臂沿 v1.3 定案永久 S 不在可执行化范围（QA-PL-04 多播臂按 fixture 侧帧观测承载设计，判据已内嵌）；本表用例行仍为规格权威，可执行化观察载体设计沿 QA-PC-15 先例在专项轮内定案，验收 = runner 实跑全绿。
 
 ## 环境前置
 

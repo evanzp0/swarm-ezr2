@@ -1,5 +1,9 @@
 # 环境经验
 
+## specifier 同窗更长行裁决轮（20261221，six-pack/specifier）追加
+- **chat 选择题面板通道本轮可用（通道能力漂移实证）**：Inversion 阶段 1 三题经 chat 选择题面板一次发题一次收齐（互斥选项 + 兜底项，操作者点选作答），历轮「zai-web 通道无面板组件直接受限退化（操作者单条消息 1A-4A 一轮收齐）」口径不再默认成立——通道组件能力随会话漂移，后续轮 Inversion 开工先探面板可用性，可用即面板问答（多题可合并一次发出），不可用再按 engineering.md「提问与确认交互」受限退化执行；无论何形态，通道形态如实记 handoff 会话行。
+- **APS 工具链重建（本轮实测）**：bb v1.13.232 static 资产名经 api.github.com 清单页确认（babashka-1.13.232-linux-amd64-static.tar.gz，gh-proxy 前缀下载秒级）+ APS 仓 accaa33 钉版 clone（gh-proxy，与历轮基线同版保 findings 口径可比）；bb 未入 PATH 时 bb 任务报 command not found（非任务缺失），调用前 export PATH 指向 .tools/babashka 即可。
+
 ## cleaner 清理轮（20261220，six-pack/cleaner）追加
 
 - **镜像当期实测（20261220）**：rsproxy dist 27MB/s 断层第一（直链 rustup-init 二进制 + `RUSTUP_DIST_SERVER=https://rsproxy.cn` 前台装齐 stable/nightly 1.103.0-nightly 1e69bab43 2026-12-19，官方脚本 UPDATE_ROOT 双层路径 404 沿袭再证）；crates 源 rsproxy sparse 本轮全程可用（上轮 502 未复现——「每会话开工重测」纪律再证，`~/.cargo/config.toml` source replace-with 形态）。llvm-cov 0.9.4 / cargo-mutants 27.1.0 gh-proxy 预编译直链秒装；PMD 7.29.0 gh-proxy 直链 2.2MB/s 128MB 约 1 分钟（zipfile.testzip 完整性探针过）。
