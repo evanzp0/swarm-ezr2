@@ -10,7 +10,7 @@ use super::text::pad_right;
 use super::{panel_border_style, panel_title_style, ACCENT, FG, FOCUS_BORDER};
 use crate::app::{App, SbKey};
 
-const HELP_W: u16 = 70;
+const HELP_W: u16 = 86;
 const HELP_H: u16 = 24;
 
 fn help_lines() -> Vec<Line<'static>> {
@@ -232,8 +232,8 @@ mod tests {
             "phase-02 命令窗口组: {sm}"
         );
         assert!(
-            sm.contains("http(s) URL / 本地 .torrent 路径"),
-            "命令窗口输入内容条目（D59 无磁力链）: {sm}"
+            sm.contains("http(s) URL / 本地 .torrent 路径 / 磁力链接（含 40 位 infohash）"),
+            "命令窗口输入内容条目值全文案 64 显示列单行完整可见（CW-07 加宽基线）: {sm}"
         );
         assert!(
             sm.contains("确认分流（= 触发 [确定] 按钮 click"),
@@ -291,7 +291,7 @@ mod tests {
         );
         assert!(
             s2.contains("按住双线滑块拖动 = 比例滚动内容"),
-            "滚动条组条目（v1.32 新增组；尾括注超内框宽被截，断言可见前段）: {s2}"
+            "滚动条组条目（v1.32 新增组；CW-07 加宽后条目值全文在内框完整可见）: {s2}"
         );
         assert!(
             s2.contains("关闭当前弹窗（右上角按钮，悬停高亮）"),
@@ -307,10 +307,10 @@ mod tests {
         );
         assert_eq!(
             app.help_area,
-            Some(ratatui::layout::Rect::new(25, 8, 70, 24)),
-            "区域回填"
+            Some(ratatui::layout::Rect::new(17, 8, 86, 24)),
+            "区域回填（CW-07 加宽基线 D168：86 = 边框 2 + 前缀 4 + 键列 16 + 值文案 64 显示列）"
         );
-        assert_eq!(app.help_pos, Some((25, 8)), "首帧居中并记忆");
+        assert_eq!(app.help_pos, Some((17, 8)), "首帧居中并记忆");
         app.shutdown().await;
     }
 
@@ -330,7 +330,7 @@ mod tests {
             "End 渲染层钳制到末页（内容 {total} 行 - 可视 20 行）"
         );
         let buf = term.backend().buffer();
-        let col = 25 + 70 - 1;
+        let col = 17 + 86 - 1;
         let thumb = (9..31).any(|y| {
             buf.cell((col, y))
                 .map(|c| c.symbol() == "║")
@@ -356,7 +356,7 @@ mod tests {
         assert_eq!(app.help_pos, Some((3, 5)), "位置跨次记忆（v1.30）");
         assert_eq!(
             app.help_area,
-            Some(ratatui::layout::Rect::new(3, 5, 70, 24))
+            Some(ratatui::layout::Rect::new(3, 5, 86, 24))
         );
         app.shutdown().await;
     }

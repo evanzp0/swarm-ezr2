@@ -583,14 +583,12 @@ class CmdWindowSuite(Suite):
                 assert_in("BT 对话框（添加/修改：BT）", help_text,
                           "帮助应含【BT 对话框】组")
                 # 期号 03 同步（FR-03-01⑦/D121：D59 去磁力文案退役，磁力文案恢复）。
-                # 渲染口径注记：帮助窗 70×24 基线单行裁剪（demo 同构），条目全文案在
-                # 数据层（help.rs kd 行）而屏幕只见头段——按实现口径锚定渲染可见段
-                # （与产品 help.rs 自身测试同锚），全文案显式化（加宽/折行）属 UI 基线
-                # 偏离，登记 handoff 待操作者裁决。
-                assert_in("http(s) URL / 本地 .torrent 路径", help_text,
-                          "「输入内容」条目基础段（渲染可见）")
-                assert_in("磁力链接", help_text,
-                          "「输入内容」条目磁力恢复段（渲染可见头段，FR-03-01⑦/D121）")
+                # CW-07 加宽基线已落地（coder 20261221，D168：HELP_W 86 = 边框 2 +
+                # 前缀 4 + 键列 16 + 值文案 64 显示列）——全文判据切换：条目值全文案
+                # 单行完整可见不截断（过渡态可见段锚退役）。
+                assert_in("http(s) URL / 本地 .torrent 路径 / 磁力链接（含 40 位 infohash）",
+                          help_text,
+                          "「输入内容」条目值全文案 64 显示列单行完整可见（CW-07/D168）")
                 app.send("esc")
                 app.pump(0.3)
             finally:

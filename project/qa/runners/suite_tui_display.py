@@ -905,7 +905,7 @@ class TuiDisplaySuite(Suite):
                 app.graceful_quit()
 
     def _case_19(self):
-        """QA-TD-19 帮助窗口（v1.44 口径）：十二组 80 行、【并发连接】标志缩写 5 条目（FR-02-33/D69）、O 条目、四键关闭、位置记忆、模态。"""
+        """QA-TD-19 帮助窗口（v1.44 口径 + CW-07 加宽基线 86×24/D168）：十二组 80 行、【并发连接】标志缩写 5 条目（FR-02-33/D69）、「输入内容」条目值全文案完整可见、O 条目、四键关闭、位置记忆、模态。"""
         @self.case("QA-TD-19")
         def go(env: Env):
             app = EzrApp(env.home, save_dir=env.save_dir)
@@ -913,11 +913,12 @@ class TuiDisplaySuite(Suite):
             try:
                 app.send("h")
                 assert app.wait_for("【全局】", 3), "H 应打开帮助窗口"
-                # 70×24 圆角浮层（标题行 ╭╮ 跨度 70、上下边界行距 24）
+                # 86×24 圆角浮层（标题行 ╭╮ 跨度 86、上下边界行距 24）——CW-07
+                # 加宽基线已落地（D168：86 = 边框 2 + 前缀 4 + 键列 16 + 值文案 64）
                 g = self._panel_span(app, "帮助")
                 assert g is not None, "帮助窗口几何应在位"
                 ty, l, r = g
-                assert r - l == 69, f"帮助窗口应 70 列（实测 {r - l + 1}）"
+                assert r - l == 85, f"帮助窗口应 86 列（实测 {r - l + 1}）"
                 bot = next(i for i in range(ty + 1, app.screen.lines)
                            if "╰" in app.screen.display[i])
                 assert bot - ty == 23, f"帮助窗口应 24 行（实测 {bot - ty + 1}）"
@@ -954,6 +955,10 @@ class TuiDisplaySuite(Suite):
                              "标志 K", "K=对方未 choke 我方，且我方对其无需求",
                              "标志 ?", "?=我方未 choke 对方，且对方对我方无兴趣"):
                     assert_in(frag, full, f"帮助内容应含「{frag}」（v1.44/D69）")
+                # CW-07 加宽基线终态判据（D168）：【命令窗口（A）】「输入内容」条目
+                # 值全文案 64 显示列单行完整可见——全文逐字锚定，截断即缺尾
+                assert_in("http(s) URL / 本地 .torrent 路径 / 磁力链接（含 40 位 infohash）",
+                          full, "帮助「输入内容」条目值全文案应完整可见（CW-07/D168）")
                 # 滚动：End 到末页钳制（末行提示常驻）
                 app.send("end")
                 app.pump(0.3)
