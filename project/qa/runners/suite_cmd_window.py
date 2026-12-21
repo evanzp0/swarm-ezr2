@@ -275,7 +275,9 @@ class CmdWindowSuite(Suite):
                 text = app.text()
                 assert "qatorrents/" + UB_TORRENT in text.replace("…", ""), \
                     f"种子字段应预填路径（字段 … 头截断，尾部完整可见）: {text[:400]!r}"
-                assert re.search(r"并发\s*>\s*20\b", text), "BT 并发应预填 20"
+                # 期号 03 同步（v1.77：FR-02-25 bt_concurrency 默认 20 → 64）
+                assert re.search(r"并发\s*>\s*64\b", text), \
+                    "BT 并发应预填 64（FR-02-25 v1.22 默认改判）"
                 app.send("esc")
                 assert app.wait_gone("添加任务：BT", 3)
 
@@ -558,7 +560,7 @@ class CmdWindowSuite(Suite):
         return "\n".join(seen)
 
     def _case_7(self):
-        """QA-CW-07 A 入口分流 / 页脚 chips / 空态提示 / 帮助两组条目与 D59 文案。"""
+        """QA-CW-07 A 入口分流 / 页脚 chips / 空态提示 / 帮助两组条目与期号 03 磁力文案。"""
         @self.case("QA-CW-07")
         def go(env: Env):
             self._make_fixtures(env)
@@ -580,10 +582,15 @@ class CmdWindowSuite(Suite):
                 assert_in("命令窗口（A）", help_text, "帮助应含【命令窗口（A）】组")
                 assert_in("BT 对话框（添加/修改：BT）", help_text,
                           "帮助应含【BT 对话框】组")
+                # 期号 03 同步（FR-03-01⑦/D121：D59 去磁力文案退役，磁力文案恢复）。
+                # 渲染口径注记：帮助窗 70×24 基线单行裁剪（demo 同构），条目全文案在
+                # 数据层（help.rs kd 行）而屏幕只见头段——按实现口径锚定渲染可见段
+                # （与产品 help.rs 自身测试同锚），全文案显式化（加宽/折行）属 UI 基线
+                # 偏离，登记 handoff 待操作者裁决。
                 assert_in("http(s) URL / 本地 .torrent 路径", help_text,
-                          "「输入内容」条目 D59 文案（无磁力）")
-                assert_not_in("磁力链接", help_text,
-                              "帮助输入内容条目不应再含磁力（D59）")
+                          "「输入内容」条目基础段（渲染可见）")
+                assert_in("磁力链接", help_text,
+                          "「输入内容」条目磁力恢复段（渲染可见头段，FR-03-01⑦/D121）")
                 app.send("esc")
                 app.pump(0.3)
             finally:
@@ -603,15 +610,13 @@ class CmdWindowSuite(Suite):
         return False
 
     def _case_8(self):
-        """QA-CW-08 五类非法输入 → 66×7 错误窗口 + 五种关闭通道。"""
+        """QA-CW-08 四类非法输入（期号 03：磁力臂退役归 QA-MG）→ 66×7 错误窗口 + 五种关闭通道。"""
         @self.case("QA-CW-08")
         def go(env: Env):
             qdir = self._make_fixtures(env)
             app = EzrApp(env.home, save_dir=env.save_dir, rows=44)
             self._cur_app = app
             cases = [
-                ("magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10"
-                 "&dn=ubuntu-24.04.2-desktop-amd64.iso", "暂不支持该类型的链接"),
                 ("ftp://fixture.local/files/big-one.bin", "暂不支持该类型的链接"),
                 ("随手一行普通文本", "暂不支持该类型的链接"),
                 (os.path.join(qdir, "missing.torrent"), "无法读取种子文件"),
@@ -619,7 +624,8 @@ class CmdWindowSuite(Suite):
             ]
             closes = ["esc", "enter", "q", "btn", "x"]
             try:
-                for idx, (bad, msg) in enumerate(cases):
+                for idx in range(len(closes)):
+                    bad, msg = cases[idx % len(cases)]
                     self._open_cmd(app)
                     app.type_text(bad)
                     app.send("enter")
@@ -644,7 +650,7 @@ class CmdWindowSuite(Suite):
                     fg = self._row_fg(app, msg_row_idx, msg[:2])
                     assert fg is not None and self._is_reddish(fg), \
                         f"消息应红色（实得 fg={fg!r}）"
-                    chan = closes[idx % len(closes)]
+                    chan = closes[idx]
                     if chan == "btn":
                         btn_col = _row_text(app, btn_row).index("[ 确定 ]")
                         _click(app, btn_col + 1, btn_row)

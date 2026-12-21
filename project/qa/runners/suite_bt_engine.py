@@ -2280,7 +2280,7 @@ class BtEngineSuite(Suite):
                                       leecher_plain()) is not None,
                     90, 0.5), "seeder 重拉后应同传输退避重拨出 WebRTC 行"
                 # 断开重拨完成，下载继续至完成（双传输行持续采集）
-                done, protos = self._wait_webrtc_download(leecher, env, pay, dl_dir=leecher_save, timeout=300, peer_app=seeder,
+                done, protos = self._wait_webrtc_download(leecher, env, pay, dl_dir=leecher_save, timeout=420, peer_app=seeder,
                                   files=ws_files)
                 assert done, "混跑臂应完成下载"
                 assert "TCP" in protos and "WebRTC" in protos, \

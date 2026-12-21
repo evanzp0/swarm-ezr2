@@ -1154,3 +1154,10 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - **auto-install 事故第 4 例（漏带 env 的零副作用命令也触雷）**：`cargo clean`（PATH 已注入但 RUSTUP_TOOLCHAIN 未带）在树内 rust-toolchain.toml channel=nightly 解析下触发浮动 nightly 整装（「syncing channel updates… downloading 5 components」）——**cargo clean 这类「无副作用」命令同样过 rustup 代理解析工具链**；处置 = `rustup toolchain uninstall nightly-x86_64-…`（浮动链 608M）+ 纪律再证：每个含 cargo 的调用 env 前置 RUSTUP_TOOLCHAIN，无例外。
 - **overlay fs 腾盘判据（本轮新增）**：rootfs 为 overlay（lowerdir+upperdir）——删除 **lower 层预装内容**（如 .cache/puppeteer、.cache/ms-playwright 共 1.2G）只落 whiteout 不释放 df 空间；腾盘只对 upper 层新增产物有效（cargo clean/target 删除/自装工具链）。本会话盘峰 96%（cov-target 插桩全量 + 双包二进制并存期），三账/CRAP/soft 全程分相清理通过。
 - **young 布局复证**：nightly 测试二进制落 `target/debug/build/<crate>/<hash>/out/<name>-<hash>`（无顶层 deps/ 平铺）；块间腾位 find 模式按 `-path "*/out/*" -size +20M` 圈定；llvm-cov 的 cov-target 实际落 `cov-target/llvm-cov-target/debug/…`（cargo-llvm-cov 重定向子目录），profraw 落 `cov-target/llvm-cov-target/*.profraw`（统一 `ezr-<pid>-%m.profraw` 命名，按 hash 分桶）。
+
+## QA 终验全量实跑轮（20261221，six-pack/QA）追加
+
+- **仓库落位路径是断言几何的一部分**：swarm-ezr2 必须克隆/落位 `/home/z/swarm-ezr2`——历轮 feature stamp 的 feature_path 逐字同值跨沙箱不变（handoff 明载），套件断言按短路径设计（如 CW-05 补全 toast 全路径断言按 70 列屏宽内可见计）。本沙箱默认 projects 深路径（+69 字符）致 CW-05 toast 截断假红；迁移（mv + 符号链接回原位）后根治。克隆即迁，不等假红。
+- **9.9G overlay 盘的 coverage 贴边处置（ENOSPC 假 FAIL 判别）**：cov-target（九目标插桩）1.5G + 主 target 666M 同存即爆盘——1430 个测试中 6+ 个 `testenv.rs unwrap Os{code:28 StorageFull}` 假 FAIL（判据：失败集中于 fixture 建文件的测试 + Os code 28）。处置：删双 target（套件收账后主 target 可弃，需时 registry 缓存重建 ~1min）→ `--test-threads=8` 降并发磁盘峰值 → 一次过；report 双份出完立即删 cov-target。
+- **镜像整链路当期复证（20261221）**：rsproxy dist 前台装 nightly-2026-12-20（直链 rustup-init 二进制 + RUSTUP_DIST_SERVER，官方脚本 UPDATE_ROOT 双层路径 404 沿袭再证；与上轮基线同 commit 1e69bab43 零漂移）+ crates rsproxy sparse 一次过 + aliyun pip（pyte/wcwidth/bencodepy/libtorrent cp312 wheel）+ gh-proxy 资产直链（llvm-cov 0.9.4 秒装、PMD 7.29.0 128MB 1 分钟 testzip 过）。stable 工具链用后即卸可释放 1.5G（rust-toolchain.toml 钉 nightly 的项目无需 stable）。
+- **mv 跨设备陷阱**：`/home/z/projects`（挂载点）与 `/home/z` 同名路径不同设备——`mv` 退化为 copy+delete，磁盘不足时半途而废（文件分裂两处）。恢复次序：先清两侧可再生大头（target/），再 rsync `--remove-source-files` 续迁，最后补符号链接。会话状态（.work/session）无绝对路径引用，迁移无损。

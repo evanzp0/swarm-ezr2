@@ -402,7 +402,11 @@ class ModifyBtSuite(Suite):
         QA 终验轮 20261204 同步：列表百分数为地板到 0.1% 口径（task_lines.rs
         display_percent 文档注释 + 单测 33.3% 锚钉死，防 99.96% 四舍五入
         误显 100.0%）——2/3 文件完成 = 66.666…% → 地板 66.6%（旧
-        四舍五入锚 66.7% 退役）。"""
+        四舍五入锚 66.7% 退役）。
+        QA 20261221 轮 flake 加固：任务行百分数锚由精确 66.6% 改下界 ≥66.6——
+        「恰 2 文件完成」门控下未取消在途文件可携带部分字节（D150 Σ文件值 ≡
+        downloaded 守恒），地板百分数合法地 >66.6%；重算证据锚 = 任务行
+        1.6 MB（选中集合合计）不变。套件内两连假红、单跑恒绿（165.5s）实测归因。"""
         @self.case("QA-MB-03")
         def go(env: Env):
             tr_port = self._next_port()
@@ -473,14 +477,16 @@ class ModifyBtSuite(Suite):
                 while time.time() < deadline:
                     rows = app.display_rows()
                     bt_row = next((r for r in rows if "[下载中]" in r), "")
-                    if "1.6 MB" in bt_row and "66.6%" in "\n".join(rows):
+                    m_pct = re.search(r"(\d+\.\d)%", "\n".join(rows))
+                    if "1.6 MB" in bt_row and m_pct and float(m_pct.group(1)) >= 66.6:
                         saw = True
                         break
                     app.pump(0.4)
                 assert saw, (
-                    "total 应按选中集合重算且任务行即时更新（[下载中] 徽标后 1.6 MB + 进度 66.6%；"
+                    "total 应按选中集合重算且任务行即时更新（[下载中] 徽标后 1.6 MB + 进度下界 66.6%；"
                     "百分数地板到 0.1% 口径（display_percent 单测 33.3% 锚），"
-                    "任务行[状态]徽标后单空格显示总字节）")
+                    "任务行[状态]徽标后单空格显示总字节）"
+                    f"; rows={chr(10).join(rows)!r}")
                 assert _cycle_to_visible(app, "下载中", 6), \
                     "剩余未完文件应保持下载中"
                 _confirm_modify_files(app, [(cancel_target, True)])

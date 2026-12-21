@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """suite_persistence_config.py — QA 套件 · 01-persistence-config 持久化配置与生命周期（期号 01）。
 
-对应规程：project/qa/01-persistence-config-qa.md（v1.27 规程 14 用例；本套件实注册 14 用例 = PC-01..14 全量，
-v1.27 可执行化扩面轮 20261116：PC-10/11/12 新增 + PC-13 补 BT 下载流程——待批② 与观察项均经操作者裁决）。
+对应规程：project/qa/01-persistence-config-qa.md（v1.27 规程 14 用例；本套件实注册 15 用例 = PC-01..15 全量，
+v1.27 可执行化扩面轮 20261116：PC-10/11/12 新增 + PC-13 补 BT 下载流程——待批② 与观察项均经操作者裁决；
+期号 03 新增 PC-15 由 QA 20261221 轮补齐规程注记欠账「runner 同步归下一 coder/QA 轮」）。
 QA-PC-12（旧格式 config 兼容口径）双层承载：解析行为由 hardening_v115.rs（锚
 01-persistence-config-12）集成套件锁死，本 pty 套件承载 UI 层观察面（零警告/默认值生效/
 代理下拉无旧条目/新表头追加生效），与集成锚不重复。
@@ -42,6 +43,9 @@ from harness import (
     assert_in, assert_not_in, detail_text, file_bytes, read_file,
     open_add_dialog_via_cmd, wait_file_size, task_pct, QA_FILE_SIZES,
 )
+from suite_magnet_task import MiniDhtNode
+from suite_reload_config import CTRL_R, TOAST_OK
+from suite_trackers_window import _cell, _row_text
 
 FIVE_M = QA_FILE_SIZES["five-m.bin"]
 THREE_M = QA_FILE_SIZES["three-m.bin"]
@@ -119,7 +123,7 @@ class PersistenceConfigSuite(Suite):
     # -- 用例 -----------------------------------------------------------------
 
     def run(self) -> list[CaseResult]:
-        for i in range(1, 15):
+        for i in range(1, 16):
             getattr(self, f"_case_{i:02d}")()
         return self.results
 
@@ -1034,6 +1038,189 @@ class PersistenceConfigSuite(Suite):
             app.send("esc")
             app.pump(0.3)
             app.graceful_quit()
+
+    @staticmethod
+    def _tw_sticky_rows(app: EzrApp) -> "list[str]":
+        """打开 trackers 窗口并返回内容区非空文本行（含 sticky 三行与 tracker 行）。"""
+        app.send("t")
+        assert app.wait_for(" Trackers ", 5), "t 应打开 trackers 窗口"
+        ty = app.find_row(" Trackers ")
+        assert ty is not None, "trackers 窗口标题应在位"
+        l = next(x for x in range(app.screen.columns) if _cell(app, ty, x) == "╭")
+        r = next(x for x in range(l + 1, app.screen.columns) if _cell(app, ty, x) == "╮")
+        by = next(y for y in range(ty + 1, app.screen.lines)
+                  if _cell(app, y, l) == "╰")
+        rows = []
+        for y in range(ty + 1, by):
+            s = _row_text(app, y, l + 3, r - 2).strip()
+            if s:
+                rows.append(s)
+        app.send("esc")
+        app.pump(0.3)
+        return rows
+
+    def _case_15(self):
+        """QA-PC-15（期号 03 新增，FR-03-11/D131）发现四键严格校验与生效四组冒烟。
+
+        ①四键全缺省 → 默认 true 全生效（sticky 三行全「工作中」）；
+        ②三 bool 全 false + dht_entries 缺省 → 三行全「停用」；
+        ③dht_entries 双重复条目 → 去重后单条目引导（mini_dht_node 恰 1 帧 ping）；
+        ④dht_entries = [] → 启动成功零警告、仅监听被动接入（DHT 行非停用）。
+        每轮独立 HOME 写 config → 启动 → 加 BT 任务 → 开窗观察 → Ctrl+R 翻转
+        use_dht → 重启后翻转生效。
+        C 类需重启语义双层观察口径（实现事实为锚，QA 20261221 轮实证）：
+        sticky 行 = 配置镜像显示（reload 后即时反映翻转值，popups.rs 读
+        app.cfg）；引擎门 = 任务启动快照（BtTunables，engine/mod.rs 门控读于
+        引擎 start）——引擎层不热停/不热启由 node 流量观察承载：② 翻转臂
+        补 dht_entries 指向本地 node（配置合法；dht_entries 亦 C 类），reload
+        后运行中引擎零帧（无热启）、重启后恰 1 帧 find_node（单条目引导；
+        bootstrap = find_node + tick 表校验 ping，dht.rs 实现事实）。
+        ③ 重复条目臂按实现口径断言拒绝启动（FR-02-35；与 QA-PC-04 行集/
+        config.rs dht_entries_val 单测/模板注释「非法元素或重复项拒绝启动」
+        四方一致）——规程与 feature 的「启动成功、字符串精确去重」臂与
+        FR-02-35 互斥（其引用的 tracker 池同为拒绝语义），互斥条款登记
+        handoff 待操作者/specifier 裁决。
+        期号 03 规程注记「runner 同步归下一 coder/QA 轮」欠账由本轮（QA
+        20261221）补齐；MiniDhtNode 每轮独立实例先于被测进程就位。
+        """
+        @self.case("QA-PC-15")
+        def go(env: Env):
+            dht_port = self._next_port()
+            for round_no, label, bt_body in [
+                (1, "①四键全缺省", ""),
+                (2, "②三bool全false",
+                 "use_dht = false\nuse_pex = false\nuse_lsd = false\n"),
+                (3, "③dht_entries双重复",
+                 f'dht_entries = ["127.0.0.1:{dht_port}", '
+                 f'"127.0.0.1:{dht_port}"]\n'),
+                (4, "④dht_entries空数组", "dht_entries = []\n"),
+            ]:
+                node = MiniDhtNode(dht_port)
+                try:
+                    self._pc15_round(env, round_no, label, bt_body, node)
+                finally:
+                    node.stop()
+
+    def _pc15_round(self, env: Env, round_no: int, label: str, bt_body: str,
+                    node: MiniDhtNode) -> None:
+        home = os.path.join(env.home, f"qa15-r{round_no}")
+        os.makedirs(os.path.join(home, ".ezr"), exist_ok=True)
+        cfg = os.path.join(home, ".ezr", "config.toml")
+        body = '[common]\ndownload_dir = "' + os.path.join(home, "dl") + '"\n'
+        if bt_body:
+            body += "\n[bt]\n" + bt_body
+        with open(cfg, "w", encoding="utf-8") as f:
+            f.write(body)
+        if round_no == 3:
+            before = open(cfg, "rb").read()
+            app = EzrApp(home, save_dir=None)
+            try:
+                deadline = time.time() + 8
+                while app.exit_code is None and time.time() < deadline:
+                    app.pump(0.2)
+                assert app.exit_code is not None, \
+                    f"{label} 重复条目应拒绝启动（8s 内退出，FR-02-35）"
+                assert app.exit_code != 0, \
+                    f"{label} 退出码应非零，实得 {app.exit_code}"
+                flat = "".join(app.text()[-2000:].split("\n"))
+                assert_in("bt.dht_entries", flat,
+                          f"{label} 报错应含键点路径: {flat[-200:]!r}")
+                assert_in("重复", flat,
+                          f"{label} 报错应含重复项说明: {flat[-200:]!r}")
+                after = open(cfg, "rb").read()
+                assert after == before, f"{label} 配置文件应字节级不变"
+            finally:
+                if app.exit_code is None:
+                    app.graceful_quit()
+            return
+        tdir = os.path.join(home, "torrents")
+        os.makedirs(tdir, exist_ok=True)
+        tpath = os.path.join(tdir, f"qa15-{round_no}.torrent")
+        with open(tpath, "wb") as f:
+            f.write(_mini_torrent(f"qa15-{round_no}"))
+        if round_no == 1:
+            flipped = body + "\n[bt]\nuse_dht = false\n"
+        elif round_no == 2:
+            flipped = (body.replace("use_dht = false", "use_dht = true")
+                       + f'dht_entries = ["127.0.0.1:{node.port}"]\n')
+        else:
+            flipped = body + "use_dht = false\n"
+        assert flipped != body, f"{label} 翻转写盘应产生变更"
+        app = EzrApp(home, save_dir=None)
+        try:
+            assert app.wait_for("下载槽位", 10), f"{label} 启动就绪"
+            if round_no in (1, 4):
+                assert_not_in("⚠", app.text(), f"{label} 合法配置零警告")
+            app.send("a")
+            assert app.wait_for("请输入命令或链接", 5)
+            app.type_text(tpath)
+            app.send("enter")
+            assert app.wait_for("添加任务：BT", 5)
+            _tab_to_button(app, "立即下载")
+            app.send("enter")
+            assert app.wait_for("已添加任务", 6)
+            app.pump(1.0)
+            rows = self._tw_sticky_rows(app)
+            dht = next((r for r in rows if "[DHT]" in r), "")
+            pex = next((r for r in rows if "[PeX]" in r), "")
+            lsd = next((r for r in rows if "[LSD]" in r), "")
+            assert dht and pex and lsd, \
+                f"{label} sticky 三行应在位: {rows!r}"
+            if round_no == 1:
+                assert all("工作中" in r for r in (dht, pex, lsd)), \
+                    f"{label} 默认 true 三行应全工作中: {[dht, pex, lsd]!r}"
+            elif round_no == 2:
+                assert all("停用" in r for r in (dht, pex, lsd)), \
+                    f"{label} 三 bool false 三行应全停用: {[dht, pex, lsd]!r}"
+            else:
+                assert dht and "停用" not in dht, \
+                    (f"{label} 空数组仅监听被动接入（DHT 行非停用）: {dht!r}，"
+                     f"rows={rows!r}")
+            with open(cfg, "w", encoding="utf-8") as f:
+                f.write(flipped)
+            app.send(CTRL_R)
+            assert app.wait_for(TOAST_OK, 5), f"{label} 热加载成功 toast"
+            app.pump(0.6)
+            rows2 = self._tw_sticky_rows(app)
+            dht2 = next((r for r in rows2 if "[DHT]" in r), "")
+            assert dht2, f"{label} 热加载后 sticky 三行应在位: {rows2!r}"
+            if round_no == 2:
+                assert "工作中" in dht2, \
+                    (f"{label} sticky 行为配置镜像：reload 后应即时反映翻转值 "
+                     f"true（工作中）: {dht2!r}")
+                pings2 = list(node.log)
+                assert not pings2, \
+                    (f"{label} C 类无热启：reload 后运行中引擎不得发起任何 DHT "
+                     f"引导帧（实测 {len(pings2)} 帧，node.log={node.log!r}）")
+            else:
+                assert "停用" in dht2, \
+                    (f"{label} sticky 行为配置镜像：reload 后应即时反映翻转值 "
+                     f"false（停用）: {dht2!r}")
+        finally:
+            app.graceful_quit()
+        app2 = EzrApp(home, save_dir=None)
+        try:
+            assert app2.wait_for("下载槽位", 10), f"{label} 重启就绪"
+            app2.pump(0.5)
+            rows3 = self._tw_sticky_rows(app2)
+            dht3 = next((r for r in rows3 if "[DHT]" in r), "")
+            assert dht3, f"{label} 重启后 sticky 三行应在位: {rows3!r}"
+            if round_no == 2:
+                assert "工作中" in dht3, \
+                    f"{label} 重启后翻转生效（true → 工作中）: {dht3!r}"
+                deadline = time.time() + 8
+                while time.time() < deadline and not node.log:
+                    app2.pump(0.3)
+                app2.pump(2.0)
+                finds3 = [e for e in node.log if e[1] == "find_node"]
+                assert len(finds3) == 1, \
+                    (f"{label} 重启后新引擎应按单条目引导恰 1 帧 find_node"
+                     f"（实测 {len(finds3)} 帧，node.log={node.log!r}）")
+            else:
+                assert "停用" in dht3, \
+                    f"{label} 重启后翻转生效（false → 停用）: {dht3!r}"
+        finally:
+            app2.graceful_quit()
 
 
 

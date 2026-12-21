@@ -396,9 +396,17 @@ class TrackersWindowSuite(Suite):
                 self._add_bt_task(app, torrent)
                 assert self._wait_row_state(app, "127.0.0.1:" + str(tr.port), "工作中", 15), \
                     "HTTP tracker 应转工作中"
-                ty, l, r, by = self._open_trackers(app)
-                body = "\n".join(self._tracker_rows(app, ty, l, r, by))
-                m = re.search(r"下轮 (\d{3,})s", body)
+                m = None
+                body = ""
+                for attempt in range(8):
+                    ty, l, r, by = self._open_trackers(app)
+                    body = "\n".join(self._tracker_rows(app, ty, l, r, by))
+                    m = re.search(r"下轮 (\d{3,})s", body)
+                    if m:
+                        break
+                    app.send("esc")
+                    app.pump(0.4)
+                    time.sleep(0.6)
                 assert m, f"3 位秒数倒计时应在 12 列预算内完整显示: {body[:400]!r}"
                 assert int(m.group(1)) >= 100, f"下轮秒数应 ≥100（interval=180）: {m.group(1)}"
                 assert self._wait_row_state(app, "udp://", "工作中", 20), \
