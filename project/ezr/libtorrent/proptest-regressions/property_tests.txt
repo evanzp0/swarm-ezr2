@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 0051e49d0d98a6eb59479a7d6bb3f9d0746fbc3616f1799a5c036ad7dc1a7fbb # shrinks to addr = [::ffff:0.0.0.0%1]:0, err_code = 0, typ = 0
+cc 83c119dc2fd8744431c747dd98c6a3cf5e92eb64cbf31fafa0f177a37d99483d # shrinks to names = ["dw4", "dw4"], keep = [false, false]

@@ -1,7 +1,38 @@
+use std::collections::BTreeMap;
+use std::net::SocketAddr;
+
 use proptest::prelude::*;
 
+use crate::bencode::{decode_all, encode, BValue};
+use crate::holepunch::{encode_holepunch, parse_holepunch, HolepunchError, HolepunchMsg};
+use crate::magnet::{
+    bare_infohash_prefill, is_bare_40hex, is_bare_64hex, parse as magnet_parse, percent_decode,
+    MagnetParse,
+};
+use crate::merkle::{build_layer, MerkleFile};
+use crate::metainfo::MetaVersion;
+use crate::mktorrent::{build as mkt_build, MktFile, MktInput};
 use crate::model::{BtFile, BtPartialBlock, BtPartialPiece, BtSidecar};
 use crate::proxy::{proxy_fingerprint, ProxyEndpoint, ProxyKind};
+use crate::superseed::SuperSeedState;
+use crate::throttle::bucket_step;
+
+fn arb_bvalue() -> impl Strategy<Value = BValue> {
+    let leaf = prop_oneof![
+        any::<i64>().prop_map(BValue::Int),
+        prop::collection::vec(any::<u8>(), 0..24).prop_map(BValue::Bytes),
+    ];
+    let lvl1 = prop_oneof![
+        leaf.clone(),
+        prop::collection::vec(leaf, 0..5).prop_map(BValue::List),
+    ];
+    prop_oneof![
+        lvl1.clone(),
+        prop::collection::vec(lvl1.clone(), 0..4).prop_map(BValue::List),
+        prop::collection::btree_map(prop::collection::vec(any::<u8>(), 1..6), lvl1, 0..4)
+            .prop_map(BValue::Dict),
+    ]
+}
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
@@ -143,7 +174,8 @@ proptest! {
         let n = names.len().min(keep.len());
         let old: Vec<BtFile> = names[..n]
             .iter()
-            .map(|nm| BtFile { path: format!("tor/{nm}"), size: 4, selected: true })
+            .enumerate()
+            .map(|(i, nm)| BtFile { path: format!("tor/{nm}{i}"), size: 4, selected: true })
             .collect();
         for f in &old {
             let p = dir.join(&f.path);
@@ -169,5 +201,273 @@ proptest! {
             }
         }
         std::fs::remove_dir_all(&dir).ok();
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(256))]
+
+    #[test]
+    fn prop_bencode_encode_decode_roundtrip(v in arb_bvalue()) {
+        let bytes = encode(&v);
+        let dv = match decode_all(&bytes) {
+            Ok(d) => d,
+            Err(e) => return Err(TestCaseError::fail(format!("编码产物解码失败: {}", e.0))),
+        };
+        prop_assert_eq!(&dv, &v, "encode→decode_all 全结构往返保真");
+    }
+
+    #[test]
+    fn prop_holepunch_codec_roundtrip(
+        addr in any::<SocketAddr>().prop_map(|a| match a {
+            SocketAddr::V6(v6) => {
+                SocketAddr::V6(std::net::SocketAddrV6::new(*v6.ip(), v6.port(), 0, 0))
+            }
+            v4 => v4,
+        }),
+        err_code in any::<u32>(),
+        typ in 0u8..3,
+    ) {
+        let msg = match typ {
+            0 => HolepunchMsg::Rendezvous(addr),
+            1 => HolepunchMsg::Connect(addr),
+            _ => HolepunchMsg::Error(addr, HolepunchError::from_code(err_code)),
+        };
+        let wire = encode_holepunch(&msg);
+        let expect_len = if addr.is_ipv4() { 12 } else { 24 };
+        prop_assert_eq!(wire.len(), expect_len, "载荷定长 v4 12B / v6 24B");
+        let back = match parse_holepunch(&wire) {
+            Ok(m) => m,
+            Err(e) => return Err(TestCaseError::fail(format!("自编码报文解析失败: {}", e))),
+        };
+        prop_assert_eq!(&back, &msg, "encode→parse 全消息族往返保真");
+        prop_assert_eq!(back.msg_type(), msg.msg_type(), "消息类型守恒");
+    }
+
+    #[test]
+    fn prop_merkle_build_layer_verify_all_pieces(
+        data in prop::collection::vec(any::<u8>(), 1..40_000),
+        piece_len in prop::sample::select(&[16384u32, 32768u32, 65536u32]),
+    ) {
+        let (root, layer) = build_layer(&data, piece_len);
+        let count = data.len().div_ceil(piece_len as usize);
+        prop_assert_eq!(layer.len(), count * 32, "层字节数 = piece 数 × 32");
+
+        let mf = match MerkleFile::from_parts(root, &layer, data.len() as u64, piece_len) {
+            Ok(m) => m,
+            Err(e) => return Err(TestCaseError::fail(format!("from_parts 拒绝自建层: {}", e))),
+        };
+        prop_assert_eq!(mf.layer_count(), count as u64, "layer_count = ⌈len/pl⌉");
+        let pl = piece_len as usize;
+        for i in 0..count {
+            let lo = i * pl;
+            let hi = ((i + 1) * pl).min(data.len());
+            prop_assert!(
+                mf.verify_piece(i as u32, &data[lo..hi]),
+                "piece {} 原文校验必真 (pl={})",
+                i,
+                piece_len
+            );
+        }
+        let mut corrupted = data.clone();
+        corrupted[0] ^= 0xff;
+        prop_assert!(
+            !mf.verify_piece(0, &corrupted[..pl.min(corrupted.len())]),
+            "单字节翻转后 piece 0 校验必假"
+        );
+
+        let mut wrong_root = root;
+        wrong_root[0] ^= 1;
+        prop_assert!(MerkleFile::from_parts(wrong_root, &layer, data.len() as u64, piece_len).is_err(),
+            "根与层不一致被拒绝");
+        prop_assert!(MerkleFile::from_parts(root, &layer[..layer.len() - 32], data.len() as u64, piece_len).is_err(),
+            "层条目缺失被拒绝");
+    }
+
+    #[test]
+    fn prop_bucket_step_conservation_and_clamp(
+        rate in 1f64..1_000_000.0,
+        tokens in 0f64..2_000_000.0,
+        elapsed in 0f64..5.0,
+        remaining in 0f64..2_000_000.0,
+    ) {
+        let burst_secs = crate::throttle::BURST_SECS;
+        let (tokens2, take, wait_ms) = bucket_step(rate, tokens, elapsed, remaining, burst_secs, 20);
+        let cap = rate * burst_secs;
+        let clamped = (tokens + elapsed * rate).min(cap);
+        prop_assert!(take >= 0.0 && take <= clamped + 1e-9, "take ∈ [0, clamped]");
+        prop_assert!(tokens2 >= 0.0 && tokens2 <= cap + 1e-9, "余量钳制在桶容量内");
+        let left = remaining - take;
+        prop_assert!((take + left - remaining).abs() < 1e-9 * remaining.max(1.0),
+            "take + left 守恒 remaining");
+        if left <= 0.0 {
+            prop_assert_eq!(wait_ms, 0u64, "无剩余即不等待");
+        } else {
+            prop_assert!(wait_ms >= 1, "有剩余则至少等待 1ms");
+        }
+    }
+
+    #[test]
+    fn prop_superseed_distinct_assignment_and_release(
+        num_pieces in 1u32..8,
+        n_conns in 1u32..5,
+    ) {
+        let mut st = SuperSeedState::new(num_pieces);
+        let mut seen: BTreeMap<u64, Option<u32>> = BTreeMap::new();
+        for c in 0..u64::from(n_conns) {
+            let prev = seen.get(&c).copied().flatten();
+            let got = st.assign(c, prev);
+            if let Some(p) = got {
+                prop_assert!(p < num_pieces, "分配片号在界内");
+                prop_assert_ne!(Some(p), prev, "换片必不重复宣布上一片");
+                for (other, o) in &seen {
+                    if *other != c {
+                        prop_assert_ne!(o, &Some(p), "两连接不共片");
+                    }
+                }
+            }
+            seen.insert(c, got);
+            prop_assert_eq!(
+                st.allowed(c, got.unwrap_or(u32::MAX)),
+                got.is_some(),
+                "allowed ⟺ assigned_of"
+            );
+        }
+        let all_assigned = seen.values().all(|v| v.is_some());
+        if all_assigned && seen.len() == num_pieces as usize {
+            let exhausted = st.assign(9999, None);
+            prop_assert_eq!(exhausted, None, "片满且无释放时无可分配");
+        }
+        let mut st2 = SuperSeedState::new(num_pieces);
+        let a0 = st2.assign(0, None);
+        let a1 = st2.assign(1, None);
+        if let (Some(x), Some(y)) = (a0, a1) {
+            prop_assert_ne!(x, y, "双连接首分配互异");
+        }
+        st2.release(0);
+        prop_assert_eq!(st2.assigned_of(0), None, "release 清空占用");
+        let a2 = st2.assign(2, None);
+        if a0.is_some() && a1.is_some() {
+            prop_assert!(a2.is_some(), "释放后必有片可分");
+            if let Some(z) = a2 {
+                prop_assert!(Some(z) != a1, "重分配不撞在占连接的片");
+            }
+        }
+    }
+
+    #[test]
+    fn prop_mktorrent_v1_alignment_and_conservation(
+        sizes in prop::collection::vec(0u64..8192, 2..5),
+        piece_len in prop::sample::select(&[16384u32, 32768u32]),
+        optimize in any::<bool>(),
+    ) {
+        prop_assume!(sizes.iter().sum::<u64>() > 0);
+        let mk = |opt: bool| MktInput {
+            name: "t".to_string(),
+            version: MetaVersion::V1,
+            piece_len,
+            announce: None,
+            announce_list: Vec::new(),
+            private: false,
+            files: sizes
+                .iter()
+                .enumerate()
+                .map(|(i, s)| MktFile {
+                    rel: format!("a/f{}.bin", i),
+                    data: vec![0xa5u8; *s as usize],
+                })
+                .collect(),
+            optimize_alignment: opt,
+        };
+        let out = match mkt_build(&mk(optimize)) {
+            Ok(o) => o,
+            Err(e) => return Err(TestCaseError::fail(format!("build 失败: {}", e))),
+        };
+        let root = match decode_all(&out.bytes) {
+            Ok(r) => r,
+            Err(e) => return Err(TestCaseError::fail(format!("产物非法 bencode: {}", e.0))),
+        };
+        let info = root.get("info").expect("info 字典在场");
+        let files = info
+            .get("files")
+            .and_then(BValue::as_list)
+            .expect("多文件 files 表在场");
+        let pl = u64::from(piece_len);
+        let mut acc: u64 = 0;
+        let mut real_idx: u64 = 0;
+        for f in files {
+            let len = u64::try_from(f.get_int("length").expect("length 在场")).unwrap_or(0);
+            let path = f.get("path").and_then(BValue::as_list).expect("path 在场");
+            let is_pad = path
+                .first()
+                .and_then(BValue::as_bytes)
+                .is_some_and(|b| b == b".pad");
+            if is_pad {
+                prop_assert!(optimize, "关优化时不产生 .pad 条目");
+                prop_assert_eq!(len, pl - acc % pl, "pad 恰补齐 piece 对齐");
+                acc += len;
+            } else {
+                if real_idx > 0 && len > 0 && optimize {
+                    prop_assert_eq!(acc % pl, 0, "优化开启时非首实文件起始对齐");
+                }
+                acc += len;
+                real_idx += 1;
+            }
+        }
+        prop_assert_eq!(real_idx, sizes.len() as u64, "实文件数守恒");
+        let pieces = info
+            .get("pieces")
+            .and_then(BValue::as_bytes)
+            .expect("pieces 在场");
+        prop_assert_eq!(pieces.len() % 20, 0, "pieces 为 20 字节整数倍");
+        prop_assert_eq!(
+            pieces.len() / 20,
+            acc.div_ceil(pl) as usize,
+            "piece 数 = ⌈(Σ+pads)/pl⌉"
+        );
+    }
+
+    #[test]
+    fn prop_magnet_classify_prefill_and_percent_identity(
+        s in ".*{0,80}",
+        hex40 in "[0-9a-f]{40}",
+        hex64 in "[0-9a-f]{64}",
+    ) {
+        let t = s.trim();
+        prop_assert_eq!(
+            is_bare_40hex(s.as_str()),
+            t.len() == 40 && t.chars().all(|c| c.is_ascii_hexdigit()),
+            "40hex 判定全域一致"
+        );
+        prop_assert_eq!(
+            is_bare_64hex(s.as_str()),
+            t.len() == 64 && t.chars().all(|c| c.is_ascii_hexdigit()),
+            "64hex 判定全域一致"
+        );
+        let link40 = match bare_infohash_prefill(&hex40) {
+            Some(m) => m,
+            None => return Err(TestCaseError::fail("40hex 预填必 Some")),
+        };
+        prop_assert_eq!(&link40, &format!("magnet:?xt=urn:btih:{}", hex40), "40hex 预填形态");
+        if let MagnetParse::Valid(l) = magnet_parse(&link40) {
+            prop_assert_eq!(&l.btih_hex, &hex40, "预填磁力解析 btih 恒等");
+            prop_assert!(l.btv2.is_none(), "btih 磁力无 v2 hash");
+        } else {
+            return Err(TestCaseError::fail("自预填磁力必解析为 Valid"));
+        }
+        let link64 = match bare_infohash_prefill(&hex64) {
+            Some(m) => m,
+            None => return Err(TestCaseError::fail("64hex 预填必 Some")),
+        };
+        prop_assert_eq!(&link64, &format!("magnet:?xt=urn:btmh:1220{}", hex64), "64hex 预填形态");
+        if let MagnetParse::Valid(l) = magnet_parse(&link64) {
+            prop_assert!(l.btv2.is_some(), "btmh 磁力携带 v2 hash");
+            prop_assert_eq!(l.btih_hex.len(), 40, "btmh 磁力 btih 仍 40 位");
+        } else {
+            return Err(TestCaseError::fail("自预填 btmh 磁力必解析为 Valid"));
+        }
+        if !s.contains('%') {
+            prop_assert_eq!(percent_decode(s.as_str()), s, "无百分号串解码恒等");
+        }
     }
 }

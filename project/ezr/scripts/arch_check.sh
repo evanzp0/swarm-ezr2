@@ -2,7 +2,7 @@
 # arch_check.sh — EZR 自动化架构边界检查（six-pack/architect 交付）
 #
 # 依据 packs/_common/notes/rust.md「架构边界与适配器方向」条款的 grep 级方案：
-# 零依赖、可读、易维护，覆盖本项目二十条分层规则；CI 可作为 && 链一环集成。
+# 零依赖、可读、易维护，覆盖本项目二十五条分层规则；CI 可作为 && 链一环集成。
 # （v1.3 后复核批次，architect 第二轮：新增规则 7/8，见 POSITIVE-CONTROL 尾注；
 # architect 第四轮：新增规则 11——model 纯同步逻辑护栏，阳性对照实测本轮会话；
 # architect v116：新增规则 12——ui 层 IO 框架导入禁令，阳性对照实测本轮会话；
@@ -12,9 +12,11 @@
 # （pub(super) 暴露纪律），阳性对照实测本轮会话；
 # architect v151：新增规则 16——engine/model 机制层禁入渲染框架导入，
 # 阳性对照实测本轮会话；
-# architect 20261220：新增规则 20–23——引擎编排层下沉 libtorrent 后的新边界
-# （bt 门面只准再导出 / 引擎实现不得回流 ezr / 协议库自足 / BtEvt 映射单源），
-# 阳性对照实测本轮会话
+# architect 20261220：新增规则 20–23、25——引擎编排层下沉 libtorrent 后的新边界
+# （bt 门面只准再导出=25 / 引擎实现不得回流 ezr / 协议库自足 / BtEvt 映射单源），
+# 阳性对照实测本轮会话；
+# architect 20261221：新增规则 24——展示层协议库隔离（ui 禁入 libtorrent 导入，
+# 阳性对照实测本轮会话）
 #
 # 分层基线（依赖方向：低层指向高层，model 为最内层纯逻辑）：
 #   main.rs → app → engine → model；ui → app + model；model → ∅
@@ -321,7 +323,7 @@ else
   echo "[ OK ] base64 编码单源 base64 crate 引擎（手写实现已退役）"
 fi
 
-# 规则 20【门面纯度】src/bt/ 门面只准再导出（architect 20261220：引擎编排层下沉
+# 规则 25【门面纯度】src/bt/ 门面只准再导出（architect 20261220：引擎编排层下沉
 # libtorrent 后，bt 模块是 libtorrent::engine 的路径保持层，不得再承载逻辑定义）
 hit=$(grep -nE '^[[:space:]]*(pub[^ ]*[[:space:]]+)?(async[[:space:]]+)?fn[[:space:]]+[a-z_]+' src/bt/*.rs || true)
 if [ -n "$hit" ]; then
@@ -355,6 +357,22 @@ if [ -n "$hit" ]; then
   echo "[FAIL] engine/mod.rs 之外出现 BtEvt 解包（映射必须单源 bt_evt_relay）:"; echo "$hit"; fails=$((fails+1))
 else
   echo "[ OK ] BtEvt 适配单源于 engine/mod.rs"
+fi
+
+# 规则 24【展示层协议库隔离】ui 层禁入 libtorrent 导入（architect 20261221：
+# 引擎编排层下沉 libtorrent 后，协议库是 ezr 的低层机制 crate；ui 只消费
+# model/engine 门面再导出的纯数据视图——展示层直接 import 协议库即绕过
+# 适配缝（BtEvt 映射单源规则 23 的展示侧对偶）。本轮评审实测 ui 层零命中，
+# 规则化固化防漂移。扫描域 = 导入语句 + 内联 libtorrent:: 路径表达式，
+# 跳过注释行（文档可提及，代码不得引用）；app 层构造 libtorrent 纯数据
+# 类型（metainfo/mktorrent 建种面）属合法消费不在扫描域。依据条款：SKILL
+# 「让应用策略与框架细节保持隔离」+ engineering.md「grep 级检查扫描域对齐」）
+hit=$(grep -rnE '^[[:space:]]*use[[:space:]]+libtorrent|libtorrent::' src/ui/ \
+      --include='*.rs' | grep -vE '^\S+:[0-9]+:[[:space:]]*//' || true)
+if [ -n "$hit" ]; then
+  echo "[FAIL] ui 层出现 libtorrent 协议库引用（展示层经门面消费，不触协议库）:"; echo "$hit"; fails=$((fails+1))
+else
+  echo "[ OK ] ui 层零 libtorrent 引用（展示层协议库隔离）"
 fi
 
 if [ "$fails" -gt 0 ]; then
@@ -416,3 +434,11 @@ echo "arch_check: 全部边界规则通过"
 #      `fn break_links(s: &str) -> String { super::text::break_links(s) }`
 #      → 命中并非零退出；移除后全绿。（探针必须是 fn 定义行——注释形态不被
 #      扫描，与判例对齐。）
+
+# architect 20261221 新增规则 24 阳性对照（本轮会话实测）：
+#   向 src/ui/popups.rs 末尾临时插入真实 use 语句 `use libtorrent::model::BtFileSnapshot;`
+#   → 规则 24 命中并非零退出（命中行 src/ui/popups.rs:1078）；移除后全过。
+#   注意扫描域同时收内联 `libtorrent::` 路径表达式并跳过注释行——注释形态探针
+#   （`// use libtorrent…`）不被扫描，以注释探针得「零发现」是假阴性非规则失效。
+# 同轮账目修正：原 20261205 轮「规则 20【单源】base64」与 20261220 轮「规则 20【门面
+# 纯度】」编号碰撞，后者重编号为规则 25（消息文本无编号、仅注释层账目，零行为面）。

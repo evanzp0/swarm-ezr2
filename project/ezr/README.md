@@ -137,7 +137,7 @@ default_seed_duration_m = 30       # 默认做种时长（分钟；[bt.seed_exit
 ```sh
 cargo test                        # 全部测试（单测 + 引擎端到端冒烟 + 属性测试）
 cargo clippy --all-targets        # 零警告门槛
-bash scripts/arch_check.sh        # 架构边界检查（20 规则）
+bash scripts/arch_check.sh        # 架构边界检查（25 规则）
 ```
 
 PTY 端到端 QA 套件（22 套 100+ 用例，真实伪终端驱动 TUI：按键/鼠标注入、画面断言、
