@@ -200,6 +200,39 @@ pub(super) mod tests {
         assert_eq!(data, expect, "{msg}");
     }
 
+    fn mock_range_parts(
+        range_header: Option<&str>,
+        norange: bool,
+        noclen: bool,
+        total: u64,
+    ) -> (u64, u64, u16, u64, String, String) {
+        let (start, end, status) = match range_header.and_then(|v| v.strip_prefix("bytes=")) {
+            Some(rv) if !norange => {
+                let (a, b) = rv.split_once('-').unwrap();
+                let s = a.parse::<u64>().unwrap_or(0);
+                let e = if b.is_empty() {
+                    total - 1
+                } else {
+                    b.parse::<u64>().unwrap_or(total - 1).min(total - 1)
+                };
+                (s, e, 206)
+            }
+            _ => (0, total - 1, 200),
+        };
+        let len = end - start + 1;
+        let cl = if noclen {
+            String::new()
+        } else {
+            format!("Content-Length: {len}\r\n")
+        };
+        let cr = if status == 206 && !noclen {
+            format!("Content-Range: bytes {start}-{end}/{total}\r\n")
+        } else {
+            String::new()
+        };
+        (start, end, status, len, cl, cr)
+    }
+
     pub(super) fn mock_server(total: u64, opts: Vec<(String, String)>) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap().to_string();
@@ -274,33 +307,8 @@ pub(super) mod tests {
                             return;
                         }
                     }
-                    let (start, end, status) = match range_header
-                        .as_deref()
-                        .and_then(|v| v.strip_prefix("bytes="))
-                    {
-                        Some(rv) if !norange => {
-                            let (a, b) = rv.split_once('-').unwrap();
-                            let s = a.parse::<u64>().unwrap_or(0);
-                            let e = if b.is_empty() {
-                                total - 1
-                            } else {
-                                b.parse::<u64>().unwrap_or(total - 1).min(total - 1)
-                            };
-                            (s, e, 206)
-                        }
-                        _ => (0, total - 1, 200),
-                    };
-                    let len = end - start + 1;
-                    let cl = if noclen {
-                        String::new()
-                    } else {
-                        format!("Content-Length: {len}\r\n")
-                    };
-                    let cr = if status == 206 && !noclen {
-                        format!("Content-Range: bytes {start}-{end}/{total}\r\n")
-                    } else {
-                        String::new()
-                    };
+                    let (start, end, status, len, cl, cr) =
+                        mock_range_parts(range_header.as_deref(), norange, noclen, total);
                     let accept_ranges = if opts.iter().any(|(k, _)| k == "norange") {
                         ""
                     } else {
@@ -1502,33 +1510,8 @@ pub(super) mod tests {
                         return;
                     };
                     log.lock().unwrap().push(range_header.clone());
-                    let (start, end, status) = match range_header
-                        .as_deref()
-                        .and_then(|v| v.strip_prefix("bytes="))
-                    {
-                        Some(rv) if !norange => {
-                            let (a, b) = rv.split_once('-').unwrap();
-                            let s = a.parse::<u64>().unwrap_or(0);
-                            let e = if b.is_empty() {
-                                total - 1
-                            } else {
-                                b.parse::<u64>().unwrap_or(total - 1).min(total - 1)
-                            };
-                            (s, e, 206)
-                        }
-                        _ => (0, total - 1, 200),
-                    };
-                    let len = end - start + 1;
-                    let cl = if noclen {
-                        String::new()
-                    } else {
-                        format!("Content-Length: {len}\r\n")
-                    };
-                    let cr = if status == 206 && !noclen {
-                        format!("Content-Range: bytes {start}-{end}/{total}\r\n")
-                    } else {
-                        String::new()
-                    };
+                    let (start, end, status, _len, cl, cr) =
+                        mock_range_parts(range_header.as_deref(), norange, noclen, total);
                     let accept = if norange {
                         ""
                     } else {

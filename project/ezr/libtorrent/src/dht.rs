@@ -2849,4 +2849,333 @@ mod tests {
             "ping 查询必须得到响应，实际 {body}"
         );
     }
+
+    fn a_dict(pairs: Vec<(&str, BValue)>) -> BValue {
+        let mut m = BTreeMap::new();
+        for (k, v) in pairs {
+            m.insert(k.as_bytes().to_vec(), v);
+        }
+        BValue::Dict(m)
+    }
+
+    fn raw_query(tid: u16, q: &str, a: BValue) -> Vec<u8> {
+        let mut root = BTreeMap::new();
+        root.insert(b"y".to_vec(), BValue::Bytes(b"q".to_vec()));
+        root.insert(b"q".to_vec(), BValue::Bytes(q.as_bytes().to_vec()));
+        root.insert(b"a".to_vec(), a);
+        root.insert(b"t".to_vec(), BValue::Bytes(tid.to_be_bytes().to_vec()));
+        bencode::encode(&BValue::Dict(root))
+    }
+
+    fn roundtrip(svc: &mut DhtService, pkt: &[u8]) -> (KrpcMsg, u16) {
+        let peer = StdUdp::bind(("127.0.0.1", 0)).expect("peer 绑定");
+        let peer_port = peer.local_addr().expect("peer 地址").port();
+        let addr = svc
+            .sock_v4
+            .as_ref()
+            .and_then(UdpOut::local_addr)
+            .expect("v4 地址");
+        peer.send_to(pkt, addr).expect("发送查询");
+        std::thread::sleep(Duration::from_millis(80));
+        svc.pump_sockets();
+        peer.set_read_timeout(Some(Duration::from_secs(2)))
+            .expect("读超时");
+        let mut buf = [0u8; 65536];
+        let (n, _) = peer.recv_from(&mut buf).expect("应答");
+        let msg = decode_krpc(&buf[..n]).expect("krpc 应答");
+        (msg, peer_port)
+    }
+
+    fn seed_node(svc: &mut DhtService, seed: u8, addr: SocketAddr) {
+        svc.table.insert_or_update(
+            &svc.self_id,
+            NodeInfo {
+                id: nid(seed),
+                addr,
+            },
+            Instant::now(),
+        );
+    }
+
+    #[test]
+    fn parse_compact_peers6_roundtrip_and_ragged_input() {
+        let peers = vec![
+            PeerAddr {
+                ip: IpAddr::V6(std::net::Ipv6Addr::LOCALHOST),
+                port: 6881,
+            },
+            PeerAddr {
+                ip: IpAddr::V6(std::net::Ipv6Addr::UNSPECIFIED),
+                port: 51413,
+            },
+        ];
+        let bytes = compact_peers6_bytes(&peers);
+        assert_eq!(bytes.len(), 36, "两个 v6 端点各 18 字节");
+        let back = parse_compact_peers6(&bytes);
+        assert_eq!(back, peers, "v6 紧凑端点往返恒等");
+        assert!(
+            parse_compact_peers6(&bytes[..19]).is_empty(),
+            "非 18 倍数输入必须整体拒绝"
+        );
+        assert!(parse_compact_peers6(&[]).is_empty(), "空输入无端点");
+        assert!(
+            compact_peers_bytes(&peers).is_empty(),
+            "v4 序列化必须滤除 v6 端点"
+        );
+    }
+
+    #[test]
+    fn on_query_ping_replies_with_self_id() {
+        let mut svc = mk_service(Vec::new());
+        let pkt = encode_query(0x0102, &KrpcQuery::Ping, &nid(0x55));
+        let (msg, _) = roundtrip(&mut svc, &pkt);
+        assert_eq!(msg.y, b'r', "ping 必须得到响应");
+        let id = msg.r.get("id").and_then(BValue::as_bytes).expect("id 字段");
+        assert_eq!(id, &svc.self_id, "响应 id 必须是 responder 自身");
+    }
+
+    #[test]
+    fn on_query_find_node_returns_seeded_nodes_and_nodes6() {
+        let mut svc = mk_service(Vec::new());
+        seed_node(&mut svc, 0xA1, "127.0.0.1:20001".parse().expect("addr"));
+        seed_node(&mut svc, 0xA2, "[::1]:20002".parse().expect("addr"));
+        let pkt = encode_query(0x0203, &KrpcQuery::FindNode(nid(0xA1)), &nid(0x55));
+        let (msg, _) = roundtrip(&mut svc, &pkt);
+        assert_eq!(msg.y, b'r');
+        let nodes = msg
+            .r
+            .get("nodes")
+            .and_then(BValue::as_bytes)
+            .expect("nodes 字段");
+        assert!(!nodes.is_empty(), "已播种路由表必须返回紧凑节点");
+        let nodes6 = msg
+            .r
+            .get("nodes6")
+            .and_then(BValue::as_bytes)
+            .expect("nodes6 字段");
+        assert_eq!(nodes6.len() % 38, 0, "v6 节点条目 38 字节对齐");
+    }
+
+    #[test]
+    fn on_query_get_peers_returns_token_stored_values_and_self_announce() {
+        let mut svc = mk_service(Vec::new());
+        let ih = nid(0x77);
+        svc.peer_store.entry(ih).or_default().insert(
+            (IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 7777),
+            Instant::now(),
+        );
+        svc.peer_store.entry(ih).or_default().insert(
+            (IpAddr::V6(std::net::Ipv6Addr::LOCALHOST), 7788),
+            Instant::now(),
+        );
+        let (sink_tx, _sink_rx) = std::sync::mpsc::channel::<Vec<PeerAddr>>();
+        svc.subscriptions.insert(
+            ih,
+            Subscription {
+                announce: true,
+                hint_tx: sink_tx,
+                lookup: None,
+                last_lookup: None,
+                last_announce: None,
+            },
+        );
+        let pkt = encode_query(0x0304, &KrpcQuery::GetPeers(ih), &nid(0x55));
+        let (msg, _) = roundtrip(&mut svc, &pkt);
+        assert_eq!(msg.y, b'r');
+        assert!(
+            msg.r
+                .get("token")
+                .and_then(BValue::as_bytes)
+                .is_some_and(|t| !t.is_empty()),
+            "get_peers 应答必须携带令牌"
+        );
+        let values = msg
+            .r
+            .get("values")
+            .and_then(BValue::as_list)
+            .expect("values 字段");
+        assert!(!values.is_empty(), "已存 v4 peer 必须进入 values");
+        let values6 = msg
+            .r
+            .get("values6")
+            .and_then(BValue::as_list)
+            .expect("values6 字段");
+        assert!(!values6.is_empty(), "已存 v6 peer 必须进入 values6");
+    }
+
+    #[test]
+    fn on_query_get_peers_rejects_missing_and_ragged_info_hash() {
+        let mut svc = mk_service(Vec::new());
+        let no_ih = raw_query(
+            0x0405,
+            "get_peers",
+            a_dict(vec![("id", BValue::Bytes(nid(0x55).to_vec()))]),
+        );
+        let (msg, _) = roundtrip(&mut svc, &no_ih);
+        assert_eq!(msg.y, b'e', "缺 info_hash 必须报协议错误");
+        assert_eq!(msg.error.as_ref().map(|(c, _)| *c), Some(203));
+        let ragged = raw_query(
+            0x0406,
+            "get_peers",
+            a_dict(vec![
+                ("id", BValue::Bytes(nid(0x55).to_vec())),
+                ("info_hash", BValue::Bytes(vec![0x11; 7])),
+            ]),
+        );
+        let (msg, _) = roundtrip(&mut svc, &ragged);
+        assert_eq!(msg.y, b'e', "info_hash 长度非 20 必须报协议错误");
+        assert_eq!(msg.error.as_ref().map(|(c, _)| *c), Some(203));
+    }
+
+    #[test]
+    fn on_query_announce_peer_valid_token_stores_peer() {
+        let mut svc = mk_service(Vec::new());
+        let ih = nid(0x88);
+        let token = svc.tokens.make(IpAddr::V4(std::net::Ipv4Addr::LOCALHOST));
+        let pkt = encode_query(
+            0x0506,
+            &KrpcQuery::AnnouncePeer {
+                info_hash: ih,
+                port: 7777,
+                token: token.clone(),
+                implied_port: 0,
+            },
+            &nid(0x55),
+        );
+        let (msg, _) = roundtrip(&mut svc, &pkt);
+        assert_eq!(msg.y, b'r', "合法令牌 announce 必须成功");
+        let store = svc.peer_store.get(&ih).expect("peer_store 建桶");
+        assert!(
+            store.contains_key(&(IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 7777)),
+            "announce 后 peer_store 必须登记端点"
+        );
+        let token2 = svc.tokens.make(IpAddr::V4(std::net::Ipv4Addr::LOCALHOST));
+        let implied = raw_query(
+            0x0507,
+            "announce_peer",
+            a_dict(vec![
+                ("id", BValue::Bytes(nid(0x55).to_vec())),
+                ("info_hash", BValue::Bytes(ih.to_vec())),
+                ("token", BValue::Bytes(token2)),
+                ("implied_port", BValue::Int(1)),
+            ]),
+        );
+        let (msg, peer_port) = roundtrip(&mut svc, &implied);
+        assert_eq!(msg.y, b'r', "implied_port 臂必须成功");
+        let store = svc.peer_store.get(&ih).expect("peer_store 建桶");
+        assert!(
+            store.contains_key(&(IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), peer_port)),
+            "implied_port=1 必须按来源端口登记"
+        );
+    }
+
+    #[test]
+    fn on_query_announce_peer_rejects_bad_token_and_missing_port() {
+        let mut svc = mk_service(Vec::new());
+        let ih = nid(0x88);
+        let bad_token = raw_query(
+            0x0607,
+            "announce_peer",
+            a_dict(vec![
+                ("id", BValue::Bytes(nid(0x55).to_vec())),
+                ("info_hash", BValue::Bytes(ih.to_vec())),
+                ("token", BValue::Bytes(b"bad".to_vec())),
+                ("port", BValue::Int(7777)),
+            ]),
+        );
+        let (msg, _) = roundtrip(&mut svc, &bad_token);
+        assert_eq!(msg.y, b'e', "非法令牌必须拒绝");
+        assert_eq!(msg.error.as_ref().map(|(c, _)| *c), Some(203));
+        let no_port = raw_query(
+            0x0608,
+            "announce_peer",
+            a_dict(vec![
+                ("id", BValue::Bytes(nid(0x55).to_vec())),
+                ("info_hash", BValue::Bytes(ih.to_vec())),
+                (
+                    "token",
+                    BValue::Bytes(svc.tokens.make(IpAddr::V4(std::net::Ipv4Addr::LOCALHOST))),
+                ),
+                ("implied_port", BValue::Int(0)),
+            ]),
+        );
+        let (msg, _) = roundtrip(&mut svc, &no_port);
+        assert_eq!(msg.y, b'e', "implied_port=0 且缺 port 必须拒绝");
+        assert_eq!(msg.error.as_ref().map(|(c, _)| *c), Some(203));
+    }
+
+    #[test]
+    fn on_query_sample_infohashes_returns_samples_and_interval() {
+        let mut svc = mk_service(Vec::new());
+        svc.peer_store.entry(nid(0x31)).or_default().insert(
+            (IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 1),
+            Instant::now(),
+        );
+        svc.peer_store.entry(nid(0x32)).or_default().insert(
+            (IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 2),
+            Instant::now(),
+        );
+        let pkt = encode_query(0x0708, &KrpcQuery::SampleInfohashes(nid(0x33)), &nid(0x55));
+        let (msg, _) = roundtrip(&mut svc, &pkt);
+        assert_eq!(msg.y, b'r');
+        let num = msg.r.get("num").and_then(BValue::as_int).expect("num 字段");
+        assert_eq!(num, 2, "样本数必须等于 peer_store 中的 infohash 数");
+        let samples = msg
+            .r
+            .get("samples")
+            .and_then(BValue::as_bytes)
+            .expect("samples 字段");
+        assert_eq!(samples.len(), 40, "两个 infohash 共 40 字节");
+        assert_eq!(
+            msg.r.get("interval").and_then(BValue::as_int),
+            Some(900),
+            "interval 必须是 SAMPLE_INTERVAL_SECS"
+        );
+    }
+
+    #[test]
+    fn on_query_unknown_method_replies_204() {
+        let mut svc = mk_service(Vec::new());
+        let pkt = raw_query(
+            0x0809,
+            "bogus_method",
+            a_dict(vec![("id", BValue::Bytes(nid(0x55).to_vec()))]),
+        );
+        let (msg, _) = roundtrip(&mut svc, &pkt);
+        assert_eq!(msg.y, b'e', "未知方法必须报 Method Unknown");
+        assert_eq!(msg.error.as_ref().map(|(c, _)| *c), Some(204));
+    }
+
+    #[test]
+    fn on_datagram_error_replies_count_stats_and_skip_204_fail_mark() {
+        let mut svc = mk_service(Vec::new());
+        svc.pending.insert(
+            0x090a,
+            PendingQuery {
+                kind: PendingKind::Lookup,
+                infohash: nid(0x10),
+                target: nid(0x20),
+                node_id: nid(0x30),
+                addr: "127.0.0.1:1".parse().expect("addr"),
+                sent_at: Instant::now(),
+                short_timed_out: false,
+            },
+        );
+        let addr = svc
+            .sock_v4
+            .as_ref()
+            .and_then(UdpOut::local_addr)
+            .expect("v4 地址");
+        let sender = StdUdp::bind(("127.0.0.1", 0)).expect("sender 绑定");
+        sender
+            .send_to(&encode_error(0x090a, 203, "Protocol Error"), addr)
+            .expect("发送 203");
+        sender
+            .send_to(&encode_error(0x090b, 204, "Rate Limited"), addr)
+            .expect("发送 204");
+        std::thread::sleep(Duration::from_millis(80));
+        svc.pump_sockets();
+        let st = svc.stats.lock().expect("stats 锁");
+        assert_eq!(st.errors_in, 2, "两条错误报文都计入 errors_in");
+    }
 }

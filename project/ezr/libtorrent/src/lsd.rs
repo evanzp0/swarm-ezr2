@@ -486,4 +486,115 @@ mod tests {
         h.unregister(&[0x21; 20]);
         let _ = rx;
     }
+
+    #[test]
+    fn msg_admit_ref_admits_once_then_blocks_until_window_expires() {
+        let mut dedup = HashMap::new();
+        let now = Instant::now();
+        assert!(
+            msg_admit_ref(&mut dedup, ih(0x31), src(1), now),
+            "首次必须接纳"
+        );
+        assert!(
+            !msg_admit_ref(&mut dedup, ih(0x31), src(1), now),
+            "去重窗口内同一来源必须拒绝"
+        );
+        dedup.insert(
+            (ih(0x31), src(1)),
+            now - Duration::from_secs(DEDUP_WINDOW_SECS + 1),
+        );
+        assert!(
+            msg_admit_ref(&mut dedup, ih(0x31), src(1), now),
+            "窗口过期后必须重新接纳"
+        );
+    }
+
+    fn src(port: u16) -> SocketAddr {
+        SocketAddr::from(([127, 0, 0, 1], port))
+    }
+
+    #[test]
+    fn on_packet_parse_failure_is_silently_ignored() {
+        let mut svc = mk_service();
+        svc.on_packet("not an lsd packet", src(40001));
+        assert!(svc.dedup.is_empty(), "解析失败不得触碰去重表");
+    }
+
+    #[test]
+    fn on_packet_bt_search_replies_msg_to_asker() {
+        let mut svc = mk_service();
+        svc.apply_cmd(LsdCmd::Register { infohash: ih(0x41) });
+        let peer = StdUdp::bind(("127.0.0.1", 0)).expect("peer 绑定");
+        let peer_addr = peer.local_addr().expect("peer 地址");
+        let pkt = bt_search_packet(51413, &[ih(0x41)]).join("");
+        svc.on_packet(&pkt, peer_addr);
+        peer.set_read_timeout(Some(Duration::from_secs(2)))
+            .expect("读超时");
+        let mut buf = [0u8; 4096];
+        let (n, _) = peer.recv_from(&mut buf).expect("应答报文");
+        let body = String::from_utf8_lossy(&buf[..n]).to_string();
+        assert!(body.starts_with("BT-MSG"), "搜索方必须收到 BT-MSG 应答");
+        assert!(
+            body.contains(&hex_upper(&ih(0x41))),
+            "应答必须携带所询 infohash"
+        );
+    }
+
+    #[test]
+    fn on_packet_bt_msg_delivers_hint_once_per_dedup_window() {
+        let mut svc = mk_service();
+        let (sink, rx) = std::sync::mpsc::channel::<LsdHint>();
+        svc.apply_cmd(LsdCmd::Subscribe {
+            infohash: ih(0x42),
+            sink,
+        });
+        let pkt = bt_msg_packet(6881, &ih(0x42));
+        svc.on_packet(&pkt, src(40002));
+        let hint = rx.try_recv().expect("首包必须投递提示");
+        assert_eq!(hint.infohash, ih(0x42));
+        assert_eq!(
+            hint.peer,
+            PeerAddr {
+                ip: src(40002).ip(),
+                port: 6881
+            }
+        );
+        svc.on_packet(&pkt, src(40002));
+        assert!(rx.try_recv().is_err(), "去重窗口内同源同 ih 不得二次投递");
+        svc.on_packet(&pkt, src(40003));
+        assert!(rx.try_recv().is_ok(), "不同来源必须被重新接纳并投递");
+    }
+
+    #[test]
+    fn on_packet_bt_msg_ignores_unsubscribed_infohash() {
+        let mut svc = mk_service();
+        let (sink, rx) = std::sync::mpsc::channel::<LsdHint>();
+        svc.apply_cmd(LsdCmd::Subscribe {
+            infohash: ih(0x43),
+            sink,
+        });
+        svc.on_packet(&bt_msg_packet(6881, &ih(0x44)), src(40004));
+        assert!(rx.try_recv().is_err(), "未订阅 infohash 的消息不得投递");
+    }
+
+    #[test]
+    fn tick_reannounces_owned_and_skips_unowned_stale_entries() {
+        let mut svc = mk_service();
+        svc.apply_cmd(LsdCmd::Register { infohash: ih(0x45) });
+        let stale_unowned = ih(0x46);
+        let backdated = Instant::now() - Duration::from_secs(REANNOUNCE_SECS + 60);
+        svc.last_announce.insert(stale_unowned, backdated);
+        let before_owned = *svc.last_announce.get(&ih(0x45)).expect("register 已回填");
+        svc.tick();
+        let after_owned = *svc.last_announce.get(&ih(0x45)).expect("条目仍在");
+        assert!(
+            after_owned.duration_since(before_owned) >= Duration::from_secs(REANNOUNCE_SECS),
+            "到期 owned 条目必须被重新宣告并刷新时间戳"
+        );
+        assert_eq!(
+            svc.last_announce.get(&stale_unowned).copied(),
+            Some(backdated),
+            "未拥有条目不得被 tick 刷新（时间戳保持回填旧值）"
+        );
+    }
 }

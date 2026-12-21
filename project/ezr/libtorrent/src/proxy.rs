@@ -1598,4 +1598,21 @@ mod endpoint_tests {
             "同构指纹稳定"
         );
     }
+
+    #[test]
+    fn socks5_error_display_covers_all_variants() {
+        assert_eq!(
+            Socks5Error::Protocol("坏帧".to_string()).to_string(),
+            "socks5 协议错误：坏帧"
+        );
+        assert_eq!(
+            Socks5Error::Io("连接中断".to_string()).to_string(),
+            "socks5 IO 错误：连接中断"
+        );
+        assert_eq!(Socks5Error::Auth.to_string(), "socks5 认证失败");
+        assert_eq!(
+            Socks5Error::Reply(7).to_string(),
+            "socks5 服务端拒绝（code 7）"
+        );
+    }
 }

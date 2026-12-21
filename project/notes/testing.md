@@ -1,5 +1,11 @@
 # 测试经验
 
+## cleaner 清理轮（20261220，six-pack/cleaner）追加
+
+- **CRAP 受限近似口径重建登记（历史 crap_calc.py 失传后的重推版）**：lcov `FN:<行>,<符号>` 起始行分域 + 闭包 FN（名含 `{{closure}}`）并入外层、span=[起始行, 下一外层起始行−1]；comp = 1 + 语法决策点（仅计 `if`/`while`/`for`/`loop`，match 臂/`&&`/`||`/`?` 不计——分发核心按分支数膨胀即口径漂移主源）；cov = span 内 DA 行命中比；CRAP=comp²(1−cov)³+comp，actionable=CRAP>6；cfg(test) 测试函数按符号含 `5test`/proptest 剔除。本轮起点重算 actionable=181（ezr 83/crate 98），补 20 测收敛至 169（ezr 81/crate 88）；登记基线 62 与本口径不可直比（脚本失传、决策点集不同），后续轮沿用本口径对比。
+- **满载假 FAIL 第三实例入册**：`ezr-fixture` `stall_ms_delays_body_after_headers`（handle.rs「stall 后 body 应继续供数」）整账并发跑偶发 FAIL，隔离复跑 0.80s 绿 + 整账复跑绿——判据沿用本文件既有「双测试二进制并发跑的假 FAIL 判据」条，与 `reconfigure_task_limit_slows_within_burst_window`、`socks5_non_connect_command_replies_07` 同族，后续整账偶发先按判别法处置。
+- **度量脚本被管道下游杀死后残留陈旧账**：`python3 calc.py … | head` 触发 SIGPIPE 使脚本死在 json.dump 之前，输出摘要（内存中、已打印）是新值而落盘 json 是旧值——下游读 json 得到与摘要矛盾的旧清单且极难察觉；度量脚本一律 `> 文件` 纯落盘再读文件，与 engineering.md「长验证输出禁管道下游消费器」同根因在度量链路的实例。
+
 ## 磁力判重可达性裁决轮（20261220，six-pack/specifier）追加
 
 - **规格「经 UI 入口可达」臂的可达性判定法（模态族）**：规格臂引用主界面入口（命令窗口/按键）时，先核 keys/mod.rs 浮层优先消费链（cmd_open→val_open→meta_open→err_open→dialog→about→pieces→trackers→help，命中即 return）——模态浮层（meta_open 等）激活期间主界面入口不可达，其下游分支（如 meta.rs `magnet_session_active` 会话域判重）是实现护栏而非用户可观测行为；规格修订以「模态阻断断言」（按 A 无响应、命令窗口不可打开）替代「模态下经被阻断入口再触发的臂」，产品代码零改动（D134① v1.7 先例；QA 实测 'a' 无响应 + 代码消费链双证后再定案）。

@@ -1031,4 +1031,47 @@ mod tests {
         }
         app.shutdown().await;
     }
+
+    fn conn_row(id: usize, seeder: bool, flags: &str) -> crate::app::BtConnRow {
+        crate::app::BtConnRow {
+            id,
+            addr: format!("127.0.0.1:{}", 9000 + id),
+            protocol: "TCP".to_string(),
+            down_speed: 0.0,
+            cum_down: 0,
+            up_speed: 0.0,
+            cum_up: 0,
+            client: "ez".to_string(),
+            seeder,
+            flags: flags.to_string(),
+            relevance: 0.0,
+        }
+    }
+
+    #[tokio::test]
+    async fn discovery_counts_splits_leech_seed_by_flag() {
+        let mut app = crate::app::testutil::make_app_in("ezr-trkpop", "counts");
+        app.bt_conns.insert(
+            7,
+            vec![
+                conn_row(0, false, "D"),
+                conn_row(1, false, "D U"),
+                conn_row(2, true, "D"),
+                conn_row(3, true, "U"),
+            ],
+        );
+        assert_eq!(
+            discovery_counts(&app, 7, 'D'),
+            (2, 1),
+            "D 旗标按 seeder 分流"
+        );
+        assert_eq!(discovery_counts(&app, 7, 'U'), (1, 1), "U 旗标同样分流");
+        assert_eq!(discovery_counts(&app, 7, 'X'), (0, 0), "无旗标行不计入");
+        assert_eq!(
+            discovery_counts(&app, 99, 'D'),
+            (0, 0),
+            "未知任务无连接行返回零对"
+        );
+        app.shutdown().await;
+    }
 }

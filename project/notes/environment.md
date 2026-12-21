@@ -1,5 +1,11 @@
 # 环境经验
 
+## cleaner 清理轮（20261220，six-pack/cleaner）追加
+
+- **镜像当期实测（20261220）**：rsproxy dist 27MB/s 断层第一（直链 rustup-init 二进制 + `RUSTUP_DIST_SERVER=https://rsproxy.cn` 前台装齐 stable/nightly 1.103.0-nightly 1e69bab43 2026-12-19，官方脚本 UPDATE_ROOT 双层路径 404 沿袭再证）；crates 源 rsproxy sparse 本轮全程可用（上轮 502 未复现——「每会话开工重测」纪律再证，`~/.cargo/config.toml` source replace-with 形态）。llvm-cov 0.9.4 / cargo-mutants 27.1.0 gh-proxy 预编译直链秒装；PMD 7.29.0 gh-proxy 直链 2.2MB/s 128MB 约 1 分钟（zipfile.testzip 完整性探针过）。
+- **9.9G 盘 coverage 阶段贴边处置**：主 target + cov-target 并存即 100% 满，链接期 `cc failed` 假编译错误——清 cov-target 后原样重跑即过（「链接失败先查盘」判据第 N 例）；覆盖率三段跑完立即删 cov-target 再进下一阶段。残留 550MB `core` 转储（爆盘事故遗物）藏在 project/ 内会污染 git status，`git status --short` 有 `?? core` 即清。
+- **cover 阶段顺序提示**：`cargo llvm-cov report` 默认只出主包 SF，`-p libtorrent` 定向重出才含 crate（两份 lcov 分开生成后再合并分析）；`cargo test --tests` 会重复跑 bin 单测（幂等并集无害），集成账复算口径 = 全部「test result」行求和。
+
 ## 公网 DNS 污染：DHT bootstrap 域名按 IP 实测甄别，qBt 5.3.1 默认三项为权威口径
 - **现象**：ezr 旧默认 3 个 bootstrap entry 中 router.bittorrent.com / router.utorrent.com 在本网络 find_node 全部超时；UDP 与 TCP DNS 对 8.8.8.8 的查询被注入假 IP（Facebook 69.171/31.13 段、Twitter 104.244/199.59 段，且逐次轮换）或直接 RST——污染在传输路径而非本地 resolver。
 - **实测判据**（Python UDP 探针，绑定 6881 发 find_node 看响应）：`dht.transmissionbt.com:6881`（212.129.33.59 / 87.98.162.88，回 8 节点 158ms）与 `router.bt.ouinet.work:6881`（4 个真实 IP，回 16 节点 194ms）可达；`dht.libtorrent.org:25401` / `dht.aelitis.com` 在本网络不可达。

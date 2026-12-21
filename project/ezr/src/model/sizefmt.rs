@@ -59,4 +59,10 @@ mod tests {
         assert_eq!(fmt_size_pair(1_720_000_000, 4_320_000_000), "1.72/4.32 GB");
         assert_eq!(fmt_size_pair(500, 900), "500/900 B");
     }
+
+    #[test]
+    fn size_pair_mb_and_kb_tiers() {
+        assert_eq!(fmt_size_pair(500_000, 2_500_000), "0.5/2.5 MB");
+        assert_eq!(fmt_size_pair(1_000, 42_000), "1/42 KB");
+    }
 }

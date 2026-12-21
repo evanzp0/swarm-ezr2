@@ -514,4 +514,12 @@ mod tests {
         assert_eq!(slice_by_width("下", 0), "下");
         assert_eq!(slice_by_width("ab", 1), "b");
     }
+
+    #[test]
+    fn slice_spans_skips_zero_width_span() {
+        let spans = vec![Span::raw("ab\u{FE0E}"), Span::raw("cd")];
+        let out = slice_spans(&spans, 2);
+        let joined: String = out.iter().map(|s| s.content.as_ref()).collect();
+        assert_eq!(joined, "cd", "零宽段必须被跳过不占窗口");
+    }
 }
