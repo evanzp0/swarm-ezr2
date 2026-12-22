@@ -1,4 +1,5 @@
 # QA 套件 · 16-bep10-fast BEP 10 完整扩展框架与 Fast Extension（期号 03，v1.0 新建 / v1.1 注记同步）
+> **落地注（S 账长期项专项轮 20261222 二轮，six-pack/coder 操作者钦定执行）**：EF-03「仅对端」臂升级 P——产品新增 EZR_FAST_EXTENSION 注入通道（D170：出/入站握手 fast 保留位 byte7&0x04 开关，默认 true 行为零变化）+ **协商修正**：st.fast 由「仅对端位」改「对端位 ∧ 本端位」（BEP-6 双端与——原实现在本端位可关后会对已关闭协商使用 fast 语义）。收账（round B：EZR_FAST_EXTENSION=0 + 对端 fast 位）：本端 reserved byte7&0x04=0 实测（fixture hs-in 日志新增 reserved 元素）、经典 bitfield、零 fast 出站、对端 fast 消息忽略不断连、经典 request/piece 交换照常推进；fixture MiniPeer._after_handshake 改按协商结果（双端与）选 HaveAll/经典 bitfield。套件收账 6P/0F/0S。
 > **落地注（runner 臂专项轮 20261222，six-pack/coder 操作者钦定执行）**：QA-EF-01–06 已落 runner 臂 （suite_bep10_fast.py + mini_ext_peer.py，收账 P=6 F=0 S=1）。观察载体定案：EF-03「仅对端」臂 S（ezr fast 位 reserved byte7&0x04 编译期恒置，协商矩阵只剩双置位/仅本端）；EF-04④ 未请求 piece 判据按实现一致面承载（宽容吸收无断连路径，on_block 对覆盖片入组、坏块走连续坏块封禁，判据文本分歧登记 handoff 待批）；EF-05 Allowed Fast 集复算 = x=0xFFFFFF00&ip 拼接 infohash SHA-1 迭代取模去重（与本轮发现并修复的 compact_nodes BEP-5/32 wire 序缺陷同域，缺陷登记 handoff）。
 
 > 对应规格：`project/features/16-bep10-fast.feature`（6 场景）。

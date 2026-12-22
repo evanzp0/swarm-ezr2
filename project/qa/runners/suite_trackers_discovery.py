@@ -12,7 +12,7 @@ features/18-trackers-discovery.feature（QA-DW-04 demo 臂沿 20261109 豁免
 
 来源构造（qa/18 环境前置）：tracker-only（tracker announce 候选）/
 DHT（dht node values 注入）/ PeX（已连对端 ut_pex added 注入）/
-LSD（多播，本沙箱不可达）。
+LSD（多播，20261222 二轮产品 lsd.rs 接口面修正 + fixture 逐接口 join 后本沙箱可达）。
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ import struct
 from suite_bt_engine import LtPeer, MiniTracker  # noqa: E402
 from suite_magnet_task import FILES, FSIZE  # noqa: E402
 from mini_pex_peer import MiniPeer  # noqa: E402
+from mini_lsd_member import LsdMember  # noqa: E402
 from mini_dht_node import MiniDhtNode, compact_v4  # noqa: E402
 from discovery_common import (  # noqa: E402
     add_bt_task, cell, flags_of, make_payload, mk_torrent, open_trackers,
@@ -393,11 +394,6 @@ class TrackersDiscoverySuite(Suite):
                                   static=[f"127.0.0.1:{lt_port}",
                                           f"127.0.0.1:{eye_port}"])
             assert tracker.wait_ready(), "tracker 就绪"
-            self.skip("QA-DW-03-LSD",
-                      "S：LSD 来源构造需多播 loopback（BEP-14 BT-SEARCH "
-                      "239.192.152.143:6771 收发）——本沙箱运行时探针不可达"
-                      "（suite_pex_lsd.multicast_probe 复核，v1.3 永久验收"
-                      "边界沿袭），LSD ×1 臂无构造承载")
 
             # 臂 1：tracker-only ×1（对端入连承载）
             lt = LtPeer("dw03lt", lt_port, p["torrent"], p["pay"])
@@ -531,6 +527,46 @@ class TrackersDiscoverySuite(Suite):
                     if lt2 is not None:
                         lt2.stop()
                     leech.stop()
+
+                # 臂 4：LSD ×1（20261222 二轮多播可达）——BT-MSG 应答候选入池
+                # 旗标 L + [LSD] 行计数 1
+                lsd_mp_port = self._next_port()
+                lsd_mp = MiniPeer("dw03lsd", lsd_mp_port,
+                                  bytes.fromhex(p["btih"]), m={},
+                                  serve_root=p["lay"], files=FILES,
+                                  reserved=b"\x00\x00\x00\x00\x00\x10\x00\x04")
+                member = LsdMember()
+                try:
+                    assert member.joined, "LSD fixture 应逐接口加入多播组"
+                    member.send_search(lsd_mp_port, [p["btih"]],
+                                       copies=2, gap=0.4)
+                    member.send_msg(("127.0.0.1", 6771), lsd_mp_port,
+                                    [p["btih"]])
+                    msg = member.wait_frame("BT-MSG", timeout=15)
+                    assert msg is not None, \
+                        "ezr 应对 BT-SEARCH 单播回 BT-MSG"
+                    assert msg["infohashes"] == [p["btih"].upper()], \
+                        f"BT-MSG 应携带所询 infohash（实测 {msg['infohashes']}）"
+                    assert lsd_mp.wait_handshake(30), \
+                        "LSD 候选应入池并建连"
+                    select_task_by_needle(app, "root")
+                    fl = wait_flags(app, lsd_mp_port,
+                                    lambda x: "L" in x, 15)
+                    assert fl is not None, \
+                        f"LSD 来源连接旗标应含 L（实测 {fl!r}）"
+                    ty, l, r, by = open_trackers(app)
+                    rows = sticky_rows(app, ty, l, r, by)
+                    lsd_txt = rows["** [LSD] **"]["text"]
+                    nums = [tok for tok in
+                            lsd_txt.split("** [LSD] **")[-1].split()
+                            if tok.isdigit()]
+                    assert nums and sum(int(x) for x in nums[:2]) >= 1, \
+                        f"[LSD] 行应计 1 连接（{lsd_txt!r}）"
+                    app.send("esc")
+                    app.pump(0.4)
+                finally:
+                    member.stop()
+                    lsd_mp.stop()
             finally:
                 self._quit(app)
                 lt.shutdown()

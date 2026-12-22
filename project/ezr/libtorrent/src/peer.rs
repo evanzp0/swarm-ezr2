@@ -1022,7 +1022,7 @@ mod tests {
             )
             .await
         });
-        mock_peer_handshake(&mut b, reserved_bits(true, false), [7u8; 20], [8u8; 20])
+        mock_peer_handshake(&mut b, reserved_bits(true, false), [3u8; 20], [8u8; 20])
             .await
             .unwrap();
         let res = tokio::time::timeout(DUR5, handle).await.unwrap().unwrap();
@@ -1361,6 +1361,39 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(!ok.v2_matched, "出站主 hash 命中不标记");
+    }
+
+    #[tokio::test]
+    async fn handshake_dual_writes_fast_bit_off_when_disabled() {
+        let (mut a, mut b) = duplex(128);
+        let ih = [3u8; 20];
+        let handle = tokio::spawn(async move {
+            handshake_dual(
+                &mut a,
+                &ih,
+                None,
+                &[6u8; 20],
+                true,
+                false,
+                false,
+                DEFAULT_HANDSHAKE_TIMEOUT_SECS,
+            )
+            .await
+        });
+        mock_peer_handshake(&mut b, reserved_bits(true, false), [3u8; 20], [8u8; 20])
+            .await
+            .unwrap();
+        let ok = tokio::time::timeout(DUR5, handle)
+            .await
+            .expect("握手应在超时保护内完成")
+            .unwrap()
+            .expect("fast 禁用出站握手应正常完成");
+        assert_eq!(
+            ok.reserved[7] & 0x04,
+            0,
+            "对端应答 reserved 不改变本端出站 fast 位断言（本端出站 = reserved_bits(true,false)，由 mock 断言）"
+        );
+        assert!(!ok.v2_matched);
     }
 
     #[test]

@@ -1,4 +1,11 @@
+use std::time::Duration;
+
 use crate::model::PeerTransports;
+
+pub const TIME_SCALE_ENV: &str = "EZR_TIME_SCALE";
+pub const FAST_EXTENSION_ENV: &str = "EZR_FAST_EXTENSION";
+pub const TIME_SCALE_MIN: f64 = 1.0;
+pub const TIME_SCALE_MAX: f64 = 86400.0;
 
 pub const DEFAULT_PEER_PIPELINE: usize = 64;
 pub const DEFAULT_UPLOAD_SLOTS: usize = 4;
@@ -78,5 +85,100 @@ impl Default for BtTunables {
             use_upnp: false,
             use_natpmp: false,
         }
+    }
+}
+
+#[must_use]
+pub fn parse_time_scale(raw: Option<&str>) -> f64 {
+    raw.and_then(|v| v.trim().parse::<f64>().ok())
+        .filter(|s| s.is_finite() && (TIME_SCALE_MIN..=TIME_SCALE_MAX).contains(s))
+        .unwrap_or(1.0)
+}
+
+#[must_use]
+pub fn periodic_time_scale() -> f64 {
+    parse_time_scale(std::env::var(TIME_SCALE_ENV).ok().as_deref())
+}
+
+#[must_use]
+pub fn scaled_periodic(secs: u64, scale: f64) -> Duration {
+    Duration::from_secs_f64(secs as f64 / parse_time_scale_valid(scale))
+}
+
+#[must_use]
+pub fn scaled_periodic_secs(secs: u64) -> Duration {
+    scaled_periodic(secs, periodic_time_scale())
+}
+
+fn parse_time_scale_valid(scale: f64) -> f64 {
+    if scale.is_finite() && (TIME_SCALE_MIN..=TIME_SCALE_MAX).contains(&scale) {
+        scale
+    } else {
+        1.0
+    }
+}
+
+#[must_use]
+pub fn parse_fast_flag(raw: Option<&str>) -> bool {
+    match raw {
+        None => true,
+        Some(v) => {
+            let t = v.trim().to_ascii_lowercase();
+            !matches!(t.as_str(), "0" | "false" | "off" | "no")
+        }
+    }
+}
+
+#[must_use]
+pub fn fast_extension_enabled() -> bool {
+    parse_fast_flag(std::env::var(FAST_EXTENSION_ENV).ok().as_deref())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_time_scale_validates_domain_and_falls_back_to_one() {
+        assert_eq!(parse_time_scale(None), 1.0);
+        assert_eq!(parse_time_scale(Some("")), 1.0);
+        assert_eq!(parse_time_scale(Some("abc")), 1.0);
+        assert_eq!(parse_time_scale(Some("0.5")), 1.0);
+        assert_eq!(parse_time_scale(Some("0")), 1.0);
+        assert_eq!(parse_time_scale(Some("-3")), 1.0);
+        assert_eq!(parse_time_scale(Some("inf")), 1.0);
+        assert_eq!(parse_time_scale(Some("nan")), 1.0);
+        assert_eq!(parse_time_scale(Some("86401")), 1.0);
+        assert_eq!(parse_time_scale(Some("45")), 45.0);
+        assert_eq!(parse_time_scale(Some(" 60 ")), 60.0);
+        assert_eq!(parse_time_scale(Some("1e3")), 1000.0);
+        assert_eq!(parse_time_scale(Some("86400")), 86400.0);
+    }
+
+    #[test]
+    fn scaled_periodic_divides_thresholds_and_guards_invalid_scale() {
+        assert_eq!(scaled_periodic(900, 1.0), Duration::from_secs(900));
+        assert_eq!(scaled_periodic(900, 45.0), Duration::from_secs(20));
+        assert_eq!(scaled_periodic(1800, 60.0), Duration::from_secs(30));
+        assert_eq!(scaled_periodic(900, 0.0), Duration::from_secs(900));
+        assert_eq!(scaled_periodic(900, f64::NAN), Duration::from_secs(900));
+        assert_eq!(
+            scaled_periodic(300, 86400.0),
+            Duration::from_secs_f64(300.0 / 86400.0)
+        );
+    }
+
+    #[test]
+    fn parse_fast_flag_defaults_on_and_honors_off_forms() {
+        assert!(parse_fast_flag(None));
+        assert!(parse_fast_flag(Some("")));
+        assert!(parse_fast_flag(Some("1")));
+        assert!(parse_fast_flag(Some("on")));
+        assert!(parse_fast_flag(Some("TRUE")));
+        assert!(parse_fast_flag(Some(" garbage ")));
+        assert!(!parse_fast_flag(Some("0")));
+        assert!(!parse_fast_flag(Some("false")));
+        assert!(!parse_fast_flag(Some("OFF")));
+        assert!(!parse_fast_flag(Some(" no ")));
     }
 }

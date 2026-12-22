@@ -64,13 +64,14 @@ pub(super) async fn run_peer_loop<S>(
 {
     let (out_tx, mut out_rx) = mpsc::channel::<PeerOut>(64);
 
+    let our_fast = crate::tunables::fast_extension_enabled();
     let hs = peer::handshake_dual(
         &mut sock,
         &dial.infohash,
         dial.alt.as_ref(),
         peer_id,
         initiator,
-        true,
+        our_fast,
         dial.v2_upgrade,
         handshake_timeout_secs,
     )
@@ -105,7 +106,7 @@ pub(super) async fn run_peer_loop<S>(
             }
             let client = crate::peer_id::client_display(None, &ok.peer_id);
             let ext_metadata = ok.reserved[5] & 0x10 != 0;
-            let fast = ok.reserved[7] & 0x04 != 0;
+            let fast = ok.reserved[7] & 0x04 != 0 && our_fast;
             let v2 = dial_v2 || ok.v2_matched || peer_claims_v2;
             if tx
                 .send((

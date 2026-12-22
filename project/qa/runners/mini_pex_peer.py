@@ -269,7 +269,8 @@ class MiniPeer:
                 self.log.append(("hs-timeout",))
                 return
             self.log.append(("hs-in", hs[28:48].hex(),
-                             hs[8:28], hs[48:68]))
+                             hs[8:28], hs[48:68], hs[20:28]))
+            self.ezr_reserved = hs[20:28]
             self._hs_seen.set()
             self._after_handshake(conn)
         finally:
@@ -282,7 +283,9 @@ class MiniPeer:
         hs = recv_exact(conn, 68)
         if hs is None:
             return
-        self.log.append(("hs-in", hs[28:48].hex(), hs[8:28], hs[48:68]))
+        self.log.append(("hs-in", hs[28:48].hex(), hs[8:28], hs[48:68],
+                         hs[20:28]))
+        self.ezr_reserved = hs[20:28]
         self._hs_seen.set()
         try:
             conn.sendall(struct.pack(">B", 19) + PROTO + self.reserved
@@ -295,14 +298,16 @@ class MiniPeer:
         self.pex_out_id = int(self.m.get("ut_pex", 2))
         if self.m:
             self.send_eh()
+        peer_fast = bool(getattr(self, "ezr_reserved", b"\x00" * 8)[7] & 0x04)
+        negotiated_fast = bool(self.reserved[7] & RES_FAST) and peer_fast
         if self.send_bitfield:
             if self.have_all:
-                if self.reserved[7] & RES_FAST:
+                if negotiated_fast:
                     self.send_msg(F_HAVE_ALL)
                 else:
                     n = max(1, self._n_pieces())
                     self.send_msg(M_BITFIELD, b"\xff" * ((n + 7) // 8))
-            elif self.reserved[7] & RES_FAST:
+            elif negotiated_fast:
                 self.send_msg(F_HAVE_NONE)
         if self.unchoke:
             self.send_msg(M_UNCHOKE)

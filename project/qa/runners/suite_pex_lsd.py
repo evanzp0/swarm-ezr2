@@ -34,7 +34,9 @@ from suite_bt_engine import MiniTracker  # noqa: E402
 from suite_magnet_task import FILES, FSIZE  # noqa: E402
 from mini_pex_peer import MiniPeer  # noqa: E402
 from mini_dht_node import compact_v4 as compact_ep_v4  # noqa: E402
-from mini_lsd_member import LsdMember, LSD_GROUP, LSD_PORT  # noqa: E402
+from mini_lsd_member import (  # noqa: E402
+    LsdMember, LSD_GROUP, LSD_PORT, ipv4_iface_addrs,
+)
 from discovery_common import (  # noqa: E402
     add_bt_task, flags_of, make_payload, mk_torrent, open_trackers, poll_for,
     tracker_rows, wait_flags,
@@ -60,32 +62,41 @@ def _cfg(env: Env, listen: int, trackers: "list[str] | None" = None,
 
 
 def multicast_probe() -> bool:
-    """本地组播 loopback 可达性探针（发送端 LOOP=1 → 同机 JOIN 组成员收包）。"""
-    r = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    r.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    r.bind(("0.0.0.0", 0))
+    """多播 e2e 可达性探针（20261222 二轮：与产品 lsd.rs / fixture 新口径同路径）。
+
+    逐接口 JOIN 成员 socket（绑 6771 协议端口）+ 发送端逐接口
+    IP_MULTICAST_IF 钉定 + IP_MULTICAST_LOOP=1 + TTL=32——与产品
+    lsd.rs（lt lsd.cpp 同源：join_group(listen_iface)/outbound_interface/
+    enable_loopback(true)/hops(32)）和 mini_lsd_member（SIOCGIFADDR 枚举
+    逐接口 join/send）构成同一收发路径；同机成员收包即判可达。
+    """
+    ifaces = ipv4_iface_addrs()
+    rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    rx.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
-        import struct as _s
-        r.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP,
-                     socket.inet_aton(LSD_GROUP) + socket.inet_aton("0.0.0.0"))
+        rx.bind(("0.0.0.0", LSD_PORT))
     except OSError:
-        r.close()
+        rx.close()
         return False
-    r.settimeout(2.0)
+    joined = LsdMember.join_ifaces(rx, ifaces)
+    if not joined:
+        rx.close()
+        return False
+    rx.settimeout(2.5)
     got = False
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
-        s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF,
-                     socket.inet_aton("127.0.0.1"))
         s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_LOOP, 1)
-        s.sendto(b"PL-PROBE", (LSD_GROUP, LSD_PORT))
-        deadline = time.time() + 2.0
+        s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 32)
+        for addr in ifaces:
+            s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF,
+                         socket.inet_aton(addr))
+            s.sendto(b"PL-PROBE", (LSD_GROUP, LSD_PORT))
+        deadline = time.time() + 2.5
         while time.time() < deadline:
             try:
-                data, _ = r.recvfrom(2048)
-            except socket.timeout:
-                break
-            except OSError:
+                data, _ = rx.recvfrom(2048)
+            except (socket.timeout, OSError):
                 break
             if data.startswith(b"PL-PROBE"):
                 got = True
@@ -93,7 +104,7 @@ def multicast_probe() -> bool:
     except OSError:
         got = False
     finally:
-        r.close()
+        rx.close()
         s.close()
     return got
 
@@ -519,28 +530,171 @@ class PexLsdSuite(Suite):
 
     # -- QA-PL-04 -------------------------------------------------------------
 
+    @staticmethod
+    def _ezr_announce_count(member, listen: int) -> int:
+        return sum(1 for fr in member.frames
+                   if fr["kind"] == "BT-SEARCH" and fr["port"] == listen)
+
     def _case_4(self):
         """QA-PL-04（15-pex-lsd-04）LSD 行为面——运行时多播探针分派。
 
-        v1.3 定案：LSD 多播 e2e 拨号臂 = 永久验收边界 S。本臂运行时复跑探针
-        （本地组播 loopback 发送 → 同机 JOIN 组成员收包）：探针不可达时全部
-        网络面臂（BT-SEARCH 格式/节拍/BT-MSG 应答/候选入池/60s 去重/分包/
-        暂停停宣告）记 S（内嵌探针证据）；探针可达的环境按 qa/15 判据全量执行。
+        探针可达（20261222 二轮：产品 lsd.rs 多播接口面修正 + fixture 逐接
+        口 join/send 后本沙箱实测可达）：全量网络臂实跑——BT-SEARCH 格式逐
+        行对账、启动即宣告、BT-MSG 单播应答、候选入池建连旗标 L + [LSD] 行
+        计数 1、同源 60s 去重（同源异端口宣告不入候选/异源重新接纳）、暂停
+        停宣告 + 恢复重宣告（EZR_TIME_SCALE=15 加速 300s→20s 节拍）、
+        private 任务零宣告。
+        探针不可达：网络面臂记 S（内嵌探针证据，qa/15 v1.3 判据内嵌口径）。
         """
         @self.case("QA-PL-04")
         def go(env: Env):
-            if multicast_probe():
-                raise AssertionError(
-                    "探针显示本沙箱多播 loopback 可达——按 qa/15 判据应实现"
-                    "全量 LSD 臂（本专项轮实现面未含多播可达分支，登记待办）")
-            self.skip(
-                "QA-PL-04",
-                "S：运行时多播探针不可达（发送端 IP_MULTICAST_IF=127.0.0.1 + "
-                "IP_MULTICAST_LOOP=1 发 239.192.152.143:6771，同机 JOIN 组成"
-                "员 2s 零收包）——ezr（lsd.rs bind((UNSPECIFIED,0))+"
-                "join_multicast_v4）与 fixture 双向多播帧互相不可见，BT-SEARCH"
-                "格式/节拍/BT-MSG 应答/候选入池/60s 去重/分包/暂停停宣告全部"
-                "无观测承载（v1.3 永久验收边界 S 沿袭 + 本轮探针复核）")
+            if not multicast_probe():
+                self.skip(
+                    "QA-PL-04",
+                    "S：运行时多播探针不可达（逐接口 JOIN + 钉定接口发送 + "
+                    "LOOP=1 + TTL=32 同机成员零收包）——LSD 网络面臂（BT-"
+                    "SEARCH 格式/节拍/BT-MSG 应答/候选入池/60s 去重/暂停停宣"
+                    "告/private 豁免）无观测承载（qa/15 v1.3 判据内嵌口径）")
+            from suite_magnet_task import raw_info_bytes
+            import hashlib as _hl
+            p = make_payload(env.fixture_root, "pl04", names=FILES,
+                             fsize=FSIZE)
+            listen = self._next_port() + 600
+            mp_port = self._next_port()
+            cand_b = self._next_port()
+            priv_root = os.path.join(env.fixture_root, "pl04priv")
+            os.makedirs(priv_root, exist_ok=True)
+            priv_src = os.path.join(priv_root, "src.bin")
+            with open(priv_src, "wb") as fh:
+                fh.write(os.urandom(256 * 1024))
+            priv_t = mk_torrent(os.path.join(priv_root, "priv.torrent"),
+                                priv_src, private=True)
+            priv_btih = _hl.sha1(raw_info_bytes(priv_t)).hexdigest()
+            member = LsdMember()
+            member2 = LsdMember(bind_port=0, join=False)
+            mp = MiniPeer("pl04mp", mp_port, bytes.fromhex(p["btih"]),
+                          m={}, serve_root=p["lay"], files=FILES,
+                          reserved=b"\x00\x00\x00\x00\x00\x10\x00\x05")
+            cand_b_peer = MiniPeer("pl04cb", cand_b,
+                                   bytes.fromhex(p["btih"]), m={},
+                                   serve_root=p["lay"], files=FILES,
+                                   reserved=b"\x00\x00\x00\x00\x00\x10\x00\x05")
+            app = None
+            try:
+                assert member.joined, "fixture 应逐接口加入多播组"
+                _cfg(env, listen, trackers=[], use_lsd=True)
+                app = EzrApp(env.home, save_dir=None,
+                             env_extra={"EZR_TIME_SCALE": "15"})
+                self._cur_app = app
+                assert app.wait_for("EZR Downloader", 10), "应用启动"
+                add_bt_task(app, p["torrent"])
+                assert (app.wait_for("下载中", 8)
+                        or app.wait_for("已完成", 1)), "任务应进入下载态"
+                f = None
+                _t_fw = time.time()
+                while time.time() - _t_fw < 15 and f is None:
+                    app.pump(0.3)
+                    f = member.wait_frame("BT-SEARCH", timeout=0.3)
+                import subprocess as _sp
+                _ss67 = [ln.strip() for ln in _sp.run(
+                    ["ss", "-ulnp"], capture_output=True,
+                    text=True).stdout.splitlines() if "6771" in ln]
+                _cfgp = os.path.join(env.home, ".ezr", "config.toml")
+                _cfgx = os.path.exists(_cfgp)
+                _cfgfull = open(_cfgp).read() if _cfgx else "MISSING"
+                assert f is not None, (
+                    f"LSD 宣告未观测 listen={listen} cfg={_cfgfull!r} "
+                    f"ss={_ss67} frames={len(member.frames)}"
+                )
+
+                assert f["port"] == listen, \
+                    f"Port 行应 = listen_port（实测 {f['port']}）"
+                assert p["btih"].upper() in f["infohashes"], \
+                    f"Infohash 行应含任务 infohash（实测 {f['infohashes']}）"
+                raw = f["raw"]
+                assert raw.startswith("BT-SEARCH * HTTP/1.1\r\n"), "首行形态"
+                assert f"Host: {LSD_GROUP}:{LSD_PORT}\r\n" in raw, "Host 行"
+                assert f"Port: {listen}\r\n" in raw, "Port 行形态"
+                assert f"Infohash: {p['btih'].upper()}\r\n" in raw, \
+                    "Infohash 行 40 位大写 hex"
+                assert raw.endswith("\r\n\r\n"), "空行收尾"
+                assert len(f["infohashes"]) <= 5, "单包 Infohash 行 ≤5"
+                member.send_search(mp_port, [p["btih"]], copies=2, gap=0.4)
+                member.send_msg(("127.0.0.1", LSD_PORT), mp_port,
+                                [p["btih"]])
+                msg = None
+                _t_fw = time.time()
+                while time.time() - _t_fw < 15 and msg is None:
+                    app.pump(0.3)
+                    for fr in reversed(member.frames):
+                        if fr["kind"] == "BT-MSG" and fr["port"] == listen:
+                            msg = fr
+                            break
+                assert msg is not None, \
+                    "ezr 应对本端 BT-SEARCH 单播回 BT-MSG"
+                assert msg["infohashes"] == [p["btih"].upper()], \
+                    f"BT-MSG 应携带所询 infohash（实测 {msg['infohashes']}）"
+                assert msg["port"] == listen, \
+                    f"BT-MSG Port 应 = listen_port（实测 {msg['port']}）"
+                assert mp.wait_handshake(30), "BT-MSG 候选应入池并建连"
+                select_task_by_needle(app, "root")
+                fl = wait_flags(app, mp_port, lambda x: "L" in x, 15)
+                assert fl is not None, \
+                    f"LSD 来源连接旗标应含 L（实测 {fl!r}）"
+                ty, l, r, by = open_trackers(app)
+                rows = tracker_rows(app, ty, l, r, by)
+                lsd_row = next((x for x in rows if "** [LSD] **" in x), "")
+                nums = [int(t) for t in re.findall(
+                    r"\d+", lsd_row.split("** [LSD] **")[-1])]
+                assert nums and sum(nums[:2]) == 1, \
+                    f"[LSD] 行应计 1 连接（实测 {lsd_row!r}）"
+                app.send("esc")
+                app.pump(0.4)
+                member.send_search(cand_b, [p["btih"]], copies=2, gap=0.4)
+                member.send_msg(("127.0.0.1", LSD_PORT), cand_b,
+                                [p["btih"]])
+                app.pump(6.0)
+                assert not cand_b_peer.log, \
+                    "同源 60s 去重窗口内异端口宣告不应入候选拨号"
+                member2.send_search(cand_b, [p["btih"]], copies=2, gap=0.4)
+                member2.send_msg(("127.0.0.1", LSD_PORT), cand_b,
+                                 [p["btih"]])
+                assert cand_b_peer.wait_handshake(30), \
+                    "异源宣告应重新接纳并拨号"
+                n_ann = self._ezr_announce_count(member, listen)
+                select_task_by_needle(app, "root")
+                app.send("space")
+                assert poll_for(8, lambda: (app.pump(0.3), (
+                    "已暂停" in app.text()
+                    or "已停止做种" in app.text()))[1]), \
+                    "空格应暂停任务/停止做种"
+                t0 = time.time()
+                while time.time() - t0 < 26:
+                    app.pump(0.4)
+                n_pause = self._ezr_announce_count(member, listen)
+                assert n_pause == n_ann, \
+                    f"暂停任务后不应再宣告（{n_ann}→{n_pause}）"
+                app.send("space")
+                assert (app.wait_for("做种中", 6)
+                        or app.wait_for("下载中", 2)
+                        or app.wait_for("已恢复做种", 2)), "空格应恢复任务"
+                assert poll_for(30, lambda: self._ezr_announce_count(
+                    member, listen) > n_pause), \
+                    "恢复后重宣告节拍（加速 300s→20s）应观测到"
+                add_bt_task(app, priv_t)
+                t1 = time.time()
+                while time.time() - t1 < 10:
+                    app.pump(0.4)
+                priv_frames = [fr for fr in member.frames
+                               if priv_btih.upper() in fr["infohashes"]]
+                assert not priv_frames, \
+                    f"private=1 任务不应发 BT-SEARCH 宣告（实测 {priv_frames[:1]}）"
+            finally:
+                self._quit(app)
+                member.stop()
+                member2.stop()
+                mp.stop()
+                cand_b_peer.stop()
 
     # -- QA-PL-05 -------------------------------------------------------------
 

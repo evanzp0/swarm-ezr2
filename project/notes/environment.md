@@ -1,3 +1,11 @@
+
+## S 账长期项专项轮（20261222-2，six-pack/coder）追加
+
+- **沙箱多播可达性判别法（六形态探针）**：join+send 钉定**同一具体接口**（lo 或 eth0）+ IP_MULTICAST_LOOP=1 即双向可达；默认路由/ANY 形态（join 0.0.0.0 或不设 IP_MULTICAST_IF）零收包；IPv6 ff15::/8 默认即可达。判别脚本 probe：接收 socket 绑目的端口（6771，多播按目的端口寻址——绑临时端口的成员收不到任何多播）+ 逐接口 ADD_MEMBERSHIP，发送端逐接口钉 IP_MULTICAST_IF。接口枚举：Rust = if-addrs crate（std 无枚举、crate unsafe_code=deny 禁裸 FFI）；Python = socket.if_nameindex()（返回 (index, name) 对，注意解包顺序）+ SIOCGIFADDR ioctl(0x8915)。**上轮「LSD 多播永久验收边界 S」的环境前提随沙箱轮换失效——「永久 S」登记须在每轮复核环境前提，前提变化即可解 S。**
+- **会话中断的快照回滚判别与恢复次序**：中断后若 venv 偶发丢包（pyte/bencodepy 消失而 wcwidth/libtorrent 幸存）+ ~/.cargo、~/.rustup 清空 + 项目目录（/home/z/projects）幸存 = home 目录快照回滚。恢复次序：①rsproxy 重装 rustup（钉版 nightly + minimal + rustfmt/clippy，本轮实测单链一次到位）②重写 ~/.cargo/config.toml（rsproxy sparse）③aliyun pip 补装缺失 QA 依赖（libtorrent==2.1.3 钉版）④项目 target 幸存 → cargo build 增量直通；⑤此前下载的参考克隆可能幸存、按需删减。每步用 --version/import 探针确认。
+- **9.9G 盘 ENOSPC 管理手段（本轮增量）**：源码改动后反复重建会在 target/debug/build 积累多代 rlib/测试二进制变体（每代 40–170M）——`cargo clean -p <本地crate>` 定向清两包即释放数百 MB；CARGO_PROFILE_DEV_DEBUG="line-tables-only" 大幅缩小新增产物（unittest 165M→~40M 量级），验证门槛（计数/fmt/clippy）与 debuginfo 无关，受限口径须登记 handoff；残留进程（debug 脚本未 close 的 app/tracker）既占端口也占盘，套件前 pkill -9 -f "target/debug/ezr" 清场。
+- **rsproxy rustup 正确形态**：RUSTUP_UPDATE_ROOT=`https://rsproxy.cn/rustup`（**非** /rustup/rustup——后者 404「installer not found」）；测速三步法：256KB range 首测 → 全量 channel 文件三跑均值（TLS 握手占比失真小文件结果）→ rustup-init.sh 可达性；本轮 rsproxy ~2.6MB/s > nju ~2.4MB/s > tuna ~170KB/s > official 25KB/s。
+- **rust-toolchain.toml 的 channel="nightly" 解析**：非钉版 channel 在 unpinned nightly 未装时触发 rustup **自动安装最新 nightly**（大下载且与钉版基线 fmt/clippy 漂移风险）——项目若意图钉版应写 channel="nightly-YYYY-MM-DD"（本轮已改钉 2026-12-20，与历轮 fmt/clippy 基线一致）；`rustup toolchain link nightly ...` 不允许用保留名 nightly。
 # 环境经验
 
 ## specifier 同窗更长行裁决轮（20261221，six-pack/specifier）追加

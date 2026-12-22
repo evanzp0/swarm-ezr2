@@ -343,9 +343,9 @@ class DhtSuite(Suite):
         """QA-DH-03（14-dht-03）DHT 候选入池 → 连接（旗标 H）→ announce_peer
         （token 合法、port=listen_port）→ 下载完成字节一致；暂停后停宣告。
 
-        ≥2 轮 15 分钟重宣告臂：S（沙箱单次前台调用 ≤600s 且进程组跨调用回收，
-        ≥900s 连续存活观测不可行；ANNOUNCE_INTERVAL_SECS=900 编译期常量无注入
-        通道——首轮 announce 与暂停停宣告已实跑承载行为面）。
+        ≥2 轮 15 分钟重宣告臂（时间注入通道 EZR_TIME_SCALE=45：900s→20s
+        节拍）：announce ≥3 轮实测（首轮 + 恢复即时轮 + 周期轮），末两轮
+        间隔 ≥ scaled(900s)=20s（±2s 采样容差）。
         """
         @self.case("QA-DH-03")
         def go(env: Env):
@@ -361,7 +361,8 @@ class DhtSuite(Suite):
             try:
                 _cfg(env, listen, dht_entries=f'"127.0.0.1:{dht_port}"',
                      trackers=[])
-                app = EzrApp(env.home, save_dir=None)
+                app = EzrApp(env.home, save_dir=None,
+                             env_extra={"EZR_TIME_SCALE": "45"})
                 self._cur_app = app
                 assert app.wait_for("EZR Downloader", 10), "应用启动"
                 add_bt_task(app, p["torrent"])
@@ -400,12 +401,15 @@ class DhtSuite(Suite):
                 assert app.wait_for("下载中", 6), "空格应恢复下载"
                 assert poll_for(180, lambda: bt_done(env.save_dir, p["lay"], FILES)), \
                     "下载应完成且四文件字节级一致"
-                self.skip("QA-DH-03-ANNOUNCE-ROUND2",
-                          "S：15 分钟重宣告 ≥2 轮臂——沙箱单次前台调用 ≤600s 且"
-                          "进程组跨调用回收，≥900s 连续观测不可行；"
-                          "ANNOUNCE_INTERVAL_SECS=900（libtorrent/src/dht.rs:53）"
-                          "编译期常量无运行时注入通道。首轮 announce_peer 与"
-                          "暂停停宣告已 P 实测。")
+                assert poll_for(60, lambda: dht.announce_count(
+                    p["btih"]) >= 3), \
+                    "加速节拍下 announce 应观测 ≥3 轮（首轮 + 恢复即时轮 + 周期轮）"
+                rounds = [e[0] for e in dht.queries("announce_peer", p["btih"])]
+                assert len(rounds) >= 3, \
+                    f"announce_peer ≥3 轮（实测 {len(rounds)}）"
+                gap = rounds[-1] - rounds[-2]
+                assert gap >= 18.0, \
+                    f"重宣告间隔应 ≥ scaled(900s)=20s（±2s 采样容差，实测 {gap:.1f}s）"
             finally:
                 self._quit(app)
                 lt.shutdown()
@@ -517,21 +521,70 @@ class DhtSuite(Suite):
     # -- QA-DH-06 -------------------------------------------------------------
 
     def _case_6(self):
-        """QA-DH-06（14-dht-06）BEP-51 sample_infohashes 采样观测——S（判据内嵌）。
+        """QA-DH-06（14-dht-06）BEP-51 sample_infohashes 采样观测——时间注入加速。
 
-        首轮采样节拍 = SAMPLE_INTERVAL_SECS 900s（dht.rs:971 last_sample:
-        Instant::now() 起算 + dht.rs:1390 周期门），interval=1800 让步臂需
-        ≥1800s 重采样观测——沙箱单次前台调用 ≤600s 且无跨调用后台存活，
-        ≥900s 连续观测不可行；两常量为编译期常量无运行时注入通道。
-        采样响应 nodes 入表/samples 零自动建任务的多播无关行为面由
-        QA-DH-03（get_peers/announce 帧族）与注册表断言同口径承载。
+        EZR_TIME_SCALE=60：首轮采样节拍 900s→15s；fixture 响应 interval=1800
+        → 让步臂 1800s→30s（重采样间隔 ≥29s 实测）；采样响应 nodes 入路由
+        表（第二节点被查询 = 入表证据）；samples 记录但零自动建任务（全程
+        零任务添加，样本 infohash 不出现在任务列表）。
         """
-        self.skip("QA-DH-06",
-                  "S：sample_infohashes 首轮 ≥900s、让步臂 ≥1800s——沙箱前台"
-                  "调用 ≤600s 上限且进程组跨调用回收，连续观测不可行；"
-                  "SAMPLE_INTERVAL_SECS=900（dht.rs:53-54/971/1390）编译期"
-                  "常量无注入通道；多播无关行为面（零自动建任务）由"
-                  "注册表口径在本套件 DH-01/03 承载")
+        @self.case("QA-DH-06")
+        def go(env: Env):
+            import struct as _struct
+            listen = self._next_port() + 600
+            dht_port = 17915
+            node2_port = 17917
+            dht = MiniDhtNode(dht_port, samples=[b"\xab" * 20],
+                              sample_interval=1800)
+            node2 = MiniDhtNode(node2_port, samples=[b"\xab" * 20],
+                                sample_interval=1800)
+            dht.nodes = (_struct.pack(">4sH", socket.inet_aton("127.0.0.1"),
+                                      node2_port) + b"\x22" * 20)
+            app = None
+            try:
+                _cfg(env, listen, dht_entries=f'"127.0.0.1:{dht_port}"',
+                     trackers=[])
+                app = EzrApp(env.home, save_dir=None,
+                             env_extra={"EZR_TIME_SCALE": "60",
+                                        "EZR_DHT_TRACE": os.path.join(
+                                            env.fixture_root, "dht_trace.log")})
+                self._cur_app = app
+                assert app.wait_for("EZR Downloader", 10), "应用启动"
+                def _sample_ts() -> "list[float]":
+                    return sorted(e[0] for e in
+                                  dht.queries("sample_infohashes")
+                                  + node2.queries("sample_infohashes"))
+                _tr = os.path.join(env.fixture_root, "dht_trace.log")
+                _trl = (open(_tr).read().splitlines()[-6:]
+                        if os.path.exists(_tr) else [])
+                assert poll_for(30, lambda: len(_sample_ts()) >= 1), \
+                    f"首轮采样应在加速节拍 900s→15s 内观测到" \
+                    f"（f1 帧型={ {q: len(dht.queries(q)) for q in ('ping', 'find_node', 'get_peers', 'announce_peer', 'sample_infohashes')} }" \
+                    f" n2 帧型={ {q: len(node2.queries(q)) for q in ('ping', 'find_node', 'get_peers', 'announce_peer', 'sample_infohashes')} }" \
+                    f" trace={_trl}）"
+                assert poll_for(50, lambda: len(_sample_ts()) >= 2), \
+                    "interval=1800 让步后重采样应观测到（1800s→30s）"
+                gap = _sample_ts()[1] - _sample_ts()[0]
+                assert gap >= 29.0, \
+                    f"重采样间隔应 ≥ scaled(1800s)=30s（±2s 容差，实测 {gap:.1f}s）"
+                assert gap <= 40.0, \
+                    f"重采样不应显著越过让步节拍（实测 {gap:.1f}s）"
+                assert poll_for(30, lambda: len(node2.queries()) >= 1), \
+                    "采样响应 nodes 应入路由表（第二节点被查询）" \
+                    f"（node2 帧型={ {q: len(node2.queries(q)) for q in ('ping', 'find_node', 'get_peers', 'announce_peer', 'sample_infohashes')} }）"
+                app.pump(1.0)
+                body = app.text()
+                fake_ih = "AB" * 20
+                assert fake_ih not in body, \
+                    "样本 infohash 不得自动建任务（任务列表无新任务）"
+                n_tasks = sum(1 for ln in body.splitlines()
+                              if ln.strip().startswith("[") and "BT]" in ln)
+                assert n_tasks == 0, \
+                    f"全程零任务添加，任务列表应为空（实测 {n_tasks} 行）"
+            finally:
+                self._quit(app)
+                dht.stop()
+                node2.stop()
 
     # -- QA-DH-07 -------------------------------------------------------------
 

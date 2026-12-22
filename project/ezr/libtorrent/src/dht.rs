@@ -7,6 +7,7 @@ use sha1::{Digest, Sha1};
 
 use crate::bencode::{self, BValue};
 use crate::tracker::PeerAddr;
+use crate::tunables::scaled_periodic_secs;
 
 #[derive(Debug)]
 pub enum UdpOut {
@@ -782,7 +783,7 @@ impl TokenRing {
     }
 
     fn maybe_rotate(&mut self) {
-        if self.last_rotate.elapsed() >= Duration::from_secs(TOKEN_ROTATE_SECS) {
+        if self.last_rotate.elapsed() >= scaled_periodic_secs(TOKEN_ROTATE_SECS) {
             self.previous = self.current;
             self.current = random_secret();
             self.last_rotate = Instant::now();
@@ -1368,8 +1369,18 @@ impl DhtService {
                 );
             }
         }
-        if now.duration_since(self.last_table_refresh) >= Duration::from_secs(TABLE_REFRESH_SECS) {
+        if now.duration_since(self.last_table_refresh) >= scaled_periodic_secs(TABLE_REFRESH_SECS) {
             self.last_table_refresh = now;
+            if let Ok(path) = std::env::var("EZR_DHT_TRACE") {
+                if let Ok(mut f) = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(path)
+                {
+                    use std::io::Write as _;
+                    let _ = writeln!(f, "refresh-due table={}", self.table.len());
+                }
+            }
             let refresh_target = random_node_id();
             for t in self.table.closest(&self.self_id, ALPHA) {
                 self.send_query(
@@ -1387,9 +1398,25 @@ impl DhtService {
         {
             self.bootstrap();
         }
-        if now.duration_since(self.last_sample) >= Duration::from_secs(SAMPLE_INTERVAL_SECS) {
+        if now.duration_since(self.last_sample) >= scaled_periodic_secs(SAMPLE_INTERVAL_SECS) {
             self.last_sample = now;
-            for t in self.table.closest(&self.self_id, 1) {
+            let targets = self.table.closest(&self.self_id, 1);
+            if let Ok(path) = std::env::var("EZR_DHT_TRACE") {
+                if let Ok(mut f) = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(path)
+                {
+                    use std::io::Write as _;
+                    let _ = writeln!(
+                        f,
+                        "sample-due table={} targets={}",
+                        self.table.len(),
+                        targets.len()
+                    );
+                }
+            }
+            for t in targets {
                 self.send_query(
                     t.addr,
                     &KrpcQuery::SampleInfohashes(self.self_id),
@@ -1427,7 +1454,7 @@ impl DhtService {
                             .last_announce
                             .map(|t| {
                                 now_inst.duration_since(t)
-                                    >= Duration::from_secs(ANNOUNCE_INTERVAL_SECS)
+                                    >= scaled_periodic_secs(ANNOUNCE_INTERVAL_SECS)
                             })
                             .unwrap_or(true);
                         if announce_due {
@@ -1575,7 +1602,7 @@ impl DhtService {
                 let mut vals: Vec<PeerAddr> = Vec::new();
                 if let Some(store) = self.peer_store.get(&ih) {
                     for ((ip, port), at) in store {
-                        if now.duration_since(*at) < Duration::from_secs(TOKEN_ROTATE_SECS * 2) {
+                        if now.duration_since(*at) < scaled_periodic_secs(TOKEN_ROTATE_SECS * 2) {
                             vals.push(PeerAddr {
                                 ip: *ip,
                                 port: *port,
@@ -1754,11 +1781,8 @@ impl DhtService {
                 let _ = resp.samples.len();
                 if let Some(iv) = resp.interval {
                     if iv > SAMPLE_INTERVAL_SECS {
-                        self.last_sample = Instant::now()
-                            - Duration::from_millis(
-                                ((iv as u128 * 1000) - (SAMPLE_INTERVAL_SECS as u128 * 1000))
-                                    .min(u64::MAX as u128) as u64,
-                            );
+                        let lead = scaled_periodic_secs(iv - SAMPLE_INTERVAL_SECS);
+                        self.last_sample = Instant::now() + lead;
                     }
                 }
                 let _ = resp.num;
@@ -1777,7 +1801,7 @@ impl DhtService {
                     store
                         .iter()
                         .filter(|(_, at)| {
-                            now.duration_since(**at) < Duration::from_secs(TOKEN_ROTATE_SECS * 2)
+                            now.duration_since(**at) < scaled_periodic_secs(TOKEN_ROTATE_SECS * 2)
                         })
                         .map(|((ip, port), _)| PeerAddr {
                             ip: *ip,

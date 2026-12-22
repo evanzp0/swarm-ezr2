@@ -286,14 +286,13 @@ class Bep10FastSuite(Suite):
         Allowed Fast + choke → choke 期 allowed piece request 到达；Reject
         未完成 request → 连接保持重调度；HaveNone（独立连接）→ 零 request。
         仅本端（对端无 fast 位）：ezr 走经典 bitfield、零 fast 出站、对端发
-        fast 消息按未知消息忽略；仅对端臂 S（ezr fast 位编译期恒置）。
+        fast 消息按未知消息忽略。
+        仅对端臂（EZR_FAST_EXTENSION=0 注入通道，对端有 fast 位而本端无）：
+        本端 reserved byte7&0x04=0、经典 bitfield、零 fast 出站、对端 fast
+        消息忽略不断连、经典 request/piece 交换照常推进（BEP-6 双端与协商）。
         """
         @self.case("QA-EF-03")
         def go(env: Env):
-            self.skip("QA-EF-03-PEER-ONLY",
-                      "S：「仅对端」臂（对端有 fast 位而本端无）不可构造——"
-                      "ezr reserved byte7&0x04 编译期恒置（peer.rs:45 "
-                      "reserved_bits），协商矩阵只剩双置位/仅本端两臂")
             # 64 片载荷（4×4MiB / 256KiB）：高位片号不被 64 深管线提前覆盖，
             # Allowed Fast 的 choke 期 request 才有判别力
             p = make_payload(env.fixture_root, "ef03", names=FILES,
@@ -367,6 +366,62 @@ class Bep10FastSuite(Suite):
                 ya_peer.stop()
                 yb_peer.stop()
                 tracker.stop()
+
+            # 仅对端臂：EZR_FAST_EXTENSION=0（本端 fast 位关闭）+ 对端 fast 位
+            p2 = make_payload(env.fixture_root, "ef03b", names=FILES,
+                              fsize=4 * 1024 * 1024)
+            listen2 = self._next_port() + 600
+            tr2 = self._next_port()
+            yc = self._next_port()
+            yc_peer = ExtPeer("ef03yc", yc, bytes.fromhex(p2["btih"]),
+                              m={"ut_metadata": 9},
+                              serve_root=p2["lay"], files=FILES,
+                              reserved=reserved_bytes(ext=True, fast=True))
+            tracker2 = MiniTracker(tr2,
+                                   os.path.join(env.fixture_root, "tr2.jsonl"),
+                                   static=[f"127.0.0.1:{yc}"])
+            app2 = None
+            try:
+                assert tracker2.wait_ready(), "tracker 就绪"
+                _cfg(env, listen2, trackers=[
+                    f"http://127.0.0.1:{tr2}/announce"])
+                app2 = EzrApp(env.home, save_dir=None,
+                              env_extra={"EZR_FAST_EXTENSION": "0"})
+                self._cur_app = app2
+                assert app2.wait_for("EZR Downloader", 10), "应用启动"
+                add_bt_task(app2, p2["torrent"])
+                assert yc_peer.wait_handshake(30), "YC 应被拨号"
+                hs_in = next(e for e in yc_peer.log if e[0] == "hs-in")
+                ezr_reserved = hs_in[4]
+                assert len(ezr_reserved) == 8 and ezr_reserved[7] & 0x04 == 0, \
+                    f"EZR_FAST_EXTENSION=0 下本端 reserved byte7&0x04 应为 0" \
+                    f"（实测 {bytes(ezr_reserved).hex()}）"
+                st = None
+                _t_st = time.time()
+                while time.time() - _t_st < 10 and st is None:
+                    time.sleep(0.3)
+                    st = first_state_msg(yc_peer)
+                assert st is not None and st[0] == M_BITFIELD, \
+                    f"本端无 fast 位应收发经典 bitfield（实测 {st}，" \
+                    f"log尾={[e[0] for e in yc_peer.log][-8:]}）"
+                fast_out = [e for e in yc_peer.log
+                            if e[0] == "msg-in"
+                            and e[1] in (F_SUGGEST, F_HAVE_ALL, F_HAVE_NONE,
+                                         F_REJECT, F_ALLOWED_FAST)]
+                assert not fast_out, \
+                    f"仅对端 fast 组零 fast 出站（实测 {fast_out}）"
+                yc_peer.send_msg(F_HAVE_ALL)
+                yc_peer.send_msg(F_ALLOWED_FAST, fast_allowed(0))
+                time.sleep(2)
+                assert yc_peer.conn is not None, \
+                    "对端 fast 消息按未知消息忽略、连接保持"
+                yc_peer.unchoke_ezr()
+                assert poll_for(30, lambda: bool(yc_peer.requests())), \
+                    "经典 request/piece 交换应正常推进"
+            finally:
+                self._quit(app2)
+                yc_peer.stop()
+                tracker2.stop()
 
     # -- QA-EF-04 -------------------------------------------------------------
 

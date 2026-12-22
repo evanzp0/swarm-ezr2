@@ -1,3 +1,14 @@
+
+## S 账长期项专项轮（20261222-2，six-pack/coder）追加
+
+- **「单测直调服务内部方法」的运行时盲区**：单测绕过服务主循环直调 on_packet/tick 等纯函数时，主循环自身缺陷（如 LSD pump 阻塞 recv 使 run() 首轮永久卡死、register 永不消费）全部不可见——QA e2e 又被环境限制 S 掉时，产品面可能整体死亡而账面全绿。判别法：凡有 std::thread::spawn 服务主循环的模块，至少一条单测要「真启动句柄 + 真等帧」（本轮 service_loop_drains_register_and_announces_multicast 形态）。
+- **同机同端口多 socket 的投递判别**：多播 = join 该接口的**每个** socket 各得一份（与绑定顺序无关）；单播 = 「最后绑定者得」（ezr 与 fixture 共享 6771 时，BT-MSG 单播落点随双方 bind 顺序漂移）。fixture 侧对策：发送用常驻独立 TX socket（临时端口，应答无歧义）+ 读取线程；候选触发类帧（BT-MSG）走多播承载，绕开单播歧义。
+- **自指回环帧污染去重键**：服务 loop 回送自己的宣告帧后若对 src 回应答，应答帧 (ih, src) 与同机成员的真帧同键——去重表先被自指帧占用即压制真帧 60s。处置：自指判定前置到去重之前（自指帧直接丢弃、不进 dedup）；「别对疑似自己的帧回复」在多 fixture 同端口场景不可判定（同机成员 src 相同），只能收侧过滤。
+- **时间注入通道的缩放面**：env 缩放（EZR_TIME_SCALE）只作用「周期调度阈值族」（announce/sample/table_refresh/token_rotate 及其派生窗口与让步），超时/重试/限速/轮询节拍不缩放——部分缩放下 token 有效窗若不随 rotate 同步缩放会出现「令牌语义超期」错位；advertised wire 值不缩放（对外契约恒语义值）。判据里 ±2s 采样容差直接复用，断言取「第 1 与第 2 帧间隔」而非「末帧差」（捕获时点竞态）。
+- **让步/推迟类状态回填的符号纪律**：把「下次到期」实现为对 last 时间戳的回填时，让步（延长）= 时间戳前移（now + lead）而非后移（now − lead）——后移使 elapsed 立即满足阈值、下轮立即到期（本轮 sample interval=1800 让步缺陷实录；原实现从未被观测因其判据属 ≥900s 不可观测面）。
+- **多行 f-string 断言消息的续行符**：`f"..."` 相邻拼接的续行每行行尾都要 `\`，漏一行即 IndentationError（本轮三踩）；断言消息超 runner 400 字符截断——关键字段放最前（frame 计数/端口/config 存在性），长上下文（raw tail）弃用。
+- **QA 仪器 env 通道先例扩展**：EZR_QAPROBE（连接事件）之外本轮新增 EZR_LSD_TRACE/EZR_DHT_TRACE（env-gated 落盘帧追踪，默认无 env 零开销零行为变化）——「send 后无响应」类谜题一次仪器运行即归因（本轮靠它区分「没上线/上线未应答/应答未达」三段）。诊断期测试（igmp 大小写、eth0 IP 硬编码）在归因后立即拆除，不留环境耦合断言。
+- **compact node 字节序判别**：BEP-5 wire 序 = **addr(6B) + id(20B)**（addr 在前）——fixture 注入响应 nodes 时序反即被解析为垃圾地址（34.34.34.34:3434），包进虚空且按 XOR 距离呈现 ~50% 概率抖动（ezr self_id 随机）；与上轮 compact_nodes 翻正是同一条 wire 序的两面。
 # 测试经验
 
 ## cleaner 清理轮（20261220，six-pack/cleaner）追加

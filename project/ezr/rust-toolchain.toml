@@ -3,5 +3,5 @@
 # （build/test/fmt/clippy）统一走 nightly，下游角色无需手工 +nightly。
 # 决策记录：四次清理会话（six-pack/cleaner），口径见 packs/_common/notes/rust.md。
 [toolchain]
-channel = "nightly"
+channel = "nightly-2026-12-20"
 components = ["rustfmt", "clippy"]

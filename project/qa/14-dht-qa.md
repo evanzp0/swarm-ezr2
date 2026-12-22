@@ -1,4 +1,5 @@
 # QA 套件 · 14-dht DHT 网络发现（期号 03，v1.0 新建 / v1.1 裁决落实轮修订）
+> **落地注（S 账长期项专项轮 20261222 二轮，six-pack/coder 操作者钦定执行）**：DH-03-ANNOUNCE-ROUND2 与 DH-06 双臂升级 P——产品新增时间注入通道 EZR_TIME_SCALE（D169：DHT/LSD 周期调度阈值按 1/scale 缩放，合法域 [1.0,86400] f64，默认 1.0 行为零变化；超时/重试/限速不缩放）+ **潜伏缺陷修复**：sample interval=1800 让步符号反置（原回填 last_sample=now-(iv-900) 臂下一轮立即到期——让步语义应前移 last_sample=now+scaled(iv-900)，≥900s 观测此前不可行故从未暴露）。DH-03 收账 EZR_TIME_SCALE=45：announce ≥3 轮（首轮 + 恢复即时轮 + 周期轮）、末两轮间隔 ≥18s 实测；DH-06 收账 EZR_TIME_SCALE=60：首轮采样 15s、interval=1800 让步重采样间隔 ≥29s 实测、采样响应 nodes 入路由表（第二节点被查询）、samples 零自动建任务；fixture 采样响应 nodes 注入按 BEP-5 wire 序（addr+port 先、node id 后——上轮 compact_nodes 翻正同源）。套件收账 7P/0F/0S。
 > **落地注（runner 臂专项轮 20261222，six-pack/coder 操作者钦定执行）**：QA-DH-01–07 已落 runner 臂 （project/qa/runners/suite_dht.py + mini_dht_node.py 全量 fixture，收账 P=6 F=0 S=2）。观察载体定案：引导查询按 find_node 帧族计数（BEP-5 合规，bootstrap 实现 = KrpcQuery::FindNode）；DH-01③ 启动警告随产品修复落地（坏域名条目启动警告，libtorrent/src/dht.rs unresolvable_entry_warnings）；DH-03 首轮 announce_peer 与暂停停宣告 P 实测、DH-06 采样臂与 DH-03 重宣告二轮臂 S（沙箱前台 ≤600s 调用上限 + 进程组跨调用回收，ANNOUNCE/SAMPLE_INTERVAL_SECS=900 编译期常量无注入通道，判据内嵌）。
 
 > 对应规格：`project/features/14-dht.feature`（7 场景）。
