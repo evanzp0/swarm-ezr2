@@ -49,10 +49,7 @@ fn holepunch_hard_labels_exact() {
 #[test]
 fn holepunch_hard_two_byte_payload_exact_error() {
     let err = parse_holepunch(&[MP_RENDEZVOUS, 0x00]).unwrap_err();
-    assert_eq!(
-        err.to_string(),
-        "peer 协议错误：holepunch 载荷长度非法：12 期望，实际 2"
-    );
+    assert_eq!(err.to_string(), "peer 协议错误：holepunch 载荷截断");
 }
 
 #[test]

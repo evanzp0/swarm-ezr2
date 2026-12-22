@@ -1,4 +1,13 @@
 
+## 协议核心 libtorrent 2.1.3 对照审计轮（20261222-3，six-pack/coder）追加
+
+- **BEP-6 choke/reject 方向语义（本轮四缺陷之一）**：reject_request 只能由 **choker** 回给**它收到的** request（lt `send_choke`：写 choke 后逐 reject `m_requests`（入站待决）排除 accept_fast；lt `on_choke`：被 choke 一侧零外发，仅对非 fast 对端本地假定拒绝）——ezr 原实现对自家 outbound 在途请求外发 reject（规格 features/16-04①/qa/16 EF-04①/runner/code 四方一致地钉住该反向，沿 EF-04④ 先例处置：实现翻正 + runner 承载新事实（rejects_seen()==0）+ 判据文本修订登记移交 specifier）。ezr 无 per-request 超时 reaper，被 choke 臂保留 inflight 会卡请求窗口——本地清空（= lt 非 fast 臂语义）为受限对齐；完整 lt fast 语义（保留待显式 reject）需先建 reaper，登记未做面。
+- **holepunch 线格式分型定长（本轮四缺陷之一）**：rendezvous/connect 载荷 = 2+addr+2（v4 8B/v6 20B，**无** err 字段），仅 failed 追加 u32 错误码（lt `write_holepunch_msg`：`if (type == hp_message::failed) write_uint32`）——ezr 原实现一律附加 4B 零 err 且 parse 严格 12B，双向失配（ezr 拒收 lt 的 8B rendezvous/connect，静默忽略）；parse 按 lt `on_holepunch` 容忍语义（读足 msg_type+addr_type+端点即成义，尾部忽略；error 缺 4B 码必拒）。
+- **peer wire 通用帧长上限的判定面**：lt 无通用帧长上限（仅 piece > block_size → packet_too_large + PEX 500KB 专属），ezr 原 64KiB（REQUEST_BLOCK_LEN*4）上限会误断超大种子 bitfield（>524288 piece，即 ≥8GiB@16KiB piece 形态）——放宽 1MiB（bitfield 容量 ≥800 万 piece）；DoS 面仍是长度前置检查后的有界分配。
+- **DHT 节点回应族与 want（BEP-32）**：lt `write_nodes_entries` 无 want 时仅回查询到达协议族的键、want（n4/n6）逐所请族回键；compact_nodes/compact_nodes6 按族过滤（原实现 v6 条目混入 v4 字段破坏 26B 对齐——对端整段丢弃或解析错位）。响应键 omit-empty 语义保持。
+- **「规格钉死与参考实现相反」的处置沿例**：本轮第 2 例（EF-04① choke→reject）与上轮 EF-04④（未请求 piece 断连）同构——specs/qa 文本与实现一致地偏离 BEP/lt 时，coder 轮 = 实现按参考锚翻正 + runner 判据按实现承载改写 + 规格文本修订登记移交 specifier（handoff 待批），不静默也不偷懒维持错行为。
+- **上轮错误经验的判别与修正纪律**：notes 条目引用外部锚时必须给**函数级引用**（本轮翻正时 lt `write_nodes_entry`/`read_node_endpoint` 两个方向函数同看即秒判）——上轮「BEP-5 addr 在前」条目只有结论无锚，错误被 fixtures/测试/notes 三层固化放大；修正条目保持原结构、错判历史在条目内标注（轮次+翻正锚）。
+
 ## S 账长期项专项轮（20261222-2，six-pack/coder）追加
 
 - **「单测直调服务内部方法」的运行时盲区**：单测绕过服务主循环直调 on_packet/tick 等纯函数时，主循环自身缺陷（如 LSD pump 阻塞 recv 使 run() 首轮永久卡死、register 永不消费）全部不可见——QA e2e 又被环境限制 S 掉时，产品面可能整体死亡而账面全绿。判别法：凡有 std::thread::spawn 服务主循环的模块，至少一条单测要「真启动句柄 + 真等帧」（本轮 service_loop_drains_register_and_announces_multicast 形态）。
@@ -8,7 +17,7 @@
 - **让步/推迟类状态回填的符号纪律**：把「下次到期」实现为对 last 时间戳的回填时，让步（延长）= 时间戳前移（now + lead）而非后移（now − lead）——后移使 elapsed 立即满足阈值、下轮立即到期（本轮 sample interval=1800 让步缺陷实录；原实现从未被观测因其判据属 ≥900s 不可观测面）。
 - **多行 f-string 断言消息的续行符**：`f"..."` 相邻拼接的续行每行行尾都要 `\`，漏一行即 IndentationError（本轮三踩）；断言消息超 runner 400 字符截断——关键字段放最前（frame 计数/端口/config 存在性），长上下文（raw tail）弃用。
 - **QA 仪器 env 通道先例扩展**：EZR_QAPROBE（连接事件）之外本轮新增 EZR_LSD_TRACE/EZR_DHT_TRACE（env-gated 落盘帧追踪，默认无 env 零开销零行为变化）——「send 后无响应」类谜题一次仪器运行即归因（本轮靠它区分「没上线/上线未应答/应答未达」三段）。诊断期测试（igmp 大小写、eth0 IP 硬编码）在归因后立即拆除，不留环境耦合断言。
-- **compact node 字节序判别**：BEP-5 wire 序 = **addr(6B) + id(20B)**（addr 在前）——fixture 注入响应 nodes 时序反即被解析为垃圾地址（34.34.34.34:3434），包进虚空且按 XOR 距离呈现 ~50% 概率抖动（ezr self_id 随机）；与上轮 compact_nodes 翻正是同一条 wire 序的两面。
+- **compact node 字节序判别**：BEP-5/32 wire 序 = **id(20B) + addr（v4 6B / v6 18B）**（id 在前——lt `write_nodes_entry` 的 `std::copy(n.id)` 先行 + `read_node_endpoint` 先读 20B id，双函数同序；BEP-5 原文同口径）——fixture 注入响应 nodes 线序错即被解析为垃圾节点（如 34.34.34.34:8738），包进虚空并按 XOR 距离呈现 ~50% 概率抖动（ezr self_id 随机）。**20261222-2 轮曾误判为 addr 在前并把产品与 fixtures 一并写错（本轮 notes 旧条目即其固化），20261222-3 轮以 lt 2.1.3 源码逐行翻正并同步 fixture 三处（suite_dht 147/543/284）**；自洽往返单测判别不了线序错误（encode/parse 同错即自洽），金样锚必须取自外部参考实现的函数级引用。
 # 测试经验
 
 ## cleaner 清理轮（20261220，six-pack/cleaner）追加

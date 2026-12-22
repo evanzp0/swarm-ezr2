@@ -6,12 +6,14 @@ use sha1::{Digest, Sha1};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 use super::tracker::PeerAddr;
-use super::{BtError, REQUEST_BLOCK_LEN};
+use super::BtError;
+#[cfg(test)]
+use super::REQUEST_BLOCK_LEN;
 use crate::bencode::{self, BValue};
 #[cfg(test)]
 use crate::tunables::DEFAULT_HANDSHAKE_TIMEOUT_SECS;
 
-pub const MAX_MSG_LEN: u32 = REQUEST_BLOCK_LEN * 4;
+pub const MAX_MSG_LEN: u32 = 1024 * 1024;
 
 const PSTR: &[u8; 19] = b"BitTorrent protocol";
 
@@ -831,9 +833,28 @@ mod tests {
     }
 
     #[test]
-    fn max_msg_len_is_64k_guard() {
-        assert_eq!(MAX_MSG_LEN, 64 * 1024);
-        assert_eq!(MAX_MSG_LEN, REQUEST_BLOCK_LEN * 4);
+    fn max_msg_len_allows_large_torrent_bitfield() {
+        assert_eq!(MAX_MSG_LEN, 1024 * 1024);
+        assert!(MAX_MSG_LEN > REQUEST_BLOCK_LEN * 4);
+        let bitfield_cap_pieces = (u64::from(MAX_MSG_LEN) - 5) * 8;
+        assert!(
+            bitfield_cap_pieces >= 8_000_000,
+            "上限必须容纳超大种子 bitfield（>52 万 piece 的 64KiB 旧上限误断连，lt 无通用帧长上限）"
+        );
+    }
+
+    #[tokio::test]
+    async fn read_msg_accepts_bitfield_beyond_legacy_64k() {
+        let (mut a, mut b) = duplex(MAX_MSG_LEN as usize + 64);
+        let bits = vec![0u8; 70 * 1024];
+        let enc = encode_msg(&PeerMsg::Bitfield(bits));
+        a.write_all(&enc).await.unwrap();
+        drop(a);
+        let m = read_msg(&mut b).await.unwrap();
+        match m {
+            PeerMsg::Bitfield(bits) => assert_eq!(bits.len(), 70 * 1024),
+            other => panic!("应解析为 Bitfield：{other:?}"),
+        }
     }
 
     #[test]
@@ -897,7 +918,8 @@ mod tests {
     #[tokio::test]
     async fn read_msg_rejects_oversized_prefix() {
         let (mut a, mut b) = duplex(64);
-        a.write_all(&[0x00, 0x02, 0x00, 0x00]).await.unwrap();
+        let oversized = (MAX_MSG_LEN + 1).to_be_bytes();
+        a.write_all(&oversized).await.unwrap();
         drop(a);
         let err = read_msg(&mut b).await.unwrap_err();
         assert!(err.to_string().contains("超长"), "应报超长而非 EOF：{err}");

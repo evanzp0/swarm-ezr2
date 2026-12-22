@@ -119,57 +119,53 @@ pub fn encode_holepunch(msg: &HolepunchMsg) -> Vec<u8> {
         IpAddr::V4(v4) => (0x00, v4.octets().to_vec()),
         IpAddr::V6(v6) => (0x01, v6.octets().to_vec()),
     };
-    let mut out = Vec::with_capacity(12 + addr_bytes.len());
+    let mut out = Vec::with_capacity(6 + addr_bytes.len());
     out.push(msg_type);
     out.push(addr_type);
     out.extend_from_slice(&addr_bytes);
     out.extend_from_slice(&port.to_be_bytes());
-    out.extend_from_slice(&err.to_be_bytes());
+    if matches!(*msg, HolepunchMsg::Error(..)) {
+        out.extend_from_slice(&err.to_be_bytes());
+    }
     out
 }
 
 pub fn parse_holepunch(payload: &[u8]) -> Result<HolepunchMsg, BtError> {
-    if payload.len() < 2 {
+    let Some((&msg_type, rest)) = payload.split_first() else {
         return Err(BtError::Peer("holepunch 载荷截断".into()));
-    }
-    let msg_type = payload[0];
-    let addr_type = payload[1];
+    };
+    let Some((&addr_type, rest)) = rest.split_first() else {
+        return Err(BtError::Peer("holepunch 载荷截断".into()));
+    };
     let addr_len = match addr_type {
         0x00 => 4,
         0x01 => 16,
         other => return Err(BtError::Peer(format!("holepunch addr_type 非法：{other}"))),
     };
-    let expect = 2 + addr_len + 2 + 4;
-    if payload.len() != expect {
-        return Err(BtError::Peer(format!(
-            "holepunch 载荷长度非法：{expect} 期望，实际 {}",
-            payload.len()
-        )));
+    if rest.len() < addr_len + 2 {
+        return Err(BtError::Peer("holepunch 载荷截断".into()));
     }
     let ip: IpAddr = match addr_type {
-        0x00 => IpAddr::V4(std::net::Ipv4Addr::new(
-            payload[2], payload[3], payload[4], payload[5],
-        )),
+        0x00 => IpAddr::V4(std::net::Ipv4Addr::new(rest[0], rest[1], rest[2], rest[3])),
         _ => {
             let mut o = [0u8; 16];
-            o.copy_from_slice(&payload[2..18]);
+            o.copy_from_slice(&rest[0..16]);
             IpAddr::V6(o.into())
         }
     };
-    let port_off = 2 + addr_len;
-    let port = u16::from_be_bytes([payload[port_off], payload[port_off + 1]]);
-    let err_off = port_off + 2;
-    let err_code = u32::from_be_bytes([
-        payload[err_off],
-        payload[err_off + 1],
-        payload[err_off + 2],
-        payload[err_off + 3],
-    ]);
+    let port = u16::from_be_bytes([rest[addr_len], rest[addr_len + 1]]);
     let addr = SocketAddr::new(ip, port);
+    let tail = &rest[addr_len + 2..];
     Ok(match msg_type {
         MP_RENDEZVOUS => HolepunchMsg::Rendezvous(addr),
         MP_CONNECT => HolepunchMsg::Connect(addr),
-        MP_ERROR => HolepunchMsg::Error(addr, HolepunchError::from_code(err_code)),
+        MP_ERROR => {
+            if tail.len() < 4 {
+                return Err(BtError::Peer("holepunch error 消息缺错误码".into()));
+            }
+            let err_code = u32::from_be_bytes([tail[0], tail[1], tail[2], tail[3]]);
+            HolepunchMsg::Error(addr, HolepunchError::from_code(err_code))
+        }
         other => return Err(BtError::Peer(format!("holepunch msg_type 非法：{other}"))),
     })
 }
@@ -181,15 +177,43 @@ mod tests {
     use super::*;
 
     #[test]
-    fn encode_connect_exact_bytes() {
+    fn encode_connect_exact_bytes_no_err_field() {
         let msg = HolepunchMsg::Connect("203.0.113.5:4444".parse().unwrap());
         let enc = encode_holepunch(&msg);
         let mut expect = vec![0x01, 0x00];
         expect.extend_from_slice(&[203, 0, 113, 5]);
         expect.extend_from_slice(&4444u16.to_be_bytes());
-        expect.extend_from_slice(&0u32.to_be_bytes());
-        assert_eq!(enc, expect);
-        assert_eq!(enc.len(), 12);
+        assert_eq!(
+            enc, expect,
+            "rendezvous/connect 不携带错误码字段（lt write_holepunch_msg 同源）"
+        );
+        assert_eq!(enc.len(), 8);
+        let rv = encode_holepunch(&HolepunchMsg::Rendezvous(
+            "203.0.113.5:4444".parse().unwrap(),
+        ));
+        assert_eq!(rv.len(), 8, "rendezvous 载荷同为 8B");
+    }
+
+    #[test]
+    fn parse_tolerates_legacy_padded_rendezvous() {
+        let mut legacy = encode_holepunch(&HolepunchMsg::Connect("10.0.0.1:1".parse().unwrap()));
+        legacy.extend_from_slice(&0u32.to_be_bytes());
+        let dec = parse_holepunch(&legacy)
+            .expect("带补零尾的 connect 应宽容接受（lt on_holepunch 尾部忽略）");
+        assert_eq!(dec, HolepunchMsg::Connect("10.0.0.1:1".parse().unwrap()));
+    }
+
+    #[test]
+    fn error_message_requires_err_code() {
+        let full = encode_holepunch(&HolepunchMsg::Error(
+            "10.0.0.1:1".parse().unwrap(),
+            HolepunchError::NoSelf,
+        ));
+        assert_eq!(full.len(), 12, "error 载荷 = 8B 头 + 4B 错误码");
+        assert!(
+            parse_holepunch(&full[..8]).is_err(),
+            "error 消息缺错误码必须拒绝"
+        );
     }
 
     #[test]
@@ -213,7 +237,11 @@ mod tests {
         let m = HolepunchMsg::Connect("[2001:db8::1]:9000".parse().unwrap());
         let enc = encode_holepunch(&m);
         assert_eq!(enc[1], 0x01);
-        assert_eq!(enc.len(), 24);
+        assert_eq!(
+            enc.len(),
+            20,
+            "v6 connect 载荷 = 2 + 16 + 2（无错误码字段）"
+        );
         assert_eq!(parse_holepunch(&enc).unwrap(), m);
     }
 

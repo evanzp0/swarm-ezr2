@@ -234,8 +234,12 @@ proptest! {
             _ => HolepunchMsg::Error(addr, HolepunchError::from_code(err_code)),
         };
         let wire = encode_holepunch(&msg);
-        let expect_len = if addr.is_ipv4() { 12 } else { 24 };
-        prop_assert_eq!(wire.len(), expect_len, "载荷定长 v4 12B / v6 24B");
+        let base_len = if addr.is_ipv4() { 8 } else { 20 };
+        let expect_len = match msg {
+            HolepunchMsg::Error(..) => base_len + 4,
+            _ => base_len,
+        };
+        prop_assert_eq!(wire.len(), expect_len, "载荷分型定长：rendezvous/connect v4 8B/v6 20B，error +4B");
         let back = match parse_holepunch(&wire) {
             Ok(m) => m,
             Err(e) => return Err(TestCaseError::fail(format!("自编码报文解析失败: {}", e))),

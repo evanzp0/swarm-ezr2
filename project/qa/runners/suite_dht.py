@@ -144,8 +144,8 @@ class DhtSuite(Suite):
                         finally:
                             s.close()
                     # 入表行为面：引导响应后 ezr 对该节点续发查询（迭代查找/自刷新）
-                    node.set_response(nodes=compact_v4("127.0.0.1", node.port)
-                                      + b"\x02" * 20)
+                    node.set_response(nodes=b"\x02" * 20
+                                      + compact_v4("127.0.0.1", node.port))
                     id1 = nid
                 finally:
                     self._quit(app)
@@ -282,8 +282,10 @@ class DhtSuite(Suite):
                         f"find_node 应回 26B 紧凑 nodes 条目（实测 {len(nodes)}B）"
                     ok_entry = False
                     for i in range(0, len(nodes), 26):
-                        ip = socket.inet_ntoa(nodes[i:i + 4])
-                        port = int.from_bytes(nodes[i + 4:i + 6], "big")
+                        # BEP-5/32 紧凑节点线序 = 前 20B node id + ip + port
+                        # （libtorrent write_nodes_entry/read_node_endpoint 同源）
+                        ip = socket.inet_ntoa(nodes[i + 20:i + 24])
+                        port = int.from_bytes(nodes[i + 24:i + 26], "big")
                         if (ip, port) == ("127.0.0.1", node_ok.port):
                             ok_entry = True
                     assert ok_entry, "nodes 应含可达引导节点条目"
@@ -538,8 +540,9 @@ class DhtSuite(Suite):
                               sample_interval=1800)
             node2 = MiniDhtNode(node2_port, samples=[b"\xab" * 20],
                                 sample_interval=1800)
-            dht.nodes = (_struct.pack(">4sH", socket.inet_aton("127.0.0.1"),
-                                      node2_port) + b"\x22" * 20)
+            dht.nodes = (b"\x22" * 20
+                         + _struct.pack(">4sH", socket.inet_aton("127.0.0.1"),
+                                        node2_port))
             app = None
             try:
                 _cfg(env, listen, dht_entries=f'"127.0.0.1:{dht_port}"',

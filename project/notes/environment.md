@@ -1,4 +1,11 @@
 
+## 协议核心 libtorrent 2.1.3 对照审计轮（20261222-3，six-pack/coder）追加
+
+- **上会话孤儿 fixture 进程占端口**：套件确定性端口分配（_next_port 定值）撞上**上一会话泄漏的** mini_http_tracker（进程 cmdline 带旧会话目录 draft-c34ea161-*，本沙箱多会话共享主机）即稳定复现「tracker 提前退出」——判别：`ss -tlnp` 看占用 + `ps aux | grep 旧会话路径`；处置：kill 孤儿后套件即绿。每会话首跑套件前先清点孤儿进程（沿上轮「残留进程 pkill 清场」条目的跨会话扩展）。
+- **overlayfs 空间回收边界**：`rm` 预装层文件（puppeteer/playwright/pip cache）**不释放 df**（下层只读层白out，du 减 df 不减）——可回收面仅本会话上层写入（target/、/tmp、自建产物）。本轮验证构建口径升级：`CARGO_INCREMENTAL=0 + CARGO_PROFILE_DEV_DEBUG=0 + CARGO_PROFILE_DEV_STRIP=symbols`（比 line-tables-only 更省，unittest 二进制 134M→~40M 量级），计数/fmt/clippy 与 debuginfo 无关，受限口径登记 handoff；分阶段跑账 + 中途清理已跑完的 build/*/out 测试二进制（可重建产物）是 1GB 级自由空间下跑全账的可行次序。
+- **本沙箱 rustup 镜像测速（全量 rustup-init 二进制口径）**：USTC 11.9MB/s > official 3.7MB/s > rsproxy 小文件失真；crates 面沿 rsproxy sparse（~/.cargo/config.toml 用户级）。toolchain 钉版 nightly-2026-12-20 经 rust-toolchain.toml 生效、cargo check 一次通过。
+- **本沙箱中断恢复实录**：执行器重启可中断前台命令但进程树存活（cargo test 继续）——重启后先 `ps aux | grep cargo` 确认进程归属再决定等待或重跑，勿盲目双跑。
+
 ## S 账长期项专项轮（20261222-2，six-pack/coder）追加
 
 - **沙箱多播可达性判别法（六形态探针）**：join+send 钉定**同一具体接口**（lo 或 eth0）+ IP_MULTICAST_LOOP=1 即双向可达；默认路由/ANY 形态（join 0.0.0.0 或不设 IP_MULTICAST_IF）零收包；IPv6 ff15::/8 默认即可达。判别脚本 probe：接收 socket 绑目的端口（6771，多播按目的端口寻址——绑临时端口的成员收不到任何多播）+ 逐接口 ADD_MEMBERSHIP，发送端逐接口钉 IP_MULTICAST_IF。接口枚举：Rust = if-addrs crate（std 无枚举、crate unsafe_code=deny 禁裸 FFI）；Python = socket.if_nameindex()（返回 (index, name) 对，注意解包顺序）+ SIOCGIFADDR ioctl(0x8915)。**上轮「LSD 多播永久验收边界 S」的环境前提随沙箱轮换失效——「永久 S」登记须在每轮复核环境前提，前提变化即可解 S。**

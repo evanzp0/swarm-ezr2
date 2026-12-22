@@ -428,7 +428,9 @@ class Bep10FastSuite(Suite):
     def _case_4(self):
         """QA-EF-04（16-bep10-fast-04）choke/reject/cancel/piece 语义五臂。
 
-        ①choke 后在飞 request 逐个收 Reject；②unchoke 后本端立即 request；
+        ①对端 choke → 本端不外发 reject_request（BEP-6/lt 方向语义，本轮
+        libtorrent 2.1.3 对照翻正：reject 仅由 choker 回给其收到的 request，
+        bt_peer_connection.cpp on_choke 侧零外发）；②unchoke 后本端立即 request；
         ③cancel 竞速（cancel 后对端仍回 piece）→ piece 入账或丢弃、不断连；
         ④未请求 piece → 断连（连接行移除）；⑤reject 未发出的 request →
         忽略 + 连接保持（宽容裁定）。
@@ -461,11 +463,14 @@ class Bep10FastSuite(Suite):
                 assert y.wait_handshake(30), "Y 应被拨号"
                 assert poll_for(30, lambda: len(y.requests()) >= 3), \
                     "unchoke 下应有 ≥3 个在飞 request"
-                # ① choke → 在飞逐个 Reject
+                # ① 对端 choke → 本端零未经请求 reject 外发（BEP-6/lt 方向
+                # 翻正：被 choke 一侧本地忘却在途，reject 只由 choker 回应
+                # 其收到的 request——lt bt_peer_connection.cpp on_choke 同源）
                 y.choke_ezr()
-                assert y.wait_rejects(len(y.inflight) if y.inflight else 1, 30) \
-                    and len(y.rejects_seen()) >= 1, \
-                    "choke 后在飞 request 应逐个收 Reject"
+                time.sleep(3)
+                assert y.conn is not None, "对端 choke 后连接保持"
+                assert len(y.rejects_seen()) == 0, \
+                    f"被 choke 不应外发未经请求的 reject（实测 {y.rejects_seen()}）"
                 # ② unchoke → 本端立即 request
                 y.inflight = []
                 y.unchoke_ezr()

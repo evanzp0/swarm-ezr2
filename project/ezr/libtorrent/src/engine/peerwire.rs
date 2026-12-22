@@ -368,30 +368,7 @@ pub(super) async fn handle_peer_msg(
         }
         peer::PeerMsg::Choke => {
             st.peer_choking = true;
-            if st.fast {
-                let allowed = &st.allowed_fast;
-                let to_reject: Vec<(u32, u32, u32)> = st
-                    .inflight
-                    .iter()
-                    .filter(|((p, _), _)| !allowed.contains(p))
-                    .map(|((p, b), (len, _))| (*p, *b, *len))
-                    .collect();
-                st.inflight.clear();
-                for (index, begin, length) in to_reject {
-                    send(
-                        conn_id,
-                        st,
-                        peer::PeerMsg::RejectRequest {
-                            index,
-                            begin,
-                            length,
-                        },
-                    )
-                    .await;
-                }
-            } else {
-                st.inflight.clear();
-            }
+            st.inflight.clear();
         }
         peer::PeerMsg::Block { index, begin, data } => {
             out.ban = on_block(
@@ -504,30 +481,6 @@ pub(super) async fn handle_peer_msg(
             st.peer_interested = false;
             if !st.am_choking {
                 st.am_choking = true;
-                if st.fast {
-                    let allowed = &st.allowed_fast;
-                    let to_reject: Vec<(u32, u32, u32)> = st
-                        .inflight
-                        .iter()
-                        .filter(|((p, _), _)| !allowed.contains(p))
-                        .map(|((p, b), (len, _))| (*p, *b, *len))
-                        .collect();
-                    st.inflight.clear();
-                    for (index, begin, length) in to_reject {
-                        send(
-                            conn_id,
-                            st,
-                            peer::PeerMsg::RejectRequest {
-                                index,
-                                begin,
-                                length,
-                            },
-                        )
-                        .await;
-                    }
-                } else {
-                    st.inflight.clear();
-                }
                 send(conn_id, st, peer::PeerMsg::Choke).await;
             }
         }
@@ -1499,6 +1452,136 @@ mod tests {
         assert!(
             matches!(got, Some(PeerOut::Send(peer::PeerMsg::Choke))),
             "NotInterested 未 choke → 主动 choke 回发"
+        );
+    }
+
+    #[tokio::test]
+    async fn choke_receive_forgets_inflight_without_transmitting_rejects() {
+        let meta = gap_meta(&[0u8; 64], 64);
+        let files = vec![BtFile {
+            path: "gap112.bin".into(),
+            size: 64,
+            selected: true,
+        }];
+        let pmap = PieceMap::new(&files, 64);
+        let spec = gap_spec(meta, files, "/tmp/gap112-chokerecv");
+        let tun = BtTunables::default();
+        let (tx, mut rx) = mpsc::channel(8);
+        let mut st = new_conn_stat("10.0.0.1:1".into());
+        st.peer_out = tx;
+        st.fast = true;
+        st.inflight.insert((0, 0), (16, std::time::Instant::now()));
+        st.inflight
+            .insert((1, 16384), (16, std::time::Instant::now()));
+        let mut conns: HashMap<usize, ConnStat> = HashMap::new();
+        conns.insert(4, st);
+        let mut done: HashSet<u32> = HashSet::new();
+        let mut partial: PartialPieces = HashMap::new();
+        let mut order = PieceOrderCache::new();
+        let permits = Arc::new(tokio::sync::Semaphore::new(1));
+        let ul = gap_ul();
+        let verdict = handle_peer_msg(
+            4,
+            peer::PeerMsg::Choke,
+            &mut conns,
+            &pmap,
+            &spec,
+            &tun,
+            permits,
+            &ul,
+            &ul,
+            &mut done,
+            &mut 0u64,
+            &mut HashMap::new(),
+            &mut partial,
+            &mut order,
+            false,
+            &mut None,
+        )
+        .await
+        .ban;
+        assert_eq!(verdict, None);
+        assert!(conns[&4].peer_choking);
+        assert!(
+            conns[&4].inflight.is_empty(),
+            "被 choke：本地按隐式拒绝忘却在途"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let mut outbound = Vec::new();
+        while let Ok(m) = rx.try_recv() {
+            outbound.push(m);
+        }
+        assert!(
+            !outbound
+                .iter()
+                .any(|m| matches!(m, PeerOut::Send(peer::PeerMsg::RejectRequest { .. }))),
+            "BEP-6/lt 语义：被 choke 一侧不得外发 reject_request（bt_peer_connection on_choke 同源）"
+        );
+    }
+
+    #[tokio::test]
+    async fn not_interested_choke_keeps_own_inflight_and_sends_choke_only() {
+        let meta = gap_meta(&[0u8; 64], 64);
+        let files = vec![BtFile {
+            path: "gap112.bin".into(),
+            size: 64,
+            selected: true,
+        }];
+        let pmap = PieceMap::new(&files, 64);
+        let spec = gap_spec(meta, files, "/tmp/gap112-nichoke");
+        let tun = BtTunables::default();
+        let (tx, mut rx) = mpsc::channel(8);
+        let mut st = new_conn_stat("10.0.0.1:1".into());
+        st.peer_out = tx;
+        st.fast = true;
+        st.am_choking = false;
+        st.inflight.insert((0, 0), (16, std::time::Instant::now()));
+        let mut conns: HashMap<usize, ConnStat> = HashMap::new();
+        conns.insert(4, st);
+        let mut done: HashSet<u32> = HashSet::new();
+        let mut partial: PartialPieces = HashMap::new();
+        let mut order = PieceOrderCache::new();
+        let permits = Arc::new(tokio::sync::Semaphore::new(1));
+        let ul = gap_ul();
+        let verdict = handle_peer_msg(
+            4,
+            peer::PeerMsg::NotInterested,
+            &mut conns,
+            &pmap,
+            &spec,
+            &tun,
+            permits,
+            &ul,
+            &ul,
+            &mut done,
+            &mut 0u64,
+            &mut HashMap::new(),
+            &mut partial,
+            &mut order,
+            false,
+            &mut None,
+        )
+        .await
+        .ban;
+        assert_eq!(verdict, None);
+        assert!(conns[&4].am_choking, "NotInterested → 主动 choke");
+        assert!(
+            conns[&4].inflight.contains_key(&(0, 0)),
+            "choke 对端不影响本端下载在途请求（迟到的块照常入账）"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let mut outbound = Vec::new();
+        while let Ok(m) = rx.try_recv() {
+            outbound.push(m);
+        }
+        assert_eq!(
+            outbound.len(),
+            1,
+            "NotInterested 臂仅外发 Choke 一帧：{outbound:?}"
+        );
+        assert!(
+            matches!(outbound.first(), Some(PeerOut::Send(peer::PeerMsg::Choke))),
+            "外发应为 Choke：{outbound:?}"
         );
     }
 

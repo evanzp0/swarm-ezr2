@@ -103,17 +103,11 @@ pub fn bucket_index(self_id: &[u8; 20], other: &[u8; 20]) -> usize {
 pub fn compact_nodes(nodes: &[NodeInfo]) -> Vec<u8> {
     let mut out = Vec::with_capacity(nodes.len() * 26);
     for n in nodes {
-        match n.addr {
-            SocketAddr::V4(v4) => {
-                out.extend_from_slice(&v4.ip().octets());
-                out.extend_from_slice(&v4.port().to_be_bytes());
-            }
-            SocketAddr::V6(v6) => {
-                out.extend_from_slice(&v6.ip().octets());
-                out.extend_from_slice(&v6.port().to_be_bytes());
-            }
+        if let SocketAddr::V4(v4) = n.addr {
+            out.extend_from_slice(&n.id);
+            out.extend_from_slice(&v4.ip().octets());
+            out.extend_from_slice(&v4.port().to_be_bytes());
         }
-        out.extend_from_slice(&n.id);
     }
     out
 }
@@ -122,9 +116,9 @@ pub fn compact_nodes6(nodes: &[NodeInfo]) -> Vec<u8> {
     let mut out = Vec::with_capacity(nodes.len() * 38);
     for n in nodes {
         if let SocketAddr::V6(v6) = n.addr {
+            out.extend_from_slice(&n.id);
             out.extend_from_slice(&v6.ip().octets());
             out.extend_from_slice(&v6.port().to_be_bytes());
-            out.extend_from_slice(&n.id);
         }
     }
     out
@@ -137,12 +131,12 @@ pub fn parse_nodes(raw: &[u8]) -> Vec<NodeInfo> {
     }
     for c in raw.as_chunks::<26>().0 {
         let mut id = [0u8; 20];
-        id.copy_from_slice(&c[6..26]);
+        id.copy_from_slice(&c[0..20]);
         out.push(NodeInfo {
             id,
             addr: SocketAddr::new(
-                std::net::IpAddr::V4(std::net::Ipv4Addr::new(c[0], c[1], c[2], c[3])),
-                u16::from_be_bytes([c[4], c[5]]),
+                std::net::IpAddr::V4(std::net::Ipv4Addr::new(c[20], c[21], c[22], c[23])),
+                u16::from_be_bytes([c[24], c[25]]),
             ),
         });
     }
@@ -156,14 +150,14 @@ pub fn parse_nodes6(raw: &[u8]) -> Vec<NodeInfo> {
     }
     for c in raw.as_chunks::<38>().0 {
         let mut id = [0u8; 20];
-        id.copy_from_slice(&c[18..38]);
+        id.copy_from_slice(&c[0..20]);
         let mut oct = [0u8; 16];
-        oct.copy_from_slice(&c[0..16]);
+        oct.copy_from_slice(&c[20..36]);
         out.push(NodeInfo {
             id,
             addr: SocketAddr::new(
                 std::net::IpAddr::V6(std::net::Ipv6Addr::from(oct)),
-                u16::from_be_bytes([c[16], c[17]]),
+                u16::from_be_bytes([c[36], c[37]]),
             ),
         });
     }
@@ -1549,6 +1543,42 @@ impl DhtService {
         }
     }
 
+    fn nodes_reply_fields(
+        &self,
+        target: &[u8; 20],
+        src: &SocketAddr,
+        want: Option<&BValue>,
+    ) -> Vec<(&'static str, BValue)> {
+        let (want_v4, want_v6) = match want {
+            Some(BValue::List(l)) => (
+                l.iter().any(|v| v.as_str() == Some("n4")),
+                l.iter().any(|v| v.as_str() == Some("n6")),
+            ),
+            _ => (
+                matches!(src, SocketAddr::V4(_)),
+                matches!(src, SocketAddr::V6(_)),
+            ),
+        };
+        let mut fields = Vec::new();
+        if want_v4 {
+            let mut nodes = self.table.closest(target, K_BUCKET_SIZE);
+            nodes.retain(|n| n.addr != *src);
+            let b = compact_nodes(&nodes);
+            if !b.is_empty() {
+                fields.push(("nodes", BValue::Bytes(b)));
+            }
+        }
+        if want_v6 {
+            let mut nodes = self.table.closest(target, K_BUCKET_SIZE);
+            nodes.retain(|n| n.addr != *src);
+            let b = compact_nodes6(&nodes);
+            if !b.is_empty() {
+                fields.push(("nodes6", BValue::Bytes(b)));
+            }
+        }
+        fields
+    }
+
     fn on_query(&mut self, tid: Tid, qname: String, a: &BValue, src: SocketAddr) {
         if let Some(id) = id_of(a) {
             self.table
@@ -1570,14 +1600,7 @@ impl DhtService {
                         h
                     })
                     .unwrap_or(self.self_id);
-                let mut nodes = self.table.closest(&target, K_BUCKET_SIZE);
-                nodes.retain(|n| n.addr != src);
-                let mut fields = vec![("nodes", BValue::Bytes(compact_nodes(&nodes)))];
-                let n6 = self.table.closest(&target, K_BUCKET_SIZE);
-                let b6 = compact_nodes6(&n6);
-                if !b6.is_empty() {
-                    fields.push(("nodes6", BValue::Bytes(b6)));
-                }
+                let fields = self.nodes_reply_fields(&target, &src, a.get("want"));
                 reply(fields)
             }
             "get_peers" => {
@@ -1592,12 +1615,9 @@ impl DhtService {
                 let mut ih = [0u8; 20];
                 ih.copy_from_slice(ih_bytes);
                 let token = self.tokens.make(src.ip());
-                let mut nodes = self.table.closest(&ih, K_BUCKET_SIZE);
-                nodes.retain(|n| n.addr != src);
-                let mut fields: Vec<(&str, BValue)> = vec![
-                    ("nodes", BValue::Bytes(compact_nodes(&nodes))),
-                    ("token", BValue::Bytes(token)),
-                ];
+                let mut fields: Vec<(&str, BValue)> =
+                    self.nodes_reply_fields(&ih, &src, a.get("want"));
+                fields.push(("token", BValue::Bytes(token)));
                 let now = Instant::now();
                 let mut vals: Vec<PeerAddr> = Vec::new();
                 if let Some(store) = self.peer_store.get(&ih) {
@@ -1687,23 +1707,20 @@ impl DhtService {
                 reply(vec![])
             }
             "sample_infohashes" => {
-                let mut nodes = self.table.closest(&self.self_id, K_BUCKET_SIZE);
-                nodes.retain(|n| n.addr != src);
                 let samples: Vec<u8> = self
                     .peer_store
                     .keys()
                     .take(K_BUCKET_SIZE)
                     .flat_map(|ih| ih.iter().copied())
                     .collect();
-                reply(vec![
-                    ("nodes", BValue::Bytes(compact_nodes(&nodes))),
-                    (
-                        "interval",
-                        BValue::Int(i64::try_from(SAMPLE_INTERVAL_SECS).unwrap_or(900)),
-                    ),
-                    ("num", BValue::Int((samples.len() / 20) as i64)),
-                    ("samples", BValue::Bytes(samples)),
-                ])
+                let mut fields = self.nodes_reply_fields(&self.self_id, &src, a.get("want"));
+                fields.push((
+                    "interval",
+                    BValue::Int(i64::try_from(SAMPLE_INTERVAL_SECS).unwrap_or(900)),
+                ));
+                fields.push(("num", BValue::Int((samples.len() / 20) as i64)));
+                fields.push(("samples", BValue::Bytes(samples)));
+                reply(fields)
             }
             _ => err(204, "Method Unknown"),
         };
@@ -2150,16 +2167,17 @@ mod tests {
         assert_eq!(raw.len(), 26);
         assert_eq!(
             &raw[0..4],
-            &[192, 168, 1, 9],
-            "BEP-5 compact node info：前 6B = ip+port，后 20B = node id"
+            &nid(0x66)[0..4],
+            "BEP-5 compact node info：前 20B = node id（libtorrent write_nodes_entry id 先行同源）"
         );
-        assert_eq!(&raw[4..6], &12345u16.to_be_bytes());
-        assert_eq!(&raw[6..26], &node.id);
-        let wire: Vec<u8> = [192, 168, 1, 9]
+        assert_eq!(&raw[20..24], &[192, 168, 1, 9]);
+        assert_eq!(&raw[24..26], &12345u16.to_be_bytes());
+        assert_eq!(&raw[0..20], &nid(0x66), "id 段 = 完整 20B node id");
+        let wire: Vec<u8> = nid(0x66)
             .iter()
             .copied()
+            .chain([192, 168, 1, 9])
             .chain(12345u16.to_be_bytes())
-            .chain(nid(0x66))
             .collect();
         let back = parse_nodes(&wire);
         assert_eq!(back.len(), 1);
@@ -2172,16 +2190,20 @@ mod tests {
         let raw6 = compact_nodes6(&[n6]);
         assert_eq!(raw6.len(), 38);
         assert_eq!(
-            &raw6[0..16],
-            &[0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-            "BEP-32 compact node info：前 18B = ip+port，后 20B = node id"
+            &raw6[0..4],
+            &nid(0x67)[0..4],
+            "BEP-32 compact node info：前 20B = node id"
         );
-        assert_eq!(&raw6[16..18], &6881u16.to_be_bytes());
+        assert_eq!(
+            &raw6[20..36],
+            &[0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+        );
+        assert_eq!(&raw6[36..38], &6881u16.to_be_bytes());
         let wire6: Vec<u8> = {
             let mut v = Vec::new();
+            v.extend_from_slice(&nid(0x67));
             v.extend_from_slice(&[0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
             v.extend_from_slice(&6881u16.to_be_bytes());
-            v.extend_from_slice(&nid(0x67));
             v
         };
         let back6 = parse_nodes6(&wire6);
@@ -2198,6 +2220,59 @@ mod tests {
         assert_eq!(back_p[0].port, 4444);
         assert!(parse_nodes(&[0u8; 5]).is_empty());
         assert!(parse_compact_peers(&[0u8; 7]).is_empty());
+    }
+
+    #[test]
+    fn compact_nodes_family_filtered() {
+        let n4 = NodeInfo {
+            id: nid(0x71),
+            addr: SocketAddr::from(([10, 0, 0, 1], 5000)),
+        };
+        let n6 = NodeInfo {
+            id: nid(0x72),
+            addr: "[fe80::2]:5001".parse().unwrap(),
+        };
+        let b4 = compact_nodes(&[n4, n6]);
+        assert_eq!(
+            b4.len(),
+            26,
+            "v4 键仅承载 v4 条目（v6 条目混入会破坏 26B 对齐）"
+        );
+        assert_eq!(parse_nodes(&b4)[0].id, nid(0x71));
+        let b6 = compact_nodes6(&[n4, n6]);
+        assert_eq!(b6.len(), 38, "v6 键仅承载 v6 条目");
+        assert_eq!(parse_nodes6(&b6)[0].id, nid(0x72));
+        assert!(compact_nodes(&[n6]).is_empty());
+        assert!(compact_nodes6(&[n4]).is_empty());
+        assert!(parse_nodes(&[]).is_empty());
+        assert!(parse_nodes6(&[]).is_empty());
+        assert!(parse_nodes(&[0u8; 25]).is_empty());
+        assert!(parse_nodes6(&[0u8; 37]).is_empty());
+    }
+
+    #[test]
+    fn nodes_wire_matches_libtorrent_golden_layout() {
+        let mut id = [0u8; 20];
+        id[0] = 0x41;
+        id[1] = 0x42;
+        id[19] = 0x43;
+        let node = NodeInfo {
+            id,
+            addr: SocketAddr::from(([203, 0, 113, 7], 6881)),
+        };
+        let raw = compact_nodes(&[node]);
+        assert_eq!(
+            &raw[0..20],
+            &id,
+            "libtorrent write_nodes_entry：std::copy(n.id) 先行"
+        );
+        assert_eq!(
+            &raw[20..],
+            &[203, 0, 113, 7, 0x1A, 0xE1],
+            "write_endpoint(ip,port) 后行"
+        );
+        let parsed = parse_nodes(&raw);
+        assert_eq!(parsed[0].addr.to_string(), "203.0.113.7:6881");
     }
 
     #[test]
@@ -3016,7 +3091,7 @@ mod tests {
     }
 
     #[test]
-    fn on_query_find_node_returns_seeded_nodes_and_nodes6() {
+    fn on_query_find_node_family_and_want_semantics() {
         let mut svc = mk_service(Vec::new());
         seed_node(&mut svc, 0xA1, "127.0.0.1:20001".parse().expect("addr"));
         seed_node(&mut svc, 0xA2, "[::1]:20002".parse().expect("addr"));
@@ -3027,14 +3102,72 @@ mod tests {
             .r
             .get("nodes")
             .and_then(BValue::as_bytes)
-            .expect("nodes 字段");
+            .expect("v4 查询缺省应含 nodes 字段");
         assert!(!nodes.is_empty(), "已播种路由表必须返回紧凑节点");
-        let nodes6 = msg
+        assert_eq!(nodes.len() % 26, 0, "v4 节点条目 26 字节对齐");
+        assert_eq!(
+            nodes.len(),
+            26,
+            "v4 查询缺省仅回本族键（libtorrent write_nodes_entries：v6 条目不得混入 v4 字段）"
+        );
+        assert!(
+            msg.r.get("nodes6").is_none(),
+            "v4 查询缺省不回 nodes6（lt write_nodes_entries 同源）"
+        );
+        let want_both = vec![BValue::Bytes(b"n4".to_vec()), BValue::Bytes(b"n6".to_vec())];
+        let mut a = BTreeMap::new();
+        a.insert(b"id".to_vec(), BValue::Bytes(nid(0x55).to_vec()));
+        a.insert(b"target".to_vec(), BValue::Bytes(nid(0xA1).to_vec()));
+        a.insert(b"want".to_vec(), BValue::List(want_both));
+        let mut root = BTreeMap::new();
+        root.insert(
+            b"t".to_vec(),
+            BValue::Bytes(0x0304u16.to_be_bytes().to_vec()),
+        );
+        root.insert(b"y".to_vec(), BValue::Bytes(b"q".to_vec()));
+        root.insert(b"q".to_vec(), BValue::Bytes(b"find_node".to_vec()));
+        root.insert(b"a".to_vec(), BValue::Dict(a));
+        let pkt2 = bencode::encode(&BValue::Dict(root));
+        let (msg2, _) = roundtrip(&mut svc, &pkt2);
+        let n4 = msg2
+            .r
+            .get("nodes")
+            .and_then(BValue::as_bytes)
+            .expect("want n4 应含 nodes");
+        let n6 = msg2
             .r
             .get("nodes6")
             .and_then(BValue::as_bytes)
-            .expect("nodes6 字段");
-        assert_eq!(nodes6.len() % 38, 0, "v6 节点条目 38 字节对齐");
+            .expect("want n6 应含 nodes6");
+        assert_eq!(n4.len() % 26, 0, "want n4 回 26B 对齐 v4 条目");
+        assert_eq!(n6.len() % 38, 0, "want n6 回 38B 对齐 v6 条目");
+        assert!(
+            parse_nodes(n4).iter().any(|n| n.id == nid(0xA1)),
+            "want n4 条目应含播种 v4 节点"
+        );
+        assert!(
+            parse_nodes6(n6).iter().any(|n| n.id == nid(0xA2)),
+            "want n6 条目应含播种 v6 节点"
+        );
+        let mut a3 = BTreeMap::new();
+        a3.insert(b"id".to_vec(), BValue::Bytes(nid(0x55).to_vec()));
+        a3.insert(b"target".to_vec(), BValue::Bytes(nid(0xA1).to_vec()));
+        a3.insert(
+            b"want".to_vec(),
+            BValue::List(vec![BValue::Bytes(b"n6".to_vec())]),
+        );
+        let mut root3 = BTreeMap::new();
+        root3.insert(
+            b"t".to_vec(),
+            BValue::Bytes(0x0405u16.to_be_bytes().to_vec()),
+        );
+        root3.insert(b"y".to_vec(), BValue::Bytes(b"q".to_vec()));
+        root3.insert(b"q".to_vec(), BValue::Bytes(b"find_node".to_vec()));
+        root3.insert(b"a".to_vec(), BValue::Dict(a3));
+        let pkt3 = bencode::encode(&BValue::Dict(root3));
+        let (msg3, _) = roundtrip(&mut svc, &pkt3);
+        assert!(msg3.r.get("nodes").is_none(), "want 仅 n6 不应回 nodes");
+        assert!(msg3.r.get("nodes6").is_some(), "want n6 应回 nodes6");
     }
 
     #[test]
