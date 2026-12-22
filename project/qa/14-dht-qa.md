@@ -1,4 +1,5 @@
 # QA 套件 · 14-dht DHT 网络发现（期号 03，v1.0 新建 / v1.1 裁决落实轮修订）
+> **落地注（runner 臂专项轮 20261222，six-pack/coder 操作者钦定执行）**：QA-DH-01–07 已落 runner 臂 （project/qa/runners/suite_dht.py + mini_dht_node.py 全量 fixture，收账 P=6 F=0 S=2）。观察载体定案：引导查询按 find_node 帧族计数（BEP-5 合规，bootstrap 实现 = KrpcQuery::FindNode）；DH-01③ 启动警告随产品修复落地（坏域名条目启动警告，libtorrent/src/dht.rs unresolvable_entry_warnings）；DH-03 首轮 announce_peer 与暂停停宣告 P 实测、DH-06 采样臂与 DH-03 重宣告二轮臂 S（沙箱前台 ≤600s 调用上限 + 进程组跨调用回收，ANNOUNCE/SAMPLE_INTERVAL_SECS=900 编译期常量无注入通道，判据内嵌）。
 
 > 对应规格：`project/features/14-dht.feature`（7 场景）。
 > 需求依据：`project/mission/phase-03.md` FR-03-04/05/06/11、D125/D126/D131（BEP 5/32/51 原文核证；

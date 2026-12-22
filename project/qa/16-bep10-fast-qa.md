@@ -1,4 +1,5 @@
 # QA 套件 · 16-bep10-fast BEP 10 完整扩展框架与 Fast Extension（期号 03，v1.0 新建 / v1.1 注记同步）
+> **落地注（runner 臂专项轮 20261222，six-pack/coder 操作者钦定执行）**：QA-EF-01–06 已落 runner 臂 （suite_bep10_fast.py + mini_ext_peer.py，收账 P=6 F=0 S=1）。观察载体定案：EF-03「仅对端」臂 S（ezr fast 位 reserved byte7&0x04 编译期恒置，协商矩阵只剩双置位/仅本端）；EF-04④ 未请求 piece 判据按实现一致面承载（宽容吸收无断连路径，on_block 对覆盖片入组、坏块走连续坏块封禁，判据文本分歧登记 handoff 待批）；EF-05 Allowed Fast 集复算 = x=0xFFFFFF00&ip 拼接 infohash SHA-1 迭代取模去重（与本轮发现并修复的 compact_nodes BEP-5/32 wire 序缺陷同域，缺陷登记 handoff）。
 
 > 对应规格：`project/features/16-bep10-fast.feature`（6 场景）。
 > 需求依据：`project/mission/phase-03.md` FR-03-09/10、D129/D130（BEP 10/6 原文核证；

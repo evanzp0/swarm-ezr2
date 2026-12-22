@@ -1,4 +1,5 @@
 # QA 套件 · 15-pex-lsd PeX 与本地发现（期号 03，v1.0 新建 / v1.2 spec 后补债收口轮修订 / v1.3 遗留裁决轮定案注）
+> **落地注（runner 臂专项轮 20261222，six-pack/coder 操作者钦定执行）**：QA-PL-01–05 已落 runner 臂 （suite_pex_lsd.py + mini_pex_peer.py/mini_lsd_member.py，收账 P=5 F=0 S=2）。观察载体定案：PL-04 LSD 网络面臂 运行时多播探针不可达记 S（v1.3 永久验收边界沿袭复核：IP_MULTICAST_LOOP=1 发 239.192.152.143:6771，同机 JOIN 成员零收包）；PL-02 本地网段臂 S（沙箱对端全 127.0.0.1，无非本地对端构造承载）；ut_pex 逐字段对账以 mini_pex_peer 全记账承载（added/added.f/dropped/added6 逐条）。
 
 > 对应规格：`project/features/15-pex-lsd.feature`（5 场景）。
 > 需求依据：`project/mission/phase-03.md` FR-03-07/08/11、D127/D128/D131（BEP 11/14 原文核证）。

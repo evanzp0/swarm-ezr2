@@ -393,6 +393,7 @@ impl EngineHandle {
             dht.clone(),
             lsd.clone(),
         ));
+        let _ = bt.utp_hub(None);
         let shared = Arc::new(EngineShared {
             pool,
             http_dl: Arc::new(limiter::Limiter::new(

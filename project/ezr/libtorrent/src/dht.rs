@@ -102,7 +102,6 @@ pub fn bucket_index(self_id: &[u8; 20], other: &[u8; 20]) -> usize {
 pub fn compact_nodes(nodes: &[NodeInfo]) -> Vec<u8> {
     let mut out = Vec::with_capacity(nodes.len() * 26);
     for n in nodes {
-        out.extend_from_slice(&n.id);
         match n.addr {
             SocketAddr::V4(v4) => {
                 out.extend_from_slice(&v4.ip().octets());
@@ -113,6 +112,7 @@ pub fn compact_nodes(nodes: &[NodeInfo]) -> Vec<u8> {
                 out.extend_from_slice(&v6.port().to_be_bytes());
             }
         }
+        out.extend_from_slice(&n.id);
     }
     out
 }
@@ -121,9 +121,9 @@ pub fn compact_nodes6(nodes: &[NodeInfo]) -> Vec<u8> {
     let mut out = Vec::with_capacity(nodes.len() * 38);
     for n in nodes {
         if let SocketAddr::V6(v6) = n.addr {
-            out.extend_from_slice(&n.id);
             out.extend_from_slice(&v6.ip().octets());
             out.extend_from_slice(&v6.port().to_be_bytes());
+            out.extend_from_slice(&n.id);
         }
     }
     out
@@ -136,12 +136,12 @@ pub fn parse_nodes(raw: &[u8]) -> Vec<NodeInfo> {
     }
     for c in raw.as_chunks::<26>().0 {
         let mut id = [0u8; 20];
-        id.copy_from_slice(&c[0..20]);
+        id.copy_from_slice(&c[6..26]);
         out.push(NodeInfo {
             id,
             addr: SocketAddr::new(
-                std::net::IpAddr::V4(std::net::Ipv4Addr::new(c[20], c[21], c[22], c[23])),
-                u16::from_be_bytes([c[24], c[25]]),
+                std::net::IpAddr::V4(std::net::Ipv4Addr::new(c[0], c[1], c[2], c[3])),
+                u16::from_be_bytes([c[4], c[5]]),
             ),
         });
     }
@@ -155,14 +155,14 @@ pub fn parse_nodes6(raw: &[u8]) -> Vec<NodeInfo> {
     }
     for c in raw.as_chunks::<38>().0 {
         let mut id = [0u8; 20];
-        id.copy_from_slice(&c[0..20]);
+        id.copy_from_slice(&c[18..38]);
         let mut oct = [0u8; 16];
-        oct.copy_from_slice(&c[20..36]);
+        oct.copy_from_slice(&c[0..16]);
         out.push(NodeInfo {
             id,
             addr: SocketAddr::new(
                 std::net::IpAddr::V6(std::net::Ipv6Addr::from(oct)),
-                u16::from_be_bytes([c[36], c[37]]),
+                u16::from_be_bytes([c[16], c[17]]),
             ),
         });
     }
@@ -947,7 +947,7 @@ impl DhtHandle {
     ) -> (Option<DhtHandle>, Vec<String>) {
         let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<DhtCmd>();
         let shared = Arc::new(Mutex::new(DhtStats::default()));
-        let warnings = Vec::new();
+        let warnings = unresolvable_entry_warnings(&entries);
         let sock_v6 = out_v6;
         let service = DhtService {
             cmd_rx,
@@ -978,7 +978,7 @@ impl DhtHandle {
     pub fn start(entries: Vec<String>, port: u16) -> (Option<DhtHandle>, Vec<String>) {
         let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<DhtCmd>();
         let shared = Arc::new(Mutex::new(DhtStats::default()));
-        let mut warnings = Vec::new();
+        let mut warnings = unresolvable_entry_warnings(&entries);
         let sock_v4 = bind_udp_v4(port, &mut warnings);
         let v4_port = sock_v4
             .as_ref()
@@ -1801,6 +1801,19 @@ pub fn parse_entry(entry: &str) -> Option<(String, u16)> {
     Some((host.to_string(), port))
 }
 
+pub fn unresolvable_entry_warnings(entries: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for e in entries {
+        let Some((host, port)) = parse_entry(e) else {
+            continue;
+        };
+        if format!("{host}:{port}").to_socket_addrs().is_err() {
+            out.push(format!("DHT 引导条目 {host}:{port} 无法解析，已忽略"));
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use std::net::IpAddr;
@@ -2111,7 +2124,20 @@ mod tests {
         };
         let raw = compact_nodes(&[node]);
         assert_eq!(raw.len(), 26);
-        let back = parse_nodes(&raw);
+        assert_eq!(
+            &raw[0..4],
+            &[192, 168, 1, 9],
+            "BEP-5 compact node info：前 6B = ip+port，后 20B = node id"
+        );
+        assert_eq!(&raw[4..6], &12345u16.to_be_bytes());
+        assert_eq!(&raw[6..26], &node.id);
+        let wire: Vec<u8> = [192, 168, 1, 9]
+            .iter()
+            .copied()
+            .chain(12345u16.to_be_bytes())
+            .chain(nid(0x66))
+            .collect();
+        let back = parse_nodes(&wire);
         assert_eq!(back.len(), 1);
         assert_eq!(back[0].id, node.id);
         assert_eq!(back[0].addr, node.addr);
@@ -2121,7 +2147,21 @@ mod tests {
         };
         let raw6 = compact_nodes6(&[n6]);
         assert_eq!(raw6.len(), 38);
-        let back6 = parse_nodes6(&raw6);
+        assert_eq!(
+            &raw6[0..16],
+            &[0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+            "BEP-32 compact node info：前 18B = ip+port，后 20B = node id"
+        );
+        assert_eq!(&raw6[16..18], &6881u16.to_be_bytes());
+        let wire6: Vec<u8> = {
+            let mut v = Vec::new();
+            v.extend_from_slice(&[0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+            v.extend_from_slice(&6881u16.to_be_bytes());
+            v.extend_from_slice(&nid(0x67));
+            v
+        };
+        let back6 = parse_nodes6(&wire6);
+        assert_eq!(back6[0].id, n6.id);
         assert_eq!(back6[0].addr.ip().to_string(), "fe80::1");
         assert_eq!(back6[0].addr.port(), 6881);
         let peers = vec![PeerAddr {
@@ -2170,6 +2210,23 @@ mod tests {
         let _ = &mut hint_rx;
         let _ = st;
         let _ = h.stats();
+    }
+
+    #[test]
+    fn start_warns_unresolvable_bootstrap_entry() {
+        let (h, warnings) = DhtHandle::start(vec!["bogus-dh01.invalid:6881".to_string()], 0);
+        assert!(h.is_some(), "坏域名不阻断 DHT 启动");
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.contains("bogus-dh01.invalid") && w.contains("无法解析")),
+            "启动警告应含坏域名与忽略语义：{warnings:?}"
+        );
+        let (_, clean) = DhtHandle::start(vec![], 0);
+        assert!(
+            !clean.iter().any(|w| w.contains("无法解析")),
+            "无坏域名时零解析警告：{clean:?}"
+        );
     }
 
     #[tokio::test]

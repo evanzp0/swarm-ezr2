@@ -126,6 +126,12 @@ class LtPeer:
     def connect_to(self, host, port):
         self.handle.connect_peer((host, port))
 
+    def connected(self) -> bool:
+        try:
+            return self.handle.status().num_peers > 0
+        except Exception:
+            return False
+
     def wait_total_done(self, target, timeout):
         deadline = time.time() + timeout
         while time.time() < deadline:

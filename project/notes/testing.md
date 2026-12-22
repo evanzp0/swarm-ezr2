@@ -1907,3 +1907,16 @@ bug28 轮（2026-11-09）：tokio::spawn 借用参数必 'static——ws_tracker
 - **QA-PC-15 可执行化（C 类需重启语义双层观察口径，实现事实为锚）**：①sticky 三行 = **配置镜像显示**（popups.rs 读 app.cfg，reload 后即时翻转）；②引擎门 = **任务启动快照**（BtTunables 于 engine start 读，无热停/无热启）——引擎层 C 类由 MiniDhtNode 流量观察承载（翻转臂补 dht_entries 指向本地 node：reload 后零帧=无热启、重启后恰 1 帧 find_node=单条目引导）；③**bootstrap = find_node 而非 ping**（dht.rs bootstrap 循环；入表后 5s tick 对 oldest_unqueried 补 1 帧 ping）——规程「收 1 帧 ping」措辞与实现互斥，runner 按 find_node 计数断言并登记 handoff；④重复 dht_entries = 拒绝启动（FR-02-35；config.rs dht_entries_val/单测/模板注释/QA-PC-04 行集四方一致）——feature 场景 15 And 行「字符串精确去重」与 FR-02-35 互斥（其引用「与 tracker 池同构」亦为拒绝语义），runner 按拒绝启动断言（报错含键点路径 + 配置字节不变），互斥条款登记 handoff 待 specifier/操作者裁决。
 - **CRAP/DRY 终账（20261221 QA 轮，产品零改动轮）**：CRAP actionable **181 = ezr 63 + crate 118** vs 上轮 182（64+118）——crate 侧精确恒等、ezr −1 与上轮 +1 同为 FN 分段噪声带（方向向下非恶化，notes:1885 判例同族）；行覆盖合并 94.5% 恒等。DRY CPD **468 组精确恒等 + ezr-only 131 恒等**（crate/跨包分箱 326/11 vs 328/9 属分箱启发式差异，双锚恒等）。llvm-cov 九目标管线在本轮一次走通：`--no-report --package ezr --package libtorrent --bins --lib --test hardening_g_live/main/proxy --test hardening_protocol` 单调用收齐九目标。
 - **帮助窗渲染口径判例（CW-07）**：帮助窗 70×24 基线单行裁剪（demo 同构），kd 条目值超宽即截断——全文案在数据层（help.rs kd 行）而屏幕只见头段。runner 断言锚渲染可见段（与产品 help.rs 自身测试同锚：基础段 + 「磁力链接」头段）；全文案显式化（加宽/折行）属 UI 基线偏离，须操作者裁决，QA 不擅改。
+
+
+## runner 臂覆盖缺口专项轮（20261222，six-pack/coder）追加
+
+- **四套件落地收账（21 用例 P=18 F=0 S=7）**：suite_dht（7 用例 P=6 S=2：DH-06 采样臂 + DH-03 announce 二轮臂 S=沙箱 600s 调用上限 + ANNOUNCE/SAMPLE_INTERVAL_SECS=900 编译期常量无注入通道）/ suite_pex_lsd（5 用例 P=5 S=2：PL-04 LSD 网络面 S=多播探针不可达 v1.3 沿袭复核 + PL-02-LOCALNET 臂 S=无非本地对端）/ suite_bep10_fast（6 用例 P=6 S=1：EF-03「仅对端」臂 S=fast 位编译期恒置）/ suite_trackers_discovery（3 用例 P=1 S=2：DW-03-LSD 臂 + DW-03-XH 双源旗标显示面）。
+- **探针顺序纪律（本轮最大假象源，耗时数小时归因）**：独立探针脚本里 `EzrApp` 构造必须放在 `env.write_config` **之后**——构造在前 = 应用以默认配置运行（dht_entries 缺失 → DHT 引导零帧、trackers 缺失 → announce 零发），表象为「announce/引导链路回归」的假象。判法 = 对话框「保存到」预填读默认路径即配置未生效。套件内不受影响（Suite._run_case 先写后起）。
+- **tracker/元数据 announce「间歇失效」判别三步**：①先查 df（ENOSPC 下 mini_http_tracker 写日志静默崩死，表象「tracker 提前退出」stderr=StorageFull，announce 链路随之断——本轮 g_live 61F 假红同根因，清盘复跑 993P 恒等）；②再查探针 config-first 顺序；③最后才怀疑产品。手动 announce 阳性对照（urllib 直打 /announce）是 tracker 侧存活的最快判据。
+- **conns 面板旗标/地址读取两口径**：①地址列渲染为掩码形态 `127.*.1/<port>`（本地隐私显示），完整形态 `<ip>:<port>`——读行正则须双形态兼容；②旗标列随 tick 刷新，单发读数撞刷新窗即 None——旗标断言一律 wait_flags 轮询（discovery_common），勿单发。
+- **LtPeer 限速两形态**：构造参数 upload_limit 经 settings["upload_rate_limit"] 在 pip libtorrent 2.1.3 不生效；`handle.set_upload_limit(n)` 才生效（libtorrent 语义：session 级设置不覆盖 torrent handle）。本轮 DH-03 观察窗依赖此修正。
+- **DW-03 双源 XH 旗标定格发现**：候选源合并为单元级事实（PeerSources::merge，tracker/PEX/DHT hint 三路 merge 单测承载），但连接旗标在**拨号时**定格——PEX 即时补拨（秒级）vs DHT lookup 30s 重试轮的结构性时序差使「双源报告先于拨号」不可确定。XH 显示载体裁决登记 handoff 待批；本轮按实现一致面承载（单连接不变式 + [DHT] 1/1 计数 P，[PeX] 行=0 旗标定格口径）。
+- **DW-03 臂 2 双 MiniPeer 载体**：isSeed = st.has ⊇ covered 的分类要求对端位图确定性——LtPeer（libtorrent）的位图/HAVE 处理时序不受控，改双 MiniPeer（seed=HaveAll、leech=HaveNone+HAVE(0) 部分位图）后 [DHT] 行 1/1 确定性落地。eye 类 fixture 必须显式 have_all=False，否则 HaveAll 默认使 [DHT] Seeds 计数 +1（实测 (2,1) 假红形态）。
+- **任务完成页签漂移**：无全局限速时 2MiB 级任务秒级完成并移「已完成」页签——观察类断言（T 窗口/计数轮询）前必须 select_task_by_needle 重选（其内部含页签切换），且配置全局限速（32 KiB/s）保持群组稳定是观察窗标配。
+- **executor 重启与假红族**：本会话 executor 两次重启（600s 上限截断）——重启后先 `bin/swarm status` 核会话、pkill 残留 ezr/tracker、再按 plan.md 续做；QA_ONLY 分批补跑缺块，不整块重跑。

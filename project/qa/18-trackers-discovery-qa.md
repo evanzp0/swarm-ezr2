@@ -1,4 +1,5 @@
 # QA 套件 · 18-trackers-discovery trackers 窗口发现三行与旗标扩充（期号 03，v1.0 新建）
+> **落地注（runner 臂专项轮 20261222，six-pack/coder 操作者钦定执行）**：QA-DW-01–03 已落 runner 臂 （suite_trackers_discovery.py + discovery_common.py 共享助手，收账 P=1 F=0 S=2）。观察载体定案：DW-03-LSD 臂 S （多播探针不可达沿袭）；DW-03 XH 双源旗标连写显示面 S（候选源合并为单元级事实 sources.merge，连接旗标在拨号时定格——PEX 即时补拨 vs DHT 30s 重试轮时序差，显示载体裁决登记 handoff 待批）；DW-03 臂 2 载体 = 双 MiniPeer（seed=HaveAll、leech=HaveNone+HAVE(0) 部分位图，isSeed=st.has⊇covered 确定性落地）；DW-03 臂 1 载体 = 对端入连（tracker announce 静态候选拨号当期间歇失效的登记见 handoff 受限项）。
 
 > 对应规格：`project/features/18-trackers-discovery.feature`（4 场景）+ `features/11-trackers-window.feature`
 > 期号 03 注记 + `features/09-bt-engine.feature` 场景 18 期号 03 修订（旗标 X/H/L）。

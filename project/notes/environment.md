@@ -1179,3 +1179,13 @@ clone 多出历轮全部修复），begin 会话照常建立。
 - **前会话树的 git 形态**：HEAD 0d39036（本地提交，非 GitHub HEAD 19da524）+ 13 文件 staged-M（specifier 轮产物未提交随树保留）——git status 非干净是前轮产物态而非污染，下游勿误判；本轮改动叠加其上（见 handoff 本轮清单）。
 - **磁盘账（本轮）**：全程 CARGO_INCREMENTAL=0 + DEBUG=0；fetch + bin/crate/集成三账 + clippy + 双 runner 实跑后峰值 86%（1.4G 余），清 registry/src（475M）恢复 81%——未爆盘、无 incremental 可清（INC=0 全程）。
 - **width 计量口径**：「输入内容」值文案 display width 用 python `unicodedata.east_asian_width`（W/F=2）实测恰 64 显示列，与规格注记一致——手算易错，以代码计量为准；窗口宽推导 = 边框 2 + kd 前缀 4 + 键列 pad_right(16) + 值 64 = 86（ScrollablePanel 滚动条画边框列不占内框，render_block 返回完整 inner）。
+
+
+## runner 臂覆盖缺口专项轮（20261222，six-pack/coder）追加
+
+- **rustup 镜像复测（20261222）**：TUNA rustup-init 直链 29MB/s 断层第一（官方 3.5MB/s、USTC 11.7、Aliyun 15、BFSU 404）——首次路径陷阱复现：`/dist/x86_64-unknown-linux-gnu/rustup-init` 404 系少一层，正确路径 `/rustup/rustup/dist/<arch>/rustup-init`；nightly-2026-12-20 钉版经 RUSTUP_DIST_SERVER 前台一次装齐（rustc 1.103.0-nightly，与上轮 handoff 基线同版）。
+- **cargo registry**：aliyun sparse（~/.cargo/config.toml 用户级 `replace-with aliyun`）全程秒级 fetch，无 502/NoSuchKey 复现。
+- **pip 依赖**：aliyun pip 镜像一次装齐 pyte/wcwidth/libtorrent 2.1.3/bencodepy（qa 依赖五件齐）；pyte 无 `__version__` 属性（存在性判据用 import 成功即可）。
+- **磁盘 ENOSPC 是长会话第一假红源**：9.9G 盘经「test 二进制多次重建 + qa-run 临时目录 180 个 479M + 失败现场快照」贴满后，mini_http_tracker 写日志静默崩死（announce 链路断）、g_live 集成 61F 全 StorageFull、ezr-fixture 文件生成 FileNotFoundError——三类假红同一根因。清理次序 = qa-run/qa-* + target/debug/build 的 .d/rlib/build_script_build + /tmp 日志；.venv 的 nvidia/vtk/catboost 等大包属其他会话面不清理。清理后 85% 水位可全量复跑。
+- **executor 重启两次实录（600s 前台截断触发）**：重启清 `.work/session` 未复现（status 核验会话存活）——与旧判例「重启清 session」不同，本轮 status 全程完好；重启后果 = 前台命令被截断（bash 报 executor restarted），续做前 pkill 残留 ezr/tracker/fixture 进程表即可。
+- **TUNA dist 全链路新鲜度**：nightly-2026-12-20 钉版 manifest/组件全程在架（上轮「dist 当期失效」判例未复现，镜像可达性随时漂移的纪律不变：装前 curl 探针）。
