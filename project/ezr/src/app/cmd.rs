@@ -610,4 +610,21 @@ mod cmd_confirm_tests {
         );
         app.shutdown().await;
     }
+
+    #[tokio::test]
+    async fn cmd_key_ctrl_c_quit_esc_close_tab_focus() {
+        let mut app = make_app("key1");
+        app.open_cmd_window();
+        app.on_cmd_key(KeyCode::Char('c'), KeyModifiers::CONTROL);
+        assert!(app.quit, "Ctrl+C 置退出");
+        app.quit = false;
+        app.open_cmd_window();
+        app.on_cmd_key(KeyCode::Esc, KeyModifiers::NONE);
+        assert!(!app.cmd_open, "Esc 关窗");
+        app.on_cmd_key(KeyCode::Tab, KeyModifiers::NONE);
+        assert_eq!(app.cmd_focus, 1, "Tab 切焦点");
+        app.on_cmd_key(KeyCode::BackTab, KeyModifiers::NONE);
+        assert_eq!(app.cmd_focus, 0, "BackTab 回焦点");
+        app.shutdown().await;
+    }
 }

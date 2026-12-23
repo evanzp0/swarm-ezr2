@@ -401,4 +401,50 @@ mod paste_tests {
         assert_eq!(d.url.value, "", "URL 字段不受影响");
         app.shutdown().await;
     }
+
+    #[test]
+    fn dlg_apply_paste_up_limit_accepts_speed_text() {
+        let mut d = modify_dialog(0);
+        assert!(dlg_apply_paste(DialogKind::ModifyBt, &mut d, 3, "512KiB"));
+        assert!(
+            d.up_limit.value.contains("512"),
+            "限速框粘贴后含数值: {}",
+            d.up_limit.value
+        );
+        assert!(
+            !dlg_apply_paste(DialogKind::ModifyBt, &mut d, 3, "###"),
+            "过滤后为空的文本被拒（insert 0 字符）"
+        );
+    }
+
+    #[test]
+    fn dlg_apply_paste_ck_value_gated_by_ck_type() {
+        let mut d = add_dialog(0);
+        d.ck_type = CK_NONE;
+        assert!(
+            !dlg_apply_paste(DialogKind::Add, &mut d, 5, "deadbeef"),
+            "未选算法时 CkValue 拒绝"
+        );
+        d.ck_type = 1;
+        assert!(dlg_apply_paste(DialogKind::Add, &mut d, 5, "deadbeef"));
+        assert_eq!(d.ck_value.value, "deadbeef");
+    }
+
+    #[test]
+    fn dlg_apply_paste_addbt_none_arms_route_torrent_and_dir() {
+        let mut d = crate::app::testutil::dialog(DialogKind::AddBt, 0);
+        assert!(dlg_apply_paste(
+            DialogKind::AddBt,
+            &mut d,
+            0,
+            "http://127.0.0.1:1/a.torrent"
+        ));
+        assert!(d.torrent.value.starts_with("http://"));
+        assert!(dlg_apply_paste(DialogKind::AddBt, &mut d, 1, "/tmp/dl"));
+        assert_eq!(d.dir.value, "/tmp/dl");
+        assert!(
+            !dlg_apply_paste(DialogKind::AddBt, &mut d, 2, "x"),
+            "无路由焦点返回 false"
+        );
+    }
 }

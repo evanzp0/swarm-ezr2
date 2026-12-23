@@ -59,10 +59,7 @@ impl App {
                     return;
                 }
                 if pointer_in(&self.about_area, m.column, m.row) {
-                    if let Some(r) = self.about_area {
-                        self.about_drag =
-                            Some((m.column.saturating_sub(r.x), m.row.saturating_sub(r.y)));
-                    }
+                    self.about_drag = area_drag_origin(self.about_area, m.column, m.row);
                 }
             }
             MouseEventKind::Drag(MouseButton::Left) => {
@@ -104,10 +101,7 @@ impl App {
                     }
                 }
                 if pointer_in(&self.help_area, m.column, m.row) {
-                    if let Some(r) = self.help_area {
-                        self.help_drag =
-                            Some((m.column.saturating_sub(r.x), m.row.saturating_sub(r.y)));
-                    }
+                    self.help_drag = area_drag_origin(self.help_area, m.column, m.row);
                 }
             }
             MouseEventKind::Drag(MouseButton::Left) => {
@@ -150,10 +144,7 @@ impl App {
                     }
                 }
                 if pointer_in(&self.pieces_area, m.column, m.row) {
-                    if let Some(r) = self.pieces_area {
-                        self.pieces_drag =
-                            Some((m.column.saturating_sub(r.x), m.row.saturating_sub(r.y)));
-                    }
+                    self.pieces_drag = area_drag_origin(self.pieces_area, m.column, m.row);
                 }
             }
             MouseEventKind::Drag(MouseButton::Left) => {
@@ -196,10 +187,7 @@ impl App {
                     }
                 }
                 if pointer_in(&self.trackers_area, m.column, m.row) {
-                    if let Some(r) = self.trackers_area {
-                        self.trackers_drag =
-                            Some((m.column.saturating_sub(r.x), m.row.saturating_sub(r.y)));
-                    }
+                    self.trackers_drag = area_drag_origin(self.trackers_area, m.column, m.row);
                 }
             }
             MouseEventKind::Drag(MouseButton::Left) => {
@@ -243,10 +231,7 @@ impl App {
                     return;
                 }
                 if pointer_in(&self.meta_area, m.column, m.row) {
-                    if let Some(r) = self.meta_area {
-                        self.meta_drag =
-                            Some((m.column.saturating_sub(r.x), m.row.saturating_sub(r.y)));
-                    }
+                    self.meta_drag = area_drag_origin(self.meta_area, m.column, m.row);
                 }
             }
             MouseEventKind::Drag(MouseButton::Left) => {
@@ -289,10 +274,7 @@ impl App {
                     return;
                 }
                 if pointer_in(&self.val_area, m.column, m.row) {
-                    if let Some(r) = self.val_area {
-                        self.val_drag =
-                            Some((m.column.saturating_sub(r.x), m.row.saturating_sub(r.y)));
-                    }
+                    self.val_drag = area_drag_origin(self.val_area, m.column, m.row);
                 }
             }
             MouseEventKind::Drag(MouseButton::Left) => {
@@ -409,10 +391,7 @@ impl App {
                     return;
                 }
                 if pointer_in(&self.err_area, m.column, m.row) {
-                    if let Some(r) = self.err_area {
-                        self.err_drag =
-                            Some((m.column.saturating_sub(r.x), m.row.saturating_sub(r.y)));
-                    }
+                    self.err_drag = area_drag_origin(self.err_area, m.column, m.row);
                 }
             }
             MouseEventKind::Drag(MouseButton::Left) => {
@@ -886,6 +865,10 @@ impl App {
             }
         }
     }
+}
+
+fn area_drag_origin(area: Option<Rect>, x: u16, y: u16) -> Option<(u16, u16)> {
+    area.map(|r| (x.saturating_sub(r.x), y.saturating_sub(r.y)))
 }
 
 fn pointer_in(area: &Option<Rect>, x: u16, y: u16) -> bool {

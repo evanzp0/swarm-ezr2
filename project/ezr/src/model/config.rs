@@ -463,17 +463,33 @@ fn trackers_val(raw: Option<&toml::Value>, key: &str) -> Result<Vec<String>, Str
     Ok(out)
 }
 
-fn dht_entries_val(raw: Option<&toml::Value>, key: &str) -> Result<Vec<String>, String> {
+fn dedup_map_entries<F>(
+    raw: Option<&toml::Value>,
+    key: &str,
+    default: &[&str],
+    mut norm: F,
+) -> Result<Vec<String>, String>
+where
+    F: FnMut(&str) -> Result<String, String>,
+{
     let Some(entries) = str_list_val(raw, key)? else {
-        return Ok(DEFAULT_DHT_ENTRIES
-            .iter()
-            .map(|s| (*s).to_string())
-            .collect());
+        return Ok(default.iter().map(|s| (*s).to_string()).collect());
     };
     let mut out: Vec<String> = Vec::with_capacity(entries.len());
     let mut seen: HashSet<String> = HashSet::new();
     for e in &entries {
         let t = e.trim();
+        let v = norm(t)?;
+        if !seen.insert(v.clone()) {
+            return Err(format!("键 {key}：{t:?}（重复项，拒绝启动）"));
+        }
+        out.push(v);
+    }
+    Ok(out)
+}
+
+fn dht_entries_val(raw: Option<&toml::Value>, key: &str) -> Result<Vec<String>, String> {
+    dedup_map_entries(raw, key, &DEFAULT_DHT_ENTRIES, |t| {
         let Some((host, port_raw)) = t.rsplit_once(':') else {
             return Err(format!("键 {key}：{t:?}（应为 host:port，拒绝启动）"));
         };
@@ -489,44 +505,27 @@ fn dht_entries_val(raw: Option<&toml::Value>, key: &str) -> Result<Vec<String>, 
                 ))
             }
         };
-        if !seen.insert(t.to_string()) {
-            return Err(format!("键 {key}：{t:?}（重复项，拒绝启动）"));
-        }
         let _ = port;
-        out.push(t.to_string());
-    }
-    Ok(out)
+        Ok(t.to_string())
+    })
 }
 
 fn peer_connection_protocol_val(
     raw: Option<&toml::Value>,
     key: &str,
 ) -> Result<Vec<String>, String> {
-    let Some(entries) = str_list_val(raw, key)? else {
-        return Ok(DEFAULT_PEER_CONNECTION_PROTOCOL
-            .iter()
-            .map(|s| (*s).to_string())
-            .collect());
-    };
-    let mut out: Vec<String> = Vec::with_capacity(entries.len());
-    let mut seen: HashSet<String> = HashSet::new();
-    for e in &entries {
-        let t = e.trim();
+    let out = dedup_map_entries(raw, key, &DEFAULT_PEER_CONNECTION_PROTOCOL, |t| {
         let Some(norm) = crate::model::bt::PeerTransport::parse(t) else {
             return Err(format!(
                 "键 {key}：{t:?}（未知值，应为 tcp / utp / webrtc，拒绝启动）"
             ));
         };
-        let norm = match norm {
+        Ok(match norm {
             crate::model::bt::PeerTransport::Tcp => "tcp".to_string(),
             crate::model::bt::PeerTransport::Utp => "utp".to_string(),
             crate::model::bt::PeerTransport::WebRtc => "webrtc".to_string(),
-        };
-        if !seen.insert(norm.clone()) {
-            return Err(format!("键 {key}：{t:?}（重复项，拒绝启动）"));
-        }
-        out.push(norm);
-    }
+        })
+    })?;
     if out.is_empty() {
         return Err(format!(
             "键 {key}：[]（应为去重后 1–3 项的 tcp / utp / webrtc，拒绝启动）"

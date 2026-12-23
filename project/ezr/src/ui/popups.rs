@@ -3,16 +3,13 @@ use std::time::Instant;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph};
+use ratatui::widgets::{Clear, Paragraph};
 use ratatui::Frame;
 
 use super::btn::{clip_wide_at_edges, dialog_rect, draw_close_btn};
 use super::scrollable_panel::{ScrollablePanel, ScrollbarMode};
 use super::text::{break_links, link_break_spans, pad_left, truncate, w};
-use super::{
-    panel_border_style, panel_title_style, BORDER, EMPTY, FG, FOCUS_BORDER, GREEN, LIGHT_BLUE, RED,
-    YELLOW,
-};
+use super::{panel_block, BORDER, EMPTY, FG, FOCUS_BORDER, GREEN, LIGHT_BLUE, RED, YELLOW};
 use crate::app::{App, SbKey};
 use crate::model::TaskState;
 use crate::scrollbar::{DIM, DIM2};
@@ -104,11 +101,7 @@ pub(super) fn draw_magnet_meta(f: &mut Frame, app: &mut App, area: Rect) {
     };
     f.render_widget(Clear, rect);
     clip_wide_at_edges(f, rect);
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(panel_border_style(true))
-        .title(Span::styled(" 获取元数据 ", panel_title_style(true)));
+    let block = panel_block(" 获取元数据 ", true);
     let inner = block.inner(rect);
     f.render_widget(block, rect);
     app.meta_area = Some(rect);
@@ -278,11 +271,7 @@ pub(super) fn draw_trackers(f: &mut Frame, app: &mut App, area: Rect) {
     f.render_widget(Clear, rect);
 
     clip_wide_at_edges(f, rect);
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(panel_border_style(true))
-        .title(Span::styled(" Trackers ", panel_title_style(true)));
+    let block = panel_block(" Trackers ", true);
     let mut sb = ScrollablePanel::new(ScrollbarMode::Vertical);
     sb.thumb(FOCUS_BORDER)
         .pressed_v(app.sb_arrow_pressed(SbKey::Trackers));

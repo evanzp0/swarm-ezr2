@@ -214,53 +214,74 @@ pub(super) fn start_tracker_pool(
     let mut handles = Vec::with_capacity(trackers.len());
     for url in trackers {
         let completed_notify = Arc::new(tokio::sync::Notify::new());
-        let ctx = AnnounceCtx {
+        let ctx = make_announce_ctx(
+            tun,
             infohash,
             peer_id,
             port,
-            client: client.clone(),
-            numwant: tun.tracker_numwant,
-            live: live.clone(),
-            completed_notify: completed_notify.clone(),
-            reannounce_notify: Arc::clone(reannounce_notify),
-            backoff_start_secs: tun.tracker_backoff_start_secs,
-            backoff_cap_secs: tun.tracker_backoff_cap_secs,
-            udp_base_timeout_secs: tun.udp_base_timeout_secs,
-            udp_retries: tun.udp_retries,
-            signals: Arc::clone(signals),
-            rtc_tx: rtc_tx.clone(),
-            transports: tun.transports,
-            rtc_retry_base_secs: tun.peer_retry_base_secs,
-            rtc_retry_cap_secs: tun.peer_retry_cap_secs,
-            udp_socks5: udp_socks5.clone(),
-        };
+            &client,
+            live,
+            completed_notify.clone(),
+            reannounce_notify,
+            signals,
+            rtc_tx,
+            &udp_socks5,
+        );
         handles.push(spawn_tracker(url.clone(), ctx, tr_tx.clone()));
         if let Some(v2ih) = alt_infohash {
-            let ctx_v2 = AnnounceCtx {
-                infohash: v2ih,
+            let ctx_v2 = make_announce_ctx(
+                tun,
+                v2ih,
                 peer_id,
                 port,
-                client: client.clone(),
-                numwant: tun.tracker_numwant,
-                live: live.clone(),
-                completed_notify: completed_notify.clone(),
-                reannounce_notify: Arc::clone(reannounce_notify),
-                backoff_start_secs: tun.tracker_backoff_start_secs,
-                backoff_cap_secs: tun.tracker_backoff_cap_secs,
-                udp_base_timeout_secs: tun.udp_base_timeout_secs,
-                udp_retries: tun.udp_retries,
-                signals: Arc::clone(signals),
-                rtc_tx: rtc_tx.clone(),
-                transports: tun.transports,
-                rtc_retry_base_secs: tun.peer_retry_base_secs,
-                rtc_retry_cap_secs: tun.peer_retry_cap_secs,
-                udp_socks5: udp_socks5.clone(),
-            };
+                &client,
+                live,
+                completed_notify.clone(),
+                reannounce_notify,
+                signals,
+                rtc_tx,
+                &udp_socks5,
+            );
             handles.push(spawn_tracker(url.clone(), ctx_v2, tr_tx.clone()));
         }
         notifies.push(completed_notify);
     }
     (notifies, handles)
+}
+
+fn make_announce_ctx(
+    tun: &BtTunables,
+    infohash: [u8; 20],
+    peer_id: [u8; 20],
+    port: u16,
+    client: &reqwest::Client,
+    live: &Arc<std::sync::Mutex<LiveStats>>,
+    completed_notify: Arc<tokio::sync::Notify>,
+    reannounce_notify: &Arc<tokio::sync::Notify>,
+    signals: &Arc<std::sync::Mutex<SignalState>>,
+    rtc_tx: &mpsc::Sender<RtcReady>,
+    udp_socks5: &Option<crate::proxy::Socks5Endpoint>,
+) -> AnnounceCtx {
+    AnnounceCtx {
+        infohash,
+        peer_id,
+        port,
+        client: client.clone(),
+        numwant: tun.tracker_numwant,
+        live: Arc::clone(live),
+        completed_notify,
+        reannounce_notify: Arc::clone(reannounce_notify),
+        backoff_start_secs: tun.tracker_backoff_start_secs,
+        backoff_cap_secs: tun.tracker_backoff_cap_secs,
+        udp_base_timeout_secs: tun.udp_base_timeout_secs,
+        udp_retries: tun.udp_retries,
+        signals: Arc::clone(signals),
+        rtc_tx: rtc_tx.clone(),
+        transports: tun.transports,
+        rtc_retry_base_secs: tun.peer_retry_base_secs,
+        rtc_retry_cap_secs: tun.peer_retry_cap_secs,
+        udp_socks5: udp_socks5.clone(),
+    }
 }
 
 pub(super) fn spawn_stopped_announce(
@@ -458,6 +479,43 @@ pub(super) async fn ws_tracker_session(
     }
 }
 
+async fn stage_offer(
+    ctx: &AnnounceCtx,
+    bundle: crate::webrtc::OfferBundle,
+    to_peer_id: [u8; 20],
+    check_busy: bool,
+) -> Option<WsOffer> {
+    let accepted = {
+        let mut st = ctx.signals.lock().expect("signals 锁");
+        let ok = st.pending_offers.len() < PENDING_OFFER_CAP
+            && (!check_busy || !st.is_busy_with(&to_peer_id));
+        if ok {
+            st.pending_offers.insert(
+                bundle.offer_id.clone(),
+                PendingOffer {
+                    to_peer_id,
+                    pc: Arc::clone(&bundle.pc),
+                    answered: false,
+                    created: std::time::Instant::now(),
+                    remote_slot: Arc::clone(&bundle.remote_slot),
+                },
+            );
+            st.pcs.push(Arc::clone(&bundle.pc));
+        }
+        ok
+    };
+    if accepted {
+        Some(WsOffer {
+            offer_id: bundle.offer_id,
+            sdp: bundle.sdp,
+            to_peer_id,
+        })
+    } else {
+        let _ = bundle.pc.close().await;
+        None
+    }
+}
+
 /// 组装本轮 announce 携带的 offers：已知 swarm peer（响应含 peer_id 列表，
 /// 如 harness/mini tracker 场景）按角色分工定向发；swarm 未知（真实 tracker
 /// 不返回 peers 列表）则盲发，由 tracker 抽样转发。
@@ -503,33 +561,8 @@ pub(super) async fn ws_prepare_offers(ctx: &AnnounceCtx) -> Vec<WsOffer> {
         .await
         {
             Ok(bundle) => {
-                let accepted = {
-                    let mut st = ctx.signals.lock().expect("signals 锁");
-                    let ok =
-                        st.pending_offers.len() < PENDING_OFFER_CAP && !st.is_busy_with(&target);
-                    if ok {
-                        st.pending_offers.insert(
-                            bundle.offer_id.clone(),
-                            PendingOffer {
-                                to_peer_id: target,
-                                pc: Arc::clone(&bundle.pc),
-                                answered: false,
-                                created: std::time::Instant::now(),
-                                remote_slot: Arc::clone(&bundle.remote_slot),
-                            },
-                        );
-                        st.pcs.push(Arc::clone(&bundle.pc));
-                    }
-                    ok
-                };
-                if accepted {
-                    offers.push(WsOffer {
-                        offer_id: bundle.offer_id,
-                        sdp: bundle.sdp,
-                        to_peer_id: target,
-                    });
-                } else {
-                    let _ = bundle.pc.close().await;
+                if let Some(o) = stage_offer(ctx, bundle, target, true).await {
+                    offers.push(o);
                 }
             }
             Err(_) => {
@@ -562,36 +595,10 @@ pub(super) async fn ws_prepare_offers(ctx: &AnnounceCtx) -> Vec<WsOffer> {
             )
             .await
             {
-                Ok(bundle) => {
-                    let accepted = {
-                        let mut st = ctx.signals.lock().expect("signals 锁");
-                        let ok = st.pending_offers.len() < PENDING_OFFER_CAP;
-                        if ok {
-                            st.pending_offers.insert(
-                                bundle.offer_id.clone(),
-                                PendingOffer {
-                                    to_peer_id: [0u8; 20],
-                                    pc: Arc::clone(&bundle.pc),
-                                    answered: false,
-                                    created: std::time::Instant::now(),
-                                    remote_slot: Arc::clone(&bundle.remote_slot),
-                                },
-                            );
-                            st.pcs.push(Arc::clone(&bundle.pc));
-                        }
-                        ok
-                    };
-                    if accepted {
-                        offers.push(WsOffer {
-                            offer_id: bundle.offer_id,
-                            sdp: bundle.sdp,
-                            to_peer_id: [0u8; 20],
-                        });
-                    } else {
-                        let _ = bundle.pc.close().await;
-                        break;
-                    }
-                }
+                Ok(bundle) => match stage_offer(ctx, bundle, [0u8; 20], false).await {
+                    Some(o) => offers.push(o),
+                    None => break,
+                },
                 Err(_) => {
                     let _ = pc.close().await;
                     break;

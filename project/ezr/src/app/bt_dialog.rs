@@ -161,16 +161,7 @@ impl App {
             None => (Vec::new(), String::new(), false),
         };
 
-        let proxy_sel = match self.proxy_options.iter().position(|o| o == &proxy) {
-            Some(i) => i,
-            None => {
-                self.proxy_options.push(proxy.clone());
-                if let crate::model::ProxyChoice::Named(n) = &proxy {
-                    self.proxy_labels.push(n.clone());
-                }
-                self.proxy_options.len() - 1
-            }
-        };
+        let proxy_sel = self.proxy_selection_for(&proxy);
 
         self.set_dialog(Dialog {
             kind: DialogKind::ModifyBt,

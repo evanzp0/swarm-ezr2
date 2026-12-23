@@ -1,13 +1,13 @@
 use ratatui::layout::Rect;
-use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph};
+use ratatui::text::Line;
+use ratatui::widgets::{Clear, Paragraph};
 use ratatui::Frame;
 
 use crate::app::{App, SbKey};
 use crate::ui::btn::{button_spans, clip_wide_at_edges, dialog_rect, draw_close_btn};
 use crate::ui::multiline::draw_multi_line_input;
+use crate::ui::panel_block;
 use crate::ui::text::w;
-use crate::ui::{panel_border_style, panel_title_style};
 
 pub(crate) const CMD_W: u16 = 78;
 pub(crate) const CMD_H: u16 = 16;
@@ -32,11 +32,7 @@ pub(crate) fn draw_cmd(f: &mut Frame, app: &mut App, area: Rect) {
     clip_wide_at_edges(f, rect);
 
     let title = " 请输入命令或链接 ";
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(panel_border_style(true))
-        .title(Span::styled(title, panel_title_style(true)));
+    let block = panel_block(title, true);
     let inner = block.inner(rect);
     f.render_widget(block, rect);
 

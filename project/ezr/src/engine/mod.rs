@@ -932,26 +932,7 @@ pub(crate) fn engine_bt_shared_with_dl_rate(rate: u64) -> Arc<libtorrent::engine
 
 #[cfg(test)]
 pub(crate) fn bt_shared_for_tests() -> Arc<libtorrent::engine::BtShared> {
-    Arc::new(libtorrent::engine::BtShared::new(
-        Arc::new(libtorrent::proxy::ClientPool::new(|| {
-            reqwest::Client::builder().no_proxy()
-        })),
-        Arc::new(throttle::Throttle::new(0)),
-        Arc::new(throttle::Throttle::new(0)),
-        std::collections::HashMap::new(),
-        None,
-        Arc::new(tokio::sync::Semaphore::new(
-            crate::model::config::DEFAULT_UPLOAD_READ_CONCURRENCY,
-        )),
-        test_listener(),
-        None,
-        libtorrent::utp_hub::UtpGate::from_std(
-            std::net::UdpSocket::bind("127.0.0.1:0").expect("测试 UDP 绑定失败"),
-        ),
-        None,
-        None,
-        None,
-    ))
+    engine_bt_shared_with_dl_rate(0)
 }
 
 #[cfg(test)]
@@ -1046,16 +1027,7 @@ mod main_loop_tests {
     use super::*;
 
     fn shared_free() -> EngineShared {
-        EngineShared {
-            pool: Arc::new(libtorrent::proxy::ClientPool::new(|| {
-                reqwest::Client::builder().no_proxy()
-            })),
-            http_dl: Arc::new(limiter::Limiter::new(None)),
-            host_limits: Arc::new(hosts::HostLimits::default()),
-            bt: bt_shared_for_tests(),
-            dht: None,
-            lsd: None,
-        }
+        EngineShared::for_test()
     }
 
     fn spec_bogus(id: u32) -> supervisor::TaskSpec {

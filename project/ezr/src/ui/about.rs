@@ -1,11 +1,11 @@
 use ratatui::layout::{Alignment, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Clear, Paragraph};
+use ratatui::widgets::{Clear, Paragraph};
 use ratatui::Frame;
 
 use super::btn::{clip_wide_at_edges, draw_close_btn, overlay_rect};
-use super::{panel_border_style, panel_title_style};
+use super::panel_block;
 use crate::app::App;
 
 const ABOUT_W: u16 = 40;
@@ -18,11 +18,7 @@ pub(super) fn draw_about(f: &mut Frame, app: &mut App, area: Rect) {
     }
     f.render_widget(Clear, rect);
     clip_wide_at_edges(f, rect);
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_type(ratatui::widgets::BorderType::Rounded)
-        .border_style(panel_border_style(true))
-        .title(Span::styled(" About ", panel_title_style(true)));
+    let block = panel_block(" About ", true);
     let inner = block.inner(rect);
     f.render_widget(block, rect);
     app.about_area = Some(rect);

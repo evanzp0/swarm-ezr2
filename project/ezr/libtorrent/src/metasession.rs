@@ -154,6 +154,30 @@ pub fn spawn(
     }
 }
 
+fn spawn_sub_relay<T: Send + 'static>(
+    raw: std::sync::mpsc::Receiver<T>,
+    abort: Arc<AtomicBool>,
+    bufsize: usize,
+) -> mpsc::Receiver<T> {
+    let (tx, rx) = mpsc::channel(bufsize);
+    tokio::task::spawn_blocking(move || loop {
+        match raw.recv_timeout(Duration::from_millis(200)) {
+            Ok(v) => {
+                if tx.blocking_send(v).is_err() {
+                    break;
+                }
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                if abort.load(Ordering::SeqCst) {
+                    break;
+                }
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+    });
+    rx
+}
+
 fn dials_due(c: &SessionCore) -> Vec<(IpAddr, u16)> {
     let free = SESSION_CONCURRENCY.saturating_sub(c.in_flight.len());
     c.candidates
@@ -185,24 +209,7 @@ async fn session_loop(
     let mut dht_rx: Option<mpsc::Receiver<Vec<PeerAddr>>> = None;
     if let Some(d) = dht.as_ref() {
         let raw = d.subscribe(spec.btih, true);
-        let (tx, rx) = mpsc::channel::<Vec<PeerAddr>>(256);
-        let abort2 = Arc::clone(&abort);
-        tokio::task::spawn_blocking(move || loop {
-            match raw.recv_timeout(Duration::from_millis(200)) {
-                Ok(v) => {
-                    if tx.blocking_send(v).is_err() {
-                        break;
-                    }
-                }
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                    if abort2.load(Ordering::SeqCst) {
-                        break;
-                    }
-                }
-                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
-            }
-        });
-        dht_rx = Some(rx);
+        dht_rx = Some(spawn_sub_relay(raw, Arc::clone(&abort), 256));
     }
     if let Some(l) = lsd.as_ref() {
         l.register(spec.btih);
@@ -210,24 +217,7 @@ async fn session_loop(
     let mut lsd_rx: Option<mpsc::Receiver<crate::lsd::LsdHint>> = None;
     if let Some(l) = lsd.as_ref() {
         let raw = l.subscribe(spec.btih);
-        let (tx, rx) = mpsc::channel::<crate::lsd::LsdHint>(64);
-        let abort2 = Arc::clone(&abort);
-        tokio::task::spawn_blocking(move || loop {
-            match raw.recv_timeout(Duration::from_millis(200)) {
-                Ok(v) => {
-                    if tx.blocking_send(v).is_err() {
-                        break;
-                    }
-                }
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                    if abort2.load(Ordering::SeqCst) {
-                        break;
-                    }
-                }
-                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
-            }
-        });
-        lsd_rx = Some(rx);
+        lsd_rx = Some(spawn_sub_relay(raw, Arc::clone(&abort), 64));
     }
 
     let tracker_urls: Vec<TrackerUrl> = {

@@ -372,8 +372,11 @@ pub(super) fn recompute_downloaded(done: &HashSet<u32>, pmap: &PieceMap) -> u64 
     done.iter().map(|&p| selected_bytes_of_piece(pmap, p)).sum()
 }
 
-pub(super) fn partial_selected_bytes(pmap: &PieceMap, partial: &PartialPieces) -> u64 {
-    let mut total = 0u64;
+fn for_each_partial_overlap(
+    pmap: &PieceMap,
+    partial: &PartialPieces,
+    mut f: impl FnMut(usize, u64),
+) {
     for (&piece, blocks) in partial.iter() {
         let plan = pmap.write_plan(piece);
         if plan.is_empty() {
@@ -386,12 +389,19 @@ pub(super) fn partial_selected_bytes(pmap: &PieceMap, partial: &PartialPieces) -
             if lo >= hi {
                 continue;
             }
-            for (_, _, off_in_piece, seg_len) in &plan {
-                let s_lo = *off_in_piece;
-                total += hi.min(s_lo + *seg_len).saturating_sub(lo.max(s_lo));
+            for (fi, _, off_in_piece, seg_len) in &plan {
+                let got = hi
+                    .min(*off_in_piece + *seg_len)
+                    .saturating_sub(lo.max(*off_in_piece));
+                f(*fi, got);
             }
         }
     }
+}
+
+pub(super) fn partial_selected_bytes(pmap: &PieceMap, partial: &PartialPieces) -> u64 {
+    let mut total = 0u64;
+    for_each_partial_overlap(pmap, partial, |_, got| total += got);
     total
 }
 
@@ -413,30 +423,13 @@ pub(super) fn per_file_selected_bytes(
             *slot += seg_len;
         }
     }
-    for (&piece, blocks) in partial.iter() {
-        let plan = pmap.write_plan(piece);
-        if plan.is_empty() {
-            continue;
-        }
-        let plen = pmap.piece_len(piece);
-        for (&begin, data) in blocks.iter() {
-            let lo = u64::from(begin);
-            let hi = (lo + data.len() as u64).min(plen);
-            if lo >= hi {
-                continue;
-            }
-            for (fi, _, off_in_piece, seg_len) in &plan {
-                let got = hi
-                    .min(*off_in_piece + *seg_len)
-                    .saturating_sub(lo.max(*off_in_piece));
-                if got > 0 {
-                    if let Some(slot) = out.get_mut(*fi) {
-                        *slot += got;
-                    }
-                }
+    for_each_partial_overlap(pmap, partial, |fi, got| {
+        if got > 0 {
+            if let Some(slot) = out.get_mut(fi) {
+                *slot += got;
             }
         }
-    }
+    });
     out
 }
 

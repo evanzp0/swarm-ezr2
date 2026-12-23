@@ -43,7 +43,7 @@ fn conns_from_input(raw: &str, fallback: usize) -> usize {
 }
 
 #[must_use]
-pub fn parse_speed_limit(raw: &str) -> Option<u64> {
+pub fn parse_speed_raw(raw: &str) -> Option<(f64, &str, String)> {
     let s = raw.trim();
     if s.is_empty() {
         return None;
@@ -62,6 +62,12 @@ pub fn parse_speed_limit(raw: &str) -> Option<u64> {
         return None;
     }
     let unit = unit.trim().trim_end_matches("/s").trim().to_lowercase();
+    Some((n, num, unit))
+}
+
+#[must_use]
+pub fn parse_speed_limit(raw: &str) -> Option<u64> {
+    let (n, _, unit) = parse_speed_raw(raw)?;
     let mult = super::dialog_keys::speed_unit_mult(&unit)?;
     let v = n * mult;
     if v >= u64::MAX as f64 {
@@ -87,6 +93,18 @@ pub fn fmt_speed_limit(v: u64) -> String {
 }
 
 impl App {
+    pub(super) fn proxy_selection_for(&mut self, proxy: &crate::model::ProxyChoice) -> usize {
+        match self.proxy_options.iter().position(|o| o == proxy) {
+            Some(i) => i,
+            None => {
+                self.proxy_options.push(proxy.clone());
+                if let crate::model::ProxyChoice::Named(n) = proxy {
+                    self.proxy_labels.push(n.clone());
+                }
+                self.proxy_options.len() - 1
+            }
+        }
+    }
     pub(crate) fn set_dialog(&mut self, d: Dialog) {
         self.dialog = Some(d);
         self.dlg_pos = None;
@@ -462,16 +480,7 @@ impl App {
             .as_ref()
             .map(|c| checksum::algo_index_exact_or_default(c.algo) + 1)
             .unwrap_or(CK_NONE);
-        let proxy_sel = match self.proxy_options.iter().position(|o| o == &proxy) {
-            Some(i) => i,
-            None => {
-                self.proxy_options.push(proxy.clone());
-                if let crate::model::ProxyChoice::Named(n) = &proxy {
-                    self.proxy_labels.push(n.clone());
-                }
-                self.proxy_options.len() - 1
-            }
-        };
+        let proxy_sel = self.proxy_selection_for(&proxy);
         self.set_dialog(Dialog {
             kind: DialogKind::Modify,
             conns: TextInput::with_value(concurrency.to_string()),

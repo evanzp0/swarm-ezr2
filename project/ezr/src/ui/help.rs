@@ -1,13 +1,13 @@
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Clear, Paragraph};
+use ratatui::widgets::{Clear, Paragraph};
 use ratatui::Frame;
 
 use super::btn::{clip_wide_at_edges, draw_close_btn, overlay_rect};
 use super::scrollable_panel::{ScrollablePanel, ScrollbarMode};
 use super::text::pad_right;
-use super::{panel_border_style, panel_title_style, ACCENT, FG, FOCUS_BORDER};
+use super::{panel_block, ACCENT, FG, FOCUS_BORDER};
 use crate::app::{App, SbKey};
 
 const HELP_W: u16 = 86;
@@ -134,11 +134,7 @@ pub(super) fn draw_help(f: &mut Frame, app: &mut App, area: Rect) {
     }
     f.render_widget(Clear, rect);
     clip_wide_at_edges(f, rect);
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_type(ratatui::widgets::BorderType::Rounded)
-        .border_style(panel_border_style(true))
-        .title(Span::styled(" 帮助 ", panel_title_style(true)));
+    let block = panel_block(" 帮助 ", true);
     let mut sb = ScrollablePanel::new(ScrollbarMode::Vertical);
     sb.thumb(FOCUS_BORDER)
         .pressed_v(app.sb_arrow_pressed(SbKey::Help));

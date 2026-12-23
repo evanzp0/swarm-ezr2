@@ -1,5 +1,5 @@
 use super::App;
-use crate::model::{FailKind, TaskState};
+use crate::model::{FailKind, Task, TaskState};
 
 impl App {
     pub(super) fn on_bt_progress(
@@ -30,14 +30,27 @@ impl App {
         }
     }
 
+    fn task_name_and_mut(&mut self, id: u32) -> Option<(String, &mut Task)> {
+        let name = self.tasks.iter().find(|t| t.id == id)?.name.clone();
+        let t = self.tasks.iter_mut().find(|t| t.id == id)?;
+        Some((name, t))
+    }
+
+    fn seed_reset_values(&self) -> (f64, bool) {
+        let rule = self.cfg.seed_exit_rule;
+        let left = if rule.is_some_and(|r| r.any_configured()) {
+            f64::INFINITY
+        } else {
+            (self.cfg.default_seed_duration_m * 60) as f64
+        };
+        (left, rule.is_some_and(|r| r.seed_duration_m.is_some()))
+    }
+
     pub(super) fn on_bt_done(&mut self, id: u32, total: u64) {
         self.bt_stopping.remove(&id);
         self.seed_resume_active = false;
-        let name = match self.tasks.iter().find(|t| t.id == id) {
-            Some(t) => t.name.clone(),
-            None => return,
-        };
-        let Some(t) = self.tasks.iter_mut().find(|t| t.id == id) else {
+        let (rule_left, rule_reset) = self.seed_reset_values();
+        let Some((name, t)) = self.task_name_and_mut(id) else {
             return;
         };
         if t.protocol.is_bt() && matches!(t.state, TaskState::Downloading | TaskState::Queued) {
@@ -45,14 +58,8 @@ impl App {
             t.downloaded = total.max(t.downloaded);
             t.total = if t.total > 0 { t.total } else { total };
             t.speed = 0.0;
-            let rule = self.cfg.seed_exit_rule;
-            let rule_active = rule.is_some_and(|r| r.any_configured());
-            if rule_active {
-                t.seed_left = f64::INFINITY;
-            } else {
-                t.seed_left = (self.cfg.default_seed_duration_m * 60) as f64;
-            }
-            if rule.is_some_and(|r| r.seed_duration_m.is_some()) {
+            t.seed_left = rule_left;
+            if rule_reset {
                 t.seed_elapsed = 0.0;
             }
             if let Some(b) = t.bt.as_mut() {
@@ -132,11 +139,8 @@ impl App {
     /// 校验中）整体忽略，不得覆盖新引擎进度。
     pub(super) fn on_bt_verified(&mut self, id: u32, ok: usize, total: usize, seeding: bool) {
         self.seed_resume_active = false;
-        let name = match self.tasks.iter().find(|t| t.id == id) {
-            Some(t) => t.name.clone(),
-            None => return,
-        };
-        let Some(t) = self.tasks.iter_mut().find(|t| t.id == id) else {
+        let (rule_left, rule_reset) = self.seed_reset_values();
+        let Some((name, t)) = self.task_name_and_mut(id) else {
             return;
         };
         if !t.protocol.is_bt() || t.state != TaskState::Verifying {
@@ -149,14 +153,8 @@ impl App {
         };
         if seeding {
             if t.seed_left <= 0.0 {
-                let rule = self.cfg.seed_exit_rule;
-                let rule_active = rule.is_some_and(|r| r.any_configured());
-                if rule_active {
-                    t.seed_left = f64::INFINITY;
-                } else {
-                    t.seed_left = (self.cfg.default_seed_duration_m * 60) as f64;
-                }
-                if rule.is_some_and(|r| r.seed_duration_m.is_some()) {
+                t.seed_left = rule_left;
+                if rule_reset {
                     t.seed_elapsed = 0.0;
                 }
             }

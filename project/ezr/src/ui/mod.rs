@@ -66,6 +66,14 @@ pub(super) fn overlay_open(app: &crate::app::App) -> bool {
     app.overlay_open()
 }
 
+pub(super) fn panel_block<'a>(title: &'a str, focused: bool) -> Block<'a> {
+    Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(panel_border_style(focused))
+        .title(Span::styled(title, panel_title_style(focused)))
+}
+
 pub(super) fn panel_border_style(focused: bool) -> Style {
     if focused {
         Style::default()
@@ -120,11 +128,7 @@ pub(super) fn popup_frame(
     };
     f.render_widget(Clear, dlg);
     btn::clip_wide_at_edges(f, dlg);
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(panel_border_style(true))
-        .title(Span::styled(title, panel_title_style(true)));
+    let block = panel_block(title, true);
     let inner = block.inner(dlg);
     f.render_widget(block, dlg);
     app.popup_close_rect = btn::draw_close_btn(f, app, dlg, crate::textfield::w(title));

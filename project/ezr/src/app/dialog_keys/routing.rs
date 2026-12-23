@@ -108,24 +108,7 @@ pub fn speed_unit_mult(unit: &str) -> Option<f64> {
 }
 
 pub fn canonical_speed_form(raw: &str) -> Option<String> {
-    let s = raw.trim();
-    if s.is_empty() {
-        return None;
-    }
-    let split = s
-        .char_indices()
-        .find(|(_, c)| !(c.is_ascii_digit() || *c == '.'))
-        .map(|(i, _)| i)
-        .unwrap_or(s.len());
-    let (num, unit_raw) = s.split_at(split);
-    if num.is_empty() || num.matches('.').count() > 1 {
-        return None;
-    }
-    let n: f64 = num.parse().ok()?;
-    if !n.is_finite() || n < 0.0 {
-        return None;
-    }
-    let unit = unit_raw.trim().trim_end_matches("/s").trim().to_lowercase();
+    let (_, num, unit) = crate::app::dialogs::parse_speed_raw(raw)?;
     let label = speed_unit_label(&unit)?;
     let num_disp = if num.contains('.') {
         num.to_string()

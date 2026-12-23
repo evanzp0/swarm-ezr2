@@ -96,12 +96,16 @@ impl App {
                 self.start_bt_from_slot(idx, false).await;
                 continue;
             }
-            let choice = self.tasks[idx].proxy.clone();
-            let endpoint = self.resolve_endpoint(&choice);
-            self.bake_block_size(idx);
-            let spec = self.make_spec(&self.tasks[idx], endpoint);
-            self.engine.send(Cmd::Start { spec }).await;
+            self.launch_http_slot(idx).await;
         }
+    }
+
+    async fn launch_http_slot(&mut self, idx: usize) {
+        let choice = self.tasks[idx].proxy.clone();
+        let endpoint = self.resolve_endpoint(&choice);
+        self.bake_block_size(idx);
+        let spec = self.make_spec(&self.tasks[idx], endpoint);
+        self.engine.send(Cmd::Start { spec }).await;
     }
 
     async fn start_bt_from_slot(&mut self, idx: usize, seeding: bool) {
@@ -529,11 +533,7 @@ impl App {
             self.start_bt_from_slot(idx, false).await;
             return;
         }
-        let choice = self.tasks[idx].proxy.clone();
-        let endpoint = self.resolve_endpoint(&choice);
-        self.bake_block_size(idx);
-        let spec = self.make_spec(&self.tasks[idx], endpoint);
-        self.engine.send(Cmd::Start { spec }).await;
+        self.launch_http_slot(idx).await;
         if let Some(t) = self.tasks.iter_mut().find(|t| t.id == id) {
             t.made_progress = false;
             t.probed = false;

@@ -67,11 +67,11 @@ pub fn parse(input: &str) -> MagnetParse {
     if rest_lower_scheme_check.is_empty() {
         return MagnetParse::Invalid;
     }
-    fn hex20(hex: &str) -> Option<[u8; 20]> {
-        if hex.len() != BTIH_HEX_LEN || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+    fn hex_fixed<const N: usize>(hex: &str, hex_len: usize) -> Option<[u8; N]> {
+        if hex.len() != hex_len || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
             return None;
         }
-        let mut h = [0u8; 20];
+        let mut h = [0u8; N];
         for (i, slot) in h.iter_mut().enumerate() {
             let hi = (hex.as_bytes()[i * 2] as char).to_digit(16)?;
             let lo = (hex.as_bytes()[i * 2 + 1] as char).to_digit(16)?;
@@ -79,18 +79,8 @@ pub fn parse(input: &str) -> MagnetParse {
         }
         Some(h)
     }
-    fn hex32(hex: &str) -> Option<[u8; 32]> {
-        if hex.len() != BTV2_HEX_LEN || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
-            return None;
-        }
-        let mut h = [0u8; 32];
-        for (i, slot) in h.iter_mut().enumerate() {
-            let hi = (hex.as_bytes()[i * 2] as char).to_digit(16)?;
-            let lo = (hex.as_bytes()[i * 2 + 1] as char).to_digit(16)?;
-            *slot = ((hi << 4) | lo) as u8;
-        }
-        Some(h)
-    }
+    let hex20 = |hex: &str| hex_fixed::<20>(hex, BTIH_HEX_LEN);
+    let hex32 = |hex: &str| hex_fixed::<32>(hex, BTV2_HEX_LEN);
 
     let mut btih: Option<[u8; 20]> = None;
     let mut btv2: Option<[u8; 32]> = None;

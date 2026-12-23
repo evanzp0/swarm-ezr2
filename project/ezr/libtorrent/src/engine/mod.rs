@@ -628,21 +628,7 @@ pub async fn run(
                         tr_handles = handles;
                     }
                     BtTaskCmd::SeedPeers(peers) => {
-                        for p in peers {
-                            if shared.is_blacklisted(p.ip) {
-                                continue;
-                            }
-                            let entry = candidates
-                                .entry((p.ip, p.port))
-                                .or_insert(PeerCandidate {
-                                    fails: 0,
-                                    last_try: None,
-                                    sources: PeerSources::TRACKER,
-                                    supports_holepunch: false,
-                                    supports_utp: false,
-                                });
-                            entry.sources.merge(PeerSources::TRACKER);
-                        }
+                        merge_tracker_candidates(&peers, &shared, &mut candidates);
                         // 十轮 BugB（qBt 外拨对齐）：做种态收到候选也立即补拨，
                         // 不等 2s sweep（qBt torrent_connect_boost 同源）。
                         fill_peer_slots(
@@ -805,13 +791,7 @@ pub async fn run(
                         }
                         let (views, availability) =
                             conn_views(&mut conns, pmap.covered_pieces(), &done, optimistic_slot);
-                        if let Ok(path) = std::env::var("EZR_QAPROBE") {
-                            if let Ok(mut lf) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
-                                let _protos: Vec<String> = views.iter().map(|v| format!("{}:{}", v.addr, v.protocol)).collect();
-                                let _n = views.len();
-                                let _ = std::io::Write::write_all(&mut lf, format!("emit-update conns n={} [{}]\n", _n, _protos.join(", ")).as_bytes());
-                            }
-                        }
+                        qa_probe_conns("emit-update", &views);
                         let _ = evt_tx
                             .send(BtEvt::BtConns { id, conns: views, availability })
                             .await;
@@ -836,21 +816,7 @@ pub async fn run(
                                 next_in_secs: interval_secs,
                             })
                             .await;
-                        for p in peers {
-                            if shared.is_blacklisted(p.ip) {
-                                continue;
-                            }
-                            let entry = candidates
-                                .entry((p.ip, p.port))
-                                .or_insert(PeerCandidate {
-                                    fails: 0,
-                                    last_try: None,
-                                    sources: PeerSources::TRACKER,
-                                    supports_holepunch: false,
-                                    supports_utp: false,
-                                });
-                            entry.sources.merge(PeerSources::TRACKER);
-                        }
+                        merge_tracker_candidates(&peers, &shared, &mut candidates);
                         fill_peer_slots(
                             &spec, &peer_id, &peer_tx, shared.as_ref(), &mut conns,
                             &mut candidates, &mut next_conn, &dl_flow,
@@ -1580,38 +1546,26 @@ pub async fn run(
                                 last_emit = std::time::Instant::now();
                                 let (views, availability) =
                             conn_views(&mut conns, pmap.covered_pieces(), &done, optimistic_slot);
-                                if let Ok(path) = std::env::var("EZR_QAPROBE") {
-                                    if let Ok(mut lf) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
-                                        let _protos: Vec<String> = views.iter().map(|v| format!("{}:{}", v.addr, v.protocol)).collect();
-                                        let _n = views.len();
-                                        let _ = std::io::Write::write_all(&mut lf, format!("emit-progress conns n={} [{}]\n", _n, _protos.join(", ")).as_bytes());
-                                    }
-                                }
-                                let _ = evt_tx.send(BtEvt::BtProgress {
-                                    id,
-                                    downloaded: report_downloaded(downloaded, &pmap, &partial),
-                                    done_blocks: done.iter().copied().collect::<Vec<_>>(),
-                                    partial_blocks: partial_piece_list(&partial, &done),
-                                    active_blocks: inflight_piece_list(&conns, &done),
-                                    uploaded: uploaded_total(&conns),
-                                    file_bytes: per_file_selected_bytes(&pmap, &done, &partial),
-                                }).await;
-                                let _ = evt_tx
-                            .send(BtEvt::BtConns { id, conns: views, availability })
-                            .await;
+                                qa_probe_conns("emit-progress", &views);
+                                emit_progress_and_conns(
+                                    &evt_tx, id, downloaded, &pmap, &partial, &mut conns, &done,
+                                    views, availability,
+                                )
+                                .await;
                             }
                         }
                         if !seeding && all_selected_done(&done, &pmap) {
-                            seeding = true;
-                            upload_paused = false;
-                            sidecar_saved_done = done.len();
-                            live.lock().expect("live stats 锁").completed = true;
-                            for n in &completed_notifies {
-                                n.notify_one();
-                            }
-                            let _ = crate::model::BtSidecar::remove(&sidecar_path);
-                            optimistic_slot = apply_choker(
-                                &mut conns, true, false, tun.upload_slots, optimistic_slot,
+                            optimistic_slot = flip_to_seeding(
+                                &mut seeding,
+                                &mut upload_paused,
+                                &mut sidecar_saved_done,
+                                &done,
+                                &live,
+                                &completed_notifies,
+                                &sidecar_path,
+                                &mut conns,
+                                &tun,
+                                optimistic_slot,
                                 &mut optimistic_cursor,
                             )
                             .await;
@@ -1729,16 +1683,17 @@ pub async fn run(
                     last_rechoke = now;
                 }
                 if !seeding && all_selected_done(&done, &pmap) {
-                    seeding = true;
-                    upload_paused = false;
-                    sidecar_saved_done = done.len();
-                    live.lock().expect("live stats 锁").completed = true;
-                    for n in &completed_notifies {
-                        n.notify_one();
-                    }
-                    let _ = crate::model::BtSidecar::remove(&sidecar_path);
-                    optimistic_slot = apply_choker(
-                        &mut conns, true, false, tun.upload_slots, optimistic_slot,
+                    optimistic_slot = flip_to_seeding(
+                        &mut seeding,
+                        &mut upload_paused,
+                        &mut sidecar_saved_done,
+                        &done,
+                        &live,
+                        &completed_notifies,
+                        &sidecar_path,
+                        &mut conns,
+                        &tun,
+                        optimistic_slot,
                         &mut optimistic_cursor,
                     )
                     .await;
@@ -1811,18 +1766,11 @@ pub async fn run(
                 last_emit = now;
                 let (views, availability) =
                             conn_views(&mut conns, pmap.covered_pieces(), &done, optimistic_slot);
-                let _ = evt_tx.send(BtEvt::BtProgress {
-                    id,
-                    downloaded: report_downloaded(downloaded, &pmap, &partial),
-                    done_blocks: done.iter().copied().collect::<Vec<_>>(),
-                    partial_blocks: partial_piece_list(&partial, &done),
-                    active_blocks: inflight_piece_list(&conns, &done),
-                    uploaded: uploaded_total(&conns),
-                    file_bytes: per_file_selected_bytes(&pmap, &done, &partial),
-                }).await;
-                let _ = evt_tx
-                            .send(BtEvt::BtConns { id, conns: views, availability })
-                            .await;
+                emit_progress_and_conns(
+                    &evt_tx, id, downloaded, &pmap, &partial, &mut conns, &done, views,
+                    availability,
+                )
+                .await;
             }
             _ = sweep.tick() => {
                 fill_peer_slots(
@@ -2204,6 +2152,114 @@ async fn report_stopped(
             done_pieces: done.iter().copied().collect::<Vec<_>>(),
             partial_pieces: partial_piece_list(partial, done),
             file_bytes: per_file_selected_bytes(pmap, done, partial),
+        })
+        .await;
+}
+
+fn qa_probe_write(line: String) {
+    if let Ok(path) = std::env::var("EZR_QAPROBE") {
+        if let Ok(mut lf) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+        {
+            let _ = std::io::Write::write_all(&mut lf, line.as_bytes());
+        }
+    }
+}
+
+fn qa_probe_conns(tag: &str, views: &[BtConnView]) {
+    let protos: Vec<String> = views
+        .iter()
+        .map(|v| format!("{}:{}", v.addr, v.protocol))
+        .collect();
+    qa_probe_write(format!(
+        "{} conns n={} [{}]\n",
+        tag,
+        views.len(),
+        protos.join(", ")
+    ));
+}
+
+async fn flip_to_seeding(
+    seeding: &mut bool,
+    upload_paused: &mut bool,
+    sidecar_saved_done: &mut usize,
+    done: &HashSet<u32>,
+    live: &Arc<std::sync::Mutex<LiveStats>>,
+    completed_notifies: &[Arc<tokio::sync::Notify>],
+    sidecar_path: &str,
+    conns: &mut HashMap<usize, ConnStat>,
+    tun: &BtTunables,
+    optimistic_slot: Option<usize>,
+    optimistic_cursor: &mut usize,
+) -> Option<usize> {
+    *seeding = true;
+    *upload_paused = false;
+    *sidecar_saved_done = done.len();
+    live.lock().expect("live stats 锁").completed = true;
+    for n in completed_notifies {
+        n.notify_one();
+    }
+    let _ = crate::model::BtSidecar::remove(sidecar_path);
+    apply_choker(
+        conns,
+        true,
+        false,
+        tun.upload_slots,
+        optimistic_slot,
+        optimistic_cursor,
+    )
+    .await
+}
+
+fn merge_tracker_candidates(
+    peers: &[crate::tracker::PeerAddr],
+    shared: &BtShared,
+    candidates: &mut HashMap<(IpAddr, u16), PeerCandidate>,
+) {
+    for p in peers {
+        if shared.is_blacklisted(p.ip) {
+            continue;
+        }
+        let entry = candidates.entry((p.ip, p.port)).or_insert(PeerCandidate {
+            fails: 0,
+            last_try: None,
+            sources: PeerSources::TRACKER,
+            supports_holepunch: false,
+            supports_utp: false,
+        });
+        entry.sources.merge(PeerSources::TRACKER);
+    }
+}
+
+async fn emit_progress_and_conns(
+    evt_tx: &mpsc::Sender<BtEvt>,
+    id: u32,
+    downloaded: u64,
+    pmap: &PieceMap,
+    partial: &PartialPieces,
+    conns: &mut HashMap<usize, ConnStat>,
+    done: &HashSet<u32>,
+    views: Vec<BtConnView>,
+    availability: f64,
+) {
+    let _ = evt_tx
+        .send(BtEvt::BtProgress {
+            id,
+            downloaded: report_downloaded(downloaded, pmap, partial),
+            done_blocks: done.iter().copied().collect::<Vec<_>>(),
+            partial_blocks: partial_piece_list(partial, done),
+            active_blocks: inflight_piece_list(conns, done),
+            uploaded: uploaded_total(conns),
+            file_bytes: per_file_selected_bytes(pmap, done, partial),
+        })
+        .await;
+    let _ = evt_tx
+        .send(BtEvt::BtConns {
+            id,
+            conns: views,
+            availability,
         })
         .await;
 }
