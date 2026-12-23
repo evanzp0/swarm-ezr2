@@ -199,10 +199,23 @@ pub(super) async fn issue_requests(
     if visit.is_empty() {
         return;
     }
+    let inflight_claims: HashSet<(u32, u32)> = claimed
+        .iter()
+        .copied()
+        .filter(|(p, b)| !partial.get(p).is_some_and(|m| m.contains_key(b)))
+        .collect();
     let mut issued = 0usize;
     for &piece in &visit {
         issued += request_blocks_of_piece(
-            conn_id, st, claimed, pmap, tun, partial, piece, false, target,
+            conn_id,
+            st,
+            &inflight_claims,
+            pmap,
+            tun,
+            partial,
+            piece,
+            false,
+            target,
         )
         .await;
         if st.inflight.len() >= target {
@@ -212,7 +225,15 @@ pub(super) async fn issue_requests(
     if issued == 0 && endgame_active(claimed, pmap, done) {
         for &piece in &visit {
             request_blocks_of_piece(
-                conn_id, st, claimed, pmap, tun, partial, piece, true, target,
+                conn_id,
+                st,
+                &inflight_claims,
+                pmap,
+                tun,
+                partial,
+                piece,
+                true,
+                target,
             )
             .await;
             if st.inflight.len() >= target {
@@ -284,10 +305,71 @@ pub(super) fn assemble_piece(
     assemble_contiguous(&eff, plen)
 }
 
+fn block_covered_len(entry: &BTreeMap<u32, Vec<u8>>, begin: usize, end: usize) -> usize {
+    entry
+        .range(..(end as u32))
+        .filter(|(&off, d)| off as usize + d.len() > begin)
+        .map(|(&off, d)| {
+            let s = off as usize;
+            let e = s + d.len();
+            e.min(end).saturating_sub(s.max(begin))
+        })
+        .sum()
+}
+
+fn merge_block_entry(entry: &mut BTreeMap<u32, Vec<u8>>, begin: u32, data: Vec<u8>) {
+    let lo = begin as usize;
+    let hi = lo + data.len();
+    let stale: Vec<u32> = entry
+        .range(..hi as u32)
+        .rev()
+        .map(|(&off, d)| (off, d.len()))
+        .take_while(|&(off, l)| off as usize + l > lo)
+        .map(|(off, _)| off)
+        .collect();
+    for off in stale {
+        entry.remove(&off);
+    }
+    entry.insert(begin, data);
+}
+
+/// 补选文件缺口补下的盘上预填：把片内「已落盘选中段」读出为 partial 块条目
+/// （libtorrent piece 优先级重算同源——已持有数据只补缺，不整片重下）。
+/// 只采信本次勾选变更**之前就已选中**的文件段（old_selected）：新勾选文件
+/// 的字节从未经 write_plan 落盘，其磁盘形态只是句柄预分配的零区，读出即
+/// 误判全覆盖；段缺失/读失败按无数据处理（该块回落整块重取，自愈）。
+pub(super) async fn prefill_done_from_disk(
+    save_dir: &str,
+    pmap: &PieceMap,
+    piece: u32,
+    old_selected: &HashSet<usize>,
+) -> BTreeMap<u32, Vec<u8>> {
+    use tokio::io::{AsyncReadExt, AsyncSeekExt, SeekFrom};
+    let mut out = BTreeMap::new();
+    for (fi, off_in_file, off_in_piece, seg_len) in pmap.write_plan(piece) {
+        if seg_len == 0 || !old_selected.contains(&fi) {
+            continue;
+        }
+        let abs = file_abs_path(save_dir, &pmap.files[fi].path);
+        let Ok(mut fh) = tokio::fs::File::open(&abs).await else {
+            continue;
+        };
+        let Ok(_) = fh.seek(SeekFrom::Start(off_in_file)).await else {
+            continue;
+        };
+        let mut buf = vec![0u8; seg_len as usize];
+        if fh.read_exact(&mut buf).await.is_err() {
+            continue;
+        }
+        out.insert(off_in_piece as u32, buf);
+    }
+    out
+}
+
 pub(super) async fn request_blocks_of_piece(
     conn_id: usize,
     st: &mut ConnStat,
-    claimed: &HashSet<(u32, u32)>,
+    inflight_claims: &HashSet<(u32, u32)>,
     pmap: &PieceMap,
     tun: &BtTunables,
     partial: &PartialPieces,
@@ -302,16 +384,16 @@ pub(super) async fn request_blocks_of_piece(
             break;
         }
         let key = (piece, begin as u32);
-        let already_have = partial
+        let len = (plen - begin).min(REQUEST_BLOCK_LEN as usize) as u32;
+        let fully_have = partial
             .get(&piece)
-            .is_some_and(|m| m.contains_key(&(begin as u32)));
+            .is_some_and(|m| block_covered_len(m, begin, begin + len as usize) == len as usize);
         if st.inflight.contains_key(&key)
-            || (!endgame && claimed.contains(&key))
-            || (endgame && already_have)
+            || (!endgame && inflight_claims.contains(&key))
+            || fully_have
         {
             continue;
         }
-        let len = (plen - begin).min(REQUEST_BLOCK_LEN as usize) as u32;
         st.inflight.insert(key, (len, std::time::Instant::now()));
         send(
             conn_id,
@@ -705,7 +787,7 @@ pub(super) async fn on_block(
 
     let assembled = {
         let entry = partial.entry(index).or_default();
-        entry.insert(begin, data);
+        merge_block_entry(entry, begin, data);
         assemble_piece(entry, pmap, index)
     };
 
@@ -1000,6 +1082,76 @@ mod tests {
     use super::super::tests::*;
     use super::*;
     use crate::model::BtFile;
+
+    #[tokio::test]
+    async fn prefill_done_from_disk_reads_selected_existing_spans_only() {
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-prefill");
+        let save_dir = dir.to_string_lossy().into_owned();
+        std::fs::create_dir_all(format!("{save_dir}/mftor")).unwrap();
+        std::fs::write(format!("{save_dir}/mftor/a.bin"), vec![1u8; 50]).unwrap();
+        let files = vec![
+            BtFile {
+                path: "mftor/a.bin".into(),
+                size: 50,
+                selected: true,
+            },
+            BtFile {
+                path: "mftor/b.bin".into(),
+                size: 40,
+                selected: true,
+            },
+        ];
+        let pmap = PieceMap::new(&files, 16384);
+        let mut old_selected = HashSet::new();
+        old_selected.insert(0usize);
+        let prefill = prefill_done_from_disk(&save_dir, &pmap, 0, &old_selected).await;
+        assert_eq!(prefill.len(), 1, "非旧选中文件段不预填（回落整块重取）");
+        assert_eq!(prefill.get(&0).unwrap().len(), 50, "已落盘段整段读出");
+        assert_eq!(prefill.get(&0).unwrap()[0], 1, "预填字节来自盘上实况");
+
+        // 预分配陷阱：新勾选文件的句柄预分配零文件（set_len）不可当作已落盘
+        // 数据采信——即使文件存在且长度恰为 size，非旧选中段一律不预填。
+        std::fs::write(format!("{save_dir}/mftor/b.bin"), vec![0u8; 40]).unwrap();
+        let prefill2 = prefill_done_from_disk(&save_dir, &pmap, 0, &old_selected).await;
+        assert_eq!(
+            prefill2.len(),
+            1,
+            "预分配零文件存在也不得计入预填（fully_have 误判会永久 stall）"
+        );
+        let mut old_all = HashSet::new();
+        old_all.insert(0usize);
+        old_all.insert(1usize);
+        let prefill3 = prefill_done_from_disk(&save_dir, &pmap, 0, &old_all).await;
+        assert_eq!(prefill3.len(), 2, "旧选中且盘上有数据的段全部预填");
+        assert_eq!(prefill3.get(&50).unwrap().len(), 40);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn block_covered_len_counts_partial_and_full_coverage() {
+        let mut m = BTreeMap::new();
+        m.insert(0u32, vec![1u8; 50]);
+        assert_eq!(block_covered_len(&m, 0, 90), 50, "子块覆盖只计盘上段");
+        m.insert(50u32, vec![2u8; 40]);
+        assert_eq!(block_covered_len(&m, 0, 90), 90, "全覆盖判定");
+        assert_eq!(block_covered_len(&m, 10, 60), 50);
+        assert_eq!(block_covered_len(&m, 60, 90), 30);
+        assert_eq!(block_covered_len(&m, 100, 130), 0, "块外区间计 0");
+    }
+
+    #[test]
+    fn merge_block_entry_replaces_overlapping_prefill() {
+        let mut m = BTreeMap::new();
+        m.insert(0u32, vec![1u8; 50]);
+        merge_block_entry(&mut m, 0, vec![9u8; 90]);
+        assert_eq!(m.len(), 1, "整块重取替换盘上预填条目（无重叠残留）");
+        assert_eq!(m.get(&0).unwrap().len(), 90);
+        let mut m2 = BTreeMap::new();
+        m2.insert(0u32, vec![1u8; 10]);
+        merge_block_entry(&mut m2, 20, vec![2u8; 5]);
+        assert_eq!(m2.len(), 2, "不相交条目共存");
+        assert_eq!(m2.get(&20).unwrap()[0], 2);
+    }
 
     #[tokio::test]
     async fn boundary_piece_claims_selected_segment_first() {

@@ -657,6 +657,12 @@ pub async fn run(
                         }
                         if files_changed {
                             let old_files = std::mem::take(&mut spec.files);
+                            let old_selected: HashSet<usize> = old_files
+                                .iter()
+                                .enumerate()
+                                .filter(|(_, f)| f.selected)
+                                .map(|(i, _)| i)
+                                .collect();
                             for (i, f) in files.iter().enumerate() {
                                 if !f.selected {
                                     files_handles.remove(&i);
@@ -696,7 +702,11 @@ pub async fn run(
                                     }
                                 }
                             }
+                            let mut stale_done: Vec<u32> = Vec::new();
                             for p in &invalid {
+                                if done.contains(p) {
+                                    stale_done.push(*p);
+                                }
                                 done.remove(p);
                                 partial.remove(p);
                             }
@@ -710,6 +720,18 @@ pub async fn run(
                                     files_handles.insert(i, fh);
                                 }
                             }
+                            for p in stale_done {
+                                let prefill = prefill_done_from_disk(
+                                    &spec.save_dir,
+                                    &pmap,
+                                    p,
+                                    &old_selected,
+                                )
+                                .await;
+                                if !prefill.is_empty() {
+                                    partial.insert(p, prefill);
+                                }
+                            }
                             for st in conns.values_mut() {
                                 let mut dropped = Vec::new();
                                 cancel_inflight_not_covered(st, &pmap, &mut dropped);
@@ -717,8 +739,23 @@ pub async fn run(
                             downloaded = recompute_downloaded(&done, &pmap);
                             {
                                 let mut st = live.lock().expect("live stats 锁");
-                                st.downloaded = downloaded;
-                                st.left = pmap.selected_total().saturating_sub(downloaded);
+                                st.downloaded = report_downloaded(downloaded, &pmap, &partial);
+                                st.left = pmap
+                                    .selected_total()
+                                    .saturating_sub(st.downloaded);
+                            }
+                            {
+                                let (views, availability) = conn_views(
+                                    &mut conns,
+                                    pmap.covered_pieces(),
+                                    &done,
+                                    optimistic_slot,
+                                );
+                                emit_progress_and_conns(
+                                    &evt_tx, id, downloaded, &pmap, &partial, &mut conns, &done,
+                                    views, availability,
+                                )
+                                .await;
                             }
                             if seeding && !all_selected_done(&done, &pmap) {
                                 seeding = false;
@@ -737,6 +774,16 @@ pub async fn run(
                                 let cids: Vec<usize> = conns.keys().copied().collect();
                                 for cid in cids {
                                     if let Some(st) = conns.get_mut(&cid) {
+                                        let wanted = st
+                                            .has
+                                            .iter()
+                                            .any(|p| !done.contains(p) && pmap.covers(*p));
+                                        if wanted {
+                                            let _ = st
+                                                .peer_out
+                                                .send(PeerOut::Send(peer::PeerMsg::Interested))
+                                                .await;
+                                        }
                                         issue_requests(
                                             cid, st, &claimed, &pmap, &tun, &done, &partial,
                                             &mut order_cache,
@@ -8115,6 +8162,168 @@ mod tests {
                 break;
             }
         }
+
+        cmd_tx.send(BtTaskCmd::Cancel).await.unwrap();
+        let _ = tokio::time::timeout(Duration::from_secs(5), handle).await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 操作者 bug 场景（FR-02-03 v1.16 引擎臂）：相邻小文件共享 piece 的缺口补下
+    /// 不得整片失效——已落盘段盘上预填为 partial、只重取缺失块，downloaded 与
+    /// 逐文件到手字节全程单调（不得跳 0 把已下载文件清零）。
+    #[tokio::test(flavor = "multi_thread")]
+    pub(crate) async fn reconfigure_shared_piece_gap_fill_keeps_progress_monotonic() {
+        let piece_len = 16 * 1024;
+        let file_list: Vec<(&str, u64)> = vec![("mftor/a.bin", 50), ("mftor/b.bin", 40)];
+        let data = concat_bytes(&file_list);
+        let dir = crate::testutil::uniq_tmp_dir("ezr-bteng-reconf-gapfill");
+        let save_dir = dir.to_string_lossy().into_owned();
+        let counter = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seeder_ip = std::net::IpAddr::V4(std::net::Ipv4Addr::new(127, 0, 0, 9));
+        let meta0 = make_meta_files(&file_list, piece_len, "udp://127.0.0.1:1/announce");
+        let mut pid = *b"-QX7777-seederpeer00";
+        pid[19] = b'9';
+        let seeder_port = counting_seeder_any(
+            data.clone(),
+            piece_len,
+            meta0.infohash,
+            counter.clone(),
+            &pid,
+        )
+        .await;
+        let tracker_port = fake_udp_tracker_multi(vec![(seeder_ip, seeder_port)]).await;
+        let meta = make_meta_files(
+            &file_list,
+            piece_len,
+            &format!("udp://127.0.0.1:{tracker_port}/announce"),
+        );
+
+        let files = vec![
+            BtFile {
+                path: "mftor/a.bin".into(),
+                size: 50,
+                selected: true,
+            },
+            BtFile {
+                path: "mftor/b.bin".into(),
+                size: 40,
+                selected: false,
+            },
+        ];
+        let shared = crate::engine::shared_for_tests();
+        let spec = crate::engine::BtSpec {
+            id: 102,
+            source: "/tmp/e2e-gapfill.torrent".into(),
+            meta,
+            save_dir,
+            name: "mftor".into(),
+            files,
+            trackers: vec![format!("udp://127.0.0.1:{tracker_port}/announce")],
+            concurrency: 2,
+            proxy_endpoint: None,
+            seeding: false,
+            recheck_all: false,
+            trusted_done: Vec::new(),
+            upload_paused: false,
+            max_download_speed: 0,
+            max_upload_speed: 0,
+            tunables: Default::default(),
+            sequential: false,
+        };
+
+        let (evt_tx, mut evt_rx) = mpsc::channel(256);
+        let (cmd_tx, cmd_rx) = mpsc::channel::<BtTaskCmd>(8);
+        let handle = tokio::spawn(run(spec.clone(), shared.clone(), cmd_rx, evt_tx));
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        loop {
+            assert!(std::time::Instant::now() < deadline, "首下载未在时限内完成");
+            let Some(evt) = tokio::time::timeout(Duration::from_millis(500), evt_rx.recv())
+                .await
+                .ok()
+                .flatten()
+            else {
+                continue;
+            };
+            if matches!(evt, BtEvt::BtDone { .. }) {
+                break;
+            }
+        }
+        let a_path = format!("{}/mftor/a.bin", spec.save_dir);
+        let b_path = format!("{}/mftor/b.bin", spec.save_dir);
+        assert_eq!(
+            std::fs::read(&a_path).unwrap(),
+            data[..50],
+            "首下载 a.bin 字节正确"
+        );
+        assert!(
+            !std::path::Path::new(&b_path).exists(),
+            "未选文件不落盘（FR-02-19）"
+        );
+
+        let mut expanded = spec.files.clone();
+        expanded[1].selected = true;
+        cmd_tx
+            .send(BtTaskCmd::Reconfigure {
+                concurrency: 2,
+                files: expanded,
+                proxy_endpoint: None,
+                max_download_speed: 0,
+                max_upload_speed: 0,
+                sequential: false,
+            })
+            .await
+            .unwrap();
+
+        let mut min_down = u64::MAX;
+        let mut min_a_bytes = u64::MAX;
+        let mut done_seen = false;
+        let gap_deadline = std::time::Instant::now() + Duration::from_secs(30);
+        while !done_seen {
+            assert!(
+                std::time::Instant::now() < gap_deadline,
+                "补下未在时限内完成（min_down={min_down} min_a={min_a_bytes}）"
+            );
+            let Some(evt) = tokio::time::timeout(Duration::from_millis(500), evt_rx.recv())
+                .await
+                .ok()
+                .flatten()
+            else {
+                continue;
+            };
+            match evt {
+                BtEvt::BtProgress {
+                    downloaded,
+                    file_bytes,
+                    ..
+                } => {
+                    min_down = min_down.min(downloaded);
+                    if let Some(&a) = file_bytes.first() {
+                        min_a_bytes = min_a_bytes.min(a);
+                    }
+                }
+                BtEvt::BtDone { .. } => done_seen = true,
+                _ => {}
+            }
+        }
+        assert_eq!(
+            min_down, 50,
+            "缺口补下全程 downloaded 单调不跳 0（盘上预填 partial 口径）"
+        );
+        assert_eq!(
+            min_a_bytes, 50,
+            "已落盘 a.bin 逐文件到手字节保持 100%（不得被清零）"
+        );
+        assert_eq!(
+            std::fs::read(&a_path).unwrap(),
+            data[..50],
+            "a.bin 字节不受补下影响"
+        );
+        assert_eq!(
+            std::fs::read(&b_path).unwrap(),
+            data[50..],
+            "b.bin 补下落盘字节正确"
+        );
 
         cmd_tx.send(BtTaskCmd::Cancel).await.unwrap();
         let _ = tokio::time::timeout(Duration::from_secs(5), handle).await;

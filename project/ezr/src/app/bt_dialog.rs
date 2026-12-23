@@ -803,11 +803,26 @@ impl App {
             t.total = new_total;
             t.downloaded = t.downloaded.min(new_total);
         }
-        let recalc = self.tasks[idx]
-            .bt
-            .as_ref()
-            .map(|b| b.selected_bytes_of_pieces(&self.tasks[idx].done_blocks))
-            .unwrap_or(0);
+        let recalc = {
+            let t = &self.tasks[idx];
+            match t.bt.as_ref() {
+                Some(b) if t.bt_file_bytes.len() == b.files.len() => {
+                    let mut sum = 0u64;
+                    for (i, f) in b.files.iter().enumerate() {
+                        if !f.selected || f.size == 0 {
+                            continue;
+                        }
+                        let abs = format!("{}/{}", t.save_dir, f.path);
+                        if std::path::Path::new(&abs).exists() {
+                            sum += t.bt_file_bytes[i].min(f.size);
+                        }
+                    }
+                    sum
+                }
+                Some(b) => b.selected_bytes_of_pieces(&t.done_blocks),
+                None => 0,
+            }
+        };
         self.tasks[idx].downloaded = recalc;
         if state == TaskState::Seeding && recalc < new_total {
             let t = &mut self.tasks[idx];
@@ -2559,6 +2574,129 @@ mod tests {
             }
             other => panic!("应发 ReconfigureBt，实际: {other:?}"),
         }
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    fn write_shared_piece_torrent(dir: &std::path::Path, file_name: &str) -> String {
+        let pieces = [0u8; 20];
+        let mut buf = Vec::new();
+        buf.extend_from_slice(b"d8:announce14:udp://seed/ann");
+        buf.extend_from_slice(b"4:infod5:filesl");
+        for (path, len) in [("a.bin", 50u64), ("b.bin", 40u64)] {
+            buf.extend_from_slice(format!("d6:lengthi{len}e4:pathl").as_bytes());
+            buf.extend_from_slice(format!("{}:{path}", path.len()).as_bytes());
+            buf.extend_from_slice(b"ee");
+        }
+        buf.extend_from_slice(b"e4:name3:tor12:piece lengthi256e6:pieces20:");
+        buf.extend_from_slice(&pieces);
+        buf.push(b'e');
+        buf.push(b'e');
+        let path = dir.join(file_name);
+        std::fs::write(&path, &buf).unwrap();
+        path.to_string_lossy().to_string()
+    }
+
+    fn seed_shared_piece_task(app: &mut App, path: &str, meta: &TorrentMeta, save_dir: &str) {
+        app.open_add_bt_dialog_with(path, meta);
+        app.dlg_confirm_add_bt(false);
+        app.selected = 0;
+        app.filter = 1;
+        let t = &mut app.tasks[0];
+        t.save_dir = save_dir.to_string();
+        t.bt.as_mut().unwrap().files[1].selected = false;
+        t.state = TaskState::Seeding;
+        t.total = 50;
+        t.downloaded = 50;
+        t.done_blocks = vec![0];
+        t.bt_file_bytes = vec![50, 0];
+    }
+
+    #[tokio::test]
+    async fn confirm_modify_restored_seeding_shared_piece_flips_to_downloading() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-seedshard");
+        let path = write_shared_piece_torrent(&dir, "s.torrent");
+        let meta = parse_at(&path);
+        let mut app = make_app("seedshard");
+        seed_shared_piece_task(&mut app, &path, &meta, &dir.to_string_lossy());
+        std::fs::create_dir_all(dir.join("tor")).unwrap();
+        std::fs::write(dir.join("tor/a.bin"), [7u8; 50]).unwrap();
+        let (spy_tx, mut spy_rx) = tokio::sync::mpsc::channel::<crate::engine::Cmd>(16);
+        app.engine = crate::engine::EngineHandle::from_sender(spy_tx);
+
+        app.modify_dialog_entry();
+        set_file_selected(app.dialog.as_mut().unwrap(), "b.bin", true);
+        app.dlg_confirm_modify_bt();
+        assert!(app.dialog.is_none(), "确认后关闭");
+        let t = &app.tasks[0];
+        assert_eq!(
+            t.state,
+            TaskState::Downloading,
+            "FR-02-03 v1.16：做种中补选相邻未下载文件确认即翻「下载中」——共享片 \
+             done 合成全集不得误判无缺口（重启恢复场景，50B/40B 共享 piece 0）"
+        );
+        assert_eq!(t.total, 90, "total 重算 = 选中文件大小合计");
+        assert_eq!(
+            t.downloaded, 50,
+            "磁盘感知重算：已落盘 a.bin 保持 50，未落盘 b.bin 计 0"
+        );
+        assert!(
+            t.bt.as_ref().unwrap().upload_paused,
+            "D73②：回退下载态上传暂停标志生效"
+        );
+        let got = tokio::time::timeout(std::time::Duration::from_millis(500), spy_rx.recv())
+            .await
+            .expect("运行态任务确认应发引擎命令")
+            .expect("发送端存活");
+        match got {
+            crate::engine::Cmd::ReconfigureBt { files, .. } => {
+                assert!(files[1].selected, "ReconfigureBt 携带勾选后的文件全集");
+            }
+            other => panic!("应发 ReconfigureBt，实际: {other:?}"),
+        }
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn confirm_modify_seeding_with_all_files_on_disk_stays_seeding() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-btdlg-seedshard2");
+        let path = write_shared_piece_torrent(&dir, "s.torrent");
+        let meta = parse_at(&path);
+        let mut app = make_app("seedshard2");
+        seed_shared_piece_task(&mut app, &path, &meta, &dir.to_string_lossy());
+        std::fs::create_dir_all(dir.join("tor")).unwrap();
+        std::fs::write(dir.join("tor/a.bin"), [7u8; 50]).unwrap();
+        std::fs::write(dir.join("tor/b.bin"), [9u8; 40]).unwrap();
+        {
+            let t = &mut app.tasks[0];
+            t.bt.as_mut().unwrap().files[1].selected = true;
+            t.total = 90;
+            t.downloaded = 90;
+            t.bt_file_bytes = vec![50, 40];
+        }
+        let (spy_tx, mut spy_rx) = tokio::sync::mpsc::channel::<crate::engine::Cmd>(16);
+        app.engine = crate::engine::EngineHandle::from_sender(spy_tx);
+
+        app.modify_dialog_entry();
+        app.dlg_confirm_modify_bt();
+        let t = &app.tasks[0];
+        assert_eq!(
+            t.state,
+            TaskState::Seeding,
+            "全部选中文件已落盘（bt_file_bytes 全量）确认后保持做种中——磁盘感知 \
+             重算不得把做种任务误打成下载中"
+        );
+        assert!(
+            !t.bt.as_ref().unwrap().upload_paused,
+            "未翻转不触发上传暂停"
+        );
+        assert_eq!(t.downloaded, 90, "downloaded 与磁盘实况一致");
+        let more = tokio::time::timeout(std::time::Duration::from_millis(300), spy_rx.recv()).await;
+        assert!(
+            more.is_ok(),
+            "做种中确认仍按运行态发 ReconfigureBt（无缺口也热调其余字段）"
+        );
         app.shutdown().await;
         std::fs::remove_dir_all(&dir).ok();
     }
