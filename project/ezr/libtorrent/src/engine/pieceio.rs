@@ -163,13 +163,39 @@ pub(super) async fn issue_requests(
     order: &mut PieceOrderCache,
 ) {
     let target = st.pipe_target;
-    if order.suspended || st.peer_choking || st.inflight.len() >= target {
+    if order.suspended {
+        return;
+    }
+    let fast_mask: Option<HashSet<u32>> = if st.peer_choking {
+        if !st.fast {
+            return;
+        }
+        let mask: HashSet<u32> = st
+            .allowed_fast
+            .intersection(&st.has)
+            .copied()
+            .filter(|&p| pmap.covers(p) && !done.contains(&p))
+            .collect();
+        if mask.is_empty() {
+            return;
+        }
+        Some(mask)
+    } else {
+        None
+    };
+    if st.inflight.len() >= target {
         return;
     }
     if order.dirty {
         order.rebuild(pmap);
     }
-    let visit = refill_visit_order(&st.has, done, partial, &order.order);
+    let visit = match &fast_mask {
+        Some(mask) => {
+            let masked_has: HashSet<u32> = st.has.intersection(mask).copied().collect();
+            refill_visit_order(&masked_has, done, partial, &order.order)
+        }
+        None => refill_visit_order(&st.has, done, partial, &order.order),
+    };
     if visit.is_empty() {
         return;
     }
@@ -1916,6 +1942,173 @@ mod tests {
                 Ok(Some(PeerOut::Send(peer::PeerMsg::Request { index: 0, .. })))
             ),
             "解除后恢复请求，实际 {got:?}"
+        );
+    }
+
+    async fn collect_requests(rx: &mut mpsc::Receiver<PeerOut>, budget: usize) -> Vec<(u32, u32)> {
+        let mut out = Vec::new();
+        for _ in 0..budget {
+            let got = tokio::time::timeout(std::time::Duration::from_millis(200), rx.recv()).await;
+            match got {
+                Ok(Some(PeerOut::Send(peer::PeerMsg::Request { index, begin, .. }))) => {
+                    out.push((index, begin))
+                }
+                Ok(Some(_)) => continue,
+                _ => break,
+            }
+        }
+        out
+    }
+
+    #[tokio::test]
+    async fn choked_with_allowed_fast_issues_requests_masked_to_allowed_set() {
+        let files = vec![BtFile {
+            path: "a.bin".into(),
+            size: 4 * 16 * 1024,
+            selected: true,
+        }];
+        let pmap = PieceMap::new(&files, 16 * 1024);
+        let mut st = new_conn_stat("10.0.0.9:1".into());
+        st.fast = true;
+        st.allowed_fast.insert(0);
+        st.allowed_fast.insert(1);
+        for p in 0..4u32 {
+            st.has.insert(p);
+        }
+        let (tx, mut rx) = mpsc::channel(64);
+        st.peer_out = tx;
+        let claimed = HashSet::new();
+        let done = HashSet::new();
+        let partial: PartialPieces = HashMap::new();
+        let mut order = PieceOrderCache::new();
+        for p in 0..4u32 {
+            order.peer_gained(p);
+        }
+        issue_requests(
+            1,
+            &mut st,
+            &claimed,
+            &pmap,
+            &BtTunables::default(),
+            &done,
+            &partial,
+            &mut order,
+        )
+        .await;
+        let reqs = collect_requests(&mut rx, 64).await;
+        assert!(
+            !reqs.is_empty(),
+            "被 choke 且 allowed fast 集非空 → 仍应发 request（lt torrent.cpp L5298 锚）"
+        );
+        let bad: Vec<&(u32, u32)> = reqs
+            .iter()
+            .filter(|(p, _)| !st.allowed_fast.contains(p))
+            .collect();
+        assert!(
+            bad.is_empty(),
+            "choke 期拣选必须限于 allowed fast 集（fast_mask），越界 {bad:?}"
+        );
+        let allowed_pieces: HashSet<u32> = reqs.iter().map(|(p, _)| *p).collect();
+        assert!(
+            !allowed_pieces.is_empty(),
+            "choke 期至少应申领一个 allowed fast piece"
+        );
+        st.peer_choking = false;
+        issue_requests(
+            1,
+            &mut st,
+            &claimed,
+            &pmap,
+            &BtTunables::default(),
+            &done,
+            &partial,
+            &mut order,
+        )
+        .await;
+        let more = collect_requests(&mut rx, 64).await;
+        assert!(
+            more.iter().any(|(p, _)| !st.allowed_fast.contains(p)),
+            "unchoke 后恢复常规拣选（非 allowed fast piece 也应被申领），实际 {more:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn choked_without_allowed_fast_stays_silent() {
+        let files = vec![BtFile {
+            path: "a.bin".into(),
+            size: 4 * 16 * 1024,
+            selected: true,
+        }];
+        let pmap = PieceMap::new(&files, 16 * 1024);
+        let mut st = new_conn_stat("10.0.0.9:2".into());
+        st.fast = true;
+        for p in 0..4u32 {
+            st.has.insert(p);
+        }
+        let (tx, mut rx) = mpsc::channel(64);
+        st.peer_out = tx;
+        let claimed = HashSet::new();
+        let done = HashSet::new();
+        let partial: PartialPieces = HashMap::new();
+        let mut order = PieceOrderCache::new();
+        for p in 0..4u32 {
+            order.peer_gained(p);
+        }
+        issue_requests(
+            1,
+            &mut st,
+            &claimed,
+            &pmap,
+            &BtTunables::default(),
+            &done,
+            &partial,
+            &mut order,
+        )
+        .await;
+        let reqs = collect_requests(&mut rx, 8).await;
+        assert!(
+            reqs.is_empty(),
+            "choked ∧ allowed fast 集空 → 零请求（torrent.cpp peer_is_interesting 短路锚），实际 {reqs:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn choked_non_fast_conn_ignores_allowed_fast_set() {
+        let files = vec![BtFile {
+            path: "a.bin".into(),
+            size: 4 * 16 * 1024,
+            selected: true,
+        }];
+        let pmap = PieceMap::new(&files, 16 * 1024);
+        let mut st = new_conn_stat("10.0.0.9:3".into());
+        st.allowed_fast.insert(0);
+        for p in 0..4u32 {
+            st.has.insert(p);
+        }
+        let (tx, mut rx) = mpsc::channel(64);
+        st.peer_out = tx;
+        let claimed = HashSet::new();
+        let done = HashSet::new();
+        let partial: PartialPieces = HashMap::new();
+        let mut order = PieceOrderCache::new();
+        for p in 0..4u32 {
+            order.peer_gained(p);
+        }
+        issue_requests(
+            1,
+            &mut st,
+            &claimed,
+            &pmap,
+            &BtTunables::default(),
+            &done,
+            &partial,
+            &mut order,
+        )
+        .await;
+        let reqs = collect_requests(&mut rx, 8).await;
+        assert!(
+            reqs.is_empty(),
+            "非 fast 对端 choke 期不适用 allowed fast 语义（fast 关闭全部 fast 行为，D130⑧），实际 {reqs:?}"
         );
     }
     fn pad_meta() -> (TorrentMeta, Vec<BtFile>, Vec<u8>) {

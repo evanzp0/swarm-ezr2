@@ -339,6 +339,10 @@ pub(super) async fn handle_peer_msg(
             let want = st.has.iter().any(|p| !done.contains(p) && pmap.covers(*p));
             if want {
                 send(conn_id, st, peer::PeerMsg::Interested).await;
+                let claimed = claimed_blocks(conns, partial);
+                if let Some(st) = conns.get_mut(&conn_id) {
+                    issue_requests(conn_id, st, &claimed, pmap, tun, done, partial, order).await;
+                }
             }
         }
         peer::PeerMsg::Have(p) => {
@@ -348,7 +352,7 @@ pub(super) async fn handle_peer_msg(
             let want = !done.contains(&p) && pmap.covers(p);
             if want {
                 send(conn_id, st, peer::PeerMsg::Interested).await;
-                if !st.peer_choking {
+                if !st.peer_choking || (st.fast && st.allowed_fast.contains(&p)) {
                     // 按需计算：claimed 只在确实要补请求时构建，
                     // 控制消息（KeepAlive/Request/Cancel/…）零开销直达。
                     let claimed = claimed_blocks(conns, partial);
@@ -499,6 +503,11 @@ pub(super) async fn handle_peer_msg(
                     .any(|&p| !done.contains(&p) && pmap.covers(p));
                 if want {
                     send(conn_id, st, peer::PeerMsg::Interested).await;
+                    let claimed = claimed_blocks(conns, partial);
+                    if let Some(st) = conns.get_mut(&conn_id) {
+                        issue_requests(conn_id, st, &claimed, pmap, tun, done, partial, order)
+                            .await;
+                    }
                 }
             }
         }
@@ -515,6 +524,13 @@ pub(super) async fn handle_peer_msg(
         peer::PeerMsg::AllowedFast(p) => {
             if st.fast && st.allowed_fast.insert(p) && !done.contains(&p) && pmap.covers(p) {
                 send(conn_id, st, peer::PeerMsg::Interested).await;
+                if st.has.contains(&p) {
+                    let claimed = claimed_blocks(conns, partial);
+                    if let Some(st) = conns.get_mut(&conn_id) {
+                        issue_requests(conn_id, st, &claimed, pmap, tun, done, partial, order)
+                            .await;
+                    }
+                }
             }
         }
         peer::PeerMsg::RejectRequest {
@@ -1348,6 +1364,169 @@ mod tests {
         assert!(
             !conns[&3].inflight.is_empty(),
             "未 choke 的 Have 臂补发请求"
+        );
+    }
+
+    #[tokio::test]
+    async fn allowed_fast_while_choked_triggers_masked_request_issue() {
+        let meta = gap_meta(&[0u8; 256], 64);
+        let files = vec![BtFile {
+            path: "gap112af.bin".into(),
+            size: 256,
+            selected: true,
+        }];
+        let pmap = PieceMap::new(&files, 64);
+        let spec = gap_spec(meta, files, "/tmp/gap112-allowedfast");
+        let tun = BtTunables::default();
+        let (tx, mut rx) = mpsc::channel(8);
+        let mut st = new_conn_stat("10.0.0.1:2".into());
+        st.peer_out = tx;
+        st.fast = true;
+        st.has.insert(0);
+        let mut conns: HashMap<usize, ConnStat> = HashMap::new();
+        conns.insert(5, st);
+        let mut done: HashSet<u32> = HashSet::new();
+        let mut partial: PartialPieces = HashMap::new();
+        let mut order = PieceOrderCache::new();
+        order.peer_gained(0);
+        let permits = Arc::new(tokio::sync::Semaphore::new(1));
+        let ul = gap_ul();
+        let verdict = handle_peer_msg(
+            5,
+            peer::PeerMsg::AllowedFast(0),
+            &mut conns,
+            &pmap,
+            &spec,
+            &tun,
+            permits,
+            &ul,
+            &ul,
+            &mut done,
+            &mut 0u64,
+            &mut HashMap::new(),
+            &mut partial,
+            &mut order,
+            false,
+            &mut None,
+        )
+        .await
+        .ban;
+        assert_eq!(verdict, None);
+        assert!(conns[&5].allowed_fast.contains(&0), "Allowed Fast 入账");
+        let mut saw_request = false;
+        for _ in 0..8 {
+            let got = tokio::time::timeout(Duration::from_millis(300), rx.recv())
+                .await
+                .ok()
+                .flatten();
+            match got {
+                Some(PeerOut::Send(peer::PeerMsg::Request { index: 0, .. })) => {
+                    saw_request = true;
+                    break;
+                }
+                Some(_) => continue,
+                None => break,
+            }
+        }
+        assert!(
+            saw_request,
+            "被 choke 收 Allowed Fast（对端持有该 piece）→ 立即拣选请求（lt incoming_allowed_fast 锚）"
+        );
+    }
+
+    #[tokio::test]
+    async fn allowed_fast_before_have_all_issues_on_have_all() {
+        let meta = gap_meta(&[0u8; 256], 64);
+        let files = vec![BtFile {
+            path: "gap112af2.bin".into(),
+            size: 256,
+            selected: true,
+        }];
+        let pmap = PieceMap::new(&files, 64);
+        let spec = gap_spec(meta, files, "/tmp/gap112-af2");
+        let tun = BtTunables::default();
+        let (tx, mut rx) = mpsc::channel(8);
+        let mut st = new_conn_stat("10.0.0.1:3".into());
+        st.peer_out = tx;
+        st.fast = true;
+        let mut conns: HashMap<usize, ConnStat> = HashMap::new();
+        conns.insert(6, st);
+        let mut done: HashSet<u32> = HashSet::new();
+        let mut partial: PartialPieces = HashMap::new();
+        let mut order = PieceOrderCache::new();
+        let permits = Arc::new(tokio::sync::Semaphore::new(1));
+        let ul = gap_ul();
+        let verdict = handle_peer_msg(
+            6,
+            peer::PeerMsg::AllowedFast(0),
+            &mut conns,
+            &pmap,
+            &spec,
+            &tun,
+            permits.clone(),
+            &ul,
+            &ul,
+            &mut done,
+            &mut 0u64,
+            &mut HashMap::new(),
+            &mut partial,
+            &mut order,
+            false,
+            &mut None,
+        )
+        .await
+        .ban;
+        assert_eq!(verdict, None);
+        assert!(conns[&6].allowed_fast.contains(&0));
+        for _ in 0..8 {
+            let got = tokio::time::timeout(Duration::from_millis(200), rx.recv())
+                .await
+                .ok()
+                .flatten();
+            assert!(
+                !matches!(got, Some(PeerOut::Send(peer::PeerMsg::Request { .. }))),
+                "对端尚未宣告持有（bitfield/HAVE_ALL 未到）→ 不得发 request，实际 {got:?}"
+            );
+        }
+        let verdict = handle_peer_msg(
+            6,
+            peer::PeerMsg::HaveAll,
+            &mut conns,
+            &pmap,
+            &spec,
+            &tun,
+            permits,
+            &ul,
+            &ul,
+            &mut done,
+            &mut 0u64,
+            &mut HashMap::new(),
+            &mut partial,
+            &mut order,
+            false,
+            &mut None,
+        )
+        .await
+        .ban;
+        assert_eq!(verdict, None);
+        let mut saw_request = false;
+        for _ in 0..8 {
+            let got = tokio::time::timeout(Duration::from_millis(300), rx.recv())
+                .await
+                .ok()
+                .flatten();
+            match got {
+                Some(PeerOut::Send(peer::PeerMsg::Request { index: 0, .. })) => {
+                    saw_request = true;
+                    break;
+                }
+                Some(_) => continue,
+                None => break,
+            }
+        }
+        assert!(
+            saw_request,
+            "HAVE_ALL 到达补齐持有面 → choke 期按 allowed fast 掩码拣选（lt on_have_all → peer_is_interesting 锚）"
         );
     }
 

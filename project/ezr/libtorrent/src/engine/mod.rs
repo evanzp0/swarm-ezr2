@@ -1269,7 +1269,10 @@ pub async fn run(
                                 let claimed = claimed_blocks(&conns, &partial);
                                 let cids: Vec<usize> = conns
                                     .iter()
-                                    .filter(|(_, st)| !st.peer_choking)
+                                    .filter(|(_, st)| {
+                                        !st.peer_choking
+                                            || (st.fast && !st.allowed_fast.is_empty())
+                                    })
                                     .map(|(cid, _)| *cid)
                                     .collect();
                                 for cid in cids {

@@ -432,8 +432,9 @@ class Bep10FastSuite(Suite):
         libtorrent 2.1.3 对照翻正：reject 仅由 choker 回给其收到的 request，
         bt_peer_connection.cpp on_choke 侧零外发）；②unchoke 后本端立即 request；
         ③cancel 竞速（cancel 后对端仍回 piece）→ piece 入账或丢弃、不断连；
-        ④未请求 piece → 断连（连接行移除）；⑤reject 未发出的 request →
-        忽略 + 连接保持（宽容裁定）。
+        ④未请求 piece → 宽容吸收（覆盖片入组装组、非覆盖片忽略，连接保持
+        ——qa/16 v1.2 与 features/16 v1.3 已按 D130⑤ v1.9 修订收口）；⑤
+        reject 未发出的 request → 忽略 + 连接保持（宽容裁定）。
         """
         @self.case("QA-EF-04")
         def go(env: Env):
@@ -487,11 +488,10 @@ class Bep10FastSuite(Suite):
                 time.sleep(2)
                 assert y.conn is not None, \
                     "cancel 后回 piece 不应判违规断连"
-                # ④ 未请求 piece：实现为宽容吸收（pieceio.rs on_block 对
-                # 覆盖片入 partial 组装、非覆盖片忽略——无断连路径；坏块走
-                # 「连续提供坏块」封禁计数）。qa/16 判据④「连接断开」与实现
-                # 分歧 → 观察载体按实现一致面承载（连接保持 + 调度不坏），
-                # 分歧登记 handoff 待批（specifier 裁决规格文本）。
+                # ④ 未请求 piece：宽容吸收（pieceio.rs on_block 对覆盖片入
+                # partial 组装、非覆盖片忽略——无断连路径；坏块走「连续提供
+                # 坏块」封禁计数）。规格判据已按 D130⑤ v1.9 修订收口为宽容
+                # 吸收（lt unwanted_block_alert 信息性同源），判据与实现一致。
                 seen = set(y.requests())
                 target = None
                 for idx in range(64):
@@ -550,11 +550,14 @@ class Bep10FastSuite(Suite):
         （x=0xFFFFFF00&ip 拼接 infohash 后 SHA-1 迭代取模去重，cap=
         min(10, n_pieces)）；零进度（恰全无）→ Have None 不调度；
         中间进度 → bitfield 非空非全 1；IPv6 对端 → 零 Allowed Fast。
+        阶段四（issue_requests 门控落地臂，20261223）：choke 期以 allowed
+        fast 集为拣选掩码仍发 request 且对端不 reject、数据到达，unchoke
+        后恢复常规拣选（FR-03-10⑤ v1.9 + lt fast_mask/L5298 双锚）。
 
         阶段化单活动任务设计：入连按握手 infohash 归属任务的实现形态下，
         共享 listener 的 accept 在多活动 run 间竞速认领（本轮探针实证：
         做种任务在位时第二任务入连被错误认领并关闭——缺陷登记 handoff
-        待办），而本用例三态判据均为单任务场景——各臂在单活动任务窗口内
+        待办），而本用例各臂判据均为单任务场景——各臂在单活动任务窗口内
         以入连承载（做种态入连/零进度入连/中段入连），不做多任务并发入连。
         """
         @self.case("QA-EF-05")
@@ -767,6 +770,77 @@ class Bep10FastSuite(Suite):
                 self._quit(app2)
                 ynone.stop()
                 tracker_none.stop()
+
+            # 阶段四（fresh app + 独立 HOME）：choke 期 allowed fast 全链
+            # （FR-03-10⑤ v1.9 立项注落地臂——issue_requests 门控改造：
+            # 被 choke 时以 allowed fast 集为拣选掩码仍发 request，对端
+            # 承诺不 reject；lt request_blocks.cpp fast_mask / torrent.cpp
+            # L5298 双锚）。fixture 全程不 unchoke（BEP 初始态即 choke）。
+            # 16 片载荷：allowed 集 cap=10 < 16，unchoke 恢复臂才有非
+            # allowed piece 可申领（8 片载荷下 cap 覆盖全集，判据不可满足）。
+            p4 = make_payload(env.fixture_root, "ef05choked", names=FILES,
+                              fsize=1024 * 1024)
+            n_pieces4 = (4 * 1024 * 1024 + PIECE - 1) // PIECE
+            home4 = os.path.join(env.home, "h4")
+            os.makedirs(os.path.join(home4, ".ezr"), exist_ok=True)
+            choked_dir = os.path.join(env.save_dir, "choked-dl")
+            os.makedirs(choked_dir, exist_ok=True)
+            listen4 = self._next_port() + 600
+            ych_port = self._next_port()
+            tracker_ch = MiniTracker(
+                self._next_port(),
+                os.path.join(env.fixture_root, "tr-choked.jsonl"),
+                static=[f"127.0.0.1:{ych_port}"])
+            ych = ExtPeer("ef05ych", ych_port, bytes.fromhex(p4["btih"]),
+                          m={"ut_metadata": 9},
+                          serve_root=p4["lay"], files=FILES,
+                          reserved=reserved_bytes(ext=True, fast=True),
+                          unchoke=False)
+            app4 = None
+            try:
+                assert tracker_ch.wait_ready(), "阶段四 tracker 就绪"
+                with open(os.path.join(home4, ".ezr", "config.toml"), "w",
+                          encoding="utf-8") as f:
+                    f.write('[common]\n'
+                            f'download_dir = "{choked_dir}"\n'
+                            '\n[bt]\nuse_dht = false\nuse_lsd = false\n'
+                            f'trackers = ["http://127.0.0.1:{tracker_ch.port}/announce"]\n'
+                            f'listen_port = {listen4}\n')
+                app4 = EzrApp(home4, save_dir=None)
+                self._cur_app = app4
+                assert app4.wait_for("EZR Downloader", 10), "阶段四启动"
+                add_bt_task(app4, p4["torrent"])
+                assert ych.wait_handshake(30), "YCH 应被拨号"
+                allowed4 = allowed_fast_set("127.0.0.1",
+                                            bytes.fromhex(p4["btih"]),
+                                            n_pieces4)
+                for piece in allowed4:
+                    ych.send_msg(F_ALLOWED_FAST, fast_allowed(piece))
+                assert poll_for(30, lambda: bool(ych.requests())), \
+                    ("被 choke 且 allowed fast 集非空 → 本端应仍发 request"
+                     f"（fixture 收到消息 id 序列="
+                     f"{[e[1] for e in ych.log if e[0] == 'msg-in'][:24]}；"
+                     f"屏读={[ln.strip()[:50] for ln in app4.text().splitlines() if 'root' in ln][:2]}）")
+                time.sleep(4)
+                req_idx = {idx for idx, _, _ in ych.requests()}
+                stray = req_idx - set(allowed4)
+                assert not stray, \
+                    (f"choke 期拣选必须限于 allowed fast 集（fast_mask），"
+                     f"越界 {sorted(stray)}（全集 {sorted(allowed4)}）")
+                served = [e for e in ych.log
+                          if e[0] == "msg-out" and e[1] == M_PIECE]
+                assert served, "对端应已回 piece 数据（even-if-choked 数据面）"
+                assert len(ych.rejects_seen()) == 0, \
+                    f"choke 期请求不应被 reject（实测 {ych.rejects_seen()}）"
+                ych.unchoke_ezr()
+                assert poll_for(30, lambda: any(
+                    idx not in set(allowed4)
+                    for idx, _, _ in ych.requests())), \
+                    "unchoke 后应恢复常规拣选（非 allowed fast piece 亦被申领）"
+            finally:
+                self._quit(app4)
+                ych.stop()
+                tracker_ch.stop()
 
     # -- QA-EF-06 -------------------------------------------------------------
 
