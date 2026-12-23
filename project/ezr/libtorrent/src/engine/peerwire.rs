@@ -710,6 +710,7 @@ pub(super) async fn ban_and_drop(
     shared: &Arc<BtShared>,
     evt_tx: &mpsc::Sender<BtEvt>,
     kind: BanKind,
+    until: Option<std::time::Instant>,
 ) {
     let Some(st) = conns.remove(&conn_id) else {
         return;
@@ -720,7 +721,10 @@ pub(super) async fn ban_and_drop(
             BanKind::BadPiece => "bad_piece",
             BanKind::Protocol => "protocol",
         };
-        shared.blacklist_add_with(ip, reason);
+        match until {
+            Some(u) => shared.blacklist_add_until(ip, reason, u),
+            None => shared.blacklist_add_with(ip, reason),
+        }
         let toast = match kind {
             BanKind::Leech => format!("⛔ 已封禁吸血对端 {ip}（只下载不上传）"),
             BanKind::BadPiece => format!("⛔ 已封禁对端 {ip}（连续提供坏块）"),

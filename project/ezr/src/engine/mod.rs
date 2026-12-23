@@ -8,7 +8,7 @@ mod planner;
 #[cfg(test)]
 pub(crate) use planner::{initial_connections, Claim, Planner, WorkerId};
 mod supervisor;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::Arc;
 
@@ -289,6 +289,7 @@ pub(crate) fn tunables_from_config(
         tracker_backoff_cap_secs: cfg.tracker_backoff_cap_secs,
         udp_base_timeout_secs: cfg.udp_base_timeout_secs,
         udp_retries: cfg.udp_retries,
+        leech_ban_minutes: cfg.leech_ban_minutes,
         transports: crate::model::bt::PeerTransports { tcp, utp, webrtc },
         use_dht: cfg.bt_use_dht && !cfg.bt_anonymous_mode,
         use_pex: cfg.bt_use_pex && !cfg.bt_anonymous_mode,
@@ -362,6 +363,13 @@ impl EngineHandle {
             (None, Vec::new())
         };
         startup_warnings.append(&mut dht_warnings);
+        let dht_probe_entries = cfg.dht_entries.clone();
+        let probe_tx = evt_tx.clone();
+        std::thread::spawn(move || {
+            for w in crate::bt::dht::unresolvable_entry_warnings(&dht_probe_entries) {
+                let _ = probe_tx.blocking_send(Evt::Toast(w));
+            }
+        });
         let lsd = if cfg.bt_use_lsd && !cfg.bt_anonymous_mode {
             crate::bt::lsd::LsdHandle::start(actual_port)
         } else {
@@ -375,8 +383,8 @@ impl EngineHandle {
         let ban_sink: Option<libtorrent::engine::BanSink> = crate::model::config::ezr_dir()
             .map(|d| d.join("blacklist.yaml"))
             .map(|path| {
-                Arc::new(move |ip: IpAddr, reason: &str| {
-                    crate::model::blacklist::record(&path, ip, reason)
+                Arc::new(move |ip: IpAddr, reason: &str, expires_at: Option<u64>| {
+                    crate::model::blacklist::record_with(&path, ip, reason, expires_at)
                 }) as libtorrent::engine::BanSink
             });
         let bt = Arc::new(libtorrent::engine::BtShared::new(
@@ -495,9 +503,12 @@ fn bind_bt_listener(
     (v4, v6, warnings)
 }
 
-fn load_blacklist_seed() -> (HashSet<IpAddr>, Vec<String>) {
+fn load_blacklist_seed() -> (
+    std::collections::HashMap<IpAddr, Option<std::time::Instant>>,
+    Vec<String>,
+) {
     let Some(dir) = crate::model::config::ezr_dir() else {
-        return (HashSet::new(), Vec::new());
+        return (std::collections::HashMap::new(), Vec::new());
     };
     if !dir.exists() {
         let _ = std::fs::create_dir_all(&dir);
@@ -508,9 +519,28 @@ fn load_blacklist_seed() -> (HashSet<IpAddr>, Vec<String>) {
     if let Some(w) = warn {
         warnings.push(w);
     }
+    let now_unix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
     let seed = entries
         .iter()
-        .filter_map(|e| e.ip.parse::<IpAddr>().ok())
+        .filter_map(|e| {
+            let ip = e.ip.parse::<IpAddr>().ok()?;
+            match e.expires_at {
+                None => Some((ip, None)),
+                Some(until_unix) => {
+                    if until_unix <= now_unix {
+                        return None;
+                    }
+                    let delta = until_unix.saturating_sub(now_unix);
+                    Some((
+                        ip,
+                        Some(std::time::Instant::now() + std::time::Duration::from_secs(delta)),
+                    ))
+                }
+            }
+        })
         .collect();
     (seed, warnings)
 }
@@ -884,7 +914,7 @@ pub(crate) fn engine_bt_shared_with_dl_rate(rate: u64) -> Arc<libtorrent::engine
         })),
         Arc::new(throttle::Throttle::new(rate)),
         Arc::new(throttle::Throttle::new(0)),
-        HashSet::new(),
+        std::collections::HashMap::new(),
         None,
         Arc::new(tokio::sync::Semaphore::new(
             crate::model::config::DEFAULT_UPLOAD_READ_CONCURRENCY,
@@ -908,7 +938,7 @@ pub(crate) fn bt_shared_for_tests() -> Arc<libtorrent::engine::BtShared> {
         })),
         Arc::new(throttle::Throttle::new(0)),
         Arc::new(throttle::Throttle::new(0)),
-        HashSet::new(),
+        std::collections::HashMap::new(),
         None,
         Arc::new(tokio::sync::Semaphore::new(
             crate::model::config::DEFAULT_UPLOAD_READ_CONCURRENCY,
@@ -936,7 +966,7 @@ pub(crate) fn shared_for_tests() -> Arc<EngineShared> {
         Arc::clone(&pool),
         Arc::new(throttle::Throttle::new(0)),
         Arc::new(throttle::Throttle::new(0)),
-        HashSet::new(),
+        std::collections::HashMap::new(),
         None,
         Arc::new(tokio::sync::Semaphore::new(
             crate::model::config::DEFAULT_UPLOAD_READ_CONCURRENCY,

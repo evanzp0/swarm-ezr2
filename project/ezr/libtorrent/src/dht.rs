@@ -942,7 +942,6 @@ impl DhtHandle {
     ) -> (Option<DhtHandle>, Vec<String>) {
         let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<DhtCmd>();
         let shared = Arc::new(Mutex::new(DhtStats::default()));
-        let warnings = unresolvable_entry_warnings(&entries);
         let sock_v6 = out_v6;
         let service = DhtService {
             cmd_rx,
@@ -967,13 +966,13 @@ impl DhtHandle {
             last_bootstrap: Instant::now(),
         };
         std::thread::spawn(move || service.run());
-        (Some(DhtHandle { shared, cmd_tx }), warnings)
+        (Some(DhtHandle { shared, cmd_tx }), Vec::new())
     }
 
     pub fn start(entries: Vec<String>, port: u16) -> (Option<DhtHandle>, Vec<String>) {
         let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<DhtCmd>();
         let shared = Arc::new(Mutex::new(DhtStats::default()));
-        let mut warnings = unresolvable_entry_warnings(&entries);
+        let mut warnings = Vec::new();
         let sock_v4 = bind_udp_v4(port, &mut warnings);
         let v4_port = sock_v4
             .as_ref()
@@ -2312,20 +2311,36 @@ mod tests {
     }
 
     #[test]
-    fn start_warns_unresolvable_bootstrap_entry() {
+    fn start_does_not_block_on_bootstrap_dns_resolution() {
+        let t0 = std::time::Instant::now();
         let (h, warnings) = DhtHandle::start(vec!["bogus-dh01.invalid:6881".to_string()], 0);
         assert!(h.is_some(), "坏域名不阻断 DHT 启动");
         assert!(
-            warnings
-                .iter()
-                .any(|w| w.contains("bogus-dh01.invalid") && w.contains("无法解析")),
-            "启动警告应含坏域名与忽略语义：{warnings:?}"
+            t0.elapsed() < std::time::Duration::from_secs(2),
+            "start 不得同步解析引导条目（DNS 慢/污染时阻塞应用启动）: {:?}",
+            t0.elapsed()
+        );
+        assert!(
+            !warnings.iter().any(|w| w.contains("无法解析")),
+            "解析警告移出启动路径（由引擎后台线程 Toast 承载）：{warnings:?}"
         );
         let (_, clean) = DhtHandle::start(vec![], 0);
         assert!(
             !clean.iter().any(|w| w.contains("无法解析")),
             "无坏域名时零解析警告：{clean:?}"
         );
+    }
+
+    #[test]
+    fn unresolvable_entry_warnings_reports_bad_bootstrap_entries() {
+        let warnings = unresolvable_entry_warnings(&["bogus-dh01.invalid:6881".to_string()]);
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.contains("bogus-dh01.invalid") && w.contains("无法解析")),
+            "解析警告应含坏域名与忽略语义：{warnings:?}"
+        );
+        assert!(unresolvable_entry_warnings(&[]).is_empty(), "无条目零警告");
     }
 
     #[tokio::test]

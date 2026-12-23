@@ -1,10 +1,12 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 use std::sync::Arc;
+use std::time::Instant;
 
 use crate::model::BtFile;
 
-pub type BanSink = Arc<dyn Fn(IpAddr, &str) + Send + Sync>;
+/// 封禁持久化回执：(ip, reason, expires_at unix 秒)。expires_at None = 永久。
+pub type BanSink = Arc<dyn Fn(IpAddr, &str, Option<u64>) + Send + Sync>;
 use crate::proxy::{ClientPool, ProxyEndpoint};
 use crate::throttle::Throttle;
 
@@ -131,7 +133,7 @@ pub struct BtShared {
     pool: Arc<ClientPool>,
     throttle_dl: Arc<Throttle>,
     throttle_ul: Arc<Throttle>,
-    blacklist: std::sync::Mutex<HashSet<IpAddr>>,
+    blacklist: std::sync::Mutex<HashMap<IpAddr, Option<Instant>>>,
     ban_sink: Option<BanSink>,
     v2_peers: std::sync::Mutex<HashSet<(IpAddr, u16)>>,
     upload_read_permits: Arc<tokio::sync::Semaphore>,
@@ -152,7 +154,7 @@ impl BtShared {
         pool: Arc<ClientPool>,
         throttle_dl: Arc<Throttle>,
         throttle_ul: Arc<Throttle>,
-        blacklist_seed: HashSet<IpAddr>,
+        blacklist_seed: HashMap<IpAddr, Option<Instant>>,
         ban_sink: Option<BanSink>,
         upload_read_permits: Arc<tokio::sync::Semaphore>,
         bt_listener_std: std::net::TcpListener,
@@ -168,7 +170,7 @@ impl BtShared {
             throttle_ul,
             blacklist: std::sync::Mutex::new(blacklist_seed),
             ban_sink,
-            v2_peers: std::sync::Mutex::new(HashSet::new()),
+            v2_peers: std::sync::Mutex::new(std::collections::HashSet::new()),
             upload_read_permits,
             bt_listener_std,
             bt_listener6_std,
@@ -259,14 +261,45 @@ impl BtShared {
     }
 
     pub fn blacklist_add_with(&self, ip: IpAddr, reason: &str) {
-        self.blacklist.lock().expect("BT 黑名单锁").insert(ip);
+        self.blacklist_ban(ip, reason, None);
+    }
+
+    /// 限时封禁（反吸血语义）：到期后 is_blacklisted 自purge 解封。
+    pub fn blacklist_add_until(&self, ip: IpAddr, reason: &str, until: Instant) {
+        self.blacklist_ban(ip, reason, Some(until));
+    }
+
+    fn blacklist_ban(&self, ip: IpAddr, reason: &str, until: Option<Instant>) {
+        self.blacklist
+            .lock()
+            .expect("BT 黑名单锁")
+            .insert(ip, until);
         if let Some(sink) = &self.ban_sink {
-            sink(ip, reason);
+            let expires_unix = until.map(|u| {
+                let delta = u.saturating_duration_since(Instant::now());
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs().saturating_add(delta.as_secs()))
+                    .unwrap_or(0)
+            });
+            sink(ip, reason, expires_unix);
         }
     }
 
     pub fn is_blacklisted(&self, ip: IpAddr) -> bool {
-        self.blacklist.lock().expect("BT 黑名单锁").contains(&ip)
+        let mut map = self.blacklist.lock().expect("BT 黑名单锁");
+        match map.get(&ip) {
+            Some(Some(until)) => {
+                if Instant::now() >= *until {
+                    map.remove(&ip);
+                    false
+                } else {
+                    true
+                }
+            }
+            Some(None) => true,
+            None => false,
+        }
     }
 
     /// BEP-52 升级路径（libtorrent peer_entry.protocol_v2 同源口径）：
@@ -308,7 +341,7 @@ impl BtShared {
             Arc::new(ClientPool::new(|| reqwest::Client::builder().no_proxy())),
             Arc::new(Throttle::new(0)),
             Arc::new(Throttle::new(0)),
-            HashSet::new(),
+            HashMap::new(),
             None,
             Arc::new(tokio::sync::Semaphore::new(128)),
             std::net::TcpListener::bind("127.0.0.1:0").unwrap(),
@@ -332,7 +365,7 @@ pub(crate) fn shared_for_tests() -> Arc<BtShared> {
         Arc::new(ClientPool::new(|| reqwest::Client::builder().no_proxy())),
         Arc::new(Throttle::new(0)),
         Arc::new(Throttle::new(0)),
-        HashSet::new(),
+        HashMap::new(),
         None,
         Arc::new(tokio::sync::Semaphore::new(128)),
         v4_listener,
@@ -344,4 +377,104 @@ pub(crate) fn shared_for_tests() -> Arc<BtShared> {
         None,
         None,
     ))
+}
+
+#[cfg(test)]
+mod ban_expiry_tests {
+    use super::*;
+
+    fn ip(v: u8) -> IpAddr {
+        std::net::IpAddr::V4(std::net::Ipv4Addr::new(192, 0, 2, v))
+    }
+
+    #[tokio::test]
+    async fn temporary_ban_blocks_then_expires_and_purges() {
+        let shared = BtShared::for_test();
+        let a = ip(1);
+        shared.blacklist_add_until(
+            a,
+            "leech",
+            Instant::now() + std::time::Duration::from_secs(3600),
+        );
+        assert!(shared.is_blacklisted(a), "限时封禁窗口内拒绝");
+        let b = ip(2);
+        shared.blacklist_add_until(b, "leech", Instant::now());
+        assert!(!shared.is_blacklisted(b), "已到期的限时封禁即解（自purge）");
+        assert!(!shared.is_blacklisted(b), "解封后保持未封状态");
+        assert!(shared.is_blacklisted(a), "未到期条目不受其他查询影响");
+    }
+
+    #[tokio::test]
+    async fn permanent_ban_never_expires() {
+        let shared = BtShared::for_test();
+        let a = ip(3);
+        shared.blacklist_add_with(a, "protocol");
+        for _ in 0..3 {
+            assert!(shared.is_blacklisted(a), "永久封禁不随查询过期");
+        }
+        let seed_map: HashMap<IpAddr, Option<Instant>> = [(
+            ip(4),
+            Some(Instant::now() - std::time::Duration::from_secs(60)),
+        )]
+        .into_iter()
+        .collect();
+        let shared2 = BtShared::new(
+            Arc::new(ClientPool::new(|| reqwest::Client::builder().no_proxy())),
+            Arc::new(Throttle::new(0)),
+            Arc::new(Throttle::new(0)),
+            seed_map,
+            None,
+            Arc::new(tokio::sync::Semaphore::new(128)),
+            std::net::TcpListener::bind("127.0.0.1:0").unwrap(),
+            None,
+            crate::utp_hub::UtpGate::from_std(std::net::UdpSocket::bind("127.0.0.1:0").unwrap()),
+            None,
+            None,
+            None,
+        );
+        assert!(
+            !shared2.is_blacklisted(ip(4)),
+            "种子载入已过期条目 = 未封禁"
+        );
+    }
+
+    #[tokio::test]
+    async fn ban_sink_receives_expiry_unix_timestamp() {
+        let got: std::sync::Arc<std::sync::Mutex<Vec<(IpAddr, String, Option<u64>)>>> =
+            std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink_clone = std::sync::Arc::clone(&got);
+        let sink: BanSink = Arc::new(move |ip, reason, expires| {
+            sink_clone
+                .lock()
+                .unwrap()
+                .push((ip, reason.to_string(), expires));
+        });
+        let shared = BtShared::new(
+            Arc::new(ClientPool::new(|| reqwest::Client::builder().no_proxy())),
+            Arc::new(Throttle::new(0)),
+            Arc::new(Throttle::new(0)),
+            HashMap::new(),
+            Some(sink),
+            Arc::new(tokio::sync::Semaphore::new(128)),
+            std::net::TcpListener::bind("127.0.0.1:0").unwrap(),
+            None,
+            crate::utp_hub::UtpGate::from_std(std::net::UdpSocket::bind("127.0.0.1:0").unwrap()),
+            None,
+            None,
+            None,
+        );
+        let a = ip(5);
+        shared.blacklist_add_until(
+            a,
+            "leech",
+            Instant::now() + std::time::Duration::from_secs(600),
+        );
+        shared.blacklist_add_with(ip(6), "protocol");
+        let calls = got.lock().unwrap();
+        assert_eq!(calls.len(), 2, "两类封禁都经 sink 落盘");
+        assert_eq!(calls[0].1, "leech");
+        assert!(calls[0].2.is_some(), "限时封禁带过期 unix 时间戳");
+        assert_eq!(calls[1].1, "protocol");
+        assert_eq!(calls[1].2, None, "永久封禁无过期时间戳");
+    }
 }

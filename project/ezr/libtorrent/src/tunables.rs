@@ -26,6 +26,7 @@ pub const DEFAULT_UDP_BASE_TIMEOUT_SECS: u64 = 15;
 pub const DEFAULT_UDP_RETRIES: u32 = 3;
 pub const DEFAULT_UPNP_LEASE_SECS: u32 = 7200;
 pub const DEFAULT_NATPMP_LIFETIME_SECS: u32 = 7200;
+pub const DEFAULT_LEECH_BAN_MINUTES: u64 = 60;
 
 #[derive(Clone, Debug)]
 pub struct BtTunables {
@@ -46,6 +47,9 @@ pub struct BtTunables {
     pub tracker_backoff_cap_secs: u64,
     pub udp_base_timeout_secs: u64,
     pub udp_retries: u32,
+    /// 反吸血封禁时长（分钟）：leech 判据命中后对端 IP 在此时长内被拒绝
+    /// 入连与拨号（候选与入站臂查黑名单时自动过期解封）。
+    pub leech_ban_minutes: u64,
     pub transports: PeerTransports,
     pub use_dht: bool,
     pub use_pex: bool,
@@ -76,6 +80,7 @@ impl Default for BtTunables {
             tracker_backoff_cap_secs: DEFAULT_TRACKER_BACKOFF_CAP_SECS,
             udp_base_timeout_secs: DEFAULT_UDP_BASE_TIMEOUT_SECS,
             udp_retries: DEFAULT_UDP_RETRIES,
+            leech_ban_minutes: DEFAULT_LEECH_BAN_MINUTES,
             transports: PeerTransports::default(),
             use_dht: true,
             use_pex: true,

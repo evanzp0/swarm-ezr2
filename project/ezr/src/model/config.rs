@@ -4,11 +4,12 @@ use std::path::{Path, PathBuf};
 pub use libtorrent::proxy::{ProxyEndpoint, ProxyKind};
 pub use libtorrent::tunables::{
     DEFAULT_CONNECT_TIMEOUT_SECS, DEFAULT_HANDSHAKE_TIMEOUT_SECS, DEFAULT_IDLE_EVICTION_SECS,
-    DEFAULT_OPTIMISTIC_INTERVAL_SECS, DEFAULT_PEER_PIPELINE, DEFAULT_PEER_RETRY_BASE_SECS,
-    DEFAULT_PEER_RETRY_CAP_SECS, DEFAULT_PROGRESS_EMIT_MIN_INTERVAL_MS,
-    DEFAULT_RECHOKE_INTERVAL_SECS, DEFAULT_REQUESTS_PER_PIECE, DEFAULT_REQUEST_TIMEOUT_SECS,
-    DEFAULT_TRACKER_BACKOFF_CAP_SECS, DEFAULT_TRACKER_BACKOFF_START_SECS, DEFAULT_TRACKER_NUMWANT,
-    DEFAULT_UDP_BASE_TIMEOUT_SECS, DEFAULT_UDP_RETRIES, DEFAULT_UPLOAD_SLOTS,
+    DEFAULT_LEECH_BAN_MINUTES, DEFAULT_OPTIMISTIC_INTERVAL_SECS, DEFAULT_PEER_PIPELINE,
+    DEFAULT_PEER_RETRY_BASE_SECS, DEFAULT_PEER_RETRY_CAP_SECS,
+    DEFAULT_PROGRESS_EMIT_MIN_INTERVAL_MS, DEFAULT_RECHOKE_INTERVAL_SECS,
+    DEFAULT_REQUESTS_PER_PIECE, DEFAULT_REQUEST_TIMEOUT_SECS, DEFAULT_TRACKER_BACKOFF_CAP_SECS,
+    DEFAULT_TRACKER_BACKOFF_START_SECS, DEFAULT_TRACKER_NUMWANT, DEFAULT_UDP_BASE_TIMEOUT_SECS,
+    DEFAULT_UDP_RETRIES, DEFAULT_UPLOAD_SLOTS,
 };
 use serde::Deserialize;
 
@@ -123,6 +124,7 @@ pub struct Config {
     pub tracker_backoff_cap_secs: u64,
     pub udp_base_timeout_secs: u64,
     pub udp_retries: u32,
+    pub leech_ban_minutes: u64,
     pub default_seed_duration_m: u64,
     pub seed_exit_rule: Option<SeedExitRule>,
     pub bt_use_dht: bool,
@@ -179,6 +181,7 @@ impl Default for Config {
             tracker_backoff_cap_secs: DEFAULT_TRACKER_BACKOFF_CAP_SECS,
             udp_base_timeout_secs: DEFAULT_UDP_BASE_TIMEOUT_SECS,
             udp_retries: DEFAULT_UDP_RETRIES,
+            leech_ban_minutes: DEFAULT_LEECH_BAN_MINUTES,
             default_seed_duration_m: DEFAULT_SEED_DURATION_M,
             seed_exit_rule: None,
             bt_use_dht: true,
@@ -292,6 +295,7 @@ struct BtRaw {
     tracker_backoff_cap_secs: Option<toml::Value>,
     udp_base_timeout_secs: Option<toml::Value>,
     udp_retries: Option<toml::Value>,
+    leech_ban_minutes: Option<toml::Value>,
     default_seed_duration_m: Option<toml::Value>,
     seed_exit_rule: Option<SeedExitRuleRaw>,
     listen_port: Option<toml::Value>,
@@ -789,6 +793,11 @@ impl Config {
             d.udp_base_timeout_secs,
         )?;
         let udp_retries = min1_u32_val(bt.udp_retries.as_ref(), "bt.udp_retries", d.udp_retries)?;
+        let leech_ban_minutes = min1_val(
+            bt.leech_ban_minutes.as_ref(),
+            "bt.leech_ban_minutes",
+            d.leech_ban_minutes,
+        )?;
         let default_seed_duration_m = min1_val(
             bt.default_seed_duration_m.as_ref(),
             "bt.default_seed_duration_m",
@@ -877,6 +886,7 @@ impl Config {
             tracker_backoff_cap_secs,
             udp_base_timeout_secs,
             udp_retries,
+            leech_ban_minutes,
             default_seed_duration_m,
             seed_exit_rule,
             bt_use_dht,
@@ -1257,6 +1267,11 @@ udp_base_timeout_secs = 15
 # 取值范围：正整数（≥1）；0 或非法值拒绝启动
 udp_retries = 3
 
+# 反吸血封禁时长（分钟）：下载态命中 leech 判据（我方上传 ≥1MiB 且对端进账
+# <64KiB 且存活 ≥120s）后，对端 IP 在此时长内拒绝入连与拨号，到期自动解封
+# 取值范围：正整数（≥1）；0 或非法值拒绝启动
+leech_ban_minutes = 60
+
 # 默认做种时长（分钟，[bt.seed_exit_rule] 未配置任一键时生效）
 # 取值范围：正整数（≥1）；0/负/非整数拒绝启动；未配置默认 30
 default_seed_duration_m = 30
@@ -1495,8 +1510,8 @@ mod tests {
         );
         assert_eq!(
             t.matches("拒绝启动").count(),
-            41,
-            "翻转后的拒绝启动注释计数（v1.65/D97① + phase-03 发现四键 + v1.69 回补四键各含一处）"
+            42,
+            "翻转后的拒绝启动注释计数（v1.65/D97① + phase-03 发现四键 + v1.69 回补四键 + v1.70 反吸血封禁时长各含一处）"
         );
         assert!(
             t.contains("占用时回退随机 + 启动警告"),
@@ -1753,6 +1768,13 @@ mod tests {
         assert_eq!(ok.upload_read_concurrency, 64);
         assert_eq!(ok.idle_eviction_secs, 30);
         assert_eq!(ok.default_seed_duration_m, 15);
+        let ban = Config::from_toml("[bt]\nleech_ban_minutes = 30\n");
+        assert_eq!(ban.leech_ban_minutes, 30, "限时封禁分钟数可配置");
+        assert_eq!(
+            Config::default().leech_ban_minutes,
+            DEFAULT_LEECH_BAN_MINUTES,
+            "默认 60 分钟"
+        );
         for (text, key) in [
             ("[bt]\nbt_concurrency = 0\n", "bt.bt_concurrency"),
             ("[bt]\nbt_concurrency = 99\n", "bt.bt_concurrency"),
@@ -1807,6 +1829,7 @@ mod tests {
                 "bt.udp_base_timeout_secs",
             ),
             ("[bt]\nudp_retries = 0\n", "bt.udp_retries"),
+            ("[bt]\nleech_ban_minutes = 0\n", "bt.leech_ban_minutes"),
             (
                 "[bt]\ndefault_seed_duration_m = 0\n",
                 "bt.default_seed_duration_m",
@@ -2210,8 +2233,8 @@ mod tests {
     fn template_line_count_is_212() {
         assert_eq!(
             Config::default_template().lines().count(),
-            227,
-            "钦定模板 v1.69 = 227 行（211 + 16 期号 02 回补四键块，45 键；lines 计数 227）"
+            232,
+            "钦定模板 v1.70 = 232 行（227 + leech_ban_minutes 五行块，46 键；lines 计数 232）"
         );
         assert!(Config::default_template().ends_with('\n'));
         assert!(
@@ -2252,8 +2275,8 @@ mod tests {
         assert!(t.contains("# 取值范围"), "用途/取值范围注释保持");
         assert_eq!(
             t.matches("取值范围").count(),
-            48,
-            "45 键 + [bt.seed_exit_rule] 注释块三键（phase-03 发现四键 + 期号 02 回补四键入模板）"
+            49,
+            "46 键 + [bt.seed_exit_rule] 注释块三键（phase-03 发现四键 + 期号 02 回补四键 + 20261223 反吸血封禁时长入模板）"
         );
         let active: Vec<&str> = t
             .lines()
@@ -2261,8 +2284,8 @@ mod tests {
             .collect();
         assert_eq!(
             active.len(),
-            48,
-            "活跃行 = 45 键值行 + 3 表声明行，实际 {active:?}"
+            49,
+            "活跃行 = 46 键值行 + 3 表声明行，实际 {active:?}"
         );
     }
 
@@ -2305,6 +2328,7 @@ mod tests {
             "tracker_backoff_cap_secs",
             "udp_base_timeout_secs",
             "udp_retries",
+            "leech_ban_minutes",
             "default_seed_duration_m",
             "listen_port",
             "use_dht",
@@ -2316,7 +2340,7 @@ mod tests {
             "upnp",
             "natpmp",
         ];
-        assert_eq!(keys.len(), 45);
+        assert_eq!(keys.len(), 46);
         for k in keys {
             assert!(
                 t.contains(&format!("\n{k} = ")),
@@ -2348,8 +2372,8 @@ mod tests {
         }
         assert_eq!(
             t.matches("取值范围").count(),
-            48,
-            "45 键 + [bt.seed_exit_rule] 注释块三键（phase-03 发现四键 + 期号 02 回补四键入模板）"
+            49,
+            "46 键 + [bt.seed_exit_rule] 注释块三键（phase-03 发现四键 + 期号 02 回补四键 + 20261223 反吸血封禁时长入模板）"
         );
     }
 

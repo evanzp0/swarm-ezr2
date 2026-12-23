@@ -280,9 +280,10 @@ pub async fn run(
     }
     let sidecar_path = crate::model::sidecar_path_of(&spec.save_dir, &spec.name);
     // 预填集合（十轮 BugD）：① 声明做种 → 全部 covered piece（重启重校验）；
-    // ② 下载态但有 sidecar → sidecar 已验集；③ 下载态无 sidecar 但任务声称
-    // 有进度（recheck_all）→ 全部 covered piece 逐块重校验 + 重建 sidecar，
-    // 磁盘存量不重下（qBt recheck 同源）；④ 全新下载 → 空集不校验。
+    // ② 下载态但有 sidecar → sidecar 已验集（fastresume 采信，见下）；
+    // ③ 下载态无 sidecar 但任务声称有进度（recheck_all）→ 全部 covered piece
+    // 逐块重校验 + 重建 sidecar，磁盘存量不重下（qBt recheck 同源）；
+    // ④ 全新下载 → 空集不校验。
     let prefilled: Vec<u32> = if spec.seeding {
         pmap.covered_pieces().to_vec()
     } else {
@@ -314,7 +315,37 @@ pub async fn run(
             );
         }
     }
-    for (pi, &p) in prefilled.iter().enumerate() {
+    let sidecar_trusted = !spec.seeding && !spec.recheck_all && !prefilled.is_empty();
+    if sidecar_trusted {
+        // fastresume 同源（libtorrent add_torrent_params have_pieces / qBt
+        // fastresume 口径）：下载态带 sidecar 恢复直接采信已验集，启动路径
+        // 不做逐块 SHA-1 重验——announce/DHT 订阅即时启动，重启后立刻进入
+        // 对端获取；完整性与 recheck_all（无 sidecar）路径及下载期逐块校验
+        // 共同承载。
+        for &p in &prefilled {
+            if !pmap.covers(p) || pmap.is_pad_only(p) {
+                continue;
+            }
+            if done.insert(p) {
+                downloaded += selected_bytes_of_piece(&pmap, p);
+            }
+        }
+        if let Ok(path) = std::env::var("EZR_QAPROBE") {
+            if let Ok(mut lf) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)
+            {
+                let _ = std::io::Write::write_all(
+                    &mut lf,
+                    format!("prefill-trust n={} savedir={}\n", done.len(), spec.save_dir)
+                        .as_bytes(),
+                );
+            }
+        }
+    }
+    let verify_set: &[u32] = if sidecar_trusted { &[] } else { &prefilled };
+    for (pi, &p) in verify_set.iter().enumerate() {
         if !pmap.covers(p) || pmap.is_pad_only(p) {
             continue;
         }
@@ -1173,6 +1204,7 @@ pub async fn run(
                             &shared,
                             &evt_tx,
                             BanKind::Protocol,
+                            None,
                         )
                         .await;
                         let (views, availability) =
@@ -1401,6 +1433,7 @@ pub async fn run(
                                         &shared,
                                         &evt_tx,
                                         BanKind::Protocol,
+                                        None,
                                     )
                                     .await;
                                     continue;
@@ -1524,6 +1557,7 @@ pub async fn run(
                                 &shared,
                                 &evt_tx,
                                 kind,
+                                None,
                             )
                             .await;
                             let (views, availability) =
@@ -1621,6 +1655,10 @@ pub async fn run(
                         }
                     }
                     for cid in leech_bans {
+                        let leech_until = (tun.leech_ban_minutes > 0).then(|| {
+                            std::time::Instant::now()
+                                + std::time::Duration::from_secs(tun.leech_ban_minutes * 60)
+                        });
                         ban_and_drop(
                             &mut conns,
                             &mut candidates,
@@ -1630,6 +1668,7 @@ pub async fn run(
                             &shared,
                             &evt_tx,
                             BanKind::Leech,
+                            leech_until,
                         )
                         .await;
                     }
@@ -5666,6 +5705,78 @@ mod tests {
             match evt {
                 BtEvt::BtDone { id, total } => {
                     assert_eq!(id, 93);
+                    assert_eq!(total, data.len() as u64);
+                    break;
+                }
+                BtEvt::BtFailed { reason, .. } => panic!("意外失败：{reason}"),
+                _ => {}
+            }
+        }
+        assert!(
+            !std::path::Path::new(&sc_path).exists(),
+            "完成后 .ezr 控制文件删除"
+        );
+        handle.abort();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    pub(crate) async fn bt_sidecar_resume_trusts_recorded_pieces_without_rehash() {
+        let piece_len = 16 * 1024;
+        let data: Vec<u8> = (0..20_480usize).map(|i| (i % 199) as u8).collect();
+        let dir = crate::testutil::uniq_tmp_dir("ezr-btsc-trust");
+        let save_dir = dir.to_string_lossy().into_owned();
+
+        let meta = make_meta(&data, piece_len, "udp://127.0.0.1:1/announce");
+        let corrupt: Vec<u8> = data.iter().map(|b| b ^ 0xFF).collect();
+        std::fs::write(format!("{save_dir}/sc3.bin"), &corrupt).unwrap();
+        let num_pieces = data.len().div_ceil(piece_len) as u32;
+        let sc_path = crate::model::sidecar_path_of(&save_dir, "sc3.bin");
+        crate::model::BtSidecar::build(0..num_pieces)
+            .save(&sc_path)
+            .unwrap();
+
+        let spec = crate::engine::BtSpec {
+            id: 94,
+            source: "/tmp/sc3.torrent".into(),
+            meta,
+            save_dir: save_dir.clone(),
+            name: "sc3.bin".into(),
+            files: vec![BtFile {
+                path: "sc3.bin".into(),
+                size: data.len() as u64,
+                selected: true,
+            }],
+            trackers: Vec::new(),
+            concurrency: 4,
+            proxy_endpoint: None,
+            seeding: false,
+            recheck_all: false,
+            trusted_done: Vec::new(),
+            upload_paused: false,
+            max_download_speed: 0,
+            max_upload_speed: 0,
+            tunables: Default::default(),
+            sequential: false,
+        };
+        let (evt_tx, mut evt_rx) = mpsc::channel(256);
+        let (_cmd_tx, cmd_rx) = mpsc::channel::<BtTaskCmd>(8);
+        let shared = crate::engine::shared_for_tests();
+        let handle = tokio::spawn(run(spec, shared, cmd_rx, evt_tx));
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            let remain = deadline.saturating_duration_since(std::time::Instant::now());
+            let Some(evt) = tokio::time::timeout(remain, evt_rx.recv())
+                .await
+                .ok()
+                .flatten()
+            else {
+                panic!("采信 sidecar 已验集应即时完成（不逐块重验不重下）");
+            };
+            match evt {
+                BtEvt::BtDone { id, total } => {
+                    assert_eq!(id, 94);
                     assert_eq!(total, data.len() as u64);
                     break;
                 }

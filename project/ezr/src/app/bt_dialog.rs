@@ -250,6 +250,7 @@ impl App {
                 tracker_backoff_cap_secs: self.cfg.tracker_backoff_cap_secs,
                 udp_base_timeout_secs: self.cfg.udp_base_timeout_secs,
                 udp_retries: self.cfg.udp_retries,
+                leech_ban_minutes: self.cfg.leech_ban_minutes,
                 use_dht: self.cfg.bt_use_dht && !self.cfg.bt_anonymous_mode,
                 use_pex: self.cfg.bt_use_pex && !self.cfg.bt_anonymous_mode,
                 use_lsd: self.cfg.bt_use_lsd && !self.cfg.bt_anonymous_mode,

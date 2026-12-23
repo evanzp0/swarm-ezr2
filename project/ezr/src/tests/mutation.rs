@@ -175,6 +175,25 @@ async fn mut_m011_make_bt_spec_tcp_flag_from_config() {
 }
 
 #[tokio::test]
+async fn mut_m023_make_bt_spec_carries_leech_ban_minutes() {
+    let dir = uniq_tmp_dir("ezr-mut-m023");
+    let path = write_torrent(&dir, "a.torrent", "udp://seed/ann", "tor");
+    let meta = parse_at(&path);
+    let mut app = mk_app("m023");
+    app.cfg.leech_ban_minutes = 90;
+    let t = mk_task(1, "t1", &path, dir.to_str().unwrap(), ProxyChoice::Direct);
+    let spec = app.make_bt_spec(&t, &meta, false, false);
+    assert_eq!(
+        spec.tunables.leech_ban_minutes, 90,
+        "反吸血封禁时长必须从配置贯通到引擎 tunables"
+    );
+    app.cfg.leech_ban_minutes = crate::model::config::DEFAULT_LEECH_BAN_MINUTES;
+    let spec = app.make_bt_spec(&t, &meta, false, false);
+    assert_eq!(spec.tunables.leech_ban_minutes, 60, "默认 60 分钟");
+    app.shutdown().await;
+}
+
+#[tokio::test]
 async fn mut_m012_make_bt_spec_webrtc_flag_from_config() {
     let dir = uniq_tmp_dir("ezr-mut-m012");
     let path = write_torrent(&dir, "a.torrent", "udp://seed/ann", "tor");
