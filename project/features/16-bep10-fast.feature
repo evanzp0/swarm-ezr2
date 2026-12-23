@@ -2,7 +2,7 @@
 #   16-bep10-fast-01 扩展握手完整框架（m={ut_metadata,ut_pex}/p/v/reqq/metadata_size / 对端 m 逐项登记 / 未知扩展名忽略 / 重复握手增量 / id 置 0 停用）
 #   16-bep10-fast-02 未知扩展消息忽略（未注册 ext id / m 未声明消息 → 忽略不断连）
 #   16-bep10-fast-03 Fast 协商与消息编解码（reserved[7]&0x04 双端协商 / 五消息编解码 / 单端置位关闭 / 非 fast 向下兼容）
-#   16-bep10-fast-04 choke/reject 与 request 必应答（choke 时 reject 在飞 / request→piece 或 reject / cancel 竞态容忍 / 未请求 piece 断连 / reject 未请求忽略+警告）
+#   16-bep10-fast-04 choke/reject 与 request 必应答（被 choke 臂零 reject 外发+本地忘却 / unchoke 恢复 request / 本端发送 choke 仅外发 Choke / cancel 竞态容忍 / 未请求 piece 宽容吸收 / reject 未请求忽略+警告）
 #   16-bep10-fast-05 allowed fast 与 HAVE_ALL/HAVE_NONE（k=10 算法 / 主动发送 / 被 choke 可请求 allowed fast / 恰全有 Have All / 恰全无 Have None / IPv6 不发送）
 #   16-bep10-fast-06 BEP 52 hash 消息族（v1.2 新增，FR-03-09 v1.1：hash request/hashes/hash reject 三消息编解码 / 48B 定长头 / reject 臂 / 层哈希喂 merkle 校验链）
 # 期号 03（phase-03）。需求依据 project/mission/phase-03.md FR-03-09/10、D129/D130。
@@ -10,8 +10,11 @@
 # metadata_size；v = `ezr 2.0`（与 peer_id -EZ2000- 同源）、reqq = 5、yourip/e 不上报（裁剪）；
 # per-peer m 映射；重复握手增量更新（additive、id 置 0 = 停用）；未注册/未声明 ext 消息忽略。
 # BEP 6 Fast Extension：reserved[7] & 0x04 双端协商；五消息 Suggest Piece(0x0D)/Have All(0x0E)/
-# Have None(0x0F)/Reject Request(0x10)/Allowed Fast(0x11)；choke 不隐式拒绝——逐 reject 在飞
-# （allowed fast 除外）；request 必应答（piece 或 reject）；未请求 piece 断连；reject 未请求
+# Have None(0x0F)/Reject Request(0x10)/Allowed Fast(0x11)；choke 不隐式拒绝——被 choke 臂零
+# reject 外发 + 在飞本地忘却 + unchoke 恢复 request（v1.3 方向锚修订 D173，原「逐 reject 在飞」
+# 口径退役）；本端发送 choke 仅外发 Choke（不动本端下载在途）；request 必应答（piece 或
+# reject，服务侧）；未请求 piece 宽容吸收（v1.3 修订——原「断连（BEP 6 强制）」退役，lt
+# unwanted_block_alert 信息性同源）；reject 未请求
 # 忽略+警告（宽容裁定 D130④ 维持——v1.2 补证（源码测试级）：lt RC_1_2 test_fast_extension.cpp reject_fast/reject_suggest REJECT 交换后连接存活 + request_dropped_alert 信息性语义；cpp 行级锚点配额受限未采得，宽容裁定（忽略 + 警告）维持，判据面不变）；allowed fast k=10（BEP 6 算法，仅 IPv4）；
 # HAVE_ALL/HAVE_NONE 替代 bitfield 仅恰全有/恰全无两态；非 fast 对端全关闭。
 # v1.2（spec 后补债收口轮 20261219，phase-03 v1.5/FR-03-09 v1.1；实现事实为锚）：本端 m 字典
@@ -21,6 +24,17 @@
 # root(32B)+base u32+index u32+length u32+proof u32（hashes = 48B 头 + 32B×n 层哈希）——
 # 轮五真实 rasterbar 2.1.3 对端核证，BEP 52 文本 u8/42B 旧口径退役（以生态实现为锚）；
 # 固定消息 id 直派不经 m 字典注册。
+# v1.3（specifier 判据修订与受限口径裁决轮 20261222-4，操作者钦定「自行决策、解决遗留问题、
+# 参考 libtorrent 2.1.x 源码」；上游 = 20261222-3 coder 对照审计轮 D173–D176 移交）：①场景 04
+# ①② 臂按 BEP-6/lt 方向锚修订（被 choke 臂零 reject 外发 + 在飞本地忘却——lt bt_peer_connection.cpp
+# on_choke fast 对端零动作锚；本端发送 choke 仅外发 Choke、不动下载在途——D173 NotInterested→choke
+# 臂同源；原「本端发送 choke→在飞逐个收 Reject」「对端 choke 后本端随即 request→piece 或 reject」
+# 两臂口径退役）；②场景 04 ④ 臂「未请求 piece 断连（BEP 6 强制）」→ 宽容吸收（BEP-6 原文
+# MUST close 不采纳——lt unwanted_block_alert 信息性 + 冗余字节计数同源锚 peer_connection.cpp
+# L2915 区，与 D130④ 同型宽容裁定，D130⑤ v1.9 修订）；③场景 05 被 choke allowed fast request
+# 判据保留（lt 被 choke 时仅从 allowed fast 集拣选——request_blocks.cpp fast_mask，choked∧集非空
+# 仍 request——torrent.cpp L5298）+ issue_requests 门控改造立项注（runner 未覆盖面沿 qa/16 立项注
+# 口径）。
 # fixture：本地扩展握手对端（可编程 reserved 位与消息序列，行为规格见 qa/16-bep10-fast-qa.md）。
 Feature: 16-bep10-fast BEP 10 完整扩展框架与 Fast Extension
 
@@ -71,14 +85,17 @@ Feature: 16-bep10-fast BEP 10 完整扩展框架与 Fast Extension
 
   Scenario: 16-bep10-fast-04 choke/reject 与 request 必应答
     Given fixture 对端与本端连接（fast 双端启用）、任务下载中（本端对对端发过 request <inflight> 个）
+    When 对端发送 choke（本端被 choke）
+    Then 本端不外发任何 Reject Request（被 choke 一侧零 reject 外发——BEP-6/lt on_choke 方向锚 D173；v1.3 修订：原「对每个在飞 request 逐个收到 Reject Request」口径退役）
+    And 本端在飞 request 本地忘却（不再悬挂等待；迟到到达的块宽容吸收），连接保持
+    When 对端发送 unchoke
+    Then 本端立即恢复 request（调度恢复、piece 数据恢复到达；v1.3 修订：原「对端发送 choke 且本端随即对同一 piece 再次 request→piece 或 reject 其一」臂退役——被 choke 期间本端不外发新 request）
     When 本端发送 choke
-    Then 对每个在飞 request 逐个收到 Reject Request（allowed fast 集 piece 除外）
-    When 对端发送 choke 且本端随即对同一 piece 再次 request
-    Then 本端最终收到 piece 或 reject 其一（request 必应答，无悬挂等待）
+    Then 本端外发 Choke 且不对对端在飞 request 外发 Reject（本端下载在途不受影响，迟到块宽容吸收——choke 服务面与下载在途无关 D173；choker 侧入站待决 reject 义务面为 BEP-6 MUST，ezr spawn-and-forget 无入站待决队列结构缺席登记未来可选，D173 受限口径①）
     When 本端 cancel 一个在飞 request 后对端仍回 piece
     Then piece 数据照常入账或丢弃（cancel 竞态容忍，不判违规不断连）
     When 对端发送本端从未 request 的 piece（fast 对端间）
-    Then 连接断开（BEP 6 强制；并发 panel 连接移除、候选按退避重拨口径）
+    Then 宽容吸收：覆盖在飞组装的 piece 入组装组、非覆盖块忽略（冗余面），连接保持；持续坏块走连续坏块封禁通道（不因单帧未请求 piece 断连——BEP-6 原文 MUST close 不采纳，lt unwanted_block_alert 信息性同源，D130⑤ v1.9 修订；v1.3 修订：原「连接断开（BEP 6 强制；并发 panel 连接移除、候选按退避重拨口径）」退役）
     When 对端 reject 一个本端从未发出的 request
     Then 忽略 + 警告（宽容裁定 D130④ 维持——v1.2 补证（源码测试级）：lt RC_1_2 test_fast_extension.cpp reject_fast/reject_suggest REJECT 交换后连接存活 + request_dropped_alert 信息性语义；cpp 行级锚点配额受限未采得，宽容裁定（忽略 + 警告）维持，判据面不变；连接不断）
 
@@ -90,7 +107,7 @@ Feature: 16-bep10-fast BEP 10 完整扩展框架与 Fast Extension
     Given fixture 对端为 IPv4 且 fast 双端启用（任务 piece 数 = <sz>）
     Then 本端按 BEP 6 算法计算对端 allowed fast 集（k=10：x = 0xFFFFFF00 & ip 拼接 infohash SHA-1 迭代、每轮 5 个 4 字节取模 sz 去重）并主动发送 Allowed Fast（≤10 条、去重）
     And fixture 对端被本端 choke 时仍可对本端 allowed fast piece 发 request 且获得 piece（不被 reject）
-    And 本端被对端 choke 时对对端宣告的 allowed fast piece 发 request 不被 reject
+    And 本端被对端 choke 时对对端宣告的 allowed fast piece 发 request 不被 reject（BEP-6 原文「even if you're choked」语义 + lt 锚：被 choke 时仅从 allowed fast 集拣选——request_blocks.cpp fast_mask，choked∧集非空仍 request——torrent.cpp L5298；v1.3 立项注：ezr issue_requests 现被 peer_choking 短路、该判据面暂不可达，判据保留，issue_requests 门控改造（被 choke 时以 allowed fast 集为拣选掩码）立项归操作者届时显式启动的 coder 专项轮——runner 未覆盖面沿 qa/16 v1.2 立项注口径）
     When 对端 IPv6 地址（算法未定义 IPv6）
     Then 本端不为该对端发送 allowed fast（其余 fast 消息不受影响）
     When 对端恰全有（seeder）握手后首态消息

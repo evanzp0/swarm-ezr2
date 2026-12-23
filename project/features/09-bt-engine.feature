@@ -419,7 +419,7 @@ Feature: 09-bt-engine BT 下载与做种引擎（tracker / peer / 上传 / 文�
       LSD 入连上传中 = UIL）；无任何标志（如刚建立双方均 choke 且无 interest 的新连接）显示 `-`
     And 标志随状态变化实时翻转：被对方 choke（Choke 消息）D→d、解除 choke（Unchoke 消息）d→D、
       对方 interested（Interested 消息）出现 U/u、我方 choke（choker 轮换）U→u、乐观槽轮换 O 换位、
-      来源旗标随候选来源集建立时出现（连接保持期不增不减）、下一明细帧可见（fixture 侧发送对应 wire 消息驱动，可观察判定）
+      来源旗标随候选来源集建立时出现（拨号定格——连接后新并入候选的来源仅计入候选来源集与来源行计数、不改写已定格旗标，specifier 20261222-4 裁决，XH 连写形态仅在拨号时候选已合并多源时出现；连接保持期不增不减）、下一明细帧可见（fixture 侧发送对应 wire 消息驱动，可观察判定）
     And 仅 BT 任务并发行显示标志（HTTP 四列形态不变）；握手未完成连接不显示（既有 peer_id=None 过滤口径）
     And qBt 图例其余旗标 P/S/E/e 不出现（μTP/snubbed/协议加密为 phase-04 未实现能力，phase-04 落地时再评估扩充；
       fixture 侧无法触发即 QA 无判据，不作为缺陷）；X/H/L 为期号 03 新增旗标（D69 预留项落地，

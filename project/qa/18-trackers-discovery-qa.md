@@ -1,4 +1,5 @@
 # QA 套件 · 18-trackers-discovery trackers 窗口发现三行与旗标扩充（期号 03，v1.0 新建）
+> **落地注（specifier 判据修订与受限口径裁决轮 20261222-4，six-pack/specifier 操作者钦定「自行决策」）**：XH 双源旗标连写显示面裁决落定 = **拨号定格**——连接旗标 = 拨号时候选来源集快照，连接后新并入候选的来源仅计入候选来源集与 trackers 来源行计数、不改写已定格旗标（XH 连写仅在拨号时候选已合并多源时出现；lt peer_info from_dht/from_pex/from_lsd 连接期定格同源锚）；QA-DW-03 判据行对账口径同步（三行计数按候选来源集、旗标列按拨号定格来源集）。DW-03 XH 臂 S 性质由「显示载体裁决待批」收窄为「载体时序不可确定性构造」（PEX 即时补拨 vs DHT 30s 重试轮），判据口径已定格，S 沿登记。
 > **落地注（S 账长期项专项轮 20261222 二轮，six-pack/coder 操作者钦定执行）**：DW-03-LSD 臂升级 P（多播可达 + 产品 lsd.rs 接口面修正承载——BT-MSG 多播宣告 → 候选入池旗标 L + [LSD] 行计数 ≥1 实测）；XH 双源旗标连写显示面 S 沿袭（操作者裁决归 specifier，runner 按现行旗标定格口径承载）。套件收账 3P/0F/1S。
 > **落地注（runner 臂专项轮 20261222，six-pack/coder 操作者钦定执行）**：QA-DW-01–03 已落 runner 臂 （suite_trackers_discovery.py + discovery_common.py 共享助手，收账 P=1 F=0 S=2）。观察载体定案：DW-03-LSD 臂 S （多播探针不可达沿袭）；DW-03 XH 双源旗标连写显示面 S（候选源合并为单元级事实 sources.merge，连接旗标在拨号时定格——PEX 即时补拨 vs DHT 30s 重试轮时序差，显示载体裁决登记 handoff 待批）；DW-03 臂 2 载体 = 双 MiniPeer（seed=HaveAll、leech=HaveNone+HAVE(0) 部分位图，isSeed=st.has⊇covered 确定性落地）；DW-03 臂 1 载体 = 对端入连（tracker announce 静态候选拨号当期间歇失效的登记见 handoff 受限项）。
 
@@ -31,7 +32,7 @@
 |---|---|---|---|
 | QA-DW-01 | 18-trackers-discovery-01 | 3 条 tracker 任务按 t 开窗；↑↓ 滚动视口观察三行移动；12 条 tracker 任务开窗观察滚动条计数 | 三行字面/顺序固定（DHT→PeX→LSD）、灰显 DIM、# 留空、真实 tracker 序号仍 1 起；三行间无分隔线、组末与首条 tracker 行之间一条 ─；三行随列表滚动（滚动单位含三行与组末分隔线）；窗口其余形态（94×22/列结构/URL 44 列换行/滚动条/鼠标/关闭通道）与既有判据一致 |
 | QA-DW-02 | 18-trackers-discovery-02 | 五组开关×私有矩阵各开窗读三行状态/消息/计数：①三开全 true private=0；②仅 use_dht=true；③全 false；④任意组合 private=1；⑤三开全 false 任务未运行 | ①三行全 `工作中`（GREEN）+ 消息空 + 实时计数；②[DHT] 工作中、[PeX]/[LSD] `停用`（DIM2）计数 0；③三行全停用计数 0；④三行全 `不适用`（DIM2）+ 消息 `私有种子` + 计数 0；⑤状态随 config（进程级）不变、计数 0 |
-| QA-DW-03 | 18-trackers-discovery-03 | 四组来源构造各开窗：tracker-only ×1 / DHT ×2（1 seed 1 leech）/ PeX ×1 + DHT ×1 同 peer / LSD ×1；每臂同帧读三行计数与并发 panel 旗标 | [DHT] 行 Peers/Seeds = DHT 来源 leecher/种子连接数（isConnecting 跳过、isSeed 分流）；[PeX]/[LSD] 同构；多源同侯 peer 在所属来源行各计 1（tracker-only 不计入三行）；三行计数与旗标 X/H/L 逐源对账恒等；连接建立/断开计数实时刷新（无 — 占位） |
+| QA-DW-03 | 18-trackers-discovery-03 | 四组来源构造各开窗：tracker-only ×1 / DHT ×2（1 seed 1 leech）/ PeX ×1 + DHT ×1 同 peer / LSD ×1；每臂同帧读三行计数与并发 panel 旗标 | [DHT] 行 Peers/Seeds = DHT 来源 leecher/种子连接数（isConnecting 跳过、isSeed 分流）；[PeX]/[LSD] 同构；多源同侯 peer 在所属来源行各计 1（tracker-only 不计入三行）；三行计数按候选来源集逐源对账恒等，旗标列按拨号时候选来源集定格对账（连接后新并入来源不改写旗标——specifier 20261222-4 裁决，XH 连写仅在拨号时候选已合并多源时出现）；连接建立/断开计数实时刷新（无 — 占位） |
 | QA-DW-04 | 18-trackers-discovery-04 | ezr-demo：打开 trackers 弹窗读三行/假数据/分隔线；并发 panel 读演示旗标；帮助读两组条目；docs 与守卫测试核对 | demo 三行同构（灰显/# 留空/行间无分隔线/组末一条分隔线）+ 假数据全 `工作中` + 计数 4/12、2/8、1/3；demo 并发 panel 演示旗标含 X/H/L 连写形态（≥1 条 `DH` 或 `XH`）；帮助【并发连接】8 条目 + 【trackers 弹窗（T）】含 sticky 条目；《设计规范》三章节同步；demo 守卫单测（三行断言 + 旗标断言）全绿 |
 
 ## 通过准则
