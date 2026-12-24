@@ -375,6 +375,18 @@ else
   echo "[ OK ] ui 层零 libtorrent 引用（展示层协议库隔离）"
 fi
 
+# 规则 26【机制单点】tracker 池构建单点（architect 20261224：start_tracker_pool
+# 参数包结构体化后，全仓只允许 trackpool.rs 定义 + engine/mod.rs 三处调用——
+# 新调用点复制 13 参调用表即漂移复活，必须经参数包扩字段而非另起调用表。
+# 依据条款：SKILL「定义由高层模块拥有的窄接口」+ handoff「tracker-pool 15 参
+# 调用表重复结构体化」登记裁决）
+hit=$(grep -rln 'start_tracker_pool' libtorrent/src/ --include='*.rs' | grep -vE 'trackpool\.rs$|engine/mod\.rs$' || true)
+if [ -n "$hit" ]; then
+  echo "[FAIL] tracker 池构建出现在单点之外（须经 TrackerPoolParams+start_tracker_pool 单点）:"; echo "$hit"; fails=$((fails+1))
+else
+  echo "[ OK ] tracker 池构建单点（trackpool.rs 定义 + engine/mod.rs 调用）"
+fi
+
 if [ "$fails" -gt 0 ]; then
   echo "arch_check: ${fails} 条规则未过"; exit 1
 fi
@@ -442,3 +454,11 @@ echo "arch_check: 全部边界规则通过"
 #   （`// use libtorrent…`）不被扫描，以注释探针得「零发现」是假阴性非规则失效。
 # 同轮账目修正：原 20261205 轮「规则 20【单源】base64」与 20261220 轮「规则 20【门面
 # 纯度】」编号碰撞，后者重编号为规则 25（消息文本无编号、仅注释层账目，零行为面）。
+
+# architect 20261224 新增规则 26 阳性对照（本轮会话实测）：
+#   向 libtorrent/src/engine/ 下非单点文件临时追加真实引用
+#   `fn _probe_pool_single_point() { let _ = crate::engine::trackpool::start_tracker_pool; }`
+#   → 规则 26 命中并非零退出；移除后复跑全过（26 条 OK）。
+#   探针操作纪律：追加型探针必须先核验目标文件存在（`>>` 对不存在文件会静默
+#   创建新文件，本轮曾误创建 libtorrent/src/engine/supervisor.rs 空壳——已删除，
+#   还原以 git status untracked 清点为准，不凭 sed 删行行数推断）。

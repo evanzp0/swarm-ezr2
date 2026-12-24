@@ -490,21 +490,21 @@ pub async fn run(
         Arc::new(std::sync::Mutex::new(SignalState::default()));
     let (rtc_tx, mut rtc_rx) = mpsc::channel::<RtcReady>(16);
     let reannounce_notify = Arc::new(tokio::sync::Notify::new());
-    let (mut completed_notifies, mut tr_handles) = start_tracker_pool(
-        &trackers,
-        spec.meta.infohash,
+    let mut pool = TrackerPoolParams {
+        infohash: spec.meta.infohash,
         alt_infohash,
         peer_id,
-        listen_port,
-        shared.bt_tracker_client(spec.proxy_endpoint.as_ref()),
-        &tun,
-        &live,
-        &tr_tx,
-        &signals,
-        &rtc_tx,
-        &reannounce_notify,
-        crate::proxy::bt_socks5_endpoint(spec.proxy_endpoint.as_ref()),
-    );
+        port: listen_port,
+        client: shared.bt_tracker_client(spec.proxy_endpoint.as_ref()),
+        udp_socks5: crate::proxy::bt_socks5_endpoint(spec.proxy_endpoint.as_ref()),
+        tun: &tun,
+        live: &live,
+        tr_tx: &tr_tx,
+        signals: &signals,
+        rtc_tx: &rtc_tx,
+        reannounce_notify: &reannounce_notify,
+    };
+    let (mut completed_notifies, mut tr_handles) = start_tracker_pool(&trackers, &pool);
 
     let (peer_tx, mut peer_rx) = mpsc::channel::<(usize, PeerIn)>(256);
     let mut next_conn: usize = 1;
@@ -609,21 +609,10 @@ pub async fn run(
                             .collect();
                         tracker_fail_count = 0;
                         got_peers = got_peers || !trackers.is_empty();
-                        let (notifies, handles) = start_tracker_pool(
-                            &trackers,
-                            spec.meta.infohash,
-                            alt_infohash,
-                            peer_id,
-                            listen_port,
-                            shared.bt_tracker_client(spec.proxy_endpoint.as_ref()),
-                            &tun,
-                            &live,
-                            &tr_tx,
-                            &signals,
-                            &rtc_tx,
-                            &reannounce_notify,
-                            crate::proxy::bt_socks5_endpoint(spec.proxy_endpoint.as_ref()),
-                        );
+                        pool.client = shared.bt_tracker_client(spec.proxy_endpoint.as_ref());
+                        pool.udp_socks5 =
+                            crate::proxy::bt_socks5_endpoint(spec.proxy_endpoint.as_ref());
+                        let (notifies, handles) = start_tracker_pool(&trackers, &pool);
                         completed_notifies = notifies;
                         tr_handles = handles;
                     }
@@ -818,21 +807,10 @@ pub async fn run(
                                 h.abort();
                             }
                             tracker_fail_count = 0;
-                            let (notifies, handles) = start_tracker_pool(
-                                &trackers,
-                                spec.meta.infohash,
-                                alt_infohash,
-                                peer_id,
-                                listen_port,
-                                shared.bt_tracker_client(spec.proxy_endpoint.as_ref()),
-                                &tun,
-                                &live,
-                                &tr_tx,
-                                &signals,
-                                &rtc_tx,
-                                &reannounce_notify,
-                                crate::proxy::bt_socks5_endpoint(spec.proxy_endpoint.as_ref()),
-                            );
+                            pool.client = shared.bt_tracker_client(spec.proxy_endpoint.as_ref());
+                            pool.udp_socks5 =
+                                crate::proxy::bt_socks5_endpoint(spec.proxy_endpoint.as_ref());
+                            let (notifies, handles) = start_tracker_pool(&trackers, &pool);
                             completed_notifies = notifies;
                             tr_handles = handles;
                         }

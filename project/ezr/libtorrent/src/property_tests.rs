@@ -475,3 +475,190 @@ proptest! {
         }
     }
 }
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(256))]
+
+    #[test]
+    fn prop_compact_peers4_frame_parse_field_wise(
+        peers in prop::collection::vec((any::<u32>(), any::<u16>()), 0..24),
+        tail_bytes in 0usize..6,
+    ) {
+        let mut buf: Vec<u8> = Vec::new();
+        for (ip, port) in &peers {
+            buf.extend_from_slice(&ip.to_be_bytes());
+            buf.extend_from_slice(&port.to_be_bytes());
+        }
+        buf.extend((0..tail_bytes).map(|i| (i as u8) ^ 0xa5));
+        let got = crate::tracker::parse_compact_peers4(&buf);
+        prop_assert_eq!(got.len(), peers.len(), "6B 整帧 peer 数守恒，余字节整丢弃");
+        for (i, (ip, port)) in peers.iter().enumerate() {
+            prop_assert_eq!(
+                got[i].ip,
+                std::net::IpAddr::V4(std::net::Ipv4Addr::from(*ip)),
+                "v4 帧字段逐位对应 (peer={})",
+                i
+            );
+            prop_assert_eq!(got[i].port, *port, "port 逐位对应 (peer={})", i);
+        }
+    }
+
+    #[test]
+    fn prop_compact_peers6_frame_parse_field_wise(
+        peers in prop::collection::vec(
+            (prop::collection::vec(any::<u8>(), 16..=16), any::<u16>()),
+            0..12,
+        ),
+        tail_bytes in 0usize..18,
+    ) {
+        let mut buf: Vec<u8> = Vec::new();
+        for (ip, port) in &peers {
+            buf.extend_from_slice(ip);
+            buf.extend_from_slice(&port.to_be_bytes());
+        }
+        buf.extend((0..tail_bytes).map(|i| (i as u8) ^ 0x3c));
+        let got = crate::tracker::parse_compact_peers6(&buf);
+        prop_assert_eq!(got.len(), peers.len(), "18B 整帧 peer 数守恒，余字节整丢弃");
+        for (i, (ip, port)) in peers.iter().enumerate() {
+            let octets: [u8; 16] = ip.clone().try_into().unwrap();
+            prop_assert_eq!(
+                got[i].ip,
+                std::net::IpAddr::V6(std::net::Ipv6Addr::from(octets)),
+                "v6 帧字段逐位对应 (peer={})",
+                i
+            );
+            prop_assert_eq!(got[i].port, *port, "port 逐位对应 (peer={})", i);
+        }
+    }
+
+    #[test]
+    fn prop_bencode_decode_lenient_key_order_and_last_wins(
+        k1 in "[a-z]{1,6}",
+        k2 in "[A-Z]{1,6}",
+        v1 in any::<i64>(),
+        v2 in any::<i64>(),
+        v3 in any::<i64>(),
+    ) {
+        let enc_int = |v: i64| format!("i{}e", v).into_bytes();
+        let enc_entry = |k: &str, v: i64| -> Vec<u8> {
+            let mut e = format!("{}:", k.len()).into_bytes();
+            e.extend_from_slice(k.as_bytes());
+            e.extend(enc_int(v));
+            e
+        };
+        let frame = |parts: &[Vec<u8>]| -> Vec<u8> {
+            let mut out = vec![b'd'];
+            for p in parts {
+                out.extend_from_slice(p);
+            }
+            out.push(b'e');
+            out
+        };
+        let (k1_before_k2, swapped_frame) = {
+            let a = enc_entry(&k1, v1);
+            let b = enc_entry(&k2, v2);
+            let ordered = k1.as_bytes() < k2.as_bytes();
+            let f = if ordered {
+                frame(&[a.clone(), b.clone()])
+            } else {
+                frame(&[b, a])
+            };
+            (ordered, f)
+        };
+        let decoded = decode_all(&swapped_frame)
+            .map_err(|e| TestCaseError::fail(format!("乱序键帧被拒: {}", e.0)))?;
+        let BValue::Dict(m) = &decoded else {
+            return Err(TestCaseError::fail("字典帧解码为 Dict"));
+        };
+        prop_assert_eq!(m.len(), 2, "两键均被接收（键序任意合法）");
+        let k1v = m.get(k1.as_bytes()).ok_or_else(|| TestCaseError::fail("k1 缺失"))?;
+        let k2v = m.get(k2.as_bytes()).ok_or_else(|| TestCaseError::fail("k2 缺失"))?;
+        prop_assert_eq!(k1v, &BValue::Int(v1), "k1 值守恒（乱序={}）", k1_before_k2);
+        prop_assert_eq!(k2v, &BValue::Int(v2), "k2 值守恒");
+        if k1 != k2 {
+            let dup_frame = frame(&[enc_entry(&k1, v1), enc_entry(&k1, v3)]);
+            let decoded_dup = decode_all(&dup_frame)
+                .map_err(|e| TestCaseError::fail(format!("重复键帧被拒: {}", e.0)))?;
+            let BValue::Dict(m2) = &decoded_dup else {
+                return Err(TestCaseError::fail("重复键帧解码为 Dict"));
+            };
+            prop_assert_eq!(m2.len(), 1, "重复键合并为单条目");
+            prop_assert_eq!(
+                m2.get(k1.as_bytes()),
+                Some(&BValue::Int(v3)),
+                "同键后者覆盖"
+            );
+        }
+    }
+
+    #[test]
+    fn prop_seq_lt_wrap_distance_semantics(
+        a in any::<u16>(),
+        d in 1u16..=0x7FFF,
+    ) {
+        let b = a.wrapping_add(d);
+        prop_assert!(crate::utp::seq_lt(a, b), "前方 1..=0x7FFF 步判序为真");
+        prop_assert!(!crate::utp::seq_lt(b, a), "反向距离落入后方带判假");
+        prop_assert!(!crate::utp::seq_lt(a, a), "零距恒假");
+        let far = a.wrapping_add(0x8000);
+        prop_assert!(crate::utp::seq_lt(a, far), "0x8000 距离按实现口径判真（真域含歧义界）");
+        let back = a.wrapping_sub(d);
+        prop_assert!(!crate::utp::seq_lt(a, back), "后方 1..=0x7FFF 步判假");
+        let mut prev = a;
+        for _ in 0..8u16 {
+            let nxt = prev.wrapping_add(d);
+            prop_assert!(crate::utp::seq_lt(prev, nxt), "链式步进逐序为真");
+            prev = nxt;
+        }
+    }
+
+    #[test]
+    fn prop_tracker_url_parse_scheme_classify_and_pass_through(
+        host in "[a-z0-9.]{2,12}",
+        port in 1u16..=65535,
+    ) {
+        let mk = |scheme: &str| format!("{scheme}://{host}:{port}/ann");
+        let cases = [
+            (mk("http"), "http"),
+            (mk("https"), "http"),
+            (mk("ws"), "ws"),
+            (mk("wss"), "ws"),
+            (mk("udp"), "udp"),
+        ];
+        for (url, family) in cases {
+            let parsed = crate::model::TrackerUrl::parse(&url)
+                .ok_or_else(|| TestCaseError::fail(format!("合法 URL 被拒: {}", url)))?;
+            let fam = match &parsed {
+                crate::model::TrackerUrl::Http(s) => {
+                    prop_assert_eq!(s, &url, "原文透传 (url={})", url);
+                    "http"
+                }
+                crate::model::TrackerUrl::Ws(s) => {
+                    "ws"
+                }
+                crate::model::TrackerUrl::Udp(s) => {
+                    prop_assert_eq!(s, &url, "原文透传 (url={})", url);
+                    "udp"
+                }
+            };
+            prop_assert_eq!(fam, family, "scheme 归类 (url={})", url);
+        }
+        prop_assert!(
+            crate::model::TrackerUrl::parse(&format!("udp://{host}")).is_none(),
+            "udp 缺端口拒绝"
+        );
+        prop_assert!(
+            crate::model::TrackerUrl::parse(&format!("udp://{host}:0")).is_none(),
+            "udp 零端口拒绝"
+        );
+        prop_assert!(
+            crate::model::TrackerUrl::parse(&format!("ftp://{host}:{port}")).is_none(),
+            "白名单外 scheme 拒绝"
+        );
+        prop_assert!(crate::model::TrackerUrl::parse("http://").is_none(), "空 authority 拒绝");
+        prop_assert!(
+            crate::model::TrackerUrl::parse(&format!("HTTP://{host}:{port}")).is_some(),
+            "scheme 大小写不敏感"
+        );
+    }
+}

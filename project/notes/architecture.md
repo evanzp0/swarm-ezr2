@@ -3,6 +3,7 @@
 ## 模块边界与依赖方向
 
 - **libtorrent crate = BT 协议核心 + 引擎编排层，ezr 只留 UI/app/model 与 HTTP 引擎**：bencode/metainfo/magnet/metasession/tracker/dht/lsd/peer/pieces/webrtc/proxy/tunables/model/error/throttle/engine 全族在 libtorrent。BtShared = BT 资源面单源，进程级共享状态按「消费方集合」切分；两端共用的 throttle 桶持同一 Arc 热调直达。库只管内存态语义，落盘副作用以 BanSink 回调注入，不得反向依赖宿主持久化模块。
+- **多参数重建入口收参数包而非零散传参**：跨事件循环分支重复的实参表（≥10 参 ×多处调用）收为生命周期参数包结构体（`TrackerPoolParams<'a>`）+ 单点构建函数；跨分支不变字段进参数包构造一次，可变派生值（proxy 派生的 client/socks5）以**值字段**随分支刷新——参数包存活跨分支时不得持引用型可变字段（spec 字段被 Reconfigure 重新赋值即 borrow 冲突，编译期暴露）。护栏 = arch_check 单点规则（新调用点复制调用表即红），扩字段而非另起调用表。
 - **门面纪律**：`ezr/src/bt/mod.rs` 只做 pub use 再导出 + BtTaskCmd 命令契约，`crate::bt::tracker::…` 等路径全保持；机制下沉、策略留宿主，ClientPool 工厂注入，base builder 专属配置不随迁。
 - **engine↔bt 双向类型引用是协调枢纽而非依赖环**：bt→engine 全为门面契约类型，engine→bt 仅 BtTaskCmd + run 入口 + TorrentMeta 字段类型；护栏 = arch_check bt/engine→app/ui 禁令。
 - **BT 事件桥 = 低层自有事件枚举 + 高层单点适配缝**：BtEvt 在 libtorrent 定义，ezr 侧 bt_evt_relay 单消费中继保序 + map_bt_evt 单点映射回 Evt；跨 crate 事件面解耦收口一处映射，arch_check 锁死单源。

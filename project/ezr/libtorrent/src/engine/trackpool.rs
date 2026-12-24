@@ -195,54 +195,34 @@ pub(super) fn spawn_tracker(
     .abort_handle()
 }
 
+pub(super) struct TrackerPoolParams<'a> {
+    pub(super) infohash: [u8; 20],
+    pub(super) alt_infohash: Option<[u8; 20]>,
+    pub(super) peer_id: [u8; 20],
+    pub(super) port: u16,
+    pub(super) client: reqwest::Client,
+    pub(super) udp_socks5: Option<crate::proxy::Socks5Endpoint>,
+    pub(super) tun: &'a BtTunables,
+    pub(super) live: &'a Arc<std::sync::Mutex<LiveStats>>,
+    pub(super) tr_tx: &'a mpsc::Sender<TrackerReport>,
+    pub(super) signals: &'a Arc<std::sync::Mutex<SignalState>>,
+    pub(super) rtc_tx: &'a mpsc::Sender<RtcReady>,
+    pub(super) reannounce_notify: &'a Arc<tokio::sync::Notify>,
+}
+
 pub(super) fn start_tracker_pool(
     trackers: &[TrackerUrl],
-    infohash: [u8; 20],
-    alt_infohash: Option<[u8; 20]>,
-    peer_id: [u8; 20],
-    port: u16,
-    client: reqwest::Client,
-    tun: &BtTunables,
-    live: &Arc<std::sync::Mutex<LiveStats>>,
-    tr_tx: &mpsc::Sender<TrackerReport>,
-    signals: &Arc<std::sync::Mutex<SignalState>>,
-    rtc_tx: &mpsc::Sender<RtcReady>,
-    reannounce_notify: &Arc<tokio::sync::Notify>,
-    udp_socks5: Option<crate::proxy::Socks5Endpoint>,
+    p: &TrackerPoolParams<'_>,
 ) -> (Vec<Arc<tokio::sync::Notify>>, Vec<tokio::task::AbortHandle>) {
     let mut notifies = Vec::with_capacity(trackers.len());
     let mut handles = Vec::with_capacity(trackers.len());
     for url in trackers {
         let completed_notify = Arc::new(tokio::sync::Notify::new());
-        let ctx = make_announce_ctx(
-            tun,
-            infohash,
-            peer_id,
-            port,
-            &client,
-            live,
-            completed_notify.clone(),
-            reannounce_notify,
-            signals,
-            rtc_tx,
-            &udp_socks5,
-        );
-        handles.push(spawn_tracker(url.clone(), ctx, tr_tx.clone()));
-        if let Some(v2ih) = alt_infohash {
-            let ctx_v2 = make_announce_ctx(
-                tun,
-                v2ih,
-                peer_id,
-                port,
-                &client,
-                live,
-                completed_notify.clone(),
-                reannounce_notify,
-                signals,
-                rtc_tx,
-                &udp_socks5,
-            );
-            handles.push(spawn_tracker(url.clone(), ctx_v2, tr_tx.clone()));
+        let ctx = make_announce_ctx(p, completed_notify.clone(), p.infohash);
+        handles.push(spawn_tracker(url.clone(), ctx, p.tr_tx.clone()));
+        if let Some(v2ih) = p.alt_infohash {
+            let ctx_v2 = make_announce_ctx(p, completed_notify.clone(), v2ih);
+            handles.push(spawn_tracker(url.clone(), ctx_v2, p.tr_tx.clone()));
         }
         notifies.push(completed_notify);
     }
@@ -250,37 +230,29 @@ pub(super) fn start_tracker_pool(
 }
 
 fn make_announce_ctx(
-    tun: &BtTunables,
-    infohash: [u8; 20],
-    peer_id: [u8; 20],
-    port: u16,
-    client: &reqwest::Client,
-    live: &Arc<std::sync::Mutex<LiveStats>>,
+    p: &TrackerPoolParams<'_>,
     completed_notify: Arc<tokio::sync::Notify>,
-    reannounce_notify: &Arc<tokio::sync::Notify>,
-    signals: &Arc<std::sync::Mutex<SignalState>>,
-    rtc_tx: &mpsc::Sender<RtcReady>,
-    udp_socks5: &Option<crate::proxy::Socks5Endpoint>,
+    infohash: [u8; 20],
 ) -> AnnounceCtx {
     AnnounceCtx {
         infohash,
-        peer_id,
-        port,
-        client: client.clone(),
-        numwant: tun.tracker_numwant,
-        live: Arc::clone(live),
+        peer_id: p.peer_id,
+        port: p.port,
+        client: p.client.clone(),
+        numwant: p.tun.tracker_numwant,
+        live: Arc::clone(p.live),
         completed_notify,
-        reannounce_notify: Arc::clone(reannounce_notify),
-        backoff_start_secs: tun.tracker_backoff_start_secs,
-        backoff_cap_secs: tun.tracker_backoff_cap_secs,
-        udp_base_timeout_secs: tun.udp_base_timeout_secs,
-        udp_retries: tun.udp_retries,
-        signals: Arc::clone(signals),
-        rtc_tx: rtc_tx.clone(),
-        transports: tun.transports,
-        rtc_retry_base_secs: tun.peer_retry_base_secs,
-        rtc_retry_cap_secs: tun.peer_retry_cap_secs,
-        udp_socks5: udp_socks5.clone(),
+        reannounce_notify: Arc::clone(p.reannounce_notify),
+        backoff_start_secs: p.tun.tracker_backoff_start_secs,
+        backoff_cap_secs: p.tun.tracker_backoff_cap_secs,
+        udp_base_timeout_secs: p.tun.udp_base_timeout_secs,
+        udp_retries: p.tun.udp_retries,
+        signals: Arc::clone(p.signals),
+        rtc_tx: p.rtc_tx.clone(),
+        transports: p.tun.transports,
+        rtc_retry_base_secs: p.tun.peer_retry_base_secs,
+        rtc_retry_cap_secs: p.tun.peer_retry_cap_secs,
+        udp_socks5: p.udp_socks5.clone(),
     }
 }
 
