@@ -1254,7 +1254,7 @@ mod dialog_key_tests {
     #[tokio::test]
     async fn bt_trackers_arrow_navigation() {
         let mut app = make_app("trk-arrow");
-        let mut d = bt_add_dlg(Dialog::trackers_focus_of(DialogKind::AddBt));
+        let d = bt_add_dlg(Dialog::trackers_focus_of(DialogKind::AddBt));
         app.dialog = Some(d);
         app.dialog.as_mut().unwrap().trackers.text_w = 100;
         for c in "udp://a/ann".chars() {

@@ -70,3 +70,9 @@
 
 - **cargo-mutants copy 模式可能复用陈旧构建副本**：kill 中断后重入，build_dir（/tmp/cargo-mutants-ezr-*.tmp）若残留同名目录会被复用且源不刷新——表现为突变场景日志的测试数 < 当前套件真实数（本轮 30 vs 32），该批判定全部无效。防御：每次 cargo-mutants 调用前 `rm -rf /tmp/cargo-mutants-ezr-*.tmp`；每轮首看 baseline.log 的 `test result` 行核测试总数与当前套件一致；账本可按目录整体封存重跑（outcomes.json 只反映单次调用，跨轮并集需自维护）。
 - outcomes.json/missed.txt/caught.txt 是单次调用账本；跨 chunk 权威账 = previously_caught.txt（caught 并集，下轮启动时合并）+ missed 每轮全量重跑。exit 码：0 全灭、2 有幸存、1 疑异常（本轮实测 exit=1 = 中断错误路径，需查日志 ERROR interrupted）。
+
+## cargo 配置 rustflags 与 mutants 账目补充（20261224-2）
+
+- **config rustflags 数组项禁内嵌空格**：`[build] rustflags` 数组写成 `"-Z unstable-options"`/`"-C linker-features=+lld"` 会把旗标值带前导空格传给 rustc（报 unknown unstable option: ` unstable-options`）——必须写紧凑形 `-Zunstable-options`、`-Clinker-features=+lld`；两个旗标逐个踩坑，报错只在正式 cargo run 探针出现（rustc --print 起手即炸）。
+- **mutants stdout 判定行会因 SIGTERM 缓冲丢失**：timeout 截断的 cargo-mutants 调用，stdout 只剩早期已 flush 的判定行（表象 = 整块只跑 1-2 点），实际进度以落盘账本为准——caught.txt/previously_caught.txt/missed.txt 与 debug.log（含逐场景 build/test 耗时与 trace）才是权威，勿凭 chunk 日志行数估进度；--iterate 的 "Iteration excludes N" 行 + 账本 txt 计数是真实推进证据。
+- **镜像测速三轴当轮复测实例**：本轮 rsproxy 6.4MB/s 全场第一（GitHub 直连也 4.7-7.6MB/s 可用，ghproxy 系反而慢）；api.github.com 共享出口 IP 限流常态化，release 资产实名改走 releases/expanded_assets HTML 页 grep 提取，绕开 API 配额。
