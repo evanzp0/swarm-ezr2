@@ -312,8 +312,7 @@ class DownloadEngineSuite(Suite):
                 # ①至少 1 条从原始 URL 进入的 Range 链（独立发起证据）；
                 # ②Range 行逐跳等量（2/1/0 各跳行数相等 = 每条分块链均
                 # 自原始 URL 进入，无共享探测落点/无直落中间跳或终点的
-                # 分块请求）。偏差登记 handoff 待批（规程行 08 尚未随
-                # v1.62 修订，仍为 v1.28 块口径）。
+                # 分块请求；现行规程同口径）。
                 def _hop(r):
                     return r["path"].split("redirect=")[-1].split("&")[0]
                 ranged_by_hop = {h: [r for r in reqs if r.get("range") and _hop(r) == h]
@@ -483,8 +482,8 @@ class DownloadEngineSuite(Suite):
     def _case_15(self):
         """QA-DE-15 槽位占满时添加：等待行不预取无尺寸显示（v1.49 偏差注记）；获槽后详情 5.0 MB。
 
-        偏差注记（QA 终验轮 20261112）：规程/feature 场景 15 的 THEN「等待行大小显示
-        「未知」」是 v1.28 期观察锚；v1.49（操作者钦定轮）已把尾随尺寸/未知项整项退役
+        偏差注记：规程/feature 场景 15 的 THEN「等待行大小显示
+        「未知」」是 v1.28 期观察锚；v1.49 已把尾随尺寸/未知项整项退役
         （task_lines.rs stat_queued 单测同口径：等待行无「未知」无「MB」）。本用例按
         实现口径断言：等待行无任何尺寸显示 + fixture 请求日志零探测（无预取的权威判据）。
         """

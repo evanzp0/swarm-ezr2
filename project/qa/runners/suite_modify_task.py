@@ -572,7 +572,7 @@ class ModifyTaskSuite(Suite):
                 assert code == 0, f"Q 优雅退出码 0，得到 {code}"
                 # 基线在重启前采集：退出前任务全直连（0 行），重启续传的
                 # 新连接在「下载中」首帧观测前即已发出——若在恢复断言后
-                # 采基线会把续传请求计入基线，10s 增长窗必空（本会话实录）
+                # 采基线会把续传请求计入基线，10s 增长窗必空（实测）
                 n0 = len(proxy_reqs(px))
                 # 重启：参数还原（详情 + 对话框预填），按新参数续传（经 proxy-a）
                 app = EzrApp(env.home, save_dir=env.save_dir)

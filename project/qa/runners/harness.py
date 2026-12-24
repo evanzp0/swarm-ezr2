@@ -102,7 +102,7 @@ PROXY_BIN = os.path.join(PROJECT_EZR, "target", "debug", "ezr-proxy")
 PROXY_CA_PEM = os.path.join(PROJECT_EZR, "src", "bin", "ezr-proxy-certs", "ca.pem")
 TMP_ROOT = os.path.abspath(os.path.join(QA_DIR, "..", "..", "..", ".work", "tmp", "qa-run"))
 # QA_ONLY=用例号(逗号分隔) 时只注册/执行点名用例（套件快速复跑入口，默认不启用）。
-# 20261109 操作者裁决 QA-01-11 预填断言口径后引入；不设或为空 = 全量行为不变。
+# 不设或为空 = 全量行为不变。
 QA_ONLY = os.environ.get("QA_ONLY", "")
 
 
@@ -876,7 +876,7 @@ def _clear_field_prefill(app: "EzrApp", marker: str, placeholder: str = "") -> N
     """自适应清空对话框字段预填（marker = 字段行标签，如「保存到」/「URL」）。
 
     预填长度不可假设：v1.38/D62 字段打开即预填配置链值（HOME/Downloads），
-    其长度随工作区路径深度变化——QA 终验轮实测 /home/z/my-project/swarm-ezr2
+    其长度随工作区路径深度变化——实测 /home/z/my-project/swarm-ezr2
     下预填 75 字符 > 旧固定 64 退格 → 残 11 字符与键入路径拼接成畸变目录
     （registry save_dir = "/home/z/my" + 全路径），伴随校验用例全家假红。
     退格必须逐键单发：本沙箱 PTY 对 \\x7f 连发有投递上限

@@ -12,7 +12,7 @@ v1.6：原 QA-TP-08~11 代理用例随旧全局 proxy 键退役删除（FR-01-90
 v1.7（v141）：TP-02/03/06 实跑化——TP-01 同款 100MB 大文件总量口径
 （跳过前 10MB 启动瞬态，总量平均 ±10%）；QA_TP_ONLY=1,3 环境变量
 支持用例过滤分批前台复跑（缺省全量，结果仅含所跑用例）。
-v1.8（QA 最终轮 2026-11-06）：config 键名/单位/期望值随 v1.11 全量翻转
+v1.8：config 键名/单位/期望值随 v1.11 全量翻转
 （max_speed → global_max_download_speed，1 MB/s → 1 MiB/s）；TP-04 增
 "2 MB/s" 废弃回退臂；TP-05 行组按现行 Examples 重排 + 旧写法两行断言
 回退 0（2 GiB/s 与 512 B/s 两行不可实测登记裁剪：前者与不限速形态
@@ -393,8 +393,8 @@ class ThrottleProxySuite(Suite):
                 # 故障（不读体不写盘，supervisor 单测覆盖）→ 回退探测单流。
                 # 「零 Range 数据请求」在乐观斜坡设计下不可达（旧 v141 口径
                 # 退役）——现行证据面 = ①完整落盘到精确大小；②速度受控；
-                # ③裸 GET 单流请求在案。偏差登记 handoff 待批（规程行 06
-                # 尚未随 v1.62 修订）。
+                # ③裸 GET 单流请求在案。偏差口径（移交待决）：规程行 06
+                # 「无分块 Range 请求」措辞待随现行斜坡语义同步）。
                 target_path = os.path.join(env.save_dir, "big-100m.bin")
                 wait_file_size(target_path, 104_857_600, 240, app=app)
                 reqs = [r for r in env.fixture.requests()

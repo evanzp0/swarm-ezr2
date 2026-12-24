@@ -110,7 +110,7 @@ fn share_ratio_text(t: &Task) -> String {
 }
 
 /// 「 SR <分享率>」项（D74④/D77①）：单空格衔接宿主项（<x1(x2)/y1(y2)>/<健康度>），
-/// 异于行内其他数据项双空格；「SR」标签 DIM，数字 MAGENTA（粉红，操作者钦定）。
+/// 异于行内其他数据项双空格；「SR」标签 DIM，数字 MAGENTA（粉红）。
 fn share_spans(t: &Task) -> Vec<Span<'static>> {
     vec![
         Span::styled(" SR".to_string(), Style::default().fg(DIM)),
@@ -710,11 +710,7 @@ mod tests {
         assert_eq!(sp[0].content, " SR", "单空格衔接（D74④/D77①）");
         assert_eq!(sp[0].style.fg, Some(DIM), "SR 标签 DIM");
         assert_eq!(sp[1].content, " 0.10");
-        assert_eq!(
-            sp[1].style.fg,
-            Some(MAGENTA),
-            "数字粉红 MAGENTA（操作者钦定）"
-        );
+        assert_eq!(sp[1].style.fg, Some(MAGENTA), "数字粉红 MAGENTA");
     }
 
     #[test]

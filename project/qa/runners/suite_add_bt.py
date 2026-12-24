@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""suite_add_bt.py — 07-add-bt-qa.md v1.51 十二用例可执行化（six-pack/QA 2026-11-17）。
+"""suite_add_bt.py — 07-add-bt-qa.md v1.51 十二用例可执行化。
 
 覆盖 QA-AB-01…12（QA-AB-07 按规程钦定记 S：D53 退役，磁力输入行为归 QA-CW-08）。
 对应 features/07-add-bt.feature 12 场景（78×29 / 焦点表 0–11 / v1.51「按顺序下载」）。
@@ -788,8 +788,7 @@ class AddBtSuite(Suite):
                 tail = tail.replace("\uFE0E", "")
                 assert "127.0.0.1:19998/announce" in tail, \
                     "留空 trackers 时种子元数据自带 announce 应入池（三来源口径，" \
-                    "FR-02-21）；规程「留空默认 4 条」为 demo 演示口径、产品未实现，" \
-                    "已登记 handoff 待批"
+                    "FR-02-21）；规程「留空默认 4 条」为 demo 演示口径、产品未实现"
                 app.send("esc")
                 app.pump(0.3)
             finally:

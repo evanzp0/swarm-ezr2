@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""suite_bt_anti_leech.py — 10-bt-anti-leech-qa.md v1.9 八用例可执行化（six-pack/QA 2026-11-17）。
+"""suite_bt_anti_leech.py — 10-bt-anti-leech-qa.md v1.9 八用例可执行化。
 
 实跑覆盖 QA-AL-01/02/03/04/05/06/08（7 例）+ S 登记 QA-AL-07 的入连面（fixture
 无法在 192.0.2.x TEST-NET 地址上发起真实连接，三面过滤的 accept 面不可观察；
@@ -13,15 +13,13 @@ request 应答可编程：leech 只收不回 / bad_piece 伪 piece / protocol �
 阈值口径（D67）：leech up ≥ 1 MiB 且 down < 64 KiB 且存活 ≥ 120s；bad_piece 累计 3；
 protocol 破坏性首封 / 非法区间 request 重复 3；做种任务豁免 leech。
 
-QA 终验轮（20261210）修复实录：①RawPeer 握手 peer_id 21 字节（应 20）+ bitfield
-缺 4 字节长度前缀两处帧格式 bug 曾令全部恶意形态连接被 ezr 以「协议违规」首封
-——历轮 S 登记「不获 unchoke 上传计数恒 0」实为该帧错位的误诊（EOF 真因 =
-封禁断连而非 choke 策略）；②leech 模式改合规请求方（只请求对端 bitfield/have
+fixture 帧格式与请求纪律：①RawPeer 握手 peer_id 20 字节 + bitfield 带 4 字节
+长度前缀（帧错位会被 ezr 以「协议违规」首封——EOF 断连表象易误诊为 choke
+策略，真因 = 封禁断连）；②leech 模式为合规请求方（只请求对端 bitfield/have
 宣告过的 piece——unchoked 端请求我未有过的 piece ×3 会命中 ezr 的 invalid
-request 封禁）；③产品侧修复：ConnStat 空闲判定只看 cum_down，纯吸血 peer
-60s 闲置驱逐必然先于 D67 alive≥120s 封禁窗（下载态），leech 自动封禁曾不可达
-——改为双向流量冻结才判空闲（conn.rs refresh_idle/idle_evict_due + 契约单测
-upload_served_peer_not_idle_evicted）。修复后 01/03/04/05/08 实跑全绿，
+request 封禁）；③产品侧空闲判定 = 双向流量冻结才判空闲（conn.rs
+refresh_idle/idle_evict_due + 契约单测 upload_served_peer_not_idle_evicted，
+纯吸血 peer 60s 闲置驱逐先于 D67 alive≥120s 封禁窗）。
 AL-02 做种豁免与 AL-07 TEST-NET S 保持。
 """
 
@@ -578,7 +576,7 @@ class AntiLeechSuite(Suite):
 
         seeder 绑 127.0.0.2（loopback 别名）使手动条目与 leech 条目分 IP——
         ezr 黑名单按 IP 去重（同 IP 重复 ban 不重复记条目），同 IP 下两目录
-        共存不可观察（QA 终验轮实测）。
+        共存不可观察（实测）。
         """
         @self.case("QA-AL-08")
         def go(env: Env):

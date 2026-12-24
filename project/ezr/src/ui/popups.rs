@@ -908,11 +908,7 @@ mod tests {
         let mut term = Terminal::new(TestBackend::new(110, 34)).unwrap();
         term.draw(|f| crate::ui::draw(f, &mut app)).unwrap();
         let a = app.meta_area.expect("meta area 回填");
-        assert_eq!(
-            (a.width, a.height),
-            (69, 9),
-            "窗口 69×9（demo 同构，操作者 20261215 钦定 +5）"
-        );
+        assert_eq!((a.width, a.height), (69, 9), "窗口 69×9（demo 同构）");
         let buf = term.backend().buffer();
         let row = |y: u16| -> String {
             (a.x..a.right())

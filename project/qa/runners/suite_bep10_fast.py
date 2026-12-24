@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""suite_bep10_fast.py — 16-bep10-fast QA 可执行套件（runner 臂专项轮 20261222）。
+"""suite_bep10_fast.py — 16-bep10-fast QA 可执行套件。
 
 对应 qa/16-bep10-fast-qa.md v1.2（QA-EF-01–06 六用例）+ features/16-bep10-fast.feature。
-立项注（specifier 20261221）授权本专项轮落 runner 臂；可执行化观察载体设计沿
-QA-PC-15 先例在本轮定案。
+可执行化观察载体设计沿 QA-PC-15 先例。
 
 fixture（qa/16 环境前置登记本体）：mini_ext_peer.ExtPeer（端口 17961 起，17909
 语义位）——reserved 逐位可控、EH m 字典可配（含未知名）、消息序列脚本化
@@ -550,7 +549,7 @@ class Bep10FastSuite(Suite):
         （x=0xFFFFFF00&ip 拼接 infohash 后 SHA-1 迭代取模去重，cap=
         min(10, n_pieces)）；零进度（恰全无）→ Have None 不调度；
         中间进度 → bitfield 非空非全 1；IPv6 对端 → 零 Allowed Fast。
-        阶段四（issue_requests 门控落地臂，20261223）：choke 期以 allowed
+        阶段四（issue_requests 门控）：choke 期以 allowed
         fast 集为拣选掩码仍发 request 且对端不 reject、数据到达，unchoke
         后恢复常规拣选（FR-03-10⑤ v1.9 + lt fast_mask/L5298 双锚）。
 
@@ -772,7 +771,7 @@ class Bep10FastSuite(Suite):
                 tracker_none.stop()
 
             # 阶段四（fresh app + 独立 HOME）：choke 期 allowed fast 全链
-            # （FR-03-10⑤ v1.9 立项注落地臂——issue_requests 门控改造：
+            # （FR-03-10⑤ v1.9——issue_requests 门控改造：
             # 被 choke 时以 allowed fast 集为拣选掩码仍发 request，对端
             # 承诺不 reject；lt request_blocks.cpp fast_mask / torrent.cpp
             # L5298 双锚）。fixture 全程不 unchoke（BEP 初始态即 choke）。

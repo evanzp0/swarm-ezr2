@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""discovery_common.py — qa/14/15/16/18 四套件共享助手（runner 臂专项轮 20261222）。
+"""discovery_common.py — qa/14/15/16/18 四套件共享助手。
 
 四套件（suite_dht / suite_pex_lsd / suite_bep10_fast / suite_trackers_discovery）
 共用：BT 任务添加、并发连接面板旗标读取（含发现旗标 X/H/L 的扩集正则）、

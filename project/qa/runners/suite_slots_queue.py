@@ -514,7 +514,7 @@ class SlotsQueueSuite(Suite):
                 app.pump(0.5)  # 失败切换窗 settle：转场瞬间注入按键会被事件循环吞键
                 reqs_before = len(env.fixture.requests())
                 app.send("r")
-                # 重排队证据改锚持久物（QA 终验轮实测裁决）：R 的重排队 toast
+                # 重排队证据改锚持久物（实测）：R 的重排队 toast
                 # （≈4s 名义寿命）会被「重排队→授槽→404 再探」链的失败 toast
                 # 立即顶替——本沙箱回环全链 87ms 完成、toast 可见窗 ~65ms，
                 # wait_for 轮询粒度（~0.1s）必然错过（复跑 ×3 稳定假红；

@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
-"""suite_bt_engine.py — 09-bt-engine-qa.md v1.54 核心用例可执行化（six-pack/QA 2026-11-17）。
+"""suite_bt_engine.py — 09-bt-engine-qa.md v1.54 核心用例可执行化。
 
-实跑覆盖 QA-BE-01…24 全部 24 例（20261214 收编轮：原 7 例 S 全部可执行化，
-本地 fixture 全链路）。
+实跑覆盖 QA-BE-01…24 全部 24 例（原 7 例 S 全部可执行化，本地 fixture 全链路）。
 
 Fixture 组成（每用例独立现场）：
 - mini_http_tracker（BEP3，JSONL announce 日志承载 peer_id/event/uploaded 对账；
-  v20261214 起支持 --static-peer6 静态 IPv6 peer 回复 peers6）；
+  支持 --static-peer6 静态 IPv6 peer 回复 peers6）；
 - pybtracker（BEP15 UDP tracker）；
 - LtPeer（libtorrent 控制侧 seeder/leecher，suite_modify_bt 同源适配）；
 - rawswarm（原始 peer-wire fixture 族：监听供块 seeder/拨入驱动 peer/BEP9 拉取侧，
-  20261214 收编 BE-04/07/17/18/24）；
+  承载 BE-04/07/17/18/24）；
 - ezr-mktorrent 多文件种子（root→root 双层布局）。
 driver [bt] 配置经 env.write_config；种子经命令窗口添加（用户可达入口）。
 
-原 S 判据（内嵌环境条件）已全部失效可执行化（20261214 收编）：
+原 S 判据（内嵌环境条件）已全部失效可执行化：
 - BE-04：mini_http_tracker 增 peers6 静态回复能力 + 沙箱 ::1 实测可用；
 - BE-07：rawswarm.MetaPuller 提供拉取侧观察通道（扩展握手/分片/SHA-1 对账）；
 - BE-17：rawswarm.ListenerPeer 供块 seeder 具备 per-(piece,begin) request 日志
@@ -2414,7 +2413,7 @@ class BtEngineSuite(Suite):
 
 
     def _case_25(self):
-        """QA-BE-25 uTP 传输链路端到端（①②③ 臂可执行化，QA 销项轮 20261220）。
+        """QA-BE-25 uTP 传输链路端到端（①②③ 臂可执行化）。
 
         fixture 链：UtmPeer（pex 模式旗标载体，added.f 0x04 = supports_utp）经
         tracker 唯一候选 → ut_pex 注入 LtPeer（pip libtorrent，uTP 与 TCP 同端口）。
@@ -2423,7 +2422,7 @@ class BtEngineSuite(Suite):
         （enable_incoming_utp=false）→ 4s 试探窗后回退 TCP 完成协议列 = "TCP"；
         ③无旗标候选（added.f 缺省）→ 直连 TCP 完成（无 uTP 试探）。
         ④入站 uTP claim / ⑤socks5 UDP 隧道三态：Python 侧 uTP 客户端不立项维持
-        （v1.68 改判 P——操作者 20261220 显式立轮销项，验收载体 = libtorrent crate 引擎级
+        （v1.68 改判 P：验收载体 = libtorrent crate 引擎级
         e2e：engine_utp_inbound_claim_download_e2e / engine_socks5_udp_tunnel_download_e2e /
         utp_hub_tunnel_first_wins_pins_first_proxy + gate 层三态单测族，判据映射见 qa/09 v1.68；
         本 runner 臂沿 ①②③ 可执行化口径不变）。

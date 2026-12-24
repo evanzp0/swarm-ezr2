@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """suite_reload_config.py — QA 套件 · 12-reload-config 配置热加载（期号 01，v1.57 可执行化）。
 
-对应规程：project/qa/12-reload-config-qa.md（QA-RC-01..14，six-pack/QA 轮可执行化产物，
-承接 hardender 轮移交欠账「12-reload-config 产品面 handler 可执行化」）。
+对应规程：project/qa/12-reload-config-qa.md（QA-RC-01..14 可执行化承载）。
 端到端 UI 层验证：Ctrl+R 键注入（\\x12，与 Ctrl+C 同级全局分派）+ toast/徽标/详情断言
 + config.toml 运行期外部改写（与运行中 ezr 无 IPC，热加载唯一入口 = 键注入）
 + fixture/代理/tracker 日志对账；不使用项目内部 API。
 
 判据口径（规程 v1.57/D81②）：成功 toast 恒为固定文案「✓ 配置已重新加载」，任何配置项
 改动均不追加可选段（N/K/M 段全部退役）；失败臂「⚠ 配置热加载失败：<明细>」；
-无主目录臂「无配置文件」。ezr 不做旧版本兼容（操作者钦定沿 v1.45/FR-02-35）。
+无主目录臂「无配置文件」。ezr 不做旧版本兼容（沿 v1.45/FR-02-35）。
 
 偏差登记（engineering.md「计划的估计数字与实测不符时以实测为准」）：
 - 规程示例数字「队列栏 0/3」（RC-01/RC-03）按页签行「下载槽位 used/max」实测口径断言：
@@ -392,8 +391,7 @@ class ReloadConfigSuite(Suite):
     def _case_06(self):
         """引用消失臂（删除 p1）：任务落库转直连、下拉重建无旧名、重启不复活、重加不复挂。
 
-        时序注记：修改框检查全程在任务 a 下载中打开（'m' 对已完成任务不开修改框，
-        实测 20261125）；任务 a 门控 20 KB/s（四连接聚合 ≈80 KB/s，5 MB ≈ 62.5s），
+        时序注记：修改框检查全程在任务 a 下载中打开（'m' 对已完成任务不开修改框，实测核证）；任务 a 门控 20 KB/s（四连接聚合 ≈80 KB/s，5 MB ≈ 62.5s），
         覆盖两段会话全部检查窗；直连继续判据 = fixture 直连拨号在案 + 无失败转态
         （规程不要求 a 在用例内完成，字节完整性由 QA-RC-05 承载）。
         """

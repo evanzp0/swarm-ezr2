@@ -14,8 +14,7 @@ pub(crate) const RANGES_NO: u8 = 2;
 
 pub(crate) const MAX_REDIRECTS: usize = 20;
 
-/// MDM Error 族移植（批次 2 交付，MDM download.rs Error 逐变体对位，遗留项④裁决
-/// 20261201 coder）：分类面（to_failure/is_fatal/transient/link_dead/Display）为
+/// MDM Error 族移植（MDM download.rs Error 逐变体对位）：分类面（to_failure/is_fatal/transient/link_dead/Display）为
 /// D95「完全移植」语义的一部分，变体集与 MDM 逐一对应不裁剪。零 ezr 触发源变体的
 /// 归属：BotCheck = MDM 浏览器化/sites 机制（cf-mitigated，#376）——D96 不移植面；
 /// LinkExpired = MDM 链接刷新流（应用层）——D96；BadState = MDM 续传状态机——ezr

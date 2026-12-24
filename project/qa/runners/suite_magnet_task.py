@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""suite_magnet_task.py — 17-magnet-task QA 可执行套件（v1.0，QA 销项轮 20261220）。
+"""suite_magnet_task.py — 17-magnet-task QA 可执行套件（v1.0）。
 
 对应 qa/17-magnet-task-qa.md v1.3（8 用例）+ features/17-magnet-task.feature（8 场景）。
 fixture 三件：
@@ -751,7 +751,7 @@ class MagnetTaskSuite(Suite):
         infohash 非 40hex → `无效的磁力链`；多行仅首行处理。
         判重：任务域（任务已建后同 btih 重输入）→ `该链接的任务已存在`。
         会话域判重臂：元数据窗口模态阻断命令窗口输入（'a' 无响应，模态实测），
-        meta.rs 会话判重分支不经用户入口可达——登记 handoff 规格可达性分歧（待批）。
+        meta.rs 会话判重分支不经用户入口可达（规格可达性分歧，待决）。
         """
         @self.case("QA-MG-01")
         def go(env: Env):
@@ -1040,14 +1040,13 @@ class MagnetTaskSuite(Suite):
 
         S 判据：demo 元数据窗口结构断言由 demo 守卫单测承载（ezr-demo 守卫测试族
         内含元数据窗口标题/种子行/状态行/进度条/取消钮断言，cargo test 全绿为
-        交叉对账证据）；demo 永久豁免 six-pack 各角色处理（操作者 20261109 裁决）
-        + demo PTY verify 家族为版本级脚本、无元数据窗口条目（20261110 裁决沿袭
-        不修）——本套件不再为豁免产物新建 PTY 驱动，产品侧同构结构已由
+        交叉对账证据）；demo 永久豁免 six-pack 各角色处理
+        + demo PTY verify 家族为版本级脚本、无元数据窗口条目（豁免沿袭不修）——本套件不再为豁免产物新建 PTY 驱动，产品侧同构结构已由
         QA-MG-02 全形态断言承载。
         """
         self.skip("QA-MG-07",
                   "S：demo 元数据窗口结构 = demo 守卫单测承载（全绿交叉对账）+ "
-                  "demo 豁免裁决（20261109）+ 产品侧 QA-MG-02 同构断言已覆盖；"
+                  "demo 豁免 + 产品侧 QA-MG-02 同构断言已覆盖；"
                   "demo PTY 演示臂不新建驱动")
 
     # -- QA-MG-08 -------------------------------------------------------------
@@ -1259,7 +1258,7 @@ class MagnetTaskSuite(Suite):
         ②DHT get_peers values（mini KRPC 节点 + dht_entries 引导）；③PeX（已连 peer
         发 ut_pex added 注入第二 peer）；④reject 臂（前 2 请求回 reject，重试后完成）；
         ⑤坏 data 臂（首回零字节 SHA-1 必败 → 丢弃重拉 → 二回真数据完成）。
-        LSD 源臂：BT-SEARCH 组播发送本沙箱不可达（沿袭 20261213 遗留受限项，S 判据
+        LSD 源臂：BT-SEARCH 组播发送本沙箱不可达（遗留受限项沿袭，S 判据
         登记套件结果与 handoff）。
         """
         @self.case("QA-MG-04")

@@ -2,8 +2,8 @@
 """suite_http_turbo.py — QA 套件 · 13-http-turbo HTTP 引擎 MDM 完全移植（期号 05）。
 
 对应规程：project/qa/13-http-turbo-qa.md（v1.3 重写 + v1.66/v1.67/v1.7 同步）+
-project/features/13-http-turbo.feature v1.7。23 场景全可执行（v1.7 同步轮 QA-HT-12/13b
-恢复重填 + QA-HT-21 新增，D108/D109——原 D91/D95 退役裁决不变，退役留空 slot 按现行
+project/features/13-http-turbo.feature v1.7。23 场景全可执行（v1.7 同步 QA-HT-12/13b
+恢复重填 + QA-HT-21 新增，D108/D109——原 D91/D95 退役不变，退役留空 slot 按现行
 引擎语义承载）。端到端 UI 层验证：TUI 可观察状态 + fixture 请求日志（请求形态断言的
 唯一事实来源）+ 磁盘产物（part 名义/du/字节完整性）+ kill -9 驱动；不使用项目内部 API。
 
@@ -1027,7 +1027,7 @@ class HttpTurboSuite(Suite):
     def _case_16(self):
         """QA-HT-16 启动坡道双臂（INITIAL_PIECE 64 KiB/连接）。
 
-        实现口径（已裁决，features/13 v1.68 / qa/13 v1.68）：planner 懒增长——探测
+        实现口径（features/13 v1.68 / qa/13 v1.68）：planner 懒增长——探测
         流先拨，增长由 piece 完成事件驱动；不可切分文件（每半 < min_split 1 MiB）
         planner 不增长 → 无工作坡道连接拨号前退出 → 探测流单连接完成。
         min(8, ⌈size÷64KiB⌉) 公式为坡道拨号上界，不可切分臂被 conns_cap=1 收窄；
@@ -1138,7 +1138,7 @@ class HttpTurboSuite(Suite):
     def _case_19(self):
         """QA-HT-19 主机连接上限学习与退役（NEEDED=2 → cap 收窄跨任务生效）。
 
-        实现口径（已裁决，features/13 v1.68 / qa/13 v1.68）：学习表 cap := 拒绝
+        实现口径（features/13 v1.68 / qa/13 v1.68）：学习表 cap := 拒绝
         时刻 receiving_workers（hosts.rs 单测钉定，FR-05-07 原文语义）；本拓扑
         （探测流持续在途 + 增长拨号/重拨竞速）实测 cap=3——规格例列 cap=2 为
         fixture 拒绝阈值非学习值本身，按实现口径断言 ≤3。

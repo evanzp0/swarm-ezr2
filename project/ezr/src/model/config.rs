@@ -2275,7 +2275,7 @@ mod tests {
         assert_eq!(
             t.matches("取值范围").count(),
             49,
-            "46 键 + [bt.seed_exit_rule] 注释块三键（phase-03 发现四键 + 期号 02 回补四键 + 20261223 反吸血封禁时长入模板）"
+            "46 键 + [bt.seed_exit_rule] 注释块三键（phase-03 发现四键 + 期号 02 回补四键）"
         );
         let active: Vec<&str> = t
             .lines()
@@ -2372,7 +2372,7 @@ mod tests {
         assert_eq!(
             t.matches("取值范围").count(),
             49,
-            "46 键 + [bt.seed_exit_rule] 注释块三键（phase-03 发现四键 + 期号 02 回补四键 + 20261223 反吸血封禁时长入模板）"
+            "46 键 + [bt.seed_exit_rule] 注释块三键（phase-03 发现四键 + 期号 02 回补四键）"
         );
     }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""mini_ext_peer.py — 16-bep10-fast-qa 登记的 BT 对端 fixture 本体（runner 臂专项轮 20261222）。
+"""mini_ext_peer.py — 16-bep10-fast-qa 登记的 BT 对端 fixture 本体。
 
 qa/16-bep10-fast-qa.md 环境前置口径（端口 17909）：可编程 BT 对端——reserved 8 字节
 逐位可控（byte5&0x10 扩展位 / byte7&0x04 fast 位）、extended handshake m 字典可配

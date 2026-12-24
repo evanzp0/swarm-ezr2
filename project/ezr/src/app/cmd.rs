@@ -153,7 +153,7 @@ impl App {
             return;
         }
         if token.starts_with("http://") || token.starts_with("https://") {
-            // URL 不是文件路径，补全不响应（2026-11-17 操作者裁决②）：
+            // URL 不是文件路径，补全不响应：
             // 输入保持原样、不弹任何提示；判定与 Enter 确认分流的 URL 臂同源。
             return;
         }
@@ -521,7 +521,7 @@ mod cmd_confirm_tests {
         assert!(TorrentMeta::parse(b"garbage").is_err());
     }
 
-    // ---- cmd_complete_path 补全覆盖（QA 终验轮：comp 24 × bin 套件 0 覆盖，
+    // ---- cmd_complete_path 补全覆盖（comp 24 × bin 套件 0 覆盖，
     //      CRAP 600 全仓最差；补测不涉行为变更）----
 
     #[tokio::test]

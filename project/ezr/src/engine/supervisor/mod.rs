@@ -1739,7 +1739,7 @@ pub(super) mod tests {
         // norange 服务器上的台账恢复：resume 探测（bytes=0-0）回 200 = 无 Range
         // 证据（§3 NO 学习）→ NoRanges 不可保臂（FR-05-12）删台账走 fresh 单流
         // ——否则恢复走 Range 通道在 norange 服务器上 200→RangesUnavailable
-        // 无限循环永不完成（DE-03 实录）。
+        // 无限循环永不完成（DE-03）。
         let dir = crate::model::testenv::uniq_tmp_dir("ezr-ss-norange-resume");
         let total: u64 = 512 * 1024;
         let url = mock_server(
@@ -1907,7 +1907,7 @@ pub(super) mod tests {
         // v1.66 同步（FR-05-12 NoRanges 收口臂对恢复路径同适用，D87②/D93 v1.63
         // 口径退役）：norange 服务器上带台账恢复——恢复段请求 200 → NO →
         // NoRanges → 探测流可保单流完成（原文件不截断、字节完整）；不再
-        // RangesUnavailable 梯耗尽 → 应用级自动重试无限循环（DE-03 实录）。
+        // RangesUnavailable 梯耗尽 → 应用级自动重试无限循环（DE-03）。
         let dir = crate::model::testenv::uniq_tmp_dir("ezr-ss-norange");
         let total: u64 = 2 * 1024 * 1024;
         let url = mock_server(total, vec![("norange".into(), String::new())]);

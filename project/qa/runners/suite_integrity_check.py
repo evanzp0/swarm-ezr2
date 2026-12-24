@@ -4,8 +4,8 @@
 对应规程：project/qa/01-integrity-check-qa.md（12 用例）。
 端到端 UI 层验证：TUI 状态/校验文案断言 + 磁盘伴随文件预置 + CLI 参数 + fixture 日志。
 
-口径注记（QA-IC-06，已裁决）：多伴随文件并存按算法表声明顺序取最先；Gherkin 示例
-原点名 Adler-32 与实现 CHECKSUM_ALGOS 声明序（MD5 在前）矛盾，操作者裁决改规格随实现——
+口径注记（QA-IC-06）：多伴随文件并存按算法表声明顺序取最先；Gherkin 示例
+原点名 Adler-32 与实现 CHECKSUM_ALGOS 声明序（MD5 在前）矛盾，规格随实现——
 Gherkin 场景 06 已改为 MD5 优先，本套件断言与规格、实现一致。
 """
 
@@ -208,7 +208,7 @@ class IntegrityCheckSuite(Suite):
                     app, env, env.fixture.url("ic06.bin?speed=400000"))
                 # 实现口径：算法表声明序 MD5 在前 → MD5 校验
                 assert app.wait_for("MD5 校验", 60), \
-                    "并存时应按声明序取 MD5（实现口径，矛盾待裁决）"
+                    "并存时应按声明序取 MD5（实现口径）"
             finally:
                 app.graceful_quit()
 
@@ -317,9 +317,8 @@ class IntegrityCheckSuite(Suite):
     def _case_11(self):
         """QA-IC-11 fixture Range 短响应：网络类瞬态失败→自动重试续传补齐→完成。
 
-        口径注记（已裁决）：「文件大小不符」终态与续传补齐在引擎块记账不变式下互斥
-        （块须标完成才触发大小校验，而标完成的洞无法续传补齐）。操作者裁决改规程
-        文案随实现：短响应按网络类瞬态处理，自动重试续传补齐后完成；Gherkin 场景 11
+        口径注记：「文件大小不符」终态与续传补齐在引擎块记账不变式下互斥
+        （块须标完成才触发大小校验，而标完成的洞无法续传补齐）。规程文案随实现：短响应按网络类瞬态处理，自动重试续传补齐后完成；Gherkin 场景 11
         与规程均已同步，「大小不符」文案正常路径不可达。
         """
         @self.case("QA-IC-11")

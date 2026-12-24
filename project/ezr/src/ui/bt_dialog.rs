@@ -96,8 +96,7 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect) {
     }
     let (tree_rows, bt_cursor, bt_scroll, sel_cnt, sel_bytes) = {
         let d = app.dialog.as_ref().unwrap();
-        // 修改对话框树行携带「下载进度」列值（FR-02-03 v1.17/D109，修复轮
-        // 20261208 改判）：文件行 = bt_progress_map 按路径取该文件真实已落盘
+        // 修改对话框树行携带「下载进度」列值（FR-02-03 v1.17/D109）：文件行 = bt_progress_map 按路径取该文件真实已落盘
         // 字节（done piece ∩ 文件字节范围）÷ 文件大小；目录行 = 子树选中文件
         // 已下载合计 ÷ 子树选中文件 size 合计（D109⑤ 第二条 bug 指令改判 +
         // qBittorrent recalculateProgress 口径：未选文件剔出分子分母，选中全满
@@ -667,7 +666,7 @@ mod tests {
 
     #[tokio::test]
     async fn modify_bt_dialog_shows_progress_column_add_dialog_does_not() {
-        // QA-MB-14 / FR-02-03 v1.17/D109（修复轮 20261208 改判）：修改框树行行尾
+        // QA-MB-14 / FR-02-03 v1.17/D109：修改框树行行尾
         // 「下载进度」列（列值 = 真实 done piece 分布——done={0,2} 乱序：a.txt
         // 4/5=80.0%、b.bin 4/7=57.1%、sub 4/5=80.0%、tor 8/12=66.7%，与分块窗口
         // 🟩 分布同源；对话框内勾选编辑不影响）；添加框无任务进度语义不渲染该列。

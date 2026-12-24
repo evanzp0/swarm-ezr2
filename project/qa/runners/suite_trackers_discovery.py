@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
-"""suite_trackers_discovery.py — 18-trackers-discovery QA 可执行套件
-（runner 臂专项轮 20261222，six-pack/coder）。
+"""suite_trackers_discovery.py — 18-trackers-discovery QA 可执行套件。
 
 对应 qa/18-trackers-discovery-qa.md v1.0（QA-DW-01–03 三用例）+
-features/18-trackers-discovery.feature（QA-DW-04 demo 臂沿 20261109 豁免
-不在立项范围）。立项注（specifier 20261221）授权本专项轮落 runner 臂。
+features/18-trackers-discovery.feature（QA-DW-04 demo 臂豁免不在立项范围）。
 
 对账口径（qa/18）：sticky 行字面/列位逐格（URL 列 = `** [DHT] **` 等、
 状态/Peers/Seeds/消息列值与 DIM/GREEN/DIM2 颜色）+ 计数 = 并发 panel 旗标
@@ -12,7 +10,7 @@ features/18-trackers-discovery.feature（QA-DW-04 demo 臂沿 20261109 豁免
 
 来源构造（qa/18 环境前置）：tracker-only（tracker announce 候选）/
 DHT（dht node values 注入）/ PeX（已连对端 ut_pex added 注入）/
-LSD（多播，20261222 二轮产品 lsd.rs 接口面修正 + fixture 逐接口 join 后本沙箱可达）。
+LSD（多播：fixture 逐接口 join 后本沙箱可达）。
 """
 
 from __future__ import annotations
@@ -443,7 +441,7 @@ class TrackersDiscoverySuite(Suite):
                 # 连写」的显示面观测 = S（候选源合并为单元级事实
                 # sources.merge，但连接旗标在拨号时定格——PEX 即时补拨与
                 # DHT 30s 重试轮的结构性时序差使双源合流先于拨号不可确定，
-                # 登记 handoff 待批：QA-PL-02 arm-8/DW-03 XH 观测载体裁决）
+                # QA-PL-02 arm-8/DW-03 XH 观测载体待决）
                 seed_port = self._next_port()
                 leech_port = self._next_port()
                 leech = MiniPeer("dw03leech", leech_port,
@@ -520,15 +518,14 @@ class TrackersDiscoverySuite(Suite):
                               f"标在拨号时定格（PEX 即时补拨 vs DHT 30s 重试轮"
                               f"时序差使双源合流先于拨号不可确定）；本轮实测 "
                               f"[PeX] 行={pex_n}（旗标定格口径）、单连接不变式"
-                              f"与 [DHT] 1/1 计数已 P；XH 显示载体裁决登记 "
-                              f"handoff 待批（specifier）")
+                              f"与 [DHT] 1/1 计数已 P；XH 显示载体待决（移交 specifier 轮）")
                 finally:
                     eye.stop()
                     if lt2 is not None:
                         lt2.stop()
                     leech.stop()
 
-                # 臂 4：LSD ×1（20261222 二轮多播可达）——BT-MSG 应答候选入池
+                # 臂 4：LSD ×1（多播可达）——BT-MSG 应答候选入池
                 # 旗标 L + [LSD] 行计数 1
                 lsd_mp_port = self._next_port()
                 lsd_mp = MiniPeer("dw03lsd", lsd_mp_port,

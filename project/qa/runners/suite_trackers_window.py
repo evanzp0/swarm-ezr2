@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""suite_trackers_window.py — 11-trackers-window-qa.md v1.12 六用例可执行化（six-pack/QA 2026-11-17）。
+"""suite_trackers_window.py — 11-trackers-window-qa.md v1.12 六用例可执行化。
 
 覆盖 QA-TW-01…06（features/11-trackers-window.feature 6 场景；94×22 / 列起点
 #/URL 44/状态 49/Peers 62/Seeds 69/消息 76、消息预算 12 列 v1.12）。

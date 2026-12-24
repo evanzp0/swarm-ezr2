@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""suite_dht.py — 14-dht QA 可执行套件（runner 臂专项轮 20261222，six-pack/coder）。
+"""suite_dht.py — 14-dht QA 可执行套件。
 
 对应 qa/14-dht-qa.md v1.1（QA-DH-01–07 七用例）+ features/14-dht.feature（7 场景）。
-立项注（specifier 20261221）授权本专项轮落 runner 臂；可执行化观察载体设计沿
-QA-PC-15 先例在本轮定案（qa/14 环境前置 mini_dht_node.py 本体 = mini_dht_node.py，
+可执行化观察载体设计沿 QA-PC-15 先例（qa/14 环境前置 mini_dht_node.py 本体 = mini_dht_node.py，
 MiniDhtNode 全量形态，与 suite_magnet_task 的子集先例并存）。
 
 fixture 侧对账口径（qa/14）：KRPC 帧字段级（t/y/q/a/r 逐帧）+ 周期节拍（±2s）+

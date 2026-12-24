@@ -2,8 +2,8 @@
 """suite_persistence_config.py — QA 套件 · 01-persistence-config 持久化配置与生命周期（期号 01）。
 
 对应规程：project/qa/01-persistence-config-qa.md（v1.27 规程 14 用例；本套件实注册 15 用例 = PC-01..15 全量，
-v1.27 可执行化扩面轮 20261116：PC-10/11/12 新增 + PC-13 补 BT 下载流程——待批② 与观察项均经操作者裁决；
-期号 03 新增 PC-15 由 QA 20261221 轮补齐规程注记欠账「runner 同步归下一 coder/QA 轮」）。
+PC-10/11/12 新增 + PC-13 补 BT 下载流程；
+期号 03 新增 PC-15）。
 QA-PC-12（旧格式 config 兼容口径）双层承载：解析行为由 hardening_v115.rs（锚
 01-persistence-config-12）集成套件锁死，本 pty 套件承载 UI 层观察面（零警告/默认值生效/
 代理下拉无旧条目/新表头追加生效），与集成锚不重复。
@@ -11,7 +11,7 @@ QA-PC-12（旧格式 config 兼容口径）双层承载：解析行为由 harden
 只经用户可达入口，不进入项目内部 API。
 
 口径注记（QA-PC-04，已裁决）：http_concurrency 非法值原 Gherkin（99→4 回退）与
-单元测试（999→64 钳制）矛盾；操作者裁决改规格随实现（钳制 1–64 上限），Gherkin 场景 04
+单元测试（999→64 钳制）矛盾；规格随实现（钳制 1–64 上限），Gherkin 场景 04
 与规程均已同步为回退/钳制语义，本套件断言与两者一致。
 """
 
@@ -218,7 +218,7 @@ class PersistenceConfigSuite(Suite):
                 d = detail_text(app)
                 # v1.14：详情类型行无并发数；默认并发 8 生效经注册表落盘
                 # concurrency 核验（头部全量活跃 8 在 5 MB 斜坡语义下不可达，
-                # 偏差登记 handoff 待批，同 _case_12 注记）
+                # 同 _case_12 偏差口径）
                 deadline = time.time() + 15.0
                 _active = False
                 while time.time() < deadline:
@@ -246,19 +246,18 @@ class PersistenceConfigSuite(Suite):
     def _case_04(self):
         """QA-PC-04 非法配置拒绝启动并报错（v1.21 行为翻转，FR-01-71 v1.47 回退臂退役；FR-02-35）。
 
-        v1.24 QA 终验轮同步（FR-02-40②）：seed_duration_secs 已退役（按未知键口径直接废弃，
+        v1.24 同步（FR-02-40②）：seed_duration_secs 已退役（按未知键口径直接废弃，
         零迁移零警告不报错不生效），拒绝行改判 default_seed_duration_m = 0（新键标量非法）；
         退役键静默忽略改为独立正探针（启动成功）。feature 场景 04 残留旧行与规程
-        QA-PC-04 旧键表述已由 specifier 同步结案（v1.24/v1.25，待批① 裁决 20261116——
-        max_speed 退役键拒绝行删除、退役键不入拒绝集）；本注记结案回填 = v1.26 同步轮
-        （20261116，runner 面沿 20261112 锚点对齐轮先例）。
+        QA-PC-04 旧键表述已同步结案（v1.24/v1.25——
+        max_speed 退役键拒绝行删除、退役键不入拒绝集）；本注记结案回填 = v1.26。
         """
         @self.case("QA-PC-04")
         def go(env: Env):
             # v1.21 修订（FR-02-35/D70）：任一键的语义非法值（0/负/越界/非法字符串值/
             # 非法单位写法/白名单外 scheme/重复项）= 启动失败并报错（错误含配置文件路径、
             # 键点路径与非法原因；非零退出码退出；配置文件字节级不变）。
-            # 已知偏差已结案（v1.25，待批① 裁决 20261116）：Examples 的 common.max_speed
+            # 已知偏差已结案（v1.25）：Examples 的 common.max_speed
             # 行已由 specifier 删除（退役键不入拒绝集，按未知键静默忽略——场景 12 与单测
             # legacy_max_speed_key_retired_as_unknown 同口径）；本套件行集 32 行为终态锚。
             rows = (
@@ -464,10 +463,10 @@ class PersistenceConfigSuite(Suite):
     def _case_09(self):
         """QA-PC-09 Esc 主界面无操作 + Ctrl+C 优雅退出：停传、保断点、存注册表、无花屏。
 
-        退出语义（01-tui-display-07 v1.30 口径，操作者 20261027 裁决定稿）：
+        退出语义（01-tui-display-07 v1.30 口径）：
         Esc 主界面无任何动作，退出仅 Q/Ctrl+C；Ctrl+C 全局直通 = 优雅退出，
         keys.rs 同 q 置 quit，AC-9 终端哨兵照常覆盖。
-        01-persistence-config-09 feature 场景已按裁决同步修订
+        01-persistence-config-09 feature 场景已同步修订
         （Esc 主界面无动作 + Ctrl+C 优雅退出）。
         """
         @self.case("QA-PC-09")
@@ -525,7 +524,7 @@ class PersistenceConfigSuite(Suite):
         return pids
 
     def _case_10(self):
-        """QA-PC-10（v1.27 补行可执行化，待批② 裁决 20261116；场景 v1.3/D16）
+        """QA-PC-10（v1.27 补行可执行化；场景 v1.3/D16）
         EZR_HOME 环境变量重定位 .ezr 目录。
 
         主臂：EZR_HOME 指向空目录 → 首启生成模板到 $EZR_HOME/config.toml、
@@ -602,7 +601,7 @@ class PersistenceConfigSuite(Suite):
                 app_a.graceful_quit()
 
     def _case_11(self):
-        """QA-PC-11（v1.27 补行可执行化，待批② 裁决 20261116；场景 v1.3/FR-01-84）
+        """QA-PC-11（v1.27 补行可执行化；场景 v1.3/FR-01-84）
         kill -9 异常终止终端自恢复。
 
         kill 前 TUI 运行（raw mode、鼠标捕获、bracketed paste、备用屏幕）；
@@ -663,7 +662,7 @@ class PersistenceConfigSuite(Suite):
                 app2.graceful_quit()
 
     def _case_12(self):
-        """QA-PC-12（v1.27 可执行化，待批② 裁决 20261116；场景 v1.17/v1.21/v1.24）
+        """QA-PC-12（v1.27 可执行化；场景 v1.17/v1.21/v1.24）
         旧格式顶层键与旧 [[proxies]] 表按未知键忽略（UI 层观察面）。
 
         解析行为（旧键回退默认/新表不受干扰）由 hardening_v115.rs 集成锚
@@ -698,7 +697,7 @@ class PersistenceConfigSuite(Suite):
                 assert app.wait_for("下载中", 8)
                 assert_in("动态分段", detail_text(app),
                           "旧 block_size_http 忽略 → 动态分段默认引擎（v1.66 同步 D83）")
-                # v1.62 同步 + 偏差登记（handoff 待批）：头部「并发 8」全量
+                # v1.62 同步 + 偏差口径：头部「并发 8」全量
                 # 活跃在 5 MB 文件下不可达（动态分段斜坡 + min_split 钳制，
                 # planner_hard 钉死为预期）——默认并发 8 生效改经注册表落盘
                 # concurrency 核验（磁盘产物，harness 端到端口径允许）
@@ -764,14 +763,14 @@ class PersistenceConfigSuite(Suite):
         http_concurrency 回填、global_max_download_speed、task_max_download_speed/
         task_max_upload_speed 对话框限速预填）+ BT 键预填生效（bt_concurrency、trackers 单键
         ——v1.21：http/udp_trackers 退役不并入，v1.26 判据改标对齐）+ 下载完成产物完整。
-        v1.26 键集补齐（规程/feature v1.26，操作者批准 B 案，QA 同步轮 20261116）：[common]
+        v1.26 键集补齐（规程/feature v1.26）：[common]
         补 global_max_upload_speed / task_max_download_speed / task_max_upload_speed，[bt]
         补 listen_port（空闲端口探针选值防占用回退警告），退役键 seed_duration_secs 残留改
         default_seed_duration_m = 25；peer_connection_protocol 改写单值臂 ["webrtc"]（原写
         模板默认值 ["tcp","webrtc"] 违反非默认口径，合法单值以单测 peer_connection_protocol_
         validation 为锚）；listen_port 生效断言由 fixture announce port 观察
         承载、default_seed_duration_m 生效断言由引擎级承载（规程通过准则调优键同款）。
-        v1.27 补 BT 下载流程（观察项收口，操作者裁决 20261116）：复用
+        v1.27 补 BT 下载流程：复用
         suite_modify_bt tracker driver 基建（_Tracker/LtPeer/mktorrent）——真实
         tracker 进 cfg trackers 首位（预填断言不变），BT 对话框确认下载 → 从
         seeder 完成四文件字节级校验 + 自动做种态 + tracker 日志 announce port
@@ -781,7 +780,7 @@ class PersistenceConfigSuite(Suite):
         单值臂下 ezr 无跨协议回退，无法与 libtorrent seeder（TCP only）建立
         连接，BT 下载流程不可达成；判据「[bt] 其余键 = 下载做种全程无错误」
         在 TCP 臂下达成。
-        v1.29 键集补齐（QA 销项轮 20261220，销收口三轮登记待办「runner _case_13
+        v1.29 键集补齐（登记待办「runner _case_13
         键集补齐 +8 键」）：[bt] 补发现四键 use_dht/use_pex/use_lsd = false（默认
         true）+ dht_entries 单条目 "router.bittorrent.com:6881"（默认 = qBt 5.3.1
         三节点集，单条目即非默认；host:port 合法形态以 config.rs dht_entries_val
@@ -974,8 +973,8 @@ class PersistenceConfigSuite(Suite):
         首启生成 v1.13 活跃模板 → 直接改 bt_concurrency=10 / http_concurrency=3 /
         download_slots=2 / download_dir → 重启 → 槽位 2 生效 + BT 对话框并发预填 10
         （修 bug：改值后仍显示默认）+ HTTP 对话框并发 3 与目录预填。
-        v1.29 同步（QA 销项轮 20261220）：bt_concurrency 断言/替换由字面 "20" 改活跃
-        行正则锚（模板默认已随 FR-02-25 v1.22 20→64，字面锚属 runner 同步欠账——
+        v1.29 同步：bt_concurrency 断言/替换由字面 "20" 改活跃
+        行正则锚（模板默认已随 FR-02-25 v1.22 20→64，字面锚会耦合模板默认值——
         正则锚只锁「活跃键值行在位 + 改值生效」语义，不再耦合模板默认值）。
         """
         @self.case("QA-PC-14")
@@ -1064,12 +1063,12 @@ class PersistenceConfigSuite(Suite):
 
         ①四键全缺省 → 默认 true 全生效（sticky 三行全「工作中」）；
         ②三 bool 全 false + dht_entries 缺省 → 三行全「停用」；
-        ③dht_entries 双重复条目 → 拒绝启动（FR-02-35；specifier 20261221 互斥裁决落定，
-        原「去重后单条目引导（恰 1 帧 ping）」判词随裁决退役）；
+        ③dht_entries 双重复条目 → 拒绝启动（FR-02-35，
+        原「去重后单条目引导（恰 1 帧 ping）」判词退役）；
         ④dht_entries = [] → 启动成功零警告、仅监听被动接入（DHT 行非停用）。
         每轮独立 HOME 写 config → 启动 → 加 BT 任务 → 开窗观察 → Ctrl+R 翻转
         use_dht → 重启后翻转生效。
-        C 类需重启语义双层观察口径（实现事实为锚，QA 20261221 轮实证）：
+        C 类需重启语义双层观察口径（实现事实为锚）：
         sticky 行 = 配置镜像显示（reload 后即时反映翻转值，popups.rs 读
         app.cfg）；引擎门 = 任务启动快照（BtTunables，engine/mod.rs 门控读于
         引擎 start）——引擎层不热停/不热启由 node 流量观察承载：② 翻转臂
@@ -1080,11 +1079,10 @@ class PersistenceConfigSuite(Suite):
         config.rs dht_entries_val 单测/模板注释「非法元素或重复项拒绝启动」
         四方一致）——规程与 feature 的「启动成功、字符串精确去重」臂与
         FR-02-35 互斥（其引用的 tracker 池同为拒绝语义），互斥条款
-        specifier 20261221 裁决落定：操作者钦定「规格随实现：拒绝启动」，
+        钦定「规格随实现：拒绝启动」，
         D126/feature 场景 15/规程行三层同步修订，产品源码零改动，
         runner 断言不变。
-        期号 03 规程注记「runner 同步归下一 coder/QA 轮」欠账由本轮（QA
-        20261221）补齐；MiniDhtNode 每轮独立实例先于被测进程就位。
+        MiniDhtNode 每轮独立实例先于被测进程就位。
         """
         @self.case("QA-PC-15")
         def go(env: Env):

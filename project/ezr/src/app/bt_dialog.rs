@@ -23,11 +23,10 @@ fn magnet_same_target(ms: &MagnetDialogState, raw: &str) -> bool {
 }
 
 impl Dialog {
-    /// （仅 ModifyBt）文件树「下载进度」列数据（FR-02-03 v1.17/D109，修复轮
-    /// 20261208 改判）：列值按**真实 done piece 分布**分摊——每文件取
+    /// （仅 ModifyBt）文件树「下载进度」列数据（FR-02-03 v1.17/D109）：列值按**真实 done piece 分布**分摊——每文件取
     /// done_blocks 各 piece 与该文件全局字节范围的几何交集（与分块窗口 🟩
     /// 分布、引擎 recompute_downloaded 同源），替代旧的 downloaded 按文件序
-    /// 顺序灌满（与 BT 乱序并行下载事实不符，操作者 bug 指令）。未选文件恒 0
+    /// 顺序灌满（与 BT 乱序并行下载事实不符）。未选文件恒 0
     /// （FR-02-19 未选不落盘）；Σ 文件值 = 任务 downloaded；目录行聚合由渲染
     /// 层按路径前缀派生；任务不存在/无快照 → 空表（无列值）
     pub(crate) fn bt_progress_map(&self, tasks: &[Task]) -> Vec<(String, u64)> {
@@ -81,8 +80,8 @@ impl Dialog {
             .collect()
     }
 
-    /// 目录行聚合分母（仅 ModifyBt）：子树**选中**文件 size 合计——D109⑤
-    /// 改判，操作者 20261208 第二条 bug 指令 + qBittorrent content panel
+    /// 目录行聚合分母（仅 ModifyBt）：子树**选中**文件 size 合计（D109⑤ +
+    /// qBittorrent content panel
     /// recalculateProgress 口径：Ignored（未选）子项 continue 剔除，不进分子
     /// 也不进分母（旧口径未选 size 计入分母 → 选中全满仍被稀释到 41.7%，
     /// 永远到不了 100%）。基准 = bt_prog_files 打开时快照勾选态（磁盘态）；
@@ -2913,7 +2912,7 @@ mod tests {
 
     #[tokio::test]
     async fn bt_progress_map_follows_done_piece_distribution() {
-        // 修复轮（操作者 20261208 bug 指令）：列值不再按文件序灌满，而按真实
+        // 列值不按文件序灌满，按真实
         // done piece 与文件字节范围的几何交集分摊——与分块窗口 🟩 分布同源。
         // 布局：a.txt [0,5)（piece 0/1）、b.bin [5,12)（piece 1/2），piece=4。
         // done = {0, 2}（乱序：b.bin 尾 piece 先完成）→ a=4/5=80%、b=4/7=57.1%；
@@ -3115,7 +3114,7 @@ mod tests {
 
     #[tokio::test]
     async fn bt_dir_selected_size_excludes_unselected_files() {
-        // D109⑤ 改判（操作者 20261208 第二条 bug 指令 + qBittorrent
+        // D109⑤（qBittorrent
         // recalculateProgress 口径）：目录行分母 = 子树**选中**文件 size 合计——
         // 未选文件剔出分母（Ignored 子项 continue），否则选中文件全满目录仍
         // 到不了 100%（未选 size 稀释：tor = 5/12 = 41.7% 的旧口径退役）。

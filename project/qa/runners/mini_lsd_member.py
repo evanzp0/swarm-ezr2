@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""mini_lsd_member.py — 15-pex-lsd-qa 登记的 LSD fixture 本体（runner 臂专项轮 20261222；多播接口面修正轮 20261222 二轮）。
+"""mini_lsd_member.py — 15-pex-lsd-qa 登记的 LSD fixture 本体。
 
 qa/15-pex-lsd-qa.md 环境前置口径：多播组 239.192.152.143:6771 成员——加入多播组
 收 BT-SEARCH、可编程回 BT-MSG（Infohash/Port 注入）、记录全部多播/单播帧。
 
-多播接口面（20261222 二轮修正，与产品 lsd.rs lt RC_1_2 lsd.cpp 同源口径对齐）：
+多播接口面（与产品 lsd.rs lt RC_1_2 lsd.cpp 同源口径对齐）：
 本沙箱实测 join/send 须钉定同一具体接口才可达（默认路由/ANY 形态零收包——
 scripts/multicast_probe.py 六形态探针），本 fixture 改为：
 - JOIN：SIOCGIFADDR 枚举本机全部 IPv4 接口地址（lo 127.0.0.1 与默认路由接口

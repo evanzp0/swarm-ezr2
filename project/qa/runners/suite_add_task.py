@@ -95,7 +95,7 @@ class AddTaskSuite(Suite):
                     ck_value=good_ck)
                 # 规程判据 = 「任务出现在列表（等待中/下载中）」，规程无 toast
                 # 判据：「已添加任务」toast 为 3s 瞬态，PTY 批量排水/插桩长
-                # tick 下会漏采造成假红，不作断言（遗留清理轮 20261214-2 ①）。
+                # tick 下会漏采造成假红，不作断言。
                 assert app.wait_for("five-m.bin", 8), "任务应出现在列表"
                 # 头部「并发 4」= 活跃连接数（04-ui-conns-16），是本用例唯一
                 # 时敏断言：紧随列表断言执行，静态详情断言后置。
@@ -274,7 +274,7 @@ class AddTaskSuite(Suite):
         planner_hard 加固测试三方一致）：任务建成功 + 注册表落盘
         concurrency = 8 + 数据面活跃连接 > 0（下载中）。
 
-        偏差登记（handoff 待批）：①规程行 06 “头部数据面显示「并发 8」”
+        偏差口径（移交待决）：①规程行 06 “头部数据面显示「并发 8」”
         在 5 MB 文件下不可达——v1.62 动态分段斜坡（assign 對最大段对半
         + min_split 钳制）使小文件初始仅 3–5 活跃连接且下载完成前难达
         上限（planner_hard 已钉死该斜坡行为为预期）；②Gherkin 场景
@@ -442,15 +442,15 @@ class AddTaskSuite(Suite):
                 app.graceful_quit()
 
     def _case_11(self):
-        """QA-01-11（v1.35 重写；20261109 裁决：预填断言双锚口径）预填 + 解析顺序 + 归一。"""
+        """QA-01-11（v1.35 重写；预填断言双锚口径）预填 + 解析顺序 + 归一。"""
         @self.case("QA-01-11")
         def go(env: Env):
             cfg_dir = os.path.join(env.home, "cfgdl")
             input_dir = os.path.join(env.home, "inputdl")
             tilde_dir = os.path.join(env.home, "qadl-docs")
             rel_dir = os.path.join(env.home, "qadl-rel", "sub")
-            # 预填断言双锚口径（操作者 20261109 chat 裁决「应使用能保证产品准确性
-            # 和正确性的做法」）：①全路径锚——短绝对路径在字段可视宽内整值渲染，
+            # 预填断言双锚口径（应使用能保证产品准确性
+            # 和正确性的做法）：①全路径锚——短绝对路径在字段可视宽内整值渲染，
             # 屏幕文本逐字符断言预填值（准确性）；②截断渲染锚——深路径（env.home
             # 派生）屏幕呈「…头截断」窗口，锚可见尾部两段（显示行为不失真）+
             # 落盘证据锁确认链（正确性）。单锚不覆盖另一面，双锚并用。
@@ -489,7 +489,7 @@ class AddTaskSuite(Suite):
             try:
                 open_add_dialog_via_cmd(app, env.fixture.url("small.bin?r=1"))
                 app.send("tab")
-                # 截断渲染行为锚（20261109 裁决后保留为有意深路径用例）：
+                # 截断渲染行为锚（有意保留的深路径用例）：
                 # 字段对超长路径做「…头截断」，尾部两段（<home basename>/cfgdl）
                 # 恒在可见窗内且足以锁定配置链预填；确认链正确性由落盘证据锚定
                 assert_in(os.path.join(os.path.basename(env.home), "cfgdl"),
@@ -503,7 +503,7 @@ class AddTaskSuite(Suite):
             except Exception:
                 app.graceful_quit()
                 raise
-            # ②全 短绝对路径配置 → 预填完整值逐字符可见（20261109 裁决恢复的全路径断言）
+            # ②全 短绝对路径配置 → 预填完整值逐字符可见（全路径断言）
             shutil.rmtree(short_dir, ignore_errors=True)
             env.write_config(f'[common]\ndownload_dir = "{short_dir}"\n')
             app = EzrApp(env.home, save_dir=None)
@@ -930,7 +930,7 @@ class AddTaskSuite(Suite):
                     "中位键入应被忽略（满容量中位不动不插）"
                 # 光标归行尾后粘贴 789：清空重输 + 2 位封顶 = 78。
                 # 对话框文本字段无 End 键处理（产品 KeyCode::End 仅 trackers
-                # 列表，QA 终验轮实测归位无效 → 粘贴 cur_end 判定恒假被忽略），
+                # 列表，实测归位无效 → 粘贴 cur_end 判定恒假被忽略），
                 # 用 Right 逐格归位（文本字段支持的光标键）
                 for _ in range(2):
                     app.send("right")

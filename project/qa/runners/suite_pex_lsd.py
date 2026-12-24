@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""suite_pex_lsd.py — 15-pex-lsd QA 可执行套件（runner 臂专项轮 20261222，six-pack/coder）。
+"""suite_pex_lsd.py — 15-pex-lsd QA 可执行套件。
 
 对应 qa/15-pex-lsd-qa.md v1.3（QA-PL-01–05 五用例）+ features/15-pex-lsd.feature。
-立项注（specifier 20261221）授权本专项轮落 runner 臂；可执行化观察载体设计沿
-QA-PC-15 先例在本轮定案；LSD 多播 e2e 拨号臂沿 v1.3 定案永久 S（网络面臂经
+可执行化观察载体设计沿 QA-PC-15 先例；LSD 多播 e2e 拨号臂沿 v1.3 定案永久 S（网络面臂经
 运行时探针复核后按同一环境判据记 S）。
 
 fixture（qa/15 环境前置登记本体）：
@@ -62,7 +61,7 @@ def _cfg(env: Env, listen: int, trackers: "list[str] | None" = None,
 
 
 def multicast_probe() -> bool:
-    """多播 e2e 可达性探针（20261222 二轮：与产品 lsd.rs / fixture 新口径同路径）。
+    """多播 e2e 可达性探针（与产品 lsd.rs / fixture 同口径同路径）。
 
     逐接口 JOIN 成员 socket（绑 6771 协议端口）+ 发送端逐接口
     IP_MULTICAST_IF 钉定 + IP_MULTICAST_LOOP=1 + TTL=32——与产品
@@ -538,7 +537,7 @@ class PexLsdSuite(Suite):
     def _case_4(self):
         """QA-PL-04（15-pex-lsd-04）LSD 行为面——运行时多播探针分派。
 
-        探针可达（20261222 二轮：产品 lsd.rs 多播接口面修正 + fixture 逐接
+        探针可达（fixture 逐接
         口 join/send 后本沙箱实测可达）：全量网络臂实跑——BT-SEARCH 格式逐
         行对账、启动即宣告、BT-MSG 单播应答、候选入池建连旗标 L + [LSD] 行
         计数 1、同源 60s 去重（同源异端口宣告不入候选/异源重新接纳）、暂停

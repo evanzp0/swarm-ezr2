@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""mini_dht_node.py — 14-dht-qa 登记的 KRPC fixture 本体（runner 臂专项轮 20261222 落地）。
+"""mini_dht_node.py — 14-dht-qa 登记的 KRPC fixture 本体。
 
 qa/14-dht-qa.md 环境前置口径：本地 UDP KRPC 响应器（默认端口 17907，夹具专用段
 17901–17909 顺延位）；可编程响应（ping/find_node/get_peers/announce_peer/

@@ -44,8 +44,7 @@ class TuiDisplaySuite(Suite):
         # QA-TD-14 退役（v1.32/FR-01-94① 头部标题栏版本号移除，序号留空不重排）；
         # v1.30–v1.32 新增 QA-TD-18..24（焦点模型/帮助/滚动条/删除框/页脚 chips/
         # 对话框拖拽/关于窗口），QA v148 轮按规程可执行化补齐；
-        # v1.34 新增 QA-TD-25..28（复制扩展/字段值弹窗/[✗]/未知尺寸），QA 20261122
-        # 轮按规程可执行化补齐
+        # v1.34 新增 QA-TD-25..28（复制扩展/字段值弹窗/[✗]/未知尺寸）按规程可执行化补齐
         only = os.environ.get("QA_TD_ONLY", "").strip()
         if only:
             getattr(self, f"_case_{int(only):02d}")()
@@ -143,7 +142,7 @@ class TuiDisplaySuite(Suite):
                 # 完成
                 add_task_via_dialog(app, env, env.fixture.url("small.bin"))
                 # 完成 toast 可能被并发任务（恢复的 three-m 30s 慢速）恰同刻的
-                # 完成 toast 顶替（QA 终验轮实测竞态，可见窗 ~0.2s）——toast 观测
+                # 完成 toast 顶替（实测竞态，可见窗 ~0.2s）——toast 观测
                 # 与落盘持久证据双臂锚定（断言锚定最终态常驻文本纪律）
                 target_small = os.path.join(env.save_dir, "small.bin")
                 try:
@@ -671,7 +670,7 @@ class TuiDisplaySuite(Suite):
         3×1.05s + 就绪 ~4s 远小于全程，且速度为块内实时口径（FR-01-105
         修复后不依赖块边界）。
 
-        偏差注记（QA 终验轮 20261112）：已下载字节观察锚按 v1.49 口径改读头部
+        偏差注记：已下载字节观察锚按 v1.49 口径改读头部
         「会话已下载」（场景 12 规格 = 本次运行累计下载字节，同源于 Evt::Progress
         的 t.downloaded，块内实时推进）；原锚 = HTTP 明细行 `↓ 速度 <已下载>/<总>`
         尺寸对，已随 v1.49 明细行尺寸项整项退役（task_lines.rs:306 注记）。

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""mini_pex_peer.py — 15-pex-lsd-qa 登记的 BT peer fixture 本体（runner 臂专项轮 20261222）。
+"""mini_pex_peer.py — 15-pex-lsd-qa 登记的 BT peer fixture 本体。
 
 qa/15-pex-lsd-qa.md 环境前置口径（端口 17908）：可编程 BT peer——扩展握手
 （reserved 逐位可控、m 字典可配 ut_metadata/ut_pex/未知名）、可发送/解析 ut_pex

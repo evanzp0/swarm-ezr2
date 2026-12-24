@@ -668,7 +668,7 @@ pub(super) async fn resume(launch: &mut Launch) -> Option<Flow> {
         // v1.66（D95/MDM 对齐）：恢复路径的 Range 证据逐响应重学习（§3 三态
         // 学习）——台账证明的是采集时点，当前服务器状态不预设（原 YES/true 钉死
         // 使 norange 恢复 200 分类走 per_node/YES 臂 → RangesUnavailable 梯耗尽
-        // → 应用级自动重试无限循环，DE-03 实录；UNKNOWN 下 200 → NO → NoRanges
+        // → 应用级自动重试无限循环（DE-03）；UNKNOWN 下 200 → NO → NoRanges
         // → NoRanges 收口臂单流完成/重启）
         false,
         fault::RANGES_UNKNOWN,
@@ -682,7 +682,7 @@ pub(super) async fn resume(launch: &mut Launch) -> Option<Flow> {
     let seg = run_segmented(hub.clone(), launch, None, Some(sc)).await;
     // v1.66：NoRanges 收口臂（FR-05-12）对恢复路径同适用——norange 服务器上
     // 恢复段请求 200 → NO → NoRanges → 探测流可保单流完成/不可保单流重启，
-    // 不再 200→RangesUnavailable 重试梯耗尽 → 应用级自动重试无限循环（DE-03 实录）
+    // 不再 200→RangesUnavailable 重试梯耗尽 → 应用级自动重试无限循环（DE-03）
     Some(seg_to_flow(launch, hub, seg, total, true).await)
 }
 

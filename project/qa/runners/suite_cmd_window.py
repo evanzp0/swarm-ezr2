@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""suite_cmd_window.py — 06-cmd-window-qa.md v1.7 八用例可执行化（six-pack/QA 2026-11-17）。
+"""suite_cmd_window.py — 06-cmd-window-qa.md v1.7 八用例可执行化。
 
 覆盖 QA-CW-01…08 全部用例（qa/06-cmd-window-qa.md；对应 features/06-cmd-window.feature
 8 场景，终端 120×44、命令窗口 78×16、错误窗口 66×7）。
@@ -9,7 +9,7 @@ Fixture 组成（每用例独立现场，路径按 QA 工作区实例化，行�
   唯一文件补全候选）、padded.torrent（多行取首行用例）、corrupt.torrent（非法 bencode）、
   missing.torrent（不预置，不存在路径用例）；
 - env.home/downloads（~/down 补全用例；app HOME = env.home，tilde 展开落 env.home）；
-- 补全判据按操作者裁决①形态断言：输入框保持 ~/ 形态、toast 补全目录：~/downloads/。
+- 补全判据按①形态断言：输入框保持 ~/ 形态、toast 补全目录：~/downloads/。
 
 kitty 键盘协议序列：Shift+Enter = \\x1b[13;2u、Ctrl+Enter = \\x1b[13;5u；
 Alt+Enter = ESC 前缀 \\x1b\\r（任何终端降级键位）。行为判据以画面观察为准，
@@ -583,7 +583,7 @@ class CmdWindowSuite(Suite):
                 assert_in("BT 对话框（添加/修改：BT）", help_text,
                           "帮助应含【BT 对话框】组")
                 # 期号 03 同步（FR-03-01⑦/D121：D59 去磁力文案退役，磁力文案恢复）。
-                # CW-07 加宽基线已落地（coder 20261221，D168：HELP_W 86 = 边框 2 +
+                # CW-07 加宽基线已落地（D168：HELP_W 86 = 边框 2 +
                 # 前缀 4 + 键列 16 + 值文案 64 显示列）——全文判据切换：条目值全文案
                 # 单行完整可见不截断（过渡态可见段锚退役）。
                 assert_in("http(s) URL / 本地 .torrent 路径 / 磁力链接（含 40 位 infohash）",

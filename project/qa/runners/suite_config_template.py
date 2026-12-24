@@ -37,12 +37,10 @@ def operator_template_text() -> str:
     「）」；内容行统一 2 空格缩进（feature 文件风格），空行即真实空行；
     EOF 以一个换行符收尾。总行数锚点随钦定文本修订同步（v1.14 实测 190 →
     v1.18 实测 206 → v1.65 MDM 移植四键退役 → v1.66 实测 195：37 键 +
-    3 表声明 → v1.68 实测 211（195 + 16 期号 03 四键块；41 键 + 3 表声明，
-    specifier 20261217 十三轮后规格面同步轮与产品 AUTHORIZED_TEMPLATE 逐字节对齐）
+    3 表声明 → v1.68 实测 211（195 + 16 期号 03 四键块；41 键 + 3 表声明，与产品 AUTHORIZED_TEMPLATE 逐字节对齐）
     → v1.69 实测 227（211 + 16 期号 02 回补四键块；45 键 + 3 表声明，
-    specifier 20261219 spec 后补债收口轮 FR-02-41：super_seeding/anonymous_mode/
-    upnp/natpmp 插于 listen_port 之后 seed_exit_rule 注释块之前——产品
-    AUTHORIZED_TEMPLATE 对齐归下一 coder 轮）。
+    FR-02-41：super_seeding/anonymous_mode/upnp/natpmp 插于 listen_port 之后
+    seed_exit_rule 注释块之前——产品 AUTHORIZED_TEMPLATE 对齐已落地）。
     """
     with open(FEATURE_PATH, encoding="utf-8") as f:
         lines = f.read().split("\n")
@@ -185,7 +183,7 @@ class ConfigTemplateSuite(Suite):
                 # 行为与缺失文件一致（默认值生效）：槽位 5
                 assert_in("下载槽位 0/5", app.text(), "默认槽位 5")
                 # 添加任务验证默认并发 8 / 动态分段（v1.66：块概念随 MDM 移植退役 D83/D97①）
-                # 偏差登记（handoff 待批）：头部「并发 8」全量活跃在 5 MB
+                # 偏差口径：头部「并发 8」全量活跃在 5 MB
                 # 文件下不可达（v1.62 动态分段斜坡 + min_split 钳制，
                 # planner_hard 钉死为预期行为）——改为注册表落盘
                 # concurrency = 8 验证默认生效，头部只验活跃 > 0
