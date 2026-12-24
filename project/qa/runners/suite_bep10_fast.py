@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """suite_bep10_fast.py — 16-bep10-fast QA 可执行套件（runner 臂专项轮 20261222）。
 
-对应 qa/16-bep10-fast-qa.md v1.1（QA-EF-01–06 六用例）+ features/16-bep10-fast.feature。
+对应 qa/16-bep10-fast-qa.md v1.2（QA-EF-01–06 六用例）+ features/16-bep10-fast.feature。
 立项注（specifier 20261221）授权本专项轮落 runner 臂；可执行化观察载体设计沿
 QA-PC-15 先例在本轮定案。
 
