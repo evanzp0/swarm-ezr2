@@ -1,4 +1,6 @@
-# QA 套件 · 14-dht DHT 网络发现（期号 03，v1.0 新建 / v1.1 裁决落实轮修订）
+# QA 套件 · 14-dht DHT 网络发现（期号 03，v1.0 新建 / v1.1 裁决落实轮修订 / v1.2 引导查询措辞修订）
+
+> **v1.2 修订（specifier 遗留收口轮 20261224，phase-03 v1.10）**：**QA-DH-01 引导帧族措辞对齐 runner 观察载体定案**（coder 20261224 轮 handoff 受限口径登记④销项）——判据与前置中「ping」措辞退役改「引导查询 find_node（y=q q=find_node a.target=本端 node id）」：实现 dht.rs bootstrap() = KrpcQuery::FindNode(self_id)、lt 2.1.3 node::bootstrap 同构（node.cpp L200 区）、BEP-5 合规，runner 观察载体 20261222 专项轮已按 find_node 帧族定案收账（runner 实跑 7P/0F/0S 承载即新措辞）；判据语义零变更（帧族计数口径不变）、产品零改动、runner 零改动。规格三层同步：phase-03 FR-03-04② + features/14 v1.3 场景 01。
 > **落地注（libtorrent 2.1.3 对照审计轮 20261222-3，six-pack/coder 操作者钦定执行）**：**DHT nodes 线序再翻正**——BEP-5/32 compact node info 线序 = **id(20B) 先、addr 后**（lt 2.1.3 `write_nodes_entry`/`read_node_endpoint` 双函数锚；20261222-2 落地注「addr+port 先」为误判，该轮把产品与 fixtures 一并写反，本轮连带翻正 fixture 三处：suite_dht 147 引导响应注入 / 543 DH-06 采样响应注入 / 284 find_node 响应解析），产品 compact_nodes/compact_nodes6/parse_nodes/parse_nodes6 四函数同轮翻正 + 分族过滤（v4 键零 v6 条目）；**节点回应族对齐 lt write_nodes_entries**：缺省按查询到达族回单键、`want`（n4/n6）逐所请族回键（find_node/get_peers/sample_infohashes 三处理器统一）。DH-02/DH-06 判据行文本不变（「26B 紧凑条目含可达节点」语义在正确线序下同承载），套件收账 7P/0F/0S 恒等。
 > **落地注（S 账长期项专项轮 20261222 二轮，six-pack/coder 操作者钦定执行）**：DH-03-ANNOUNCE-ROUND2 与 DH-06 双臂升级 P——产品新增时间注入通道 EZR_TIME_SCALE（D169：DHT/LSD 周期调度阈值按 1/scale 缩放，合法域 [1.0,86400] f64，默认 1.0 行为零变化；超时/重试/限速不缩放）+ **潜伏缺陷修复**：sample interval=1800 让步符号反置（原回填 last_sample=now-(iv-900) 臂下一轮立即到期——让步语义应前移 last_sample=now+scaled(iv-900)，≥900s 观测此前不可行故从未暴露）。DH-03 收账 EZR_TIME_SCALE=45：announce ≥3 轮（首轮 + 恢复即时轮 + 周期轮）、末两轮间隔 ≥18s 实测；DH-06 收账 EZR_TIME_SCALE=60：首轮采样 15s、interval=1800 让步重采样间隔 ≥29s 实测、采样响应 nodes 入路由表（第二节点被查询）、samples 零自动建任务；fixture 采样响应 nodes 注入按 BEP-5 wire 序（addr+port 先、node id 后——上轮 compact_nodes 翻正同源）。套件收账 7P/0F/0S。
 > **落地注（runner 臂专项轮 20261222，six-pack/coder 操作者钦定执行）**：QA-DH-01–07 已落 runner 臂 （project/qa/runners/suite_dht.py + mini_dht_node.py 全量 fixture，收账 P=6 F=0 S=2）。观察载体定案：引导查询按 find_node 帧族计数（BEP-5 合规，bootstrap 实现 = KrpcQuery::FindNode）；DH-01③ 启动警告随产品修复落地（坏域名条目启动警告，libtorrent/src/dht.rs unresolvable_entry_warnings）；DH-03 首轮 announce_peer 与暂停停宣告 P 实测、DH-06 采样臂与 DH-03 重宣告二轮臂 S（沙箱前台 ≤600s 调用上限 + 进程组跨调用回收，ANNOUNCE/SAMPLE_INTERVAL_SECS=900 编译期常量无注入通道，判据内嵌）。
@@ -24,14 +26,15 @@
   17907，夹具专用段沿 17901–17906 顺延）：可编程响应（ping/find_node/get_peers/announce_peer/
   sample_infohashes）、记录全部入站查询（t/y/q/a/r 逐帧）与出站响应、支持 values/nodes/nodes6/
   values6/token/samples 注入、支持静默模式（超时模拟）与超大载荷模式（65 KiB）。
-- 状态对账口径：fixture KRPC 日志与 ezr DHT 端口出站帧逐帧对账（引导 ping 数 = 条目数、
-  迭代查找轮帧、announce_peer token 字段非空）；倒计时/周期容差 ±2s 采样差属正常。
+- 状态对账口径：fixture KRPC 日志与 ezr DHT 端口出站帧逐帧对账（引导查询帧数 = 条目数——
+  帧族 find_node（v1.2 措辞定案，target=本端 node id）、迭代查找轮帧、announce_peer token 字段非空）；
+  倒计时/周期容差 ±2s 采样差属正常。
 
 ## 用例
 
 | 用例 | 场景 | 操作 | 通过判据 |
 |---|---|---|---|
-| QA-DH-01 | 14-dht-01 | 四组配置矩阵各启停一轮：①默认 use_dht=true + 单条目 127.0.0.1:<dht_port>；②dht_entries=[]；③坏域名+可达条目双条目；④use_dht=false；另重启进程验证 node id 变化 | ①UDP listen_port 监听 + fixture 收到 1 帧 ping + 节点入路由表；②零出站查询；③可达条目 ping、坏域名零帧且启动警告含坏域名；④DHT 不启动零 KRPC；重启后出站帧 id 字段更换、同进程内稳定 |
+| QA-DH-01 | 14-dht-01 | 四组配置矩阵各启停一轮：①默认 use_dht=true + 单条目 127.0.0.1:<dht_port>；②dht_entries=[]；③坏域名+可达条目双条目；④use_dht=false；另重启进程验证 node id 变化 | ①UDP listen_port 监听 + fixture 收到 1 帧引导查询 find_node（y=q q=find_node a.target=本端 node id，v1.2 措辞定案）+ 节点入路由表；②零出站查询；③可达条目引导查询 find_node、坏域名零帧且启动警告含坏域名；④DHT 不启动零 KRPC；重启后出站帧 id 字段更换、同进程内稳定 |
 | QA-DH-02 | 14-dht-02 | fixture 按 8 臂脚本与 ezr DHT 端口交互（ping/find_node/get_peers 有·无 peer/announce_peer 合法·token 非法/未知查询/超时/超大载荷/非 bencode） | 逐臂对账：响应 y=r 含本端 id（20B）；find_node 回 nodes（26B 紧凑）；get_peers 回 values（6B 列表）+token 或 nodes+token；token 非法 → 错误 [203]；未知查询 → [204, "Method Unknown"]；1s 短超时放开槽位续等、15s 无响应计一次失败且不重发（fixture 观测单事务单帧，v1.1 D125④）；65 KiB 与非 bencode 静默丢弃无崩溃 |
 | QA-DH-03 | 14-dht-03 | fixture DHT 注入 1 个持有 infohash 的 seeder（values 可达）→ 添加 .torrent 任务（infohash 对应 fixture seeder 种子）→ 观察下载全链路 + tracker 窗口/并发 panel | 迭代查询命中 values → 候选入池 → 连接建立（并发 panel 旗标含 H）→ announce_peer（token 合法、port=listen_port）被 fixture 观测 → 下载完成产物字节一致；任务存活期每 15 分钟重宣告（D125⑥ v1.2 补证修订，fixture 观测 ≥2 轮）；暂停任务后不再宣告 |
 | QA-DH-04 | 14-dht-04 | 全局限速 64 KiB/s + 任务级限速生效（速率贴住设定值）期间保持 DHT 活跃（引导/查找/宣告并发） | 任务 TCP 数据面速率贴住 64 KiB/s 设定值、DHT UDP 抖动不钳制任务速率；DHT 帧流量与任务限速配额独立（fixture 日志帧数不随限速下降） |

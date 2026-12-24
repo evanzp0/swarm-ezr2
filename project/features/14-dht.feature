@@ -1,12 +1,18 @@
 # 场景清单（场景名 = feature 名称 + 稳定序号）：
-#   14-dht-01 DHT 启动与引导（use_dht 默认 true / dht_entries 引导 ping / 路由表建立 / 域名解析失败跳过警告 / 空数组仅监听）
+#   14-dht-01 DHT 启动与引导（use_dht 默认 true / dht_entries 引导查询 find_node / 路由表建立 / 域名解析失败跳过警告 / 空数组仅监听）
+# v1.3 修订（specifier 遗留收口轮 20261224，phase-03 v1.10）：场景 01 引导查询措辞修订——
+# 「引导 ping」退役改「引导查询 find_node（y=q q=find_node a.target=本端 node id）」：
+# 实现 dht.rs bootstrap() = KrpcQuery::FindNode(self_id)、lt 2.1.3 node::bootstrap 同构
+# （target = m_id，node.cpp L200 区）、BEP-5 合规（bootstrap = find_node；ping 仅响应保活面）、
+# runner 观察载体 20261222 专项轮已按 find_node 帧族定案收账——规格面措辞随实现修订，
+# 判据语义零变更（帧族计数口径不变），产品代码零改动。
 #   14-dht-02 KRPC 协议面（四查询字段 / 响应 nodes·token·values / 未知查询 204 / 超时重发 5s×2 / 载荷上限 64 KiB）
 #   14-dht-03 get_peers 迭代查找与任务 peers 获取（values 紧凑解析入候选 source=DHT / announce_peer token·implied_port / 周期 re-announce / 任务停止停宣告）
 #   14-dht-04 DHT 流量与任务限速分离（DHT UDP 不计任务级/全局限速）
 #   14-dht-05 BEP 32 IPv6 DHT（双栈绑定 / nodes6·values6 解析 / 单栈静默省略）
 #   14-dht-06 BEP 51 sample_infohashes（全局采样 15 分钟 / 样本仅入节点表不自动建任务 / interval 让步）
 #   14-dht-07 use_dht=false 关闭面（零 KRPC 流量 / trackers 窗口 [DHT] 行 停用）
-# 期号 03（phase-03，v1.1 裁决落实轮修订）。需求依据 project/mission/phase-03.md FR-03-04/05/06/11、D125/D126/D131。
+# 期号 03（phase-03，v1.10；本文件 v1.3 引导查询措辞修订）。需求依据 project/mission/phase-03.md FR-03-04/05/06/11、D125/D126/D131。
 # BEP 5 DHT 协议（UDP 同端口监听 listen_port、KRPC bencode、路由表 K=8 桶（维护 tick 5s + 表自刷新 10 分钟）、
 # 迭代查找 α=5、查询短超时 1s + 主超时 15s 不重发、announce_peer 周期 15 分钟（v1.2 补证修订：lt RC_1_2 settings_pack.cpp SET(dht_announce_interval, 15 * 60) + libtorrent.org settings 参考 900s 默认——原「每 10 分钟」口径退役）、
 # 引导仅启动一次不周期重试、max_fail_count=20 剔除、限频 5 pkt/s 封禁 300s、响应出站 8 KB/s、
@@ -41,9 +47,9 @@ Feature: 14-dht DHT 网络发现（BEP 5/32/51）
 
     Examples:
       | enabled | entries                                                    | boot_state                          | probe_expect                       | table_state            | resolve_fail_expect        |
-      | true    | ["127.0.0.1:<dht_port>"]                                   | UDP 监听 listen_port 就绪           | 每条目一帧 ping（t 随机 y=q）      | fixture 节点入表        | （无——条目可达）           |
+      | true    | ["127.0.0.1:<dht_port>"]                                   | UDP 监听 listen_port 就绪           | 每条目一帧引导查询 find_node（y=q q=find_node a.target=本端 node id） | fixture 节点入表        | （无——条目可达）           |
       | true    | []                                                         | UDP 监听就绪且无主动引导            | 零出站查询                          | 空（仅被动接入）        | （无——无条目）             |
-      | true    | ["dead.invalid.host:6881", "127.0.0.1:<dht_port>"]         | UDP 监听就绪                        | 可达条目 ping；坏域名条目零帧      | 仅可达节点入表          | 启动警告含坏域名           |
+      | true    | ["dead.invalid.host:6881", "127.0.0.1:<dht_port>"]         | UDP 监听就绪                        | 可达条目引导查询 find_node；坏域名条目零帧 | 仅可达节点入表          | 启动警告含坏域名           |
       | false   | ["127.0.0.1:<dht_port>"]                                   | DHT 模块不启动、零 KRPC 流量        | 零出站查询                          | 空                      | （无——不解析不探测）       |
 
   Scenario: 14-dht-02 KRPC 协议面
