@@ -65,3 +65,8 @@
 - **.work/session 丢失恢复**：plan.md 与 .work/tmp 存活时严禁 begin 重建（begin 第一步清空 .work/tmp 连带毁掉运行时状态）——按 begin 写盘格式手工重建 .work/session 六字段后 complete 无损恢复；.work/tmp 无珍贵状态时凭 plan.md 勾选状态重 begin 同角色亦可。RAG 索引（.work/rag）属会话级运行时中断即丢——直接重建再检索。
 - **timeout 贴边判据**：窗口/裸耗时倍率 ≥3 且日志有 >60s running 行 = 真挂起（无需复跑）；倍率 ≈1 才放大窗口重跑。磁盘 98% 满的批量假红指纹：失败集中于 fixture 建文件测试 + StorageFull，单跑全绿即资源性失败——先 df 再单跑归因，不当回归修。
 - **执行器重启会清空工作区内容且时刻可能发生**：两次调用间隙工作区内容可整体消失（mount/glitch 非删除指令所致），随后另一处「副本」被 rm -rf 即唯一物理树丢失——两目录 diff 完全一致恰是同一物理树的证据，删除任一副本前必须核实两侧非同 inode/非符号链接（ls -la 看箭头、stat 比对 inode），唯一副本删除前先异地完整拷贝。Shell cwd 位于被删目录内时全部 Bash 调用 os error 2 连 echo 都失败（shell 起不来非命令失败）；解锁法 = 用 Write 工具向被删路径写占位文件重建目录链（Write 自动建父目录，不受 shell 依赖）。cargo test 中途被重启截断时进程树常存活——pgrep 探针 + 周期轮询等待退出，结果丢失（管道断裂无日志）才带落盘日志补跑，勿盲目双跑。
+
+## cargo-mutants 陈旧副本陷阱（hardender 20261224 新增）
+
+- **cargo-mutants copy 模式可能复用陈旧构建副本**：kill 中断后重入，build_dir（/tmp/cargo-mutants-ezr-*.tmp）若残留同名目录会被复用且源不刷新——表现为突变场景日志的测试数 < 当前套件真实数（本轮 30 vs 32），该批判定全部无效。防御：每次 cargo-mutants 调用前 `rm -rf /tmp/cargo-mutants-ezr-*.tmp`；每轮首看 baseline.log 的 `test result` 行核测试总数与当前套件一致；账本可按目录整体封存重跑（outcomes.json 只反映单次调用，跨轮并集需自维护）。
+- outcomes.json/missed.txt/caught.txt 是单次调用账本；跨 chunk 权威账 = previously_caught.txt（caught 并集，下轮启动时合并）+ missed 每轮全量重跑。exit 码：0 全灭、2 有幸存、1 疑异常（本轮实测 exit=1 = 中断错误路径，需查日志 ERROR interrupted）。

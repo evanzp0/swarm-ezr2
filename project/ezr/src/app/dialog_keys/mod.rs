@@ -1181,4 +1181,379 @@ mod dialog_key_tests {
         }
         app.shutdown().await;
     }
+
+    // ---- hardender 20261224 加固测试：对话框方向键臂 / 文本字段分支 / URL 默认并发同步 ----
+
+    fn bt_node_dir(
+        name: &str,
+        children: Vec<crate::app::bt_tree::BtNode>,
+    ) -> crate::app::bt_tree::BtNode {
+        crate::app::bt_tree::BtNode {
+            name: name.to_string(),
+            path: name.to_string(),
+            is_dir: true,
+            size: 0,
+            depth: 0,
+            expanded: true,
+            selected: true,
+            partial: false,
+            children,
+        }
+    }
+
+    fn bt_node_file_leaf(name: &str, size: u64, depth: usize) -> crate::app::bt_tree::BtNode {
+        crate::app::bt_tree::BtNode {
+            name: name.to_string(),
+            path: name.to_string(),
+            is_dir: false,
+            size,
+            depth,
+            expanded: false,
+            selected: true,
+            partial: false,
+            children: Vec::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn bt_list_arrow_navigation_and_expand() {
+        let mut app = make_app("btlist-arrow");
+        let mut d = bt_add_dlg(Dialog::bt_list_focus(DialogKind::AddBt));
+        d.bt_tree = vec![
+            bt_node_dir("dir/", vec![bt_node_file_leaf("f1", 10, 1)]),
+            bt_node_file_leaf("f2", 20, 0),
+        ];
+        d.bt_cursor = 1;
+        app.dialog = Some(d);
+        app.on_dialog_key(KeyCode::Up, crossterm::event::KeyModifiers::NONE);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().bt_cursor,
+            0,
+            "bt_list Up 上移一行（负方向步进）"
+        );
+        app.on_dialog_key(KeyCode::Down, crossterm::event::KeyModifiers::NONE);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().bt_cursor,
+            1,
+            "bt_list Down 下移一行"
+        );
+        app.dialog.as_mut().unwrap().bt_cursor = 0;
+        app.on_dialog_key(KeyCode::Left, crossterm::event::KeyModifiers::NONE);
+        assert!(
+            !app.dialog.as_ref().unwrap().bt_tree[0].expanded,
+            "bt_list Left 折叠目录"
+        );
+        app.on_dialog_key(KeyCode::Right, crossterm::event::KeyModifiers::NONE);
+        assert!(
+            app.dialog.as_ref().unwrap().bt_tree[0].expanded,
+            "bt_list Right 展开目录"
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn bt_trackers_arrow_navigation() {
+        let mut app = make_app("trk-arrow");
+        let mut d = bt_add_dlg(Dialog::trackers_focus_of(DialogKind::AddBt));
+        app.dialog = Some(d);
+        app.dialog.as_mut().unwrap().trackers.text_w = 100;
+        for c in "udp://a/ann".chars() {
+            app.on_dialog_key(KeyCode::Char(c), crossterm::event::KeyModifiers::NONE);
+        }
+        app.on_dialog_key(KeyCode::Enter, crossterm::event::KeyModifiers::ALT);
+        for c in "udp://b/ann".chars() {
+            app.on_dialog_key(KeyCode::Char(c), crossterm::event::KeyModifiers::NONE);
+        }
+        {
+            let d = app.dialog.as_ref().unwrap();
+            assert_eq!(
+                d.trackers.trim_lines(),
+                vec!["udp://a/ann", "udp://b/ann"],
+                "两行 trackers 就绪"
+            );
+            assert_eq!(d.trackers.row, 1, "光标停在第二行");
+        }
+        app.on_dialog_key(KeyCode::Up, crossterm::event::KeyModifiers::NONE);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().trackers.row,
+            0,
+            "trackers Up 上移一行"
+        );
+        app.on_dialog_key(KeyCode::Down, crossterm::event::KeyModifiers::NONE);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().trackers.row,
+            1,
+            "trackers Down 下移一行"
+        );
+        let c0 = app.dialog.as_ref().unwrap().trackers.line().cursor;
+        app.on_dialog_key(KeyCode::Left, crossterm::event::KeyModifiers::NONE);
+        let c1 = app.dialog.as_ref().unwrap().trackers.line().cursor;
+        assert!(c1 < c0, "trackers Left 左移光标（{c0}→{c1}）");
+        app.on_dialog_key(KeyCode::Right, crossterm::event::KeyModifiers::NONE);
+        let c2 = app.dialog.as_ref().unwrap().trackers.line().cursor;
+        assert!(c2 > c1, "trackers Right 右移光标（{c1}→{c2}）");
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn cookies_arrow_navigation() {
+        let mut app = make_app("ck-arrow");
+        let mut d = add_dlg();
+        d.focus_field(7);
+        app.dialog = Some(d);
+        app.dialog.as_mut().unwrap().cookies.text_w = 100;
+        for c in "k1=v1".chars() {
+            app.on_dialog_key(KeyCode::Char(c), crossterm::event::KeyModifiers::NONE);
+        }
+        app.on_dialog_key(KeyCode::Enter, crossterm::event::KeyModifiers::ALT);
+        for c in "k2=v2".chars() {
+            app.on_dialog_key(KeyCode::Char(c), crossterm::event::KeyModifiers::NONE);
+        }
+        assert_eq!(
+            app.dialog.as_ref().unwrap().cookies.row,
+            1,
+            "两行 cookies 就绪（光标第二行）"
+        );
+        app.on_dialog_key(KeyCode::Up, crossterm::event::KeyModifiers::NONE);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().cookies.row,
+            0,
+            "cookies Up 上移一行"
+        );
+        app.on_dialog_key(KeyCode::Down, crossterm::event::KeyModifiers::NONE);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().cookies.row,
+            1,
+            "cookies Down 下移一行"
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn bt_conns_field_up_home_not_trackers_branch() {
+        let mut app = make_app("btfield-home");
+        let mut d = bt_add_dlg(3);
+        d.conns.set("5");
+        d.conns.cursor_end();
+        app.dialog = Some(d);
+        app.on_dialog_key(KeyCode::Up, crossterm::event::KeyModifiers::NONE);
+        let d = app.dialog.as_ref().unwrap();
+        assert_eq!(
+            d.conns.cursor, 0,
+            "BT 文本字段 Up = cursor_home（不误入 trackers 分支）"
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn url_change_syncs_default_conns_http() {
+        // FR-01-01 v1.30：URL 输入/修改/粘贴时未手改的并发自动回填该协议默认并发；
+        // 本对话框协议分类权威 = model::protocol_of_url（恒 http/https），BT 20 臂为
+        // phase-02 预留位（mission.md:120）。
+        let mut app = make_app("url-sync-http");
+        app.dialog = Some(add_dlg());
+        for c in "http://x/y".chars() {
+            app.on_dialog_key(KeyCode::Char(c), crossterm::event::KeyModifiers::NONE);
+        }
+        assert_eq!(
+            app.dialog.as_ref().unwrap().conns.value,
+            crate::model::config::DEFAULT_HTTP_CONCURRENCY.to_string(),
+            "URL 输入时 conns 默认同步为全局 HTTP 并发"
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn bt_alt_enter_outside_trackers_does_not_newline() {
+        let mut app = make_app("alt-outside");
+        let mut d = bt_add_dlg(3);
+        d.trackers.set_text("udp://a/ann");
+        app.dialog = Some(d);
+        app.on_dialog_key(KeyCode::Enter, crossterm::event::KeyModifiers::ALT);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().trackers.lines.len(),
+            1,
+            "BT 文本字段 ALT+Enter 不插入 trackers 换行"
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn cookies_newline_cap_shows_toast() {
+        let mut app = make_app("ck-cap");
+        let mut d = add_dlg();
+        d.focus_field(7);
+        let text = (0..crate::multiline::MULTI_MAX_LINES)
+            .map(|i| format!("k{i}=v{i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        d.cookies.set_text(&text);
+        app.dialog = Some(d);
+        app.on_dialog_key(KeyCode::Enter, crossterm::event::KeyModifiers::ALT);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().cookies.lines.len(),
+            crate::multiline::MULTI_MAX_LINES,
+            "行数封顶不再增行"
+        );
+        assert!(
+            app.toast.as_deref().is_some_and(|m| m.contains("最多")),
+            "封顶 ALT+Enter 提示行数上限，toast={:?}",
+            app.toast
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn non_add_dialog_backspace_does_not_sync_conns() {
+        let mut app = make_app("del-bs-sync");
+        app.dialog = Some(del_dlg("t.bin"));
+        app.on_dialog_key(KeyCode::Backspace, crossterm::event::KeyModifiers::NONE);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().conns.value,
+            "",
+            "非 Add 对话框 Backspace 不触发 URL 默认并发同步"
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn add_dialog_backspace_syncs_default_conns() {
+        let mut app = make_app("add-bs-sync");
+        app.dialog = Some(add_dlg());
+        app.on_dialog_key(KeyCode::Backspace, crossterm::event::KeyModifiers::NONE);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().conns.value,
+            crate::model::config::DEFAULT_HTTP_CONCURRENCY.to_string(),
+            "Add 对话框焦点 0 Backspace 触发默认并发同步"
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn control_char_not_inserted_into_cookies_add() {
+        let mut app = make_app("ck-ctl-add");
+        let mut d = add_dlg();
+        d.focus_field(7);
+        d.cookies.set_text("k=v");
+        app.dialog = Some(d);
+        app.on_dialog_key(KeyCode::Char('\u{1}'), crossterm::event::KeyModifiers::NONE);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().cookies.trim_lines(),
+            vec!["k=v"],
+            "控制字符不进 cookies（Add）"
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn control_char_not_inserted_into_cookies_modify() {
+        let mut app = make_app("ck-ctl-mod");
+        let mut d = modify_dlg();
+        d.focus_field(5);
+        d.cookies.set_text("k=v");
+        app.dialog = Some(d);
+        app.on_dialog_key(KeyCode::Char('\u{1}'), crossterm::event::KeyModifiers::NONE);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().cookies.trim_lines(),
+            vec!["k=v"],
+            "控制字符不进 cookies（Modify）"
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn cookies_left_right_and_text_down_navigation() {
+        // 加固（hardender 20261224）：cookies Left/Right 臂与文本字段 Down 臂
+        let mut app = make_app("ck-lr");
+        let mut d = add_dlg();
+        d.cookies.set_text("k1=v1\nk2=v2");
+        d.focus_field(7);
+        app.dialog = Some(d);
+        let c0 = app.dialog.as_ref().unwrap().cookies.line().cursor;
+        app.on_dialog_key(KeyCode::Left, crossterm::event::KeyModifiers::NONE);
+        let c1 = app.dialog.as_ref().unwrap().cookies.line().cursor;
+        assert!(c1 < c0, "cookies Left 左移光标（{c0}→{c1}）");
+        app.on_dialog_key(KeyCode::Right, crossterm::event::KeyModifiers::NONE);
+        let c2 = app.dialog.as_ref().unwrap().cookies.line().cursor;
+        assert!(c2 > c1, "cookies Right 右移光标（{c1}→{c2}）");
+        app.shutdown().await;
+        let mut app2 = make_app("text-down-end");
+        let mut d2 = add_dlg();
+        d2.url.set("http://x/y");
+        d2.url.cursor_end();
+        app2.dialog = Some(d2);
+        app2.on_dialog_key(KeyCode::Down, crossterm::event::KeyModifiers::NONE);
+        let d2 = app2.dialog.as_ref().unwrap();
+        assert_eq!(
+            d2.url.cursor,
+            d2.url.len_chars(),
+            "文本字段 Down = cursor_end"
+        );
+        app2.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn delete_dialog_key2_cancels() {
+        let mut app = make_app("del-key2");
+        app.tasks.push(crate::model::Task::new_queued(
+            7,
+            "del.bin".to_string(),
+            Protocol::Http,
+            "http://example.com/del.bin".to_string(),
+            "/tmp".to_string(),
+            4,
+            3,
+            None,
+            crate::model::config::ProxyChoice::Direct,
+            0,
+        ));
+        app.dialog = Some(del_dlg("del.bin"));
+        app.on_dialog_key(KeyCode::Char('2'), crossterm::event::KeyModifiers::NONE);
+        assert!(app.dialog.is_none(), "'2' 删除并清理按钮关闭对话框");
+        assert!(app.tasks.is_empty(), "'2' 删除任务已移除");
+        assert!(
+            app.toast.as_deref().is_some_and(|m| m.contains("清理")),
+            "'2' 走删除并清理文件分支，toast={:?}",
+            app.toast
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn cookies_delete_key_edits_content() {
+        let mut app = make_app("ck-del");
+        let mut d = add_dlg();
+        d.focus_field(7);
+        d.cookies.set_text("k1=v1\nk2=v2");
+        app.dialog = Some(d);
+        app.on_dialog_key(KeyCode::Delete, crossterm::event::KeyModifiers::NONE);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().cookies.trim_lines()[0],
+            "1=v1",
+            "cookies Delete 前向删除光标处字符"
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn cookies_home_end_row_navigation() {
+        let mut app = make_app("ck-he");
+        let mut d = add_dlg();
+        d.cookies.set_text("k1=v1\nk2=v2");
+        d.focus_field(7);
+        app.dialog = Some(d);
+        app.on_dialog_key(KeyCode::Home, crossterm::event::KeyModifiers::NONE);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().cookies.row,
+            0,
+            "cookies Home 跳首行"
+        );
+        app.on_dialog_key(KeyCode::End, crossterm::event::KeyModifiers::NONE);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().cookies.row,
+            1,
+            "cookies End 跳末行"
+        );
+        app.shutdown().await;
+    }
 }
