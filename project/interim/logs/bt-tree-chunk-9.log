@@ -1,0 +1,22 @@
+ INFO Iteration excludes 41 previously caught or unviable mutants
+Found 72 mutants to test
+ok       Unmutated baseline in 29s build + 10s test
+MISSED   src/app/bt_tree.rs:58:59: replace && with || in bt_tree_insert in 20s build + 10s test
+MISSED   src/app/bt_tree.rs:62:19: replace + with * in bt_tree_insert in 21s build + 10s test
+MISSED   src/app/bt_tree.rs:82:19: replace + with * in bt_tree_insert in 20s build + 10s test
+MISSED   src/app/bt_tree.rs:92:5: replace bt_sync_dir_states with () in 20s build + 10s test
+MISSED   src/app/bt_tree.rs:97:36: replace && with || in bt_sync_dir_states in 21s build + 10s test
+MISSED   src/app/bt_tree.rs:97:32: replace > with == in bt_sync_dir_states in 21s build + 10s test
+MISSED   src/app/bt_tree.rs:97:32: replace > with < in bt_sync_dir_states in 21s build + 10s test
+MISSED   src/app/bt_tree.rs:97:32: replace > with >= in bt_sync_dir_states in 21s build + 10s test
+MISSED   src/app/bt_tree.rs:97:43: replace == with != in bt_sync_dir_states in 20s build + 10s test
+MISSED   src/app/bt_tree.rs:98:33: replace && with || in bt_sync_dir_states in 20s build + 10s test
+MISSED   src/app/bt_tree.rs:98:29: replace > with == in bt_sync_dir_states in 21s build + 10s test
+MISSED   src/app/bt_tree.rs:98:29: replace > with < in bt_sync_dir_states in 22s build + 10s test
+MISSED   src/app/bt_tree.rs:98:29: replace > with >= in bt_sync_dir_states in 21s build + 10s test
+MISSED   src/app/bt_tree.rs:98:40: replace < with == in bt_sync_dir_states in 20s build + 10s test
+MISSED   src/app/bt_tree.rs:98:40: replace < with > in bt_sync_dir_states in 20s build + 10s test
+MISSED   src/app/bt_tree.rs:98:40: replace < with <= in bt_sync_dir_states in 20s build + 10s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

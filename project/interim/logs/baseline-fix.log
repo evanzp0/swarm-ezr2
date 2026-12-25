@@ -1,0 +1,54 @@
+   Compiling ezr v0.1.0 (/home/z/my-project/swarm-ezr2/project/ezr)
+    Finished `test` profile [unoptimized] target(s) in 0.62s
+     Running unittests src/bin/ezr-fixture/main.rs (target/debug/build/ezr/bf79b6415a67ace7/out/ezr_fixture-bf79b6415a67ace7)
+
+running 46 tests
+test files::tests::write_patterned_matches_i_mod_251_across_buffers ... ok
+test gate::tests::gate_contains_boundaries ... ok
+test gate::tests::gate_window_defaults_and_parse ... ok
+test gate::tests::next_ordinal_counts_per_path_and_scope ... ok
+test handle::handle_tests::access_log_records_predicted_status ... ok
+test handle::handle_tests::big_sparse_file_streams_without_materializing ... ok
+test handle::handle_tests::chunked_filename_prefix_serves_without_content_length ... ok
+test handle::handle_tests::disconnect_cuts_connection_mid_body ... ok
+test handle::handle_tests::etag_override_and_noheaders_and_cd ... ok
+test handle::handle_tests::fail_window_limits_status_injection_to_ordinals ... ok
+test handle::handle_tests::full_200_bytes_exact ... ok
+test handle::handle_tests::ghost_404_and_missing_file ... ok
+test handle::handle_tests::html_served_as_text_html ... ok
+test handle::handle_tests::marker_file_switches_same_url_mode_at_runtime ... ok
+test handle::handle_tests::norange_filename_prefix_ignores_range_header ... ok
+test handle::handle_tests::norange_ignores_range_header ... ok
+test handle::handle_tests::peer_close_writes_closed_event_row ... ok
+test handle::handle_tests::range_206_bytes_exact ... ok
+test handle::handle_tests::range_out_of_bounds_is_416 ... ok
+test files::tests::gen_files_skips_existing_files ... ok
+test handle::handle_tests::stall_ms_delays_body_after_headers ... ok
+test handle::handle_tests::status_injection_and_redirect_chain ... ok
+test handle::handle_tests::streamy_chunked_no_content_length_and_range_falls_to_200 ... ok
+test handle::handle_tests::swapsize_truncates_and_extends ... ok
+test main_tests::parse_args_defaults ... ok
+test main_tests::parse_args_full_form ... ok
+test main_tests::run_cmd_gen_creates_fileset_and_is_idempotent ... ok
+test main_tests::run_cmd_unknown_usage_exit_code ... ok
+test main_tests::serve_loop_serves_generated_root ... ok
+test query::tests::parse_query_kv_pairs_and_bare_keys ... ok
+test query::tests::parse_query_without_query_returns_path_only ... ok
+test query::tests::qget_first_occurrence_and_missing ... ok
+test range::tests::parse_range_closed_open_and_garbage ... ok
+test request::tests::access_log_jsonl_shape ... ok
+test request::tests::read_request_headers_and_eof ... ok
+test request::tests::read_request_headless_body_is_error ... ok
+test respond::tests::common_headers_respects_cd_and_norange ... ok
+test respond::tests::etag_override_and_noheaders ... ok
+test respond::tests::html_files_get_text_html_content_type ... ok
+test respond::tests::inject_plan_gated_by_fail_window ... ok
+test respond::tests::plan_file_gates_speed_disconnect_stall ... ok
+test respond::tests::plan_file_speed2_applies_outside_slow_window ... ok
+test respond::tests::plan_response_404_and_ghost ... ok
+test respond::tests::plan_response_inject_takes_priority_over_file ... ok
+test respond::tests::redirect_plan_decrements_and_zero_falls_through ... ok
+test handle::handle_tests::slow_window_limits_speed_to_ordinals ... ok
+
+test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.96s
+

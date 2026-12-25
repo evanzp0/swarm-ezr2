@@ -1,0 +1,10 @@
+   Compiling ezr v0.1.0 (/home/z/my-project/swarm-ezr2/project/ezr)
+    Finished `test` profile [unoptimized] target(s) in 6.48s
+     Running tests/hardening_g_main.rs (target/debug/build/ezr/eb30e4fcc192a3b2/out/hardening_g_main-eb30e4fcc192a3b2)
+
+running 2 tests
+test help_prints_usage_and_exits_zero ... ok
+test tui_without_terminal_fails ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+

@@ -1,0 +1,12 @@
+   Compiling ezr v0.1.0 (/home/z/my-project/swarm-ezr2/project/ezr)
+    Finished `test` profile [unoptimized] target(s) in 0.33s
+     Running tests/hardening_g_proxy.rs (target/debug/build/ezr/349c023322ad804b/out/hardening_g_proxy-349c023322ad804b)
+
+running 4 tests
+test proxy_serve_mode_starts_listener_process ... ok
+test https_serve_completes_tls_handshake ... ok
+test socks5_serve_replies_userpass_method ... ok
+test socks5_serve_without_password_exits_2 ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.51s
+

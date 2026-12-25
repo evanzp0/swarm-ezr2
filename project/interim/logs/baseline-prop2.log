@@ -1,0 +1,33 @@
+warning: unused variable: `s`
+   --> libtorrent/src/property_tests.rs:636:46
+    |
+636 |                 crate::model::TrackerUrl::Ws(s) => {
+    |                                              ^ help: if this is intentional, prefix it with an underscore: `_s`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `libtorrent` (lib test) generated 1 warning (run `cargo fix --lib -p libtorrent --tests` to apply 1 suggestion)
+    Finished `test` profile [unoptimized] target(s) in 0.10s
+     Running unittests src/lib.rs (target/debug/build/libtorrent/b478f1eda1b7eddf/out/libtorrent-b478f1eda1b7eddf)
+
+running 17 tests
+test property_tests::prop_bencode_decode_lenient_key_order_and_last_wins ... ok
+test property_tests::prop_bencode_encode_decode_roundtrip ... ok
+test property_tests::prop_bt_sidecar_piece_layers_roundtrip_stable ... ok
+test property_tests::prop_bucket_step_conservation_and_clamp ... ok
+test property_tests::prop_compact_peers4_frame_parse_field_wise ... ok
+test property_tests::prop_compact_peers6_frame_parse_field_wise ... ok
+test property_tests::prop_delete_deselected_only_deselected ... ok
+test property_tests::prop_holepunch_codec_roundtrip ... ok
+test property_tests::prop_bt_sidecar_build_normalizes_and_conserves ... ok
+test property_tests::prop_magnet_classify_prefill_and_percent_identity ... ok
+test property_tests::prop_mktorrent_v1_alignment_and_conservation ... ok
+test property_tests::prop_proxy_fingerprint_iff_fields_equal ... ok
+test property_tests::prop_seq_lt_wrap_distance_semantics ... ok
+test property_tests::prop_socks5_tunnel_admission_policy ... ok
+test property_tests::prop_superseed_distinct_assignment_and_release ... ok
+test property_tests::prop_tracker_url_parse_scheme_classify_and_pass_through ... ok
+test property_tests::prop_merkle_build_layer_verify_all_pieces ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 589 filtered out; finished in 2.45s
+

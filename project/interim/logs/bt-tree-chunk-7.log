@@ -1,0 +1,9 @@
+ INFO Iteration excludes 8 previously caught or unviable mutants
+Found 92 mutants to test
+ok       Unmutated baseline in 28s build + 10s test
+MISSED   src/app/bt_tree.rs:132:22: delete ! in bt_toggle_node in 21s build + 10s test
+MISSED   src/app/bt_tree.rs:132:35: replace && with || in bt_toggle_node in 21s build + 10s test
+MISSED   src/app/bt_tree.rs:132:38: delete ! in bt_toggle_node in 21s build + 10s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

@@ -1,0 +1,34 @@
+   Compiling ezr v0.1.0 (/home/z/my-project/swarm-ezr2/project/ezr)
+    Finished `test` profile [unoptimized] target(s) in 1.53s
+     Running unittests src/bin/ezr-proxy.rs (target/debug/build/ezr/6690e631ad774b71/out/ezr_proxy-6690e631ad774b71)
+
+running 26 tests
+test proxy_tests::b64_rfc4648_vectors_and_basic_pair ... ok
+test proxy_tests::auth_pair_some_only_when_both_provided ... ok
+test proxy_tests::build_forward_filters_proxy_headers ... ok
+test proxy_tests::dispatch_connect_establishes_and_tunnels ... ok
+test proxy_tests::dispatch_http_forwards_rewrites_and_relays ... ok
+test proxy_tests::dispatch_non_http_target_is_400 ... ok
+test proxy_tests::dispatch_unreachable_upstream_is_502 ... ok
+test proxy_tests::parse_head_request_line_and_headers ... ok
+test proxy_tests::parse_proxy_args_defaults_and_overrides ... ok
+test proxy_tests::proxy_log_writes_jsonl_line ... ok
+test proxy_tests::request_target_second_token ... ok
+test proxy_tests::http_auth_mode_challenges_missing_and_wrong_credentials ... ok
+test proxy_tests::serve_loop_handles_multiple_conns ... ok
+test proxy_tests::socks5_auth_reply_write_failure_terminates_after_method_reply ... ok
+test proxy_tests::socks5_atyp_domain_v6_and_invalid ... ok
+test proxy_tests::socks5_bad_credentials_rejected_with_0x01 ... ok
+test proxy_tests::socks5_eof_before_request_stages_terminates_at_each_read ... ok
+test proxy_tests::socks5_handshake_auth_and_tunnel ... ok
+test proxy_tests::socks5_greeting_and_auth_version_mismatch_return_silently ... ok
+test proxy_tests::socks5_method_denial_replies_ff ... ok
+test proxy_tests::socks5_method_reply_write_failure_terminates_with_no_successful_write ... ok
+test proxy_tests::socks5_non_connect_command_replies_07 ... ok
+test proxy_tests::socks5_request_truncation_after_auth_returns_at_each_read ... ok
+test proxy_tests::split_abs_uri_path_and_root ... ok
+test proxy_tests::split_host_port_defaults_and_parse ... ok
+test proxy_tests::socks5_truncation_arms_return_silently ... ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+

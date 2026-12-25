@@ -83,3 +83,10 @@
 - **账目 txt 是单调用账本，-E 排除集必须自持久化**：caught.txt/missed.txt/timeout.txt 每次调用重写，previously_caught.txt 只累积 caught——滚动 -E 排除的 missed/timeout 从后续轮账面静默消失（union 数倒退假象）。正确姿势：自维护跨调用 judged-all 全名清单（每轮把五个 txt 并入 sort -u）与 missed+timeout 排除集文件；并集账 = 持久清单，不读单轮 txt。
 - **-E 位点分组排除会漏判同位点未判兄弟，名字级对账替代收敛轮**：-E 按 file:line:col 分组排除，同位点未判兄弟被静默跳过；无 -E 收敛轮在挂起主导文件会整窗空转不可行。替代：`cargo mutants --list` 全名清单 vs judged-all 集合差 = 0 即完整性证明（比位点对账更严），缺口位点再 -F 定向补判。
 - **挂起主导文件（代理/异步 io::copy 族）timeout 口径**：突变体挂起烧满 timeout 是 legit 检出（非工具故障），但 120s 默认使单点成本失控。处置：--timeout 降至套件裸耗时的 ~6000×（本例 0.01s 套件 → 30s），挂起检出语义不变（timeout ≠ survivor）。
+
+## cargo-mutants 分块 runner 三坑与提速实证（20261225-2 追加）
+
+- **参数化 runner 的 --file 必须从工作区根拼 src/ 前缀**：runner 内变量存「src/ 下相对片段」再 `--file "src/$SRC"`——变量误存裸相对路径即静默 0 命中 exit 0「No mutants found」（§88 原型陷阱在参数化形态复发；防御 = DRY_RUN 打印最终 argv 对比）。
+- **-E 空正则匹配一切 → Found 0**：REG 生成失败（python 静默异常）时 `-E ""` 把全部位点排除且 exit 0 无告警——runner 必须守卫「REG 为空即中止」；诊断落独立文件（chunk 日志会被 cargo `>` 截断覆盖）。
+- **跨块并集 = U_prev ∪ 当前账 txt ∪ .old 账 txt**：单块 caught.txt/missed.txt 每次调用重写、previously_caught 只在工具内部合并且 SIGTERM 块不一定累积——权威并集必须自维护并合并 mutants.out.old；SIGTERM 下 stdout 判定行缓冲丢失但账本 txt 已落盘，以落盘为准。
+- **专用 CARGO_TARGET_DIR 提速实证**：指向 `.work/tmp/mutants-target`（与真实树隔离、跨 scratch 路径键控）+ 每块 rm scratch —— 冷依赖编译 374s → 每块 baseline 30s，吞吐 5-6 点/块 → 16-20 点/块。
