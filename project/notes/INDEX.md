@@ -12,6 +12,7 @@
 | `architecture.md` | 架构经验：模块边界与依赖方向（arch_check 规则口径）、libtorrent 协议语义锚（BEP-6/9/10/52、DHT、uTP、holepunch、客户端识别）、HTTP 引擎 MDM 移植要点、引擎不变式与单点化、异步与 tokio 结构陷阱、UI 渲染几何、配置模板体系、重构与可见性手法 |
 | `testing.md` | 测试经验：fixture 与夹具纪律（门控/中性应答/保活）、断言与观察锚（TestBackend/宽字/归一化）、flake 与假失败判别（三证法/盘满连坐）、验证与对账口径（三账/挂载收编）、工具口径（llvm-cov/CRAP/mutants/APS）、长测试执行纪律、协议级测试锚 |
 | `environment.md` | 环境经验：镜像选型与 rustup/cargo 配置（布局陷阱族）、沙箱与会话纪律（前台分块/丢注入判别）、9.9G 小盘磁盘管理（分层清理口径）、工具装机（bb/APS/PMD/mutants/llvm-cov/Go/pip）、网络通道（gh 前缀/断点续传/DNS 污染探针）、显示伪象族（ttp] 判别）、会话恢复与中断 |
+| `mutation-equivalences.md` | 变异等价论证账目：textfield.rs 七存活体四类等价证明（死分支收敛定理/零债务幂等/不变式首步归一/提前收敛同窗+紧致步引理，各附失效条件）与 349:27 双形态销项记录 |
 
 ## 维护规则
 

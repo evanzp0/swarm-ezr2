@@ -1,9 +1,38 @@
 # 交接（handoff）
 
-> 流程：six-pack　当前节点：**six-pack/hardender（20261224-3 变异加固轮·本轮收口点）**
-> 路径：specifier（20261221）✓ → coder（20261222 系列四轮）✓ → specifier（20261222-4）✓ → coder（20261223 门控）✓ → coder（20261223-2 精简）✓ → coder（20261223-3 BT 三项修复）✓ → coder（20261223-4 经验库精简）✓ → cleaner（20261223 清理轮）✓ → coder（20261224 bug 修复轮）✓ → specifier（20261224 锁值与遗留收口轮）✓ → specifier（20261224-2 裁决落实）✓ → coder（20261224-2 规格面顺手项消化轮）✓ → cleaner（20261224 清理轮）✓ → architect（20261224 架构评审与改进轮）✓ → hardender（20261224 首轮）✓ → hardender（20261224-2）✓ → **hardender（本轮 20261224-3，待办①②⑤⑥⑦⑧收口 + 待办③部分放量 + 待办④全量，见「待办与待批」）**
-> 会话：six-pack-hardender-20261224-3（上游交接 = hardender 20261224-2 轮 handoff 待办①-⑧ + 操作者 chat 指令「执行 six-pack/hardender，遇到问题在合理和正确的前提下自行决策，解决遗留问题，参考 libtorrent2.1.x 源码；不并发、不后台」）
+> 流程：six-pack　当前节点：**six-pack/hardender（20261225 变异加固轮·截断保存点）**
+> 路径：specifier（20261221）✓ → coder（20261222 系列四轮）✓ → specifier（20261222-4）✓ → coder（20261223 门控）✓ → coder（20261223-2 精简）✓ → coder（20261223-3 BT 三项修复）✓ → coder（20261223-4 经验库精简）✓ → cleaner（20261223 清理轮）✓ → coder（20261224 bug 修复轮）✓ → specifier（20261224 锁值与遗留收口轮）✓ → specifier（20261224-2 裁决落实）✓ → coder（20261224-2 规格面顺手项消化轮）✓ → cleaner（20261224 清理轮）✓ → architect（20261224 架构评审与改进轮）✓ → hardender（20261224 首轮）✓ → hardender（20261224-2）✓ → **hardender（本轮 20261224-3，20261224-3 已收口待办②⑤⑥⑦⑧；20261225 本轮：待办② 全收口（七存活体等价落账）+ 待办③ bt_tree 部分放量，见「⚡ 本会话增量」）**
+> 会话：six-pack-hardender-20261225（上游交接 = hardender 20261224-3 handoff 待办 + 操作者 chat 指令「执行 six-pack/hardender，自行决策，解决遗留问题，参考 libtorrent2.1.x；不并发、不后台」；前置同名轮次沙箱回收未及归档，本会话原样重建）
+> 20261224-3 会话：six-pack-hardender-20261224-3（上游交接 = hardender 20261224-2 轮 handoff 待办①-⑧ + 操作者 chat 指令「执行 six-pack/hardender，遇到问题在合理和正确的前提下自行决策，解决遗留问题，参考 libtorrent2.1.x 源码；不并发、不后台」）
 > 环境：新沙箱 git clone --depth 1 原样重建；rustup 1.29.0 经 aliyun 镜像装入（本轮实测最快 0.05s 探针；rustup-init 直链落盘执行）；钉版 nightly-2026-12-20（rustc 1.103.0-nightly 1e69bab43，与前轮逐字恒等；minimal + rustfmt/clippy/llvm-tools-preview 一次装齐）经 TUNA 装入（aliyun 无 dated 清单 404 / TUNA 200 实证，rust.md 镜像三轴判据再证）；stable 已卸、default=钉版；cargo registry aliyun sparse；rust-lld 桥 ~/.local/bin/ld.lld + config rustflags `-Zunstable-options -Clinker-features=+lld`（紧凑形，cargo run 探针过）；度量工具全量重装：cargo-mutants 27.1.0、cargo-llvm-cov 0.9.4（GitHub release 预编译直链，expanded_assets 实名）、PMD 7.30.0（.tools/pmd-bin-7.30.0，java 21）、bb 1.13.232（.tools/bin/bb，sha256 恒等）+ APS 仓 clone 至 .tools/Acceptance-Pipeline-Specification + 双 patch apply（bb tasks 探针过）；仓库落位符号链接 /home/z/swarm-ezr2 → /home/z/my-project/swarm-ezr2（feature_path 逐字一致前提，stamp 钉死旧路径）；顺序执行不并发、全程前台、570-590s 分块
+
+
+## ⚡ 本会话增量（hardender 20261225 · 截断保存，续做以本节为准）
+
+### 产物
+- 环境与工具全量重建（第三次原样重建，全部探针过）：rustup 1.29.4 前台装入（rsproxy；本轮实测 rsproxy installer ~7MB/s 为最快可用镜像，TUNA/USTC/SJTU 路径 404）→ 钉版 nightly-2026-12-20（rustc 1.103.0-nightly 1e69bab43 恒等；rsproxy 三轴探针）→ rsproxy sparse + rustflags 紧凑形 → ld.lld 桥 → cargo-mutants 27.1.0 / cargo-llvm-cov 0.9.4 / PMD 7.30.0 / bb 1.13.232 + APS 双 patch（bb tasks 探针过）→ 符号链接 /home/z/swarm-ezr2。
+- **待办② 全收口**：tfk3 七位点 -F 复判 16/16 全判（账本 .work/tmp/mutants/tfk3/，两次独立干净重建逐字恒等）——**净存活 7，全部裁定等价（四类证明落账 `project/notes/mutation-equivalences.md`）**：A 死分支（243:19 `*=`、255:22 `==`/`>=`——收敛性定理：循环 ≤5 迭代必出，逃逸不可达）；B 零债务幂等（155:14 `>=`）；C 不变式首步归一（347:35 `*`）；D 提前收敛同窗（250:20 `*`、250:37 `||`——紧致步引理 + 分支穷举，22.9 万 reason 级分歧零严格分歧背书）。**实质净存活 0，零补测试零产品改动**。349:27 `+=→-=` 本环境 caught（上轮账面漂移再证销项）；`+=→*=` TIMEOUT 非存活。模式库沉淀 packs/_common/notes/mutation-hardening.md（收敛循环死分支 + 紧致步引理条目）。
+- **待办③ 部分放量**：bt_tree.rs 116 点窄面 `-- bt_tree`（面 3 测试/0.00s）跑至 **67/116 全判形态 = 44 previously_caught + 6 caught + 14 MISSED + 3 unviable + 0 timeout**（账本 .work/tmp/mutants/bt-tree/，--iterate 续跑即续）；MISSED 14 点待 -F 定向升宽面（app::bt_dialog 面 10.4s）处置。
+- 经验沉淀：`project/notes/mutation-equivalences.md`（新档）+ `notes/INDEX.md` 索引行。
+
+### 验证证据（本轮）
+| 验证项 | 结果 |
+|---|---|
+| fmt / clippy | 0 / 0 |
+| 全量九目标 | 3189P/0F/4I 恒等（ezr-proxy 首轮 1F 为回环端口抖动，隔离 3/3 绿 + 全量复跑 26/0×2 定案非回归） |
+| 属性 ×3 / arch_check | 17P×3 / 26 条全过 |
+| mutants --list | 5980 恒等 |
+| pristine cmp | 产品树零改动（仅 target 目录差异）|
+| DRY src-only | **109 组 = 上轮锚 109 恒等**（加固测试零新增 → 零克隆净增自洽） |
+| CRAP 锚 38 直采 | **未跑**（截断，管线与命令沿袭上轮验证证据表行） |
+| 软 Gherkin 守恒复跑 | **未跑**（四件套为会话级资产已随回收丢失，契约见 notes/testing.md 91/134 行，按契约重建后复跑应全 reuse——本轮 features/ 零改动） |
+
+### 待办（下一 hardender 会话）
+1. **待办③ 续作（主体）**：bt-tree 账本 --iterate 续跑收口 116/116（约 2-3 块 570s）→ MISSED 14 点 -F 升 `-- "app::bt_dialog"` 宽面复判 → 补测试或等价论证；随后其余 12 文件按 handoff 20261224-3 待办③清单升序放量（跑法与面清单逐字沿袭该节）。
+2. **待办③a**：worker.rs 宽面账本重建（113 点 × ~97s，`-- "supervisor::tests"`，MUT_TIMEOUT=120；上轮 3/113 + 8 timeout 账本已随回收丢失，从零重建）。
+3. **待办④**：软 Gherkin 四件套按 notes/testing.md 契约重建（schema/runtime/generator/adapter/drive 五脚本入 .work/tmp/aps-suite/）→ 27 feature 守恒复跑（哨兵先单 feature 探针；应 exec≈0 + reuse=1409 + Survived=0；跑完 git checkout -- project/features/）。
+4. **待办⑤⑥⑦⑧**：CRAP 锚 38 直采（管线沿袭验证证据表行：instrument-coverage bin 直采 + filter_lcov.py 物理路径断言 + crap_calc.py）；DRY 本轮 109 已恒等留证；全量九目标本轮已留证；pristine 零改动本轮已留证。
+5. 全部收敛后移交 six-pack/QA。
 
 ## 一、产物历史完成情况
 
