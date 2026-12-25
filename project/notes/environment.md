@@ -76,3 +76,10 @@
 - **config rustflags 数组项禁内嵌空格**：`[build] rustflags` 数组写成 `"-Z unstable-options"`/`"-C linker-features=+lld"` 会把旗标值带前导空格传给 rustc（报 unknown unstable option: ` unstable-options`）——必须写紧凑形 `-Zunstable-options`、`-Clinker-features=+lld`；两个旗标逐个踩坑，报错只在正式 cargo run 探针出现（rustc --print 起手即炸）。
 - **mutants stdout 判定行会因 SIGTERM 缓冲丢失**：timeout 截断的 cargo-mutants 调用，stdout 只剩早期已 flush 的判定行（表象 = 整块只跑 1-2 点），实际进度以落盘账本为准——caught.txt/previously_caught.txt/missed.txt 与 debug.log（含逐场景 build/test 耗时与 trace）才是权威，勿凭 chunk 日志行数估进度；--iterate 的 "Iteration excludes N" 行 + 账本 txt 计数是真实推进证据。
 - **镜像测速三轴当轮复测实例**：本轮 rsproxy 6.4MB/s 全场第一（GitHub 直连也 4.7-7.6MB/s 可用，ghproxy 系反而慢）；api.github.com 共享出口 IP 限流常态化，release 资产实名改走 releases/expanded_assets HTML 页 grep 提取，绕开 API 配额。
+
+## cargo-mutants 分块账本与排除集语义（20261224-3 追加）
+
+- **共享 CARGO_TARGET_DIR 跨调用指纹污染窄面账目**：分块续跑（同 -o 目录多调用）下，被测文件 revert 保留原 mtime + 共享 target 指纹判新鲜 → 陈旧二进制复用进判定，同位点跨调用判定翻转（先 MISSED 后 caught），窄面漏点集合不可信。处置：runner 每块前 `touch` 被测文件强制指纹失效；发现判定矛盾时用小 -F 单点干净探针（看场景日志测试数=当前套件数 + 判定）仲裁；账目以 touch 纪律后的干净重建轮为准，污染期判定全部作废重跑。
+- **账目 txt 是单调用账本，-E 排除集必须自持久化**：caught.txt/missed.txt/timeout.txt 每次调用重写，previously_caught.txt 只累积 caught——滚动 -E 排除的 missed/timeout 从后续轮账面静默消失（union 数倒退假象）。正确姿势：自维护跨调用 judged-all 全名清单（每轮把五个 txt 并入 sort -u）与 missed+timeout 排除集文件；并集账 = 持久清单，不读单轮 txt。
+- **-E 位点分组排除会漏判同位点未判兄弟，名字级对账替代收敛轮**：-E 按 file:line:col 分组排除，同位点未判兄弟被静默跳过；无 -E 收敛轮在挂起主导文件会整窗空转不可行。替代：`cargo mutants --list` 全名清单 vs judged-all 集合差 = 0 即完整性证明（比位点对账更严），缺口位点再 -F 定向补判。
+- **挂起主导文件（代理/异步 io::copy 族）timeout 口径**：突变体挂起烧满 timeout 是 legit 检出（非工具故障），但 120s 默认使单点成本失控。处置：--timeout 降至套件裸耗时的 ~6000×（本例 0.01s 套件 → 30s），挂起检出语义不变（timeout ≠ survivor）。

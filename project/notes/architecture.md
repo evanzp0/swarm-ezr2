@@ -172,3 +172,7 @@
 - **「事件层数据源缺失型 bug」定位法**：渲染与消费端全绿时优先核对新路径是否还在发旧占位数据——事件载荷每字段都要有真实数据源，占位空集合等于关闭该 UI 功能；B 类快照（任务启动烘焙）烘焙点必须覆盖全部启动路径（漏一处 = 该路径网格恒空且被主路径绿测掩盖）。
 - **UI 事件的权威单点**：并发速度/进度类显示字段变更先普查消费面再动手（入口唯一注入点 = 事件臂，显示层直读零改动即证零波及）；过滤/页签类状态迁移以「随态自愈」清理瞬态标记（周期性按态校验代替在全部状态出口逐一显式清理）。
 - **页签分组谓词与状态枚举解耦**：同一 TaskState 在不同业务路径下可属不同 UI 世界——分组谓词由「进入该状态的入口」共同决定（is_done ∪ 入口登记集），不能只看枚举值；两页签不重不漏不变量保持。
+
+## rustls 0.23 无验证客户端 builder 链（20261224-3）
+
+- **危险 verifier 的正确链路**：`ClientConfig::builder_with_provider(ring::default_provider().into()).with_protocol_versions(&[&version::TLS13]).unwrap().dangerous().with_custom_certificate_verifier(Arc::new(NoVerify)).with_no_client_auth()`——`with_protocol_versions` 只在 WantsVersions 状态（builder_with_provider/builder_with_protocol_versions 之后）存在，`builder()` 直链没有；`dangerous()` 在 WantsVerifier 状态；verifier 后必须 `with_no_client_auth()` 收尾。自签证书服务端 TLS 握手探针（ServerCertVerifier 五方法全 assertion）按此写。ThreadId 无 Display 只有 Debug（format `{:?}`）。

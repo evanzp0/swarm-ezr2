@@ -1556,4 +1556,28 @@ mod dialog_key_tests {
         );
         app.shutdown().await;
     }
+
+    #[tokio::test]
+    async fn bt_conns_field_down_end_not_trackers_branch() {
+        let mut app = make_app("btfield-down-end");
+        let mut d = bt_add_dlg(3);
+        d.conns.set("75");
+        d.conns.cursor_end();
+        app.dialog = Some(d);
+        app.on_dialog_key(KeyCode::Left, crossterm::event::KeyModifiers::NONE);
+        app.on_dialog_key(KeyCode::Left, crossterm::event::KeyModifiers::NONE);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().conns.cursor,
+            0,
+            "前置：两次 Left 后光标在行首"
+        );
+        app.on_dialog_key(KeyCode::Down, crossterm::event::KeyModifiers::NONE);
+        let d = app.dialog.as_ref().unwrap();
+        assert_eq!(
+            d.conns.cursor, 2,
+            "BT 文本字段 Down = cursor_end（正例触发至行尾）"
+        );
+        assert_eq!(d.conns.value, "75", "Down 非编辑臂不改值（负例不触发）");
+        app.shutdown().await;
+    }
 }

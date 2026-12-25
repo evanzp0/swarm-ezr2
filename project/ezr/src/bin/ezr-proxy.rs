@@ -1308,4 +1308,33 @@ mod proxy_tests {
             }
         });
     }
+
+    #[test]
+    fn proxy_log_writes_jsonl_line() {
+        let path = std::env::temp_dir().join(format!(
+            "ezr-proxy-log-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        let p = ProxyLog::open(Some(path.to_str().unwrap()), "pl-t");
+        p.log("conn-open", "h1:2");
+        let s = std::fs::read_to_string(&path).unwrap();
+        assert!(s.contains("\"proxy\":\"pl-t\""), "proxy 名落盘（{s:?}）");
+        assert!(s.contains("\"kind\":\"conn-open\""), "kind 落盘");
+        assert!(s.contains("\"target\":\"h1:2\""), "target 落盘");
+        assert!(s.ends_with('\n'), "JSONL 行尾换行");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn auth_pair_some_only_when_both_provided() {
+        assert_eq!(
+            auth_pair(Some("u".to_string()), Some("p".to_string())),
+            Some(("u".to_string(), "p".to_string()))
+        );
+        assert_eq!(auth_pair(None, Some("p".to_string())), None);
+        assert_eq!(auth_pair(Some("u".to_string()), None), None);
+        assert_eq!(auth_pair(None, None), None);
+    }
 }

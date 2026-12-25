@@ -874,3 +874,87 @@ mod tf_hard {
         assert_eq!(fd.win.cols, vec![0, 1, 2]);
     }
 }
+
+#[cfg(test)]
+mod hardening_survivor_kills {
+    use super::*;
+
+    #[test]
+    fn right_moves_from_home_and_clamps_at_end() {
+        let mut t = TextInput::with_value("abc");
+        t.cursor_home();
+        t.right();
+        assert_eq!(t.cursor, 1, "right 自行首应 +1");
+        t.set_cursor(t.len_chars());
+        t.right();
+        assert_eq!(t.cursor, 3, "right 在末尾应钳制不动");
+    }
+
+    #[test]
+    fn click_offset_boundary_and_tail_map_to_window_edges() {
+        let win = FieldWin {
+            value_x: 2,
+            left_cut: true,
+            cols: vec![0, 3, 7],
+            win_lo: 5,
+            win_hi: 9,
+        };
+        assert_eq!(TextInput::click_offset(&win, 4), 6, "段中列映射");
+        assert_eq!(TextInput::click_offset(&win, 7), 7, "第二段中列映射");
+        assert_eq!(TextInput::click_offset(&win, 10), 9, "段尾越界列落 win_hi");
+        assert_eq!(TextInput::click_offset(&win, 2), 5, "左裁偏移列起点");
+    }
+
+    #[test]
+    fn insert_at_cursor_keeps_char_order_for_wide_chars() {
+        let mut t = TextInput::new();
+        t.insert_at_cursor("中文");
+        assert_eq!(t.value, "中文");
+        assert_eq!(t.cursor, 2);
+    }
+
+    #[test]
+    fn wrap_segments_golden_battery() {
+        assert_eq!(wrap_segments("aaa bbb ccc", 7), vec![(0, 3), (4, 7)]);
+        assert_eq!(wrap_segments("abcdef", 4), vec![(0, 4), (4, 2)]);
+        assert_eq!(
+            wrap_segments("中文中文", 2),
+            vec![(0, 1), (1, 1), (2, 1), (3, 1)]
+        );
+        assert_eq!(wrap_segments("", 10), vec![(0, 0)]);
+        assert_eq!(wrap_segments(" ab c", 2), vec![(0, 2), (2, 1), (4, 1)]);
+        assert_eq!(wrap_segments("ab cd", 3), vec![(0, 2), (3, 2)]);
+        assert_eq!(wrap_segments("ab c   ", 3), vec![(0, 2), (3, 2)]);
+        assert_eq!(wrap_segments("a  b", 2), vec![(0, 1), (3, 1)]);
+        assert_eq!(wrap_segments("中文", 1), vec![(0, 1), (1, 1)]);
+    }
+
+    #[test]
+    fn field_window_fits_full_and_marks_cut_edges() {
+        let t = TextInput::with_value("abc");
+        let d = t.field_window("ph", 10, true);
+        assert_eq!(d.pre, "abc");
+        assert_eq!(d.post, "");
+        assert_eq!(d.win.win_lo, 0);
+        assert_eq!(d.win.win_hi, 3);
+        assert!(!d.win.left_cut);
+        let long = TextInput::with_value("abcdefghij");
+        let d2 = long.field_window("ph", 5, true);
+        assert!(d2.win.left_cut, "光标在尾应左裁");
+        assert!(d2.pre.starts_with('…'));
+        assert_eq!(d2.win.win_hi, 10, "尾裁右界");
+        assert_eq!(d2.win.win_lo, 6, "尾裁左界");
+        assert_eq!(d2.win.value_x, 0);
+        let mut tm = TextInput::with_value("abcdefghij");
+        tm.set_cursor(4);
+        let d4 = tm.field_window("ph", 5, true);
+        assert!(d4.win.left_cut && d4.win.win_hi < 10, "光标居中两侧裁");
+        let tw = TextInput::with_value("中中中中中");
+        let d5 = tw.field_window("ph", 3, true);
+        assert_eq!(d5.win.win_lo + d5.win.win_hi, 9, "宽字奇预算窗收敛");
+        let mut t0 = TextInput::with_value("abcdefghij");
+        t0.cursor_home();
+        let d3 = t0.field_window("ph", 5, true);
+        assert!(d3.post.ends_with('…'), "光标在首应右裁");
+    }
+}

@@ -125,3 +125,10 @@
 - **对话框方向键测试先设 text_w**：Multiline 默认 wrap=true、text_w=0（视觉行=1 列），up()/down() 只动视觉行不动逻辑行 row——arrow 断言前必须 `trackers.text_w = 100`（或按 UI 渲染宽度）。
 - **断言前置状态要有判别力**：set_text 落点 = row 0 + cursor_home；若随后 focus_field（to_last）再 set_text，则 Home 断言恒真杀不了 `==→!=` 类突变体。顺序纪律：先 populate（set_text）再 focus_field，再驱动按键。multiline 内层 insert_at_cursor 不滤控制字符，但 insert_str（paste 路径）滤——控制字符测试走 insert_char 路径有效，断言用 trim_lines/lines.len() 而非被净化的中间值。
 - **突变体判别断言须双向**：`==→!=` 类突变只被「正例触发正确分支」杀灭（如 Add+焦点0 Backspace 必触发 conns 同步=8），「负例不触发」断言（非 Add 不同步）对条件翻转突变无判别力（翻转后负例仍不触发正例路径）。每个守卫条件补一正一负两例。
+
+## 变异加固与 CRAP/DRY 锚（20261224-3 追加）
+
+- **杀手测试双载体一轮收编进程级漏点**：bin 单元面（proxy_tests）不覆盖 main/run_proxy 族 → 漏点全聚进程入口；处置 = 单元测试（可捕获行为：ProxyLog 落盘 JSONL 断言、纯函数 auth_pair 四臂断言）+ 集成探针（spawn 真实二进制：socks5 问候应答字节 [5,0x02]、TLS 握手 NoVerifier+5s 快败超时、守卫缺凭证 exit(2)），`--cargo-arg=--bin X --cargo-arg=--test Y` 双载体一轮全收编。判据锚：非法请求回 400 文本（"HTTP/1.1 400"）保证探针字节断言鲁棒。
+- **filter_lcov.py 硬编码 keep_prefixes 是断言几何**：SF 路径 = 构建路径形态（符号链接仓经 rustc 解析）。CRAP 直采管线必须经物理路径构建（本项目 = /home/z/my-project/swarm-ezr2/...），否则段级过滤空集、lcov 全弃。锚 = REG(cov=1) 38 恒等（bin 单目标直采、427s 插桩套件全程 570s 窗内）。
+- **PMD CPD 锚漂移实证**：交接登记锚 107 与实测前置态 109（--dir src/ 口径）不符——§93「先实测前置态勿拿登记数硬凑」再证；全 crate 扫描（含 tests/+libtorrent）= 475 组、src-only = 109 组，组数对范围极度敏感；本轮 stash 双扫 109→109 形状四元组集合差 0（加固测试零克隆净增）。
+- **软 Gherkin 四件套重建实录**：schema.py（域表 <stem>|sidx|ridx|col）+ runtime.py（exit 0/1/2=survived/killed/infra，双向结构守卫）+ generator.py（自包含 entry.py 嵌域表 + metadata 全路径 slugify + implementation_hash=entry 内容哈希）+ adapter.py（NDJSON 持久 worker：差分定位单格、多格/结构异常=infrastructure_error、entry exit→outcome）+ drive.py（parse→schema→generator→基线自检→mutator --level soft --equivalence-filter --json --runner-worker）。复用哨兵先单 feature 探针（SkippedScenarios>0 即复用生效）；27 feature 守恒：exec 409 + reuse 1000 = stamp 1409 逐字恒等、Survived=0/Errors=0；跑完 git checkout -- project/features/。xargs 传参必须绝对路径（bb 在 APS 仓 cwd 解析相对路径必失败）。
