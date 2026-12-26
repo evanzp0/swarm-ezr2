@@ -1,0 +1,45 @@
+MISSED   src/app/bt_tree.rs:132:22: delete ! in bt_toggle_node
+MISSED   src/app/bt_tree.rs:132:35: replace && with || in bt_toggle_node
+MISSED   src/app/bt_tree.rs:132:38: delete ! in bt_toggle_node
+MISSED   src/app/bt_tree.rs:261:9: replace Dialog::bt_scroll_follow with ()
+MISSED   src/app/bt_tree.rs:263:27: replace < with <= in Dialog::bt_scroll_follow
+MISSED   src/app/bt_tree.rs:263:27: replace < with == in Dialog::bt_scroll_follow
+MISSED   src/app/bt_tree.rs:263:27: replace < with > in Dialog::bt_scroll_follow
+MISSED   src/app/bt_tree.rs:266:27: replace >= with < in Dialog::bt_scroll_follow
+MISSED   src/app/bt_tree.rs:266:45: replace + with * in Dialog::bt_scroll_follow
+MISSED   src/app/bt_tree.rs:266:45: replace + with - in Dialog::bt_scroll_follow
+MISSED   src/app/bt_tree.rs:267:45: replace + with * in Dialog::bt_scroll_follow
+MISSED   src/app/bt_tree.rs:267:45: replace + with - in Dialog::bt_scroll_follow
+MISSED   src/app/bt_tree.rs:267:49: replace - with + in Dialog::bt_scroll_follow
+MISSED   src/app/bt_tree.rs:267:49: replace - with / in Dialog::bt_scroll_follow
+MISSED   src/app/bt_tree.rs:337:13: delete match arm super::DialogKind::ModifyBt in Dialog::bt_list_focus
+MISSED   src/app/bt_tree.rs:344:9: replace Dialog::trackers_focus -> Option<usize> with None
+MISSED   src/app/bt_tree.rs:344:9: replace Dialog::trackers_focus -> Option<usize> with Some(0)
+MISSED   src/app/bt_tree.rs:344:9: replace Dialog::trackers_focus -> Option<usize> with Some(1)
+MISSED   src/app/bt_tree.rs:345:13: delete match arm super::DialogKind::AddBt in Dialog::trackers_focus
+MISSED   src/app/bt_tree.rs:346:13: delete match arm super::DialogKind::ModifyBt in Dialog::trackers_focus
+MISSED   src/app/bt_tree.rs:352:9: replace Dialog::cookies_focus -> Option<usize> with None
+MISSED   src/app/bt_tree.rs:352:9: replace Dialog::cookies_focus -> Option<usize> with Some(0)
+MISSED   src/app/bt_tree.rs:352:9: replace Dialog::cookies_focus -> Option<usize> with Some(1)
+MISSED   src/app/bt_tree.rs:353:13: delete match arm super::DialogKind::Add in Dialog::cookies_focus
+MISSED   src/app/bt_tree.rs:354:13: delete match arm super::DialogKind::Modify in Dialog::cookies_focus
+MISSED   src/app/bt_tree.rs:360:9: replace Dialog::trackers_focus_of -> usize with 0
+MISSED   src/app/bt_tree.rs:360:9: replace Dialog::trackers_focus_of -> usize with 1
+MISSED   src/app/bt_tree.rs:361:13: delete match arm super::DialogKind::AddBt in Dialog::trackers_focus_of
+MISSED   src/app/bt_tree.rs:362:13: delete match arm super::DialogKind::ModifyBt in Dialog::trackers_focus_of
+MISSED   src/app/bt_tree.rs:58:59: replace && with || in bt_tree_insert
+MISSED   src/app/bt_tree.rs:62:19: replace + with * in bt_tree_insert
+MISSED   src/app/bt_tree.rs:82:19: replace + with * in bt_tree_insert
+MISSED   src/app/bt_tree.rs:92:5: replace bt_sync_dir_states with ()
+MISSED   src/app/bt_tree.rs:97:32: replace > with < in bt_sync_dir_states
+MISSED   src/app/bt_tree.rs:97:32: replace > with == in bt_sync_dir_states
+MISSED   src/app/bt_tree.rs:97:32: replace > with >= in bt_sync_dir_states
+MISSED   src/app/bt_tree.rs:97:36: replace && with || in bt_sync_dir_states
+MISSED   src/app/bt_tree.rs:97:43: replace == with != in bt_sync_dir_states
+MISSED   src/app/bt_tree.rs:98:29: replace > with < in bt_sync_dir_states
+MISSED   src/app/bt_tree.rs:98:29: replace > with == in bt_sync_dir_states
+MISSED   src/app/bt_tree.rs:98:29: replace > with >= in bt_sync_dir_states
+MISSED   src/app/bt_tree.rs:98:33: replace && with || in bt_sync_dir_states
+MISSED   src/app/bt_tree.rs:98:40: replace < with <= in bt_sync_dir_states
+MISSED   src/app/bt_tree.rs:98:40: replace < with == in bt_sync_dir_states
+MISSED   src/app/bt_tree.rs:98:40: replace < with > in bt_sync_dir_states

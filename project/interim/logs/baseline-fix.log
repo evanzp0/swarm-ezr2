@@ -1,5 +1,4 @@
-   Compiling ezr v0.1.0 (/home/z/my-project/swarm-ezr2/project/ezr)
-    Finished `test` profile [unoptimized] target(s) in 0.62s
+    Finished `test` profile [unoptimized] target(s) in 0.26s
      Running unittests src/bin/ezr-fixture/main.rs (target/debug/build/ezr/bf79b6415a67ace7/out/ezr_fixture-bf79b6415a67ace7)
 
 running 46 tests

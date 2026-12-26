@@ -1,0 +1,13 @@
+ INFO Iteration excludes 19 previously caught or unviable mutants
+Found 25 mutants to test
+ok       Unmutated baseline in 26s build + 10s test
+MISSED   src/app/bt_tree.rs:337:13: delete match arm super::DialogKind::ModifyBt in Dialog::bt_list_focus in 19s build + 10s test
+MISSED   src/app/bt_tree.rs:344:9: replace Dialog::trackers_focus -> Option<usize> with None in 21s build + 10s test
+MISSED   src/app/bt_tree.rs:344:9: replace Dialog::trackers_focus -> Option<usize> with Some(0) in 20s build + 10s test
+MISSED   src/app/bt_tree.rs:344:9: replace Dialog::trackers_focus -> Option<usize> with Some(1) in 20s build + 10s test
+MISSED   src/app/bt_tree.rs:345:13: delete match arm super::DialogKind::AddBt in Dialog::trackers_focus in 20s build + 10s test
+MISSED   src/app/bt_tree.rs:346:13: delete match arm super::DialogKind::ModifyBt in Dialog::trackers_focus in 20s build + 10s test
+MISSED   src/app/bt_tree.rs:352:9: replace Dialog::cookies_focus -> Option<usize> with None in 20s build + 10s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

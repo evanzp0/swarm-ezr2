@@ -1,0 +1,108 @@
+src/app/bt_tree.rs:104:5: replace bt_set_all with ()
+src/app/bt_tree.rs:114:5: replace bt_invert_all with ()
+src/app/bt_tree.rs:118:26: delete ! in bt_invert_all
+src/app/bt_tree.rs:124:5: replace bt_toggle_node with ()
+src/app/bt_tree.rs:130:19: replace == with != in bt_toggle_node
+src/app/bt_tree.rs:132:22: delete ! in bt_toggle_node
+src/app/bt_tree.rs:132:35: replace && with || in bt_toggle_node
+src/app/bt_tree.rs:132:38: delete ! in bt_toggle_node
+src/app/bt_tree.rs:135:26: delete ! in bt_toggle_node
+src/app/bt_tree.rs:143:5: replace bt_set_expanded with ()
+src/app/bt_tree.rs:149:19: replace == with != in bt_set_expanded
+src/app/bt_tree.rs:163:5: replace bt_visible_rows with ()
+src/app/bt_tree.rs:166:21: replace && with || in bt_visible_rows
+src/app/bt_tree.rs:175:5: replace bt_row_count -> usize with 0
+src/app/bt_tree.rs:175:5: replace bt_row_count -> usize with 1
+src/app/bt_tree.rs:178:15: replace + with * in bt_row_count
+src/app/bt_tree.rs:178:15: replace + with - in bt_row_count
+src/app/bt_tree.rs:178:29: replace && with || in bt_row_count
+src/app/bt_tree.rs:189:5: replace bt_count_files -> (usize, usize) with (0, 0)
+src/app/bt_tree.rs:189:5: replace bt_count_files -> (usize, usize) with (0, 1)
+src/app/bt_tree.rs:189:5: replace bt_count_files -> (usize, usize) with (1, 0)
+src/app/bt_tree.rs:189:5: replace bt_count_files -> (usize, usize) with (1, 1)
+src/app/bt_tree.rs:194:17: replace += with *= in bt_count_files
+src/app/bt_tree.rs:194:17: replace += with -= in bt_count_files
+src/app/bt_tree.rs:195:19: replace += with *= in bt_count_files
+src/app/bt_tree.rs:195:19: replace += with -= in bt_count_files
+src/app/bt_tree.rs:197:19: replace += with *= in bt_count_files
+src/app/bt_tree.rs:197:19: replace += with -= in bt_count_files
+src/app/bt_tree.rs:199:21: replace += with *= in bt_count_files
+src/app/bt_tree.rs:199:21: replace += with -= in bt_count_files
+src/app/bt_tree.rs:19:5: replace bt_build_tree -> Vec<BtNode> with vec![Default::default()]
+src/app/bt_tree.rs:19:5: replace bt_build_tree -> Vec<BtNode> with vec![]
+src/app/bt_tree.rs:208:5: replace bt_selected_bytes -> u64 with 0
+src/app/bt_tree.rs:208:5: replace bt_selected_bytes -> u64 with 1
+src/app/bt_tree.rs:21:60: delete ! in bt_build_tree
+src/app/bt_tree.rs:223:5: replace bt_tree_files with ()
+src/app/bt_tree.rs:239:9: replace Dialog::bt_rows -> Vec<(Vec<usize>, &BtNode)> with vec![(vec![0], Box::leak(Box::new(Default::default())))]
+src/app/bt_tree.rs:239:9: replace Dialog::bt_rows -> Vec<(Vec<usize>, &BtNode)> with vec![(vec![1], Box::leak(Box::new(Default::default())))]
+src/app/bt_tree.rs:239:9: replace Dialog::bt_rows -> Vec<(Vec<usize>, &BtNode)> with vec![(vec![], Box::leak(Box::new(Default::default())))]
+src/app/bt_tree.rs:239:9: replace Dialog::bt_rows -> Vec<(Vec<usize>, &BtNode)> with vec![]
+src/app/bt_tree.rs:247:9: replace Dialog::bt_row_count -> usize with 0
+src/app/bt_tree.rs:247:9: replace Dialog::bt_row_count -> usize with 1
+src/app/bt_tree.rs:251:9: replace Dialog::bt_list_move with ()
+src/app/bt_tree.rs:253:14: replace <= with > in Dialog::bt_list_move
+src/app/bt_tree.rs:257:49: replace + with * in Dialog::bt_list_move
+src/app/bt_tree.rs:257:49: replace + with - in Dialog::bt_list_move
+src/app/bt_tree.rs:257:69: replace - with + in Dialog::bt_list_move
+src/app/bt_tree.rs:257:69: replace - with / in Dialog::bt_list_move
+src/app/bt_tree.rs:261:9: replace Dialog::bt_scroll_follow with ()
+src/app/bt_tree.rs:263:27: replace < with <= in Dialog::bt_scroll_follow
+src/app/bt_tree.rs:263:27: replace < with == in Dialog::bt_scroll_follow
+src/app/bt_tree.rs:263:27: replace < with > in Dialog::bt_scroll_follow
+src/app/bt_tree.rs:266:27: replace >= with < in Dialog::bt_scroll_follow
+src/app/bt_tree.rs:266:45: replace + with * in Dialog::bt_scroll_follow
+src/app/bt_tree.rs:266:45: replace + with - in Dialog::bt_scroll_follow
+src/app/bt_tree.rs:267:45: replace + with * in Dialog::bt_scroll_follow
+src/app/bt_tree.rs:267:45: replace + with - in Dialog::bt_scroll_follow
+src/app/bt_tree.rs:267:49: replace - with + in Dialog::bt_scroll_follow
+src/app/bt_tree.rs:267:49: replace - with / in Dialog::bt_scroll_follow
+src/app/bt_tree.rs:274:9: replace Dialog::bt_path_at_cursor -> Option<Vec<usize>> with None
+src/app/bt_tree.rs:274:9: replace Dialog::bt_path_at_cursor -> Option<Vec<usize>> with Some(vec![0])
+src/app/bt_tree.rs:274:9: replace Dialog::bt_path_at_cursor -> Option<Vec<usize>> with Some(vec![1])
+src/app/bt_tree.rs:274:9: replace Dialog::bt_path_at_cursor -> Option<Vec<usize>> with Some(vec![])
+src/app/bt_tree.rs:278:9: replace Dialog::bt_toggle_cursor with ()
+src/app/bt_tree.rs:285:9: replace Dialog::bt_toggle_expand_at_cursor with ()
+src/app/bt_tree.rs:293:51: delete ! in Dialog::bt_toggle_expand_at_cursor
+src/app/bt_tree.rs:299:9: replace Dialog::bt_expand_cursor with ()
+src/app/bt_tree.rs:307:9: replace Dialog::bt_select_all with ()
+src/app/bt_tree.rs:312:9: replace Dialog::bt_invert with ()
+src/app/bt_tree.rs:318:9: replace Dialog::bt_counts -> (usize, usize) with (0, 0)
+src/app/bt_tree.rs:318:9: replace Dialog::bt_counts -> (usize, usize) with (0, 1)
+src/app/bt_tree.rs:318:9: replace Dialog::bt_counts -> (usize, usize) with (1, 0)
+src/app/bt_tree.rs:318:9: replace Dialog::bt_counts -> (usize, usize) with (1, 1)
+src/app/bt_tree.rs:323:9: replace Dialog::bt_selected_bytes -> u64 with 0
+src/app/bt_tree.rs:323:9: replace Dialog::bt_selected_bytes -> u64 with 1
+src/app/bt_tree.rs:328:9: replace Dialog::bt_flatten -> Vec<BtFile> with vec![Default::default()]
+src/app/bt_tree.rs:328:9: replace Dialog::bt_flatten -> Vec<BtFile> with vec![]
+src/app/bt_tree.rs:335:9: replace Dialog::bt_list_focus -> usize with 0
+src/app/bt_tree.rs:335:9: replace Dialog::bt_list_focus -> usize with 1
+src/app/bt_tree.rs:336:13: delete match arm super::DialogKind::AddBt in Dialog::bt_list_focus
+src/app/bt_tree.rs:337:13: delete match arm super::DialogKind::ModifyBt in Dialog::bt_list_focus
+src/app/bt_tree.rs:344:9: replace Dialog::trackers_focus -> Option<usize> with None
+src/app/bt_tree.rs:344:9: replace Dialog::trackers_focus -> Option<usize> with Some(0)
+src/app/bt_tree.rs:344:9: replace Dialog::trackers_focus -> Option<usize> with Some(1)
+src/app/bt_tree.rs:345:13: delete match arm super::DialogKind::AddBt in Dialog::trackers_focus
+src/app/bt_tree.rs:346:13: delete match arm super::DialogKind::ModifyBt in Dialog::trackers_focus
+src/app/bt_tree.rs:352:9: replace Dialog::cookies_focus -> Option<usize> with None
+src/app/bt_tree.rs:36:5: replace bt_tree_insert with ()
+src/app/bt_tree.rs:44:19: replace == with != in bt_tree_insert
+src/app/bt_tree.rs:58:59: replace && with || in bt_tree_insert
+src/app/bt_tree.rs:58:69: replace == with != in bt_tree_insert
+src/app/bt_tree.rs:62:19: replace + with * in bt_tree_insert
+src/app/bt_tree.rs:62:19: replace + with - in bt_tree_insert
+src/app/bt_tree.rs:82:19: replace + with * in bt_tree_insert
+src/app/bt_tree.rs:82:19: replace + with - in bt_tree_insert
+src/app/bt_tree.rs:92:5: replace bt_sync_dir_states with ()
+src/app/bt_tree.rs:97:32: replace > with < in bt_sync_dir_states
+src/app/bt_tree.rs:97:32: replace > with == in bt_sync_dir_states
+src/app/bt_tree.rs:97:32: replace > with >= in bt_sync_dir_states
+src/app/bt_tree.rs:97:36: replace && with || in bt_sync_dir_states
+src/app/bt_tree.rs:97:43: replace == with != in bt_sync_dir_states
+src/app/bt_tree.rs:98:29: replace > with < in bt_sync_dir_states
+src/app/bt_tree.rs:98:29: replace > with == in bt_sync_dir_states
+src/app/bt_tree.rs:98:29: replace > with >= in bt_sync_dir_states
+src/app/bt_tree.rs:98:33: replace && with || in bt_sync_dir_states
+src/app/bt_tree.rs:98:40: replace < with <= in bt_sync_dir_states
+src/app/bt_tree.rs:98:40: replace < with == in bt_sync_dir_states
+src/app/bt_tree.rs:98:40: replace < with > in bt_sync_dir_states

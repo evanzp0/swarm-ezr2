@@ -1,0 +1,2 @@
+src/app/cli.rs:12:12: delete ! in App::add_cli_task
+src/app/cli.rs:12:9: replace App::add_cli_task with ()

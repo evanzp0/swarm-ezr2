@@ -1,0 +1,4 @@
+src/app/clipboard.rs:20:5: replace copy_osc52 with ()
+src/app/clipboard.rs:28:5: replace osc52_sequence -> String with "xyzzy".into()
+src/app/clipboard.rs:28:5: replace osc52_sequence -> String with String::new()
+src/app/clipboard.rs:5:9: replace App::copy_to_clipboard with ()

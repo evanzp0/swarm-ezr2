@@ -1,0 +1,6 @@
+src/engine/error.rs:13:9: replace EngineFailure::network -> EngineFailure with Default::default()
+src/engine/error.rs:22:9: replace EngineFailure::http -> EngineFailure with Default::default()
+src/engine/error.rs:31:9: replace EngineFailure::fatal -> EngineFailure with Default::default()
+src/engine/error.rs:56:5: replace status_text -> &'static str with ""
+src/engine/error.rs:56:5: replace status_text -> &'static str with "xyzzy"
+src/engine/error.rs:58:33: replace == with != in status_text

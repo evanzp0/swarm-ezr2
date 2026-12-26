@@ -38,6 +38,61 @@ src/app/bt_tree.rs:239:9: replace Dialog::bt_rows -> Vec<(Vec<usize>, &BtNode)> 
 src/app/bt_tree.rs:239:9: replace Dialog::bt_rows -> Vec<(Vec<usize>, &BtNode)> with vec![(vec![1], Box::leak(Box::new(Default::default())))]
 src/app/bt_tree.rs:239:9: replace Dialog::bt_rows -> Vec<(Vec<usize>, &BtNode)> with vec![(vec![], Box::leak(Box::new(Default::default())))]
 src/app/bt_tree.rs:239:9: replace Dialog::bt_rows -> Vec<(Vec<usize>, &BtNode)> with vec![]
+src/app/bt_tree.rs:247:9: replace Dialog::bt_row_count -> usize with 0
+src/app/bt_tree.rs:247:9: replace Dialog::bt_row_count -> usize with 1
+src/app/bt_tree.rs:251:9: replace Dialog::bt_list_move with ()
+src/app/bt_tree.rs:253:14: replace <= with > in Dialog::bt_list_move
+src/app/bt_tree.rs:257:49: replace + with * in Dialog::bt_list_move
+src/app/bt_tree.rs:257:49: replace + with - in Dialog::bt_list_move
+src/app/bt_tree.rs:257:69: replace - with + in Dialog::bt_list_move
+src/app/bt_tree.rs:257:69: replace - with / in Dialog::bt_list_move
+src/app/bt_tree.rs:261:9: replace Dialog::bt_scroll_follow with ()
+src/app/bt_tree.rs:263:27: replace < with <= in Dialog::bt_scroll_follow
+src/app/bt_tree.rs:263:27: replace < with == in Dialog::bt_scroll_follow
+src/app/bt_tree.rs:263:27: replace < with > in Dialog::bt_scroll_follow
+src/app/bt_tree.rs:266:27: replace >= with < in Dialog::bt_scroll_follow
+src/app/bt_tree.rs:266:45: replace + with * in Dialog::bt_scroll_follow
+src/app/bt_tree.rs:266:45: replace + with - in Dialog::bt_scroll_follow
+src/app/bt_tree.rs:267:45: replace + with * in Dialog::bt_scroll_follow
+src/app/bt_tree.rs:267:45: replace + with - in Dialog::bt_scroll_follow
+src/app/bt_tree.rs:267:49: replace - with + in Dialog::bt_scroll_follow
+src/app/bt_tree.rs:267:49: replace - with / in Dialog::bt_scroll_follow
+src/app/bt_tree.rs:274:9: replace Dialog::bt_path_at_cursor -> Option<Vec<usize>> with None
+src/app/bt_tree.rs:274:9: replace Dialog::bt_path_at_cursor -> Option<Vec<usize>> with Some(vec![0])
+src/app/bt_tree.rs:274:9: replace Dialog::bt_path_at_cursor -> Option<Vec<usize>> with Some(vec![1])
+src/app/bt_tree.rs:274:9: replace Dialog::bt_path_at_cursor -> Option<Vec<usize>> with Some(vec![])
+src/app/bt_tree.rs:278:9: replace Dialog::bt_toggle_cursor with ()
+src/app/bt_tree.rs:285:9: replace Dialog::bt_toggle_expand_at_cursor with ()
+src/app/bt_tree.rs:293:51: delete ! in Dialog::bt_toggle_expand_at_cursor
+src/app/bt_tree.rs:299:9: replace Dialog::bt_expand_cursor with ()
+src/app/bt_tree.rs:307:9: replace Dialog::bt_select_all with ()
+src/app/bt_tree.rs:312:9: replace Dialog::bt_invert with ()
+src/app/bt_tree.rs:318:9: replace Dialog::bt_counts -> (usize, usize) with (0, 0)
+src/app/bt_tree.rs:318:9: replace Dialog::bt_counts -> (usize, usize) with (0, 1)
+src/app/bt_tree.rs:318:9: replace Dialog::bt_counts -> (usize, usize) with (1, 0)
+src/app/bt_tree.rs:318:9: replace Dialog::bt_counts -> (usize, usize) with (1, 1)
+src/app/bt_tree.rs:323:9: replace Dialog::bt_selected_bytes -> u64 with 0
+src/app/bt_tree.rs:323:9: replace Dialog::bt_selected_bytes -> u64 with 1
+src/app/bt_tree.rs:328:9: replace Dialog::bt_flatten -> Vec<BtFile> with vec![Default::default()]
+src/app/bt_tree.rs:328:9: replace Dialog::bt_flatten -> Vec<BtFile> with vec![]
+src/app/bt_tree.rs:335:9: replace Dialog::bt_list_focus -> usize with 0
+src/app/bt_tree.rs:335:9: replace Dialog::bt_list_focus -> usize with 1
+src/app/bt_tree.rs:336:13: delete match arm super::DialogKind::AddBt in Dialog::bt_list_focus
+src/app/bt_tree.rs:337:13: delete match arm super::DialogKind::ModifyBt in Dialog::bt_list_focus
+src/app/bt_tree.rs:344:9: replace Dialog::trackers_focus -> Option<usize> with None
+src/app/bt_tree.rs:344:9: replace Dialog::trackers_focus -> Option<usize> with Some(0)
+src/app/bt_tree.rs:344:9: replace Dialog::trackers_focus -> Option<usize> with Some(1)
+src/app/bt_tree.rs:345:13: delete match arm super::DialogKind::AddBt in Dialog::trackers_focus
+src/app/bt_tree.rs:346:13: delete match arm super::DialogKind::ModifyBt in Dialog::trackers_focus
+src/app/bt_tree.rs:352:9: replace Dialog::cookies_focus -> Option<usize> with None
+src/app/bt_tree.rs:352:9: replace Dialog::cookies_focus -> Option<usize> with Some(0)
+src/app/bt_tree.rs:352:9: replace Dialog::cookies_focus -> Option<usize> with Some(1)
+src/app/bt_tree.rs:353:13: delete match arm super::DialogKind::Add in Dialog::cookies_focus
+src/app/bt_tree.rs:354:13: delete match arm super::DialogKind::Modify in Dialog::cookies_focus
+src/app/bt_tree.rs:360:9: replace Dialog::trackers_focus_of -> usize with 0
+src/app/bt_tree.rs:360:9: replace Dialog::trackers_focus_of -> usize with 1
+src/app/bt_tree.rs:361:13: delete match arm super::DialogKind::AddBt in Dialog::trackers_focus_of
+src/app/bt_tree.rs:362:13: delete match arm super::DialogKind::ModifyBt in Dialog::trackers_focus_of
 src/app/bt_tree.rs:36:5: replace bt_tree_insert with ()
 src/app/bt_tree.rs:44:19: replace == with != in bt_tree_insert
 src/app/bt_tree.rs:58:59: replace && with || in bt_tree_insert

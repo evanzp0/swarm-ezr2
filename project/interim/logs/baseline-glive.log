@@ -1,5 +1,4 @@
-   Compiling ezr v0.1.0 (/home/z/my-project/swarm-ezr2/project/ezr)
-    Finished `test` profile [unoptimized] target(s) in 11.67s
+    Finished `test` profile [unoptimized] target(s) in 0.23s
      Running tests/hardening_g_live.rs (target/debug/build/ezr/c4aac90441ade017/out/hardening_g_live-c4aac90441ade017)
 
 running 1022 tests
@@ -13,16 +12,16 @@ test app::bt_dialog::tests::bt_confirm_normalizes_tilde_and_relative_dir ... ok
 test app::bt_dialog::tests::bt_dir_selected_size_uses_open_time_snapshot ... ok
 test app::bt_dialog::tests::bt_progress_map_boundary_piece_splits_and_sum_matches_downloaded ... ok
 test app::bt_dialog::tests::bt_progress_map_completed_all_full ... ok
-test app::bt_dialog::tests::bt_progress_map_empty_without_snapshot_or_task ... ok
 test app::bt_dialog::tests::bt_progress_map_counts_partial_piece_bytes_for_single_selected_file ... ok
+test app::bt_dialog::tests::bt_progress_map_empty_without_snapshot_or_task ... ok
 test app::bt_dialog::tests::bt_progress_map_falls_back_to_geometry_on_length_mismatch ... ok
 test app::bt_dialog::tests::bt_progress_map_follows_done_piece_distribution ... ok
 test app::bt_dialog::tests::bt_progress_map_unselected_zero_and_no_overflow ... ok
 test app::bt_dialog::tests::bt_progress_map_uses_open_time_snapshot_not_edit_state ... ok
 test app::bt_dialog::tests::confirm_add_bt_keeps_metainfo_order_with_interleaved_dirs ... ok
 test app::bt_dialog::tests::confirm_add_bt_empty_selection_rejected ... ok
-test app::bt_dialog::tests::confirm_add_builds_task_with_merged_pool_and_engine_start ... ok
 test app::bt_dialog::tests::confirm_add_bt_paused_announces_paused_toast ... ok
+test app::bt_dialog::tests::confirm_add_builds_task_with_merged_pool_and_engine_start ... ok
 test app::bt_dialog::tests::confirm_add_duplicate_name_gets_seq_suffix ... ok
 test app::bt_dialog::tests::confirm_add_duplicate_different_dir_rejected ... ok
 test app::bt_dialog::tests::confirm_add_duplicate_rejected ... ok
@@ -55,19 +54,19 @@ test app::bt_dialog::tests::magnet_confirm_creates_task_directly_without_torrent
 test app::bt_dialog::tests::magnet_confirm_matches_by_btih_when_field_differs ... ok
 test app::bt_dialog::tests::magnet_input_without_dialog_metadata_still_rejected ... ok
 test app::bt_dialog::tests::make_bt_spec_carries_upload_pause_flag ... ok
-test app::bt_dialog::tests::make_bt_spec_maps_fields ... ok
 test app::bt_dialog::tests::merge_trackers_three_sources_dedup_in_order ... ok
-test app::bt_dialog::tests::modify_bt_dialog_enter_routes_focus ... ok
+test app::bt_dialog::tests::make_bt_spec_maps_fields ... ok
 test app::bt_dialog::tests::modify_bt_dialog_char_routes_by_focus ... ok
+test app::bt_dialog::tests::modify_bt_dialog_enter_routes_focus ... ok
 test app::bt_dialog::tests::modify_bt_invalid_upload_limit_toast_unified ... ok
 test app::bt_dialog::tests::modify_dialog_entry_routes_bt_and_completed ... ok
-test app::bt_dialog::tests::open_add_bt_prefills_real_metadata ... ok
 test app::bt_dialog::tests::open_add_bt_prefills_config_and_torrent_trackers ... ok
+test app::bt_dialog::tests::open_add_bt_prefills_real_metadata ... ok
 test app::bt_tree::tests::build_tree_aggregates_dirs_and_defaults_collapsed ... ok
 test app::bt_tree::tests::flatten_preserves_insertion_order_and_merges_dirs ... ok
 test app::bt_tree::tests::toggle_and_expand_semantics ... ok
-test app::bt_dialog::tests::seq_checkbox_space_enter_toggle_and_confirm_persists ... ok
 test app::cli::cli_add_tests::cli_add_applies_config_default_task_speed_limit ... ok
+test app::bt_dialog::tests::seq_checkbox_space_enter_toggle_and_confirm_persists ... ok
 test app::cli::cli_add_tests::cli_add_dedupes_duplicate_names ... ok
 test app::cli::cli_add_tests::cli_add_guard_blocks_resume_when_path_occupied ... ok
 test app::cli::cli_add_tests::cli_add_normalizes_relative_config_download_dir ... ok
@@ -76,8 +75,8 @@ test app::cli::cli_add_tests::cli_add_resumes_by_path_sidecar_keeps_name ... ok
 test app::clipboard::clipboard_tests::osc52_b64_single_byte_tail_pads ... ok
 test app::clipboard::clipboard_tests::osc52_sequence_encodes_base64_payload ... ok
 test app::cli::cli_add_tests::cli_add_same_url_rejected_as_duplicate ... ok
-test app::cmd::cmd_confirm_tests::complete_multi_candidate_extends_lcp_and_lists ... ok
 test app::cmd::cmd_confirm_tests::cmd_key_ctrl_c_quit_esc_close_tab_focus ... ok
+test app::cmd::cmd_confirm_tests::complete_multi_candidate_extends_lcp_and_lists ... ok
 test app::cmd::cmd_confirm_tests::complete_no_match_toasts_without_change ... ok
 test app::cmd::cmd_confirm_tests::complete_unique_dir_appends_slash_and_toasts ... ok
 test app::cmd::cmd_confirm_tests::complete_url_token_unresponded ... ok
@@ -96,18 +95,18 @@ test app::dialog_keys::dialog_key_tests::add_dialog_button_enter_routes ... ok
 test app::dialog_keys::dialog_key_tests::add_dialog_char_routes ... ok
 test app::dialog_keys::dialog_key_tests::arrow_keys_move_cursor_in_text_fields ... ok
 test app::dialog_keys::dialog_key_tests::bt_alt_enter_outside_trackers_does_not_newline ... ok
-test app::dialog_keys::dialog_key_tests::bt_conns_field_down_end_not_trackers_branch ... ok
 test app::dialog_keys::dialog_key_tests::bt_conns_field_up_home_not_trackers_branch ... ok
+test app::dialog_keys::dialog_key_tests::bt_conns_field_down_end_not_trackers_branch ... ok
 test app::dialog_keys::dialog_key_tests::bt_dialog_trackers_edit_delete_and_navigation ... ok
 test app::dialog_keys::dialog_key_tests::bt_dialog_backspace_routes_bt_fields ... ok
-test app::dialog_keys::dialog_key_tests::bt_list_arrow_navigation_and_expand ... ok
 test app::dialog_keys::dialog_key_tests::bt_trackers_arrow_navigation ... ok
+test app::dialog_keys::dialog_key_tests::bt_list_arrow_navigation_and_expand ... ok
 test app::dialog_keys::dialog_key_tests::confirm_add_resumes_from_existing_sidecar ... ok
 test app::dialog_keys::dialog_key_tests::confirm_add_validates_then_creates ... ok
 test app::dialog_keys::dialog_key_tests::control_char_not_inserted_into_cookies_add ... ok
 test app::dialog_keys::dialog_key_tests::control_char_not_inserted_into_cookies_modify ... ok
-test app::dialog_keys::dialog_key_tests::cookies_arrow_navigation ... ok
 test app::dialog_keys::dialog_key_tests::cookies_delete_key_edits_content ... ok
+test app::dialog_keys::dialog_key_tests::cookies_arrow_navigation ... ok
 test app::dialog_keys::dialog_key_tests::cookies_home_end_row_navigation ... ok
 test app::dialog_keys::dialog_key_tests::cookies_newline_cap_shows_toast ... ok
 test app::dialog_keys::dialog_key_tests::cookies_left_right_and_text_down_navigation ... ok
@@ -118,12 +117,12 @@ test app::dialog_keys::dialog_key_tests::insert_limit_canonicalizes_binary_units
 test app::dialog_keys::dialog_key_tests::dialog_key_navigates_and_activates_delete ... ok
 test app::dialog_keys::dialog_key_tests::modify_bt_dialog_trackers_backspace ... ok
 test app::dialog_keys::dialog_key_tests::modify_dialog_char_routes ... ok
+test app::dialog_keys::dialog_key_tests::non_add_dialog_backspace_does_not_sync_conns ... ok
 test app::dialog_keys::dialog_key_tests::modify_dialog_enter_routes ... ok
 test app::dialog_keys::dialog_key_tests::proxy_dropdown_open_key_routes ... ok
 test app::dialog_keys::dialog_key_tests::text_backspace_fields_and_gates ... ok
-test app::dialog_keys::dialog_key_tests::text_char_caps_and_filters ... ok
 test app::dialog_keys::dialog_key_tests::typing_full_canonical_form_with_leading_zero_prefill_stays_parseable ... ok
-test app::dialog_keys::dialog_key_tests::non_add_dialog_backspace_does_not_sync_conns ... ok
+test app::dialog_keys::dialog_key_tests::text_char_caps_and_filters ... ok
 test app::dialog_keys::dialog_key_tests::url_change_syncs_default_conns_http ... ok
 test app::dialogs::add_dialog_flow_tests::add_dialog_confirm_creates_task_with_normalized_dir ... ok
 test app::dialogs::add_dialog_flow_tests::add_dialog_confirm_normalizes_relative_dir_to_cwd ... ok
@@ -146,26 +145,26 @@ test app::dialogs::cookies_flow_tests::add_confirm_stores_normalized_cookies ...
 test app::dialogs::cookies_flow_tests::cookies_focus_alt_enter_newlines_and_plain_enter_confirms ... ok
 test app::dialogs::cookies_flow_tests::cookies_line_limit_toast_at_64 ... ok
 test app::dialogs::cookies_flow_tests::cookies_raw_semantics_and_buf_roundtrip ... ok
-test app::dialogs::cookies_flow_tests::cookies_nav_keys_and_char_routing ... ok
 test app::dialogs::cookies_flow_tests::modify_dialog_cookies_prefill_writeback_and_clear ... ok
+test app::dialogs::cookies_flow_tests::cookies_nav_keys_and_char_routing ... ok
 test app::dialogs::cookies_flow_tests::proxy_dropdown_tab_jumps_to_cookies ... ok
 test app::dialogs::dlg_hard::dlg_hard_conns_from_input_range_guard ... ok
 test app::dialogs::dlg_hard::dlg_hard_checksum_from_input_uses_selected_algo ... ok
 test app::dialogs::dlg_hard::dlg_hard_delete_arm1_removes_files_and_clamps_selection ... ok
-test app::dialogs::dlg_hard::dlg_hard_parse_speed_limit_rejects_overflow ... ok
 test app::dialogs::dlg_hard::dlg_hard_open_modify_dialog_preserves_task_fields ... ok
+test app::dialogs::dlg_hard::dlg_hard_parse_speed_limit_rejects_overflow ... ok
 test app::dialogs::speed_limit_tests::parse_speed_limit_accepts_integer_and_binary_units ... ok
 test app::dialogs::speed_limit_tests::parse_speed_limit_rejects_empty_and_garbage ... ok
 test app::dialogs::dlg_hard::dlg_hard_register_new_task_selects_last_filtered ... ok
 test app::engine::bt::bt_progress_speed_tests::bt_conn_stats_pruned_when_conn_leaves_and_cleared_on_stop ... ok
-test app::engine::bt::bt_progress_speed_tests::bt_conns_feed_sliding_windows_and_seeder_flag ... ok
 test app::engine::bt::bt_progress_speed_tests::bt_done_resets_seed_left_and_clears_upload_pause ... ok
+test app::engine::bt::bt_progress_speed_tests::bt_conns_feed_sliding_windows_and_seeder_flag ... ok
 test app::engine::bt::bt_progress_speed_tests::bt_failed_clears_bt_stopping_registration ... ok
 test app::engine::bt::bt_progress_speed_tests::bt_progress_partial_piece_shows_yellow_not_empty ... ok
 test app::engine::bt::bt_progress_speed_tests::bt_progress_sets_real_piece_sets_without_lease_fabrication ... ok
 test app::engine::bt::bt_progress_speed_tests::bt_progress_stores_per_file_bytes_and_keeps_on_empty ... ok
-test app::engine::bt::bt_progress_speed_tests::bt_stopped_clears_bt_stopping_registration ... ok
 test app::engine::bt::bt_progress_speed_tests::bt_seeding_upload_speed_from_conn_rows ... ok
+test app::engine::bt::bt_progress_speed_tests::bt_stopped_clears_bt_stopping_registration ... ok
 test app::engine::bt::bt_progress_speed_tests::bt_stopped_paused_stores_per_file_bytes ... ok
 test app::engine::bt::bt_progress_speed_tests::bt_stopped_persists_final_piece_sets ... ok
 test app::engine::bt::bt_progress_speed_tests::bt_stopped_while_restarting_does_not_clobber_new_engine_progress ... ok
@@ -510,11 +509,11 @@ test app::tests::restore_seeding_task_enters_verify_pipeline ... ok
 test app::tests::restore_seeding_task_groups_in_done_tab_from_first_frame ... ok
 test app::tests::restore_seeding_task_synthesizes_full_piece_set ... ok
 test app::tests::restore_seeding_task_modify_dialog_shows_full_file_progress ... ok
-ezr-fixture listening on http://127.0.0.1:45309 root=/tmp/ezr-hard-bw-root-14300-547-1798220959379
+ezr-fixture listening on http://127.0.0.1:45215 root=/tmp/ezr-hard-bw-root-14075-547-1798242049131
 test app::tests::tab_counts_split_by_done_state ... ok
-ezr-fixture listening on http://127.0.0.1:43837 root=/tmp/ezr-hard-bwp-root-14300-549-1798220959557
+ezr-fixture listening on http://127.0.0.1:41769 root=/tmp/ezr-hard-bwp-root-14075-549-1798242049269
 test block_worker_completes_multi_block_download ... ok
-ezr-fixture listening on http://127.0.0.1:39625 root=/tmp/ezr-hard-cc-root-14300-551-1798220959883
+ezr-fixture listening on http://127.0.0.1:33881 root=/tmp/ezr-hard-cc-root-14075-551-1798242049632
 test block_worker_pause_mid_download_preserves_partial_block ... ok
 test engine::apply_globals_tests::apply_globals_retargets_rates ... ok
 test engine::dns::tests::a_listening_address_wins_over_a_dead_one ... ok
@@ -657,16 +656,16 @@ test engine::supervisor::tests::gapk_refused_cap_exit_shrinks_conns_while_others
 test engine::supervisor::tests::gapk_worker_exit_mid_download_recovers_to_cap ... ok
 test engine::supervisor::tests::engine_start_replaces_live_supervisor ... ok
 test engine::supervisor::tests::inplace_retry_absorbs_single_midstream_drop ... ok
-test engine::supervisor::tests::keep_name_restart_skips_dedupe ... ok
 test engine::supervisor::tests::global_speed_limit_throttles_download ... ok
+test engine::supervisor::tests::keep_name_restart_skips_dedupe ... ok
 test engine::supervisor::tests::noclen_hot_switch_reissues_full_get_via_new_endpoint ... ok
 test engine::supervisor::tests::norange_resume_takes_fresh_path_and_completes ... ok
 test engine::supervisor::tests::norange_server_falls_back_single_stream ... ok
 test engine::supervisor::tests::orphan_sidecar_match_resumes_and_adopts ... ok
 test engine::supervisor::tests::orphan_sidecar_mismatch_redirects_and_preserves_orphan ... ok
-test engine::supervisor::tests::pause_folds_progress_into_ledger ... ok
-test engine::supervisor::tests::paused_segments_project_committed_regions ... ok
 test engine::supervisor::tests::norange_hot_switch_fallback_preserves_progress ... ok
+test engine::supervisor::tests::paused_segments_project_committed_regions ... ok
+test engine::supervisor::tests::pause_folds_progress_into_ledger ... ok
 test engine::supervisor::tests::persistent_drop_escalates_then_retry_resumes_without_restart ... ok
 test engine::supervisor::tests::probe_conn_error_reports_persisted_breakpoint ... ok
 test engine::supervisor::tests::probe_http_error_reports_persisted_breakpoint ... ok
@@ -698,7 +697,7 @@ test engine::supervisor::tests::workers_refollow_redirects_from_original_url ...
 test engine::supervisor::tunables_default_tests::bt_tunables_default_from_config ... ok
 test engine::supervisor_tests::join_panic_reason_extracts_str_string_and_fallback ... ok
 test engine::supervisor::tests::task_speed_limit_throttles_single_conn ... ok
-ezr-fixture listening on http://127.0.0.1:39193 root=/tmp/ezr-hard-al-root-14300-615-1798221060765
+ezr-fixture listening on http://127.0.0.1:36533 root=/tmp/ezr-hard-al-root-14075-615-1798242150077
 test engine::supervisor_tests::start_bt_task_registers_sender_and_engine_stops_cleanly ... ok
 test model::blacklist::tests::corrupt_file_loads_empty_with_warning ... ok
 test model::blacklist::tests::delete_entry_and_reload_unbans ... ok
@@ -1030,5 +1029,5 @@ test textfield::tf_hard::tf_hard_is_empty_reflects_value ... ok
 test textfield::tf_hard::tf_hard_w_range_boundaries_and_zero_width_classes ... ok
 test failure_at_limit_toast_reports_exhausted_retries ... ok
 
-test result: ok. 1022 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 242.74s
+test result: ok. 1022 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 242.24s
 

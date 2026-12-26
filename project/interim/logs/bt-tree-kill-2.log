@@ -1,0 +1,6 @@
+ INFO Iteration excludes 25 previously caught or unviable mutants
+Found 23 mutants to test
+ok       Unmutated baseline in 27s build + 0s test
+MISSED   src/app/bt_tree.rs:263:27: replace < with <= in Dialog::bt_scroll_follow in 21s build + 0s test
+MISSED   src/app/bt_tree.rs:337:13: delete match arm super::DialogKind::ModifyBt in Dialog::bt_list_focus in 20s build + 0s test
+23 mutants tested in 8m: 2 missed, 21 caught

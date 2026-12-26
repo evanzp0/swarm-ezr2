@@ -448,4 +448,167 @@ mod tests {
         assert_eq!(out[1].path, "x/b");
         assert!(out.iter().all(|ff| ff.selected), "全选后摊平全 true");
     }
+
+    use crate::app::DialogKind;
+
+    fn leaf(name: &str, size: u64, selected: bool) -> BtNode {
+        BtNode {
+            name: name.to_string(),
+            path: name.to_string(),
+            is_dir: false,
+            size,
+            depth: 0,
+            expanded: false,
+            selected,
+            partial: false,
+            children: Vec::new(),
+        }
+    }
+
+    fn dir_node(name: &str, children: Vec<BtNode>) -> BtNode {
+        BtNode {
+            name: name.to_string(),
+            path: name.to_string(),
+            is_dir: true,
+            size: 0,
+            depth: 0,
+            expanded: false,
+            selected: false,
+            partial: false,
+            children,
+        }
+    }
+
+    fn dialog_rows(n: usize) -> Dialog {
+        let files: Vec<BtFile> = (0..n).map(|i| f(&format!("p{i}"), 1, false)).collect();
+        Dialog {
+            bt_tree: bt_build_tree(&files),
+            ..Dialog::blank()
+        }
+    }
+
+    #[test]
+    fn mut_bt_insert_file_never_reused_as_dir() {
+        let tree = bt_build_tree(&[f("a", 1, false), f("a/b", 2, false)]);
+        assert_eq!(tree.len(), 2, "同名文件与目录必须是兄弟节点");
+        assert!(!tree[0].is_dir && tree[0].name == "a" && tree[0].children.is_empty());
+        assert!(tree[1].is_dir && tree[1].children.len() == 1);
+        assert_eq!(bt_count_files(&tree), (0, 2));
+    }
+
+    #[test]
+    fn mut_bt_insert_depth_inc_on_existing_dir() {
+        let tree = bt_build_tree(&[f("d/a", 1, false), f("d/b", 2, false)]);
+        assert!(tree[0].is_dir && tree[0].depth == 0);
+        let depths: Vec<usize> = tree[0].children.iter().map(|n| n.depth).collect();
+        assert_eq!(depths, vec![1, 1], "复用目录分支 depth 仍须递增");
+    }
+
+    #[test]
+    fn mut_bt_insert_depth_inc_on_new_dir() {
+        let tree = bt_build_tree(&[f("x/y/z", 3, false)]);
+        assert_eq!(tree[0].depth, 0);
+        assert_eq!(tree[0].children[0].depth, 1);
+        assert_eq!(tree[0].children[0].children[0].depth, 2);
+    }
+
+    #[test]
+    fn mut_bt_sync_dir_states_aggregates() {
+        let tree = bt_build_tree(&[f("d/a", 5, true), f("d/b", 7, false), f("e/c", 11, true)]);
+        let d = tree.iter().find(|n| n.name == "d").expect("d");
+        let e = tree.iter().find(|n| n.name == "e").expect("e");
+        assert_eq!(d.size, 12, "目录 size = 子树合计");
+        assert_eq!(e.size, 11);
+    }
+
+    #[test]
+    fn mut_bt_sync_selected_truth_table() {
+        let mut tree = vec![
+            dir_node("d1", vec![leaf("a", 5, true), leaf("b", 7, false)]),
+            dir_node("d2", vec![leaf("c", 11, true)]),
+            dir_node("d3", vec![leaf("d", 13, false)]),
+            dir_node("d4", vec![]),
+        ];
+        bt_sync_dir_states(&mut tree);
+        assert!(!tree[0].selected, "部分选择目录不得 selected");
+        assert!(tree[1].selected, "全选目录必须 selected");
+        assert!(!tree[2].selected, "全不选目录不得 selected");
+        assert!(!tree[3].selected, "空目录（total=0）不得 selected");
+    }
+
+    #[test]
+    fn mut_bt_sync_partial_truth_table() {
+        let mut tree = vec![
+            dir_node("d1", vec![leaf("a", 5, true), leaf("b", 7, false)]),
+            dir_node("d2", vec![leaf("c", 11, true)]),
+            dir_node("d3", vec![leaf("d", 13, false)]),
+            dir_node("d4", vec![]),
+        ];
+        bt_sync_dir_states(&mut tree);
+        assert!(tree[0].partial, "1/2 选中必须是 partial");
+        assert!(!tree[1].partial, "全选目录不得 partial");
+        assert!(!tree[2].partial, "零选中目录不得 partial");
+        assert!(!tree[3].partial, "空目录不得 partial");
+    }
+
+    #[test]
+    fn mut_bt_toggle_dir_bidirectional() {
+        let mut tree = bt_build_tree(&[f("d/a", 1, false), f("d/b", 2, false), f("e/c", 4, false)]);
+        bt_toggle_node(&mut tree, &[1]);
+        bt_sync_dir_states(&mut tree);
+        assert_eq!(bt_count_files(&tree), (1, 3), "未选目录切换 → 全选");
+        bt_toggle_node(&mut tree, &[0]);
+        bt_sync_dir_states(&mut tree);
+        assert_eq!(bt_count_files(&tree), (3, 3), "d 切换 → 全选");
+        bt_toggle_node(&mut tree, &[0]);
+        bt_sync_dir_states(&mut tree);
+        assert_eq!(bt_count_files(&tree), (1, 3), "全选目录再切换 → 全不选");
+    }
+
+    #[test]
+    fn mut_bt_scroll_follow_pulls_cursor_at_top() {
+        let mut d = dialog_rows(10);
+        d.bt_cursor = 1;
+        d.bt_scroll = 3;
+        d.bt_scroll_follow(5);
+        assert_eq!(d.bt_scroll, 1, "光标高于窗顶 → scroll 下拉到光标");
+    }
+
+    #[test]
+    fn mut_bt_scroll_follow_inside_window_is_noop() {
+        let mut d = dialog_rows(10);
+        d.bt_cursor = 2;
+        d.bt_scroll = 0;
+        d.bt_scroll_follow(5);
+        assert_eq!(d.bt_scroll, 0, "窗内光标不动 scroll");
+    }
+
+    #[test]
+    fn mut_bt_scroll_follow_pushes_cursor_at_bottom() {
+        let mut d = dialog_rows(20);
+        d.bt_cursor = 7;
+        d.bt_scroll = 0;
+        d.bt_scroll_follow(5);
+        assert_eq!(d.bt_scroll, 3, "光标越过窗底 → scroll = cursor+1-vis");
+    }
+
+    #[test]
+    fn mut_bt_dialog_focus_kind_routing() {
+        let mut d = Dialog::blank();
+        d.kind = DialogKind::AddBt;
+        assert_eq!(d.trackers_focus(), Some(8));
+        assert_eq!(d.cookies_focus(), None);
+        d.kind = DialogKind::ModifyBt;
+        assert_eq!(d.trackers_focus(), Some(6));
+        d.kind = DialogKind::Add;
+        assert_eq!(d.trackers_focus(), None);
+        assert_eq!(d.cookies_focus(), Some(7));
+        d.kind = DialogKind::Modify;
+        assert_eq!(d.cookies_focus(), Some(5));
+        assert_eq!(Dialog::bt_list_focus(DialogKind::AddBt), 2);
+        assert_eq!(Dialog::bt_list_focus(DialogKind::ModifyBt), 0);
+        assert_eq!(Dialog::trackers_focus_of(DialogKind::AddBt), 8);
+        assert_eq!(Dialog::trackers_focus_of(DialogKind::ModifyBt), 6);
+        assert_eq!(Dialog::trackers_focus_of(DialogKind::Add), 0);
+    }
 }

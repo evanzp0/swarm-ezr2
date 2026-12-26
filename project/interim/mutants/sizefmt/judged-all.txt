@@ -1,0 +1,5 @@
+src/model/sizefmt.rs:10:17: replace >= with < in fmt_size
+src/model/sizefmt.rs:3:5: replace fmt_size -> String with "xyzzy".into()
+src/model/sizefmt.rs:3:5: replace fmt_size -> String with String::new()
+src/model/sizefmt.rs:6:10: replace >= with < in fmt_size
+src/model/sizefmt.rs:8:17: replace >= with < in fmt_size

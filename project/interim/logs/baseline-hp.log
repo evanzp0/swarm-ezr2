@@ -1,26 +1,26 @@
    Compiling libtorrent v0.1.0 (/home/z/my-project/swarm-ezr2/project/ezr/libtorrent)
-    Finished `test` profile [unoptimized] target(s) in 7.43s
+    Finished `test` profile [unoptimized] target(s) in 7.05s
      Running tests/hardening_protocol.rs (target/debug/build/libtorrent/62445d11737da1bc/out/hardening_protocol-62445d11737da1bc)
 
 running 18 tests
 test bencode_hard_invalid_start_exact_error ... ok
+test bencode_hard_leading_zero_rules ... ok
 test bencode_hard_nested_list_consumed_exact ... ok
 test holepunch_hard_err_code_high_bytes_roundtrip ... ok
-test bencode_hard_leading_zero_rules ... ok
 test holepunch_hard_labels_exact ... ok
 test holepunch_hard_two_byte_payload_exact_error ... ok
 test magnet_hard_hex20_garbage_invalid ... ok
-test magnet_hard_hex_nibble_overlap_exact ... ok
 test magnet_hard_percent_decode_exact ... ok
 test magnet_hard_short_prefix_invalid_no_panic ... ok
+test magnet_hard_hex_nibble_overlap_exact ... ok
 test magnet_hard_tr_param_decoded_and_kept ... ok
 test merkle_hard_empty_layer_rejected_exact ... ok
 test merkle_hard_fold_root_pads_to_pow2 ... ok
-test merkle_hard_blocks_per_piece_and_layer_pad ... ok
+test merkle_hard_partial_last_piece_verify_and_piece_len ... ok
 test merkle_hard_split_layer_rejects_nonmultiple ... ok
 test superseed_hard_cursor_advances_past_released_piece ... ok
 test superseed_hard_scan_starts_at_cursor_with_free_earlier_piece ... ok
-test merkle_hard_partial_last_piece_verify_and_piece_len ... ok
+test merkle_hard_blocks_per_piece_and_layer_pad ... ok
 
 test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 

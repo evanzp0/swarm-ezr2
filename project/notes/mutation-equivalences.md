@@ -54,3 +54,12 @@ n=0 时 if 体 = 纯读 `char_byte_offset` + 空迭代 + `cursor += 0`，无可�
 ## 账目对账
 
 tfk3（16 候选全判）：7 等价（本档）+ 7 previously_caught（155:14 `==`/`<`、243:19 `-=`、250:20 `-`、250:27 `<=→>`、255:22 `<`、347:35 `-`）+ 1 caught（349:27 `-=`）+ 1 timeout（349:27 `*=`）。**净存活（实质）= 0**。
+
+## bt_tree.rs 幸存体（hardender 20261226，宽面 app::bt_dialog + 杀手面 bt_tree 双账）
+
+权威账 = bt-tree 账本 judged-all 116/116 全判（--list 对账零缺口）+ bt-tree-kill 定向复判 48/48（46 caught + 2 missed）。非等价存活 = 0。
+
+- **263:27 `<` → `<=`（Dialog::bt_scroll_follow 窗顶分支）——等价类「边界空转」**：突变体仅在 `bt_cursor == bt_scroll` 时提前触发 `self.bt_scroll = self.bt_cursor`，该赋值在等值时为恒等空转（usize 直赋，无副作用、无钳制），两分支赋值同值 → 一切输入行为恒同。
+  **失效条件**：该分支赋值不再是恒等直赋（改为 clamp/带副作用的刷新），或 bt_cursor/bt_scroll 类型获得不变式语义。
+- **337:13 delete match arm `ModifyBt`（Dialog::bt_list_focus）——等价类「通配臂显式值恒等兜底」**：被删臂返回值 0 与 `_` 兜底臂返回值 0 恒等，删除后该输入落兜底返回同值。
+  **失效条件**：`ModifyBt` 臂值与兜底值分化（改臂值或改兜底），或新增对臂序敏感的消费方（反射/穷举 match 覆盖检查）。

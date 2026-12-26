@@ -1,0 +1,12 @@
+ INFO Iteration excludes 29 previously caught or unviable mutants
+Found 8 mutants to test
+ok       Unmutated baseline in 28s build + 10s test
+MISSED   src/app/bt_tree.rs:352:9: replace Dialog::cookies_focus -> Option<usize> with Some(0) in 20s build + 10s test
+MISSED   src/app/bt_tree.rs:352:9: replace Dialog::cookies_focus -> Option<usize> with Some(1) in 19s build + 10s test
+MISSED   src/app/bt_tree.rs:353:13: delete match arm super::DialogKind::Add in Dialog::cookies_focus in 20s build + 10s test
+MISSED   src/app/bt_tree.rs:354:13: delete match arm super::DialogKind::Modify in Dialog::cookies_focus in 21s build + 10s test
+MISSED   src/app/bt_tree.rs:360:9: replace Dialog::trackers_focus_of -> usize with 0 in 21s build + 10s test
+MISSED   src/app/bt_tree.rs:360:9: replace Dialog::trackers_focus_of -> usize with 1 in 20s build + 10s test
+MISSED   src/app/bt_tree.rs:361:13: delete match arm super::DialogKind::AddBt in Dialog::trackers_focus_of in 20s build + 10s test
+MISSED   src/app/bt_tree.rs:362:13: delete match arm super::DialogKind::ModifyBt in Dialog::trackers_focus_of in 20s build + 10s test
+8 mutants tested in 5m: 8 missed

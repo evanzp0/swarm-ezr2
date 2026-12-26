@@ -1,0 +1,11 @@
+ INFO Iteration excludes 0 previously caught or unviable mutants
+Found 55 mutants to test
+ok       Unmutated baseline in 133s build + 11s test
+MISSED   src/app/bt_tree.rs:261:9: replace Dialog::bt_scroll_follow with () in 20s build + 10s test
+MISSED   src/app/bt_tree.rs:263:27: replace < with == in Dialog::bt_scroll_follow in 19s build + 10s test
+MISSED   src/app/bt_tree.rs:263:27: replace < with > in Dialog::bt_scroll_follow in 20s build + 10s test
+MISSED   src/app/bt_tree.rs:263:27: replace < with <= in Dialog::bt_scroll_follow in 19s build + 10s test
+MISSED   src/app/bt_tree.rs:266:27: replace >= with < in Dialog::bt_scroll_follow in 19s build + 10s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted
