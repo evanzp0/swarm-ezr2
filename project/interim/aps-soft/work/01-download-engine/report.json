@@ -1,0 +1,71 @@
+{
+  "summary" : {
+    "Total" : 5,
+    "Killed" : 5,
+    "Survived" : 0,
+    "Errors" : 0,
+    "SkippedScenarios" : 9,
+    "SkippedMutations" : 15
+  },
+  "results" : [ {
+    "Mutation" : {
+      "ID" : "m10",
+      "Path" : "$.scenarios[8].examples[0].chain_length",
+      "Description" : "$.scenarios[8].examples[0].chain_length: 21 -> 20",
+      "Original" : "21",
+      "Mutated" : "20"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-download-engine|8|0|chain_length: '21' -> '20'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m17",
+      "Path" : "$.scenarios[16].examples[0].cookie_line1",
+      "Description" : "$.scenarios[16].examples[0].cookie_line1: sid=abc -> sidxabc",
+      "Original" : "sid=abc",
+      "Mutated" : "sidxabc"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-download-engine|16|0|cookie_line1: 'sid=abc' -> 'sidxabc'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m18",
+      "Path" : "$.scenarios[16].examples[0].cookie_line2",
+      "Description" : "$.scenarios[16].examples[0].cookie_line2: theme=dark -> theme=darK",
+      "Original" : "theme=dark",
+      "Mutated" : "theme=darK"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-download-engine|16|0|cookie_line2: 'theme=dark' -> 'theme=darK'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m19",
+      "Path" : "$.scenarios[16].examples[0].joined",
+      "Description" : "$.scenarios[16].examples[0].joined: sid=abc; theme=dark -> sid=abc; theme=Dark",
+      "Original" : "sid=abc; theme=dark",
+      "Mutated" : "sid=abc; theme=Dark"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-download-engine|16|0|joined: 'sid=abc; theme=dark' -> 'sid=abc; theme=Dark'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m20",
+      "Path" : "$.scenarios[16].examples[0].url_empty",
+      "Description" : "$.scenarios[16].examples[0].url_empty: http://fixture.local/files/no-ck.bin -> http://fixtUre.local/files/no-ck.bin",
+      "Original" : "http://fixture.local/files/no-ck.bin",
+      "Mutated" : "http://fixtUre.local/files/no-ck.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-download-engine|16|0|url_empty: 'http://fixture.local/files/no-ck.bin' -> 'http://fixtUre.local/files/no-ck.bin'\n",
+    "Error" : "",
+    "Duration" : 23
+  } ]
+}

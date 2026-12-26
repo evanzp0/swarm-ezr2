@@ -1,0 +1,753 @@
+{
+  "summary" : {
+    "Total" : 62,
+    "Killed" : 62,
+    "Survived" : 0,
+    "Errors" : 0
+  },
+  "results" : [ {
+    "Mutation" : {
+      "ID" : "m1",
+      "Path" : "$.scenarios[0].examples[0].file",
+      "Description" : "$.scenarios[0].examples[0].file: ten-m.bin -> tEn-m.bin",
+      "Original" : "ten-m.bin",
+      "Mutated" : "tEn-m.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|0|0|file: 'ten-m.bin' -> 'tEn-m.bin'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m2",
+      "Path" : "$.scenarios[0].examples[0].size",
+      "Description" : "$.scenarios[0].examples[0].size: 10.0 MB -> 10.0xMB",
+      "Original" : "10.0 MB",
+      "Mutated" : "10.0xMB"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|0|0|size: '10.0 MB' -> '10.0xMB'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m3",
+      "Path" : "$.scenarios[0].examples[1].file",
+      "Description" : "$.scenarios[0].examples[1].file: big-100m.bin -> big-100mxbin",
+      "Original" : "big-100m.bin",
+      "Mutated" : "big-100mxbin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|0|1|file: 'big-100m.bin' -> 'big-100mxbin'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m4",
+      "Path" : "$.scenarios[0].examples[1].size",
+      "Description" : "$.scenarios[0].examples[1].size: 100 MB -> 100 Mb",
+      "Original" : "100 MB",
+      "Mutated" : "100 Mb"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|0|1|size: '100 MB' -> '100 Mb'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m5",
+      "Path" : "$.scenarios[1].examples[0].concurrency",
+      "Description" : "$.scenarios[1].examples[0].concurrency: 8 -> 11",
+      "Original" : "8",
+      "Mutated" : "11"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|1|0|concurrency: '8' -> '11'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m6",
+      "Path" : "$.scenarios[1].examples[0].file",
+      "Description" : "$.scenarios[1].examples[0].file: five-m.bin -> five-M.bin",
+      "Original" : "five-m.bin",
+      "Mutated" : "five-M.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|1|0|file: 'five-m.bin' -> 'five-M.bin'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m7",
+      "Path" : "$.scenarios[1].examples[0].min_conns",
+      "Description" : "$.scenarios[1].examples[0].min_conns: 2 -> 1",
+      "Original" : "2",
+      "Mutated" : "1"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|1|0|min_conns: '2' -> '1'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m8",
+      "Path" : "$.scenarios[1].examples[0].split",
+      "Description" : "$.scenarios[1].examples[0].split: 1.00 MiB -> 1.0x MiB",
+      "Original" : "1.00 MiB",
+      "Mutated" : "1.0x MiB"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|1|0|split: '1.00 MiB' -> '1.0x MiB'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m9",
+      "Path" : "$.scenarios[1].examples[1].concurrency",
+      "Description" : "$.scenarios[1].examples[1].concurrency: 8 -> -1",
+      "Original" : "8",
+      "Mutated" : "-1"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|1|1|concurrency: '8' -> '-1'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m10",
+      "Path" : "$.scenarios[1].examples[1].file",
+      "Description" : "$.scenarios[1].examples[1].file: twelve-m.bin -> twelve-M.bin",
+      "Original" : "twelve-m.bin",
+      "Mutated" : "twelve-M.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|1|1|file: 'twelve-m.bin' -> 'twelve-M.bin'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m11",
+      "Path" : "$.scenarios[1].examples[1].min_conns",
+      "Description" : "$.scenarios[1].examples[1].min_conns: 8 -> 13",
+      "Original" : "8",
+      "Mutated" : "13"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|1|1|min_conns: '8' -> '13'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m12",
+      "Path" : "$.scenarios[1].examples[1].split",
+      "Description" : "$.scenarios[1].examples[1].split: 1.00 MiB -> 1.00 MIB",
+      "Original" : "1.00 MiB",
+      "Mutated" : "1.00 MIB"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|1|1|split: '1.00 MiB' -> '1.00 MIB'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m13",
+      "Path" : "$.scenarios[2].examples[0].stall",
+      "Description" : "$.scenarios[2].examples[0].stall: 2 s -> 2 S",
+      "Original" : "2 s",
+      "Mutated" : "2 S"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|2|0|stall: '2 s' -> '2 S'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m14",
+      "Path" : "$.scenarios[3].examples[0].drops",
+      "Description" : "$.scenarios[3].examples[0].drops: 2 -> -6",
+      "Original" : "2",
+      "Mutated" : "-6"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|3|0|drops: '2' -> '-6'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m15",
+      "Path" : "$.scenarios[4].examples[0].file",
+      "Description" : "$.scenarios[4].examples[0].file: flappy-always.bin -> flappyxalways.bin",
+      "Original" : "flappy-always.bin",
+      "Mutated" : "flappyxalways.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|4|0|file: 'flappy-always.bin' -> 'flappyxalways.bin'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m16",
+      "Path" : "$.scenarios[5].examples[0].file",
+      "Description" : "$.scenarios[5].examples[0].file: big-100m.bin -> big-x00m.bin",
+      "Original" : "big-100m.bin",
+      "Mutated" : "big-x00m.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|5|0|file: 'big-100m.bin' -> 'big-x00m.bin'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m17",
+      "Path" : "$.scenarios[5].examples[0].speed",
+      "Description" : "$.scenarios[5].examples[0].speed: 8 MiB/s -> 8 MIB/s",
+      "Original" : "8 MiB/s",
+      "Mutated" : "8 MIB/s"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|5|0|speed: '8 MiB/s' -> '8 MIB/s'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m18",
+      "Path" : "$.scenarios[5].examples[1].file",
+      "Description" : "$.scenarios[5].examples[1].file: big-100m.bin -> big-100M.bin",
+      "Original" : "big-100m.bin",
+      "Mutated" : "big-100M.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|5|1|file: 'big-100m.bin' -> 'big-100M.bin'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m19",
+      "Path" : "$.scenarios[5].examples[1].speed",
+      "Description" : "$.scenarios[5].examples[1].speed: 20 MiB/s -> x0 MiB/s",
+      "Original" : "20 MiB/s",
+      "Mutated" : "x0 MiB/s"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|5|1|speed: '20 MiB/s' -> 'x0 MiB/s'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m20",
+      "Path" : "$.scenarios[7].examples[0].behavior",
+      "Description" : "$.scenarios[7].examples[0].behavior: 启动成功且实际并发不超过 128 -> 启动成x且实际并发不超过 128",
+      "Original" : "启动成功且实际并发不超过 128",
+      "Mutated" : "启动成x且实际并发不超过 128"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|7|0|behavior: '启动成功且实际并发不超过 128' -> '启动成x且实际并发不超过 128'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m21",
+      "Path" : "$.scenarios[7].examples[0].cli_concurrency",
+      "Description" : "$.scenarios[7].examples[0].cli_concurrency: 128 -> 130",
+      "Original" : "128",
+      "Mutated" : "130"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|7|0|cli_concurrency: '128' -> '130'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m22",
+      "Path" : "$.scenarios[7].examples[0].url",
+      "Description" : "$.scenarios[7].examples[0].url: http://fixture.local/files/five-m.bin -> http://fixture.local/files/five-M.bin",
+      "Original" : "http://fixture.local/files/five-m.bin",
+      "Mutated" : "http://fixture.local/files/five-M.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|7|0|url: 'http://fixture.local/files/five-m.bin' -> 'http://fixture.local/files/five-M.bin'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m23",
+      "Path" : "$.scenarios[7].examples[1].behavior",
+      "Description" : "$.scenarios[7].examples[1].behavior: 非零退出并提示并发数非法（应为 1–128 的整数） -> 非零退出x提示并发数非法（应为 1–128 的整数）",
+      "Original" : "非零退出并提示并发数非法（应为 1–128 的整数）",
+      "Mutated" : "非零退出x提示并发数非法（应为 1–128 的整数）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|7|1|behavior: '非零退出并提示并发数非法（应为 1–128 的整数）' -> '非零退出x提示并发数非法（应为 1–128 的整数）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m24",
+      "Path" : "$.scenarios[7].examples[1].cli_concurrency",
+      "Description" : "$.scenarios[7].examples[1].cli_concurrency: 129 -> 135",
+      "Original" : "129",
+      "Mutated" : "135"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|7|1|cli_concurrency: '129' -> '135'\n",
+    "Error" : "",
+    "Duration" : 37
+  }, {
+    "Mutation" : {
+      "ID" : "m25",
+      "Path" : "$.scenarios[7].examples[1].url",
+      "Description" : "$.scenarios[7].examples[1].url: http://fixture.local/files/five-m.bin -> http://fIxture.local/files/five-m.bin",
+      "Original" : "http://fixture.local/files/five-m.bin",
+      "Mutated" : "http://fIxture.local/files/five-m.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|7|1|url: 'http://fixture.local/files/five-m.bin' -> 'http://fIxture.local/files/five-m.bin'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m26",
+      "Path" : "$.scenarios[7].examples[2].behavior",
+      "Description" : "$.scenarios[7].examples[2].behavior: 非零退出并提示并发数非法（应为 1–128 的整数） -> 非零退x并提示并发数非法（应为 1–128 的整数）",
+      "Original" : "非零退出并提示并发数非法（应为 1–128 的整数）",
+      "Mutated" : "非零退x并提示并发数非法（应为 1–128 的整数）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|7|2|behavior: '非零退出并提示并发数非法（应为 1–128 的整数）' -> '非零退x并提示并发数非法（应为 1–128 的整数）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m27",
+      "Path" : "$.scenarios[7].examples[2].cli_concurrency",
+      "Description" : "$.scenarios[7].examples[2].cli_concurrency: 0 -> -4",
+      "Original" : "0",
+      "Mutated" : "-4"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|7|2|cli_concurrency: '0' -> '-4'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m28",
+      "Path" : "$.scenarios[7].examples[2].url",
+      "Description" : "$.scenarios[7].examples[2].url: http://fixture.local/files/five-m.bin -> http://fixture.local/files/fivexm.bin",
+      "Original" : "http://fixture.local/files/five-m.bin",
+      "Mutated" : "http://fixture.local/files/fivexm.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|7|2|url: 'http://fixture.local/files/five-m.bin' -> 'http://fixture.local/files/fivexm.bin'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m29",
+      "Path" : "$.scenarios[8].examples[0].behavior",
+      "Description" : "$.scenarios[8].examples[0].behavior: 启动成功且实际并发不超过 128（fixture 连接数上限 128 生效） -> 启动成功且实际并发不超过 128（fixture 连接数上限 x28 生效）",
+      "Original" : "启动成功且实际并发不超过 128（fixture 连接数上限 128 生效）",
+      "Mutated" : "启动成功且实际并发不超过 128（fixture 连接数上限 x28 生效）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|8|0|behavior: '启动成功且实际并发不超过 128（fixture 连接数上限 128 生效）' -> '启动成功且实际并发不超过 128（fixture 连接数上限 x28 生效）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m30",
+      "Path" : "$.scenarios[8].examples[0].value",
+      "Description" : "$.scenarios[8].examples[0].value: 128 -> 136",
+      "Original" : "128",
+      "Mutated" : "136"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|8|0|value: '128' -> '136'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m31",
+      "Path" : "$.scenarios[8].examples[1].behavior",
+      "Description" : "$.scenarios[8].examples[1].behavior: 启动失败并报错（FR-02-35 标量语义非法） -> 启动失败并报错（FR-0x-35 标量语义非法）",
+      "Original" : "启动失败并报错（FR-02-35 标量语义非法）",
+      "Mutated" : "启动失败并报错（FR-0x-35 标量语义非法）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|8|1|behavior: '启动失败并报错（FR-02-35 标量语义非法）' -> '启动失败并报错（FR-0x-35 标量语义非法）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m32",
+      "Path" : "$.scenarios[8].examples[1].value",
+      "Description" : "$.scenarios[8].examples[1].value: 129 -> 134",
+      "Original" : "129",
+      "Mutated" : "134"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|8|1|value: '129' -> '134'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m33",
+      "Path" : "$.scenarios[10].examples[0].received",
+      "Description" : "$.scenarios[10].examples[0].received: 64 MB -> x4 MB",
+      "Original" : "64 MB",
+      "Mutated" : "x4 MB"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|10|0|received: '64 MB' -> 'x4 MB'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m34",
+      "Path" : "$.scenarios[13].examples[0].behavior",
+      "Description" : "$.scenarios[13].examples[0].behavior: 启动成功（默认口径） -> 启x成功（默认口径）",
+      "Original" : "启动成功（默认口径）",
+      "Mutated" : "启x成功（默认口径）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|13|0|behavior: '启动成功（默认口径）' -> '启x成功（默认口径）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m35",
+      "Path" : "$.scenarios[13].examples[0].config_part",
+      "Description" : "$.scenarios[13].examples[0].config_part: [http] min_split_kib = 1024 -> [http] min_split_kib =x1024",
+      "Original" : "[http] min_split_kib = 1024",
+      "Mutated" : "[http] min_split_kib =x1024"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|13|0|config_part: '[http] min_split_kib = 1024' -> '[http] min_split_kib =x1024'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m36",
+      "Path" : "$.scenarios[13].examples[1].behavior",
+      "Description" : "$.scenarios[13].examples[1].behavior: 启动成功（合法非默认值） -> 启动成功x合法非默认值）",
+      "Original" : "启动成功（合法非默认值）",
+      "Mutated" : "启动成功x合法非默认值）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|13|1|behavior: '启动成功（合法非默认值）' -> '启动成功x合法非默认值）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m37",
+      "Path" : "$.scenarios[13].examples[1].config_part",
+      "Description" : "$.scenarios[13].examples[1].config_part: [http] min_split_kib = 64 -> [http] min_splitxkib = 64",
+      "Original" : "[http] min_split_kib = 64",
+      "Mutated" : "[http] min_splitxkib = 64"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|13|1|config_part: '[http] min_split_kib = 64' -> '[http] min_splitxkib = 64'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m38",
+      "Path" : "$.scenarios[13].examples[2].behavior",
+      "Description" : "$.scenarios[13].examples[2].behavior: 启动失败并报错（min_split_kib 非正数，FR-02-35） -> 启动失败并报错（minxsplit_kib 非正数，FR-02-35）",
+      "Original" : "启动失败并报错（min_split_kib 非正数，FR-02-35）",
+      "Mutated" : "启动失败并报错（minxsplit_kib 非正数，FR-02-35）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|13|2|behavior: '启动失败并报错（min_split_kib 非正数，FR-02-35）' -> '启动失败并报错（minxsplit_kib 非正数，FR-02-35）'\n",
+    "Error" : "",
+    "Duration" : 23
+  }, {
+    "Mutation" : {
+      "ID" : "m39",
+      "Path" : "$.scenarios[13].examples[2].config_part",
+      "Description" : "$.scenarios[13].examples[2].config_part: [http] min_split_kib = 0 -> [http]xmin_split_kib = 0",
+      "Original" : "[http] min_split_kib = 0",
+      "Mutated" : "[http]xmin_split_kib = 0"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|13|2|config_part: '[http] min_split_kib = 0' -> '[http]xmin_split_kib = 0'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m40",
+      "Path" : "$.scenarios[13].examples[3].behavior",
+      "Description" : "$.scenarios[13].examples[3].behavior: 启动失败并报错（block_size_http 键退役 = 未知键，D97①/FR-02-35） -> 启动失败并报错（block_size_http 键退役 = 未知键，D97①/fR-02-35）",
+      "Original" : "启动失败并报错（block_size_http 键退役 = 未知键，D97①/FR-02-35）",
+      "Mutated" : "启动失败并报错（block_size_http 键退役 = 未知键，D97①/fR-02-35）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|13|3|behavior: '启动失败并报错（block_size_http 键退役 = 未知键，D97①/FR-02-35）' -> '启动失败并报错（block_size_http 键退役 = 未知键，D97①/fR-02-35）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m41",
+      "Path" : "$.scenarios[13].examples[3].config_part",
+      "Description" : "$.scenarios[13].examples[3].config_part: [http] min_split_kib = 12 与 block_size_http = \"1 MB\" -> [http] min_Split_kib = 12 与 block_size_http = \"1 MB\"",
+      "Original" : "[http] min_split_kib = 12 与 block_size_http = \"1 MB\"",
+      "Mutated" : "[http] min_Split_kib = 12 与 block_size_http = \"1 MB\""
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|13|3|config_part: '[http] min_split_kib = 12 与 block_size_http = \"1 MB\"' -> '[http] min_Split_kib = 12 与 block_size_http = \"1 MB\"'\n",
+    "Error" : "",
+    "Duration" : 22
+  }, {
+    "Mutation" : {
+      "ID" : "m42",
+      "Path" : "$.scenarios[13].examples[4].behavior",
+      "Description" : "$.scenarios[13].examples[4].behavior: 启动失败并报错（throttle_burst_secs 键退役 = 未知键，D97①） -> 启动失败并报错（throttle_burst_secs 键退役 = 未知键xD97①）",
+      "Original" : "启动失败并报错（throttle_burst_secs 键退役 = 未知键，D97①）",
+      "Mutated" : "启动失败并报错（throttle_burst_secs 键退役 = 未知键xD97①）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|13|4|behavior: '启动失败并报错（throttle_burst_secs 键退役 = 未知键，D97①）' -> '启动失败并报错（throttle_burst_secs 键退役 = 未知键xD97①）'\n",
+    "Error" : "",
+    "Duration" : 22
+  }, {
+    "Mutation" : {
+      "ID" : "m43",
+      "Path" : "$.scenarios[13].examples[4].config_part",
+      "Description" : "$.scenarios[13].examples[4].config_part: [http] min_split_kib = 12 与 throttle_burst_secs = 1.0 -> [http] min_split_kib = 12 与 throttle_burst_secs x 1.0",
+      "Original" : "[http] min_split_kib = 12 与 throttle_burst_secs = 1.0",
+      "Mutated" : "[http] min_split_kib = 12 与 throttle_burst_secs x 1.0"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|13|4|config_part: '[http] min_split_kib = 12 与 throttle_burst_secs = 1.0' -> '[http] min_split_kib = 12 与 throttle_burst_secs x 1.0'\n",
+    "Error" : "",
+    "Duration" : 22
+  }, {
+    "Mutation" : {
+      "ID" : "m44",
+      "Path" : "$.scenarios[13].examples[5].behavior",
+      "Description" : "$.scenarios[13].examples[5].behavior: 启动失败并报错（throttle_sleep_ms 键退役 = 未知键，D97①） -> x动失败并报错（throttle_sleep_ms 键退役 = 未知键，D97①）",
+      "Original" : "启动失败并报错（throttle_sleep_ms 键退役 = 未知键，D97①）",
+      "Mutated" : "x动失败并报错（throttle_sleep_ms 键退役 = 未知键，D97①）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|13|5|behavior: '启动失败并报错（throttle_sleep_ms 键退役 = 未知键，D97①）' -> 'x动失败并报错（throttle_sleep_ms 键退役 = 未知键，D97①）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m45",
+      "Path" : "$.scenarios[13].examples[5].config_part",
+      "Description" : "$.scenarios[13].examples[5].config_part: [http] min_split_kib = 12 与 throttle_sleep_ms = 20 -> [http] min_split_kib = 12 与 throttle_sLeep_ms = 20",
+      "Original" : "[http] min_split_kib = 12 与 throttle_sleep_ms = 20",
+      "Mutated" : "[http] min_split_kib = 12 与 throttle_sLeep_ms = 20"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|13|5|config_part: '[http] min_split_kib = 12 与 throttle_sleep_ms = 20' -> '[http] min_split_kib = 12 与 throttle_sLeep_ms = 20'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m46",
+      "Path" : "$.scenarios[13].examples[6].behavior",
+      "Description" : "$.scenarios[13].examples[6].behavior: 启动失败并报错（dns_race_grace_ms 键退役 = 未知键，D97①） -> 启x失败并报错（dns_race_grace_ms 键退役 = 未知键，D97①）",
+      "Original" : "启动失败并报错（dns_race_grace_ms 键退役 = 未知键，D97①）",
+      "Mutated" : "启x失败并报错（dns_race_grace_ms 键退役 = 未知键，D97①）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|13|6|behavior: '启动失败并报错（dns_race_grace_ms 键退役 = 未知键，D97①）' -> '启x失败并报错（dns_race_grace_ms 键退役 = 未知键，D97①）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m47",
+      "Path" : "$.scenarios[13].examples[6].config_part",
+      "Description" : "$.scenarios[13].examples[6].config_part: [http] min_split_kib = 12 与 dns_race_grace_ms = 800 -> [http] min_split_kib = 12 与 dnS_race_grace_ms = 800",
+      "Original" : "[http] min_split_kib = 12 与 dns_race_grace_ms = 800",
+      "Mutated" : "[http] min_split_kib = 12 与 dnS_race_grace_ms = 800"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|13|6|config_part: '[http] min_split_kib = 12 与 dns_race_grace_ms = 800' -> '[http] min_split_kib = 12 与 dnS_race_grace_ms = 800'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m48",
+      "Path" : "$.scenarios[13].examples[7].behavior",
+      "Description" : "$.scenarios[13].examples[7].behavior: 启动失败并报错（scheduler 键退役沿袭，D91） -> 启动失败并报错（scheduler 键退役沿袭，D91x",
+      "Original" : "启动失败并报错（scheduler 键退役沿袭，D91）",
+      "Mutated" : "启动失败并报错（scheduler 键退役沿袭，D91x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|13|7|behavior: '启动失败并报错（scheduler 键退役沿袭，D91）' -> '启动失败并报错（scheduler 键退役沿袭，D91x'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m49",
+      "Path" : "$.scenarios[13].examples[7].config_part",
+      "Description" : "$.scenarios[13].examples[7].config_part: [http] min_split_kib = 12 与 scheduler = \"any\" -> [http] min_split_kib = 1x 与 scheduler = \"any\"",
+      "Original" : "[http] min_split_kib = 12 与 scheduler = \"any\"",
+      "Mutated" : "[http] min_split_kib = 1x 与 scheduler = \"any\""
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|13|7|config_part: '[http] min_split_kib = 12 与 scheduler = \"any\"' -> '[http] min_split_kib = 1x 与 scheduler = \"any\"'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m50",
+      "Path" : "$.scenarios[15].examples[0].progress",
+      "Description" : "$.scenarios[15].examples[0].progress: 30% -> 30x",
+      "Original" : "30%",
+      "Mutated" : "30x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|15|0|progress: '30%' -> '30x'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m51",
+      "Path" : "$.scenarios[17].examples[0].conns_cap",
+      "Description" : "$.scenarios[17].examples[0].conns_cap: 1 -> -8",
+      "Original" : "1",
+      "Mutated" : "-8"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|17|0|conns_cap: '1' -> '-8'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m52",
+      "Path" : "$.scenarios[17].examples[0].file",
+      "Description" : "$.scenarios[17].examples[0].file: quarter-m.bin -> quartEr-m.bin",
+      "Original" : "quarter-m.bin",
+      "Mutated" : "quartEr-m.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|17|0|file: 'quarter-m.bin' -> 'quartEr-m.bin'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m53",
+      "Path" : "$.scenarios[17].examples[0].regime",
+      "Description" : "$.scenarios[17].examples[0].regime: 不可切分 -> 不x切分",
+      "Original" : "不可切分",
+      "Mutated" : "不x切分"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|17|0|regime: '不可切分' -> '不x切分'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m54",
+      "Path" : "$.scenarios[17].examples[0].size",
+      "Description" : "$.scenarios[17].examples[0].size: 256 KB -> 25x KB",
+      "Original" : "256 KB",
+      "Mutated" : "25x KB"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|17|0|size: '256 KB' -> '25x KB'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m55",
+      "Path" : "$.scenarios[17].examples[1].conns_cap",
+      "Description" : "$.scenarios[17].examples[1].conns_cap: 8 -> 7",
+      "Original" : "8",
+      "Mutated" : "7"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|17|1|conns_cap: '8' -> '7'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m56",
+      "Path" : "$.scenarios[17].examples[1].file",
+      "Description" : "$.scenarios[17].examples[1].file: twelve-m.bin -> twelve-m.bIn",
+      "Original" : "twelve-m.bin",
+      "Mutated" : "twelve-m.bIn"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|17|1|file: 'twelve-m.bin' -> 'twelve-m.bIn'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m57",
+      "Path" : "$.scenarios[17].examples[1].regime",
+      "Description" : "$.scenarios[17].examples[1].regime: 切分回升 -> 切x回升",
+      "Original" : "切分回升",
+      "Mutated" : "切x回升"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|17|1|regime: '切分回升' -> '切x回升'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m58",
+      "Path" : "$.scenarios[17].examples[1].size",
+      "Description" : "$.scenarios[17].examples[1].size: 12 MB -> 12 mB",
+      "Original" : "12 MB",
+      "Mutated" : "12 mB"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|17|1|size: '12 MB' -> '12 mB'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m59",
+      "Path" : "$.scenarios[18].examples[0].retry_after",
+      "Description" : "$.scenarios[18].examples[0].retry_after: 1 s -> 1 S",
+      "Original" : "1 s",
+      "Mutated" : "1 S"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|18|0|retry_after: '1 s' -> '1 S'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m60",
+      "Path" : "$.scenarios[19].examples[0].slow_rate",
+      "Description" : "$.scenarios[19].examples[0].slow_rate: 64 KiB/s -> 6x KiB/s",
+      "Original" : "64 KiB/s",
+      "Mutated" : "6x KiB/s"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|19|0|slow_rate: '64 KiB/s' -> '6x KiB/s'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m61",
+      "Path" : "$.scenarios[20].examples[0].cap",
+      "Description" : "$.scenarios[20].examples[0].cap: 2 -> 6",
+      "Original" : "2",
+      "Mutated" : "6"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|20|0|cap: '2' -> '6'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m62",
+      "Path" : "$.scenarios[21].examples[0].url",
+      "Description" : "$.scenarios[21].examples[0].url: http://fixture.local/page/app.html -> http:/xfixture.local/page/app.html",
+      "Original" : "http://fixture.local/page/app.html",
+      "Mutated" : "http:/xfixture.local/page/app.html"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 13-http-turbo|21|0|url: 'http://fixture.local/page/app.html' -> 'http:/xfixture.local/page/app.html'\n",
+    "Error" : "",
+    "Duration" : 19
+  } ]
+}

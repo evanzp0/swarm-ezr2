@@ -1,0 +1,446 @@
+{
+  "name" : "01-persistence-config 持久化 · 配置 · 单实例与退出语义",
+  "scenarios" : [ {
+    "name" : "01-persistence-config-01 任务注册表跨会话保留",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务列表含各状态任务（下载中、等待中、已暂停、已失败、已完成）"
+    }, {
+      "keyword" : "When",
+      "text" : "优雅退出后重新启动 ezr"
+    }, {
+      "keyword" : "Then",
+      "text" : "全部任务（含已完成与已失败历史）与列表顺序完整还原"
+    }, {
+      "keyword" : "And",
+      "text" : "各任务恢复到与其 sidecar/状态一致的续传点或终态"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-persistence-config-02 数据与配置目录布局",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "运行 ezr 并添加任务"
+    }, {
+      "keyword" : "Then",
+      "text" : "用户主目录下存在 .ezr/config.toml（缺失时启动自动生成全注释默认模板，v1.4/FR-01-85，"
+    }, {
+      "keyword" : "And",
+      "text" : "sidecar 文件随各自目标文件存放（不在 .ezr/ 集中存放）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-persistence-config-03 配置文件缺失时全部使用默认值",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "用户主目录不存在 .ezr/config.toml"
+    }, {
+      "keyword" : "When",
+      "text" : "按默认配置下载文件 \"<file>\"",
+      "parameters" : [ "file" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "行为与默认值一致：并发默认 <http_concurrency>、槽位 5、块大小 1 MB、",
+      "parameters" : [ "http_concurrency" ]
+    } ],
+    "examples" : [ {
+      "file" : "five-m.bin",
+      "http_concurrency" : "4"
+    } ]
+  }, {
+    "name" : "01-persistence-config-04 配置非法值拒绝启动并报错（v1.21 行为翻转，FR-01-71 v1.47 回退臂退役；FR-02-35）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件设 \"<key>\" = \"<value>\"（非法）",
+      "parameters" : [ "key", "value" ]
+    }, {
+      "keyword" : "When",
+      "text" : "启动 ezr"
+    }, {
+      "keyword" : "Then",
+      "text" : "启动失败并报错（错误信息含配置文件路径、键点路径 \"<key>\" 与非法原因；非零退出码退出；配置文件字节级不变）",
+      "parameters" : [ "key" ]
+    } ],
+    "examples" : [ {
+      "key" : "http.block_size_http",
+      "value" : "1048576（键退役 = 未知键，D97①）"
+    }, {
+      "key" : "http.throttle_burst_secs",
+      "value" : "1.0（键退役 = 未知键，D97①）"
+    }, {
+      "key" : "http.throttle_sleep_ms",
+      "value" : "20（键退役 = 未知键，D97①）"
+    }, {
+      "key" : "http.dns_race_grace_ms",
+      "value" : "1000（键退役 = 未知键，D97①）"
+    }, {
+      "key" : "http.min_split_kib",
+      "value" : "0"
+    }, {
+      "key" : "common.download_slots",
+      "value" : "0"
+    }, {
+      "key" : "http.max_retries",
+      "value" : "-1"
+    }, {
+      "key" : "http.http_concurrency",
+      "value" : "99"
+    }, {
+      "key" : "http.progress_tick_ms",
+      "value" : "0"
+    }, {
+      "key" : "http.sidecar_flush_secs",
+      "value" : "0"
+    }, {
+      "key" : "bt.bt_concurrency",
+      "value" : "0"
+    }, {
+      "key" : "bt.bt_concurrency",
+      "value" : "99"
+    }, {
+      "key" : "bt.peer_pipeline",
+      "value" : "0"
+    }, {
+      "key" : "bt.upload_slots",
+      "value" : "0"
+    }, {
+      "key" : "bt.upload_read_concurrency",
+      "value" : "0"
+    }, {
+      "key" : "bt.idle_eviction_secs",
+      "value" : "-1"
+    }, {
+      "key" : "bt.connect_timeout_secs",
+      "value" : "0"
+    }, {
+      "key" : "bt.handshake_timeout_secs",
+      "value" : "0"
+    }, {
+      "key" : "bt.request_timeout_secs",
+      "value" : "0"
+    }, {
+      "key" : "bt.requests_per_piece",
+      "value" : "0"
+    }, {
+      "key" : "bt.rechoke_interval_secs",
+      "value" : "0"
+    }, {
+      "key" : "bt.optimistic_interval_secs",
+      "value" : "0"
+    }, {
+      "key" : "bt.progress_emit_min_interval_ms",
+      "value" : "0"
+    }, {
+      "key" : "bt.tracker_numwant",
+      "value" : "0"
+    }, {
+      "key" : "bt.peer_retry_base_secs",
+      "value" : "0"
+    }, {
+      "key" : "bt.peer_retry_cap_secs",
+      "value" : "0"
+    }, {
+      "key" : "bt.tracker_backoff_start_secs",
+      "value" : "0"
+    }, {
+      "key" : "bt.tracker_backoff_cap_secs",
+      "value" : "0"
+    }, {
+      "key" : "bt.udp_base_timeout_secs",
+      "value" : "0"
+    }, {
+      "key" : "bt.udp_retries",
+      "value" : "0"
+    }, {
+      "key" : "bt.default_seed_duration_m",
+      "value" : "0"
+    }, {
+      "key" : "bt.trackers",
+      "value" : "[\"ftp://x/ann\"]（白名单外 scheme = 未知值）"
+    }, {
+      "key" : "bt.peer_connection_protocol",
+      "value" : "[\"tcp\",\"tcp\"]（重复项）"
+    } ]
+  }, {
+    "name" : "01-persistence-config-05 min_split_kib 合法值两轮接受探针",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "ezr 以独立 EZR_HOME 启动且 config.toml 预置 [http] min_split_kib = <msk>（两轮：<msk> = 512 与 64）",
+      "parameters" : [ "msk", "msk" ]
+    }, {
+      "keyword" : "When",
+      "text" : "启动并添加 fixture 文件下载任务"
+    }, {
+      "keyword" : "Then",
+      "text" : "启动成功零警告（min_split_kib 合法域正整数，无拒绝/无回退警告）且下载完成字节完整"
+    }, {
+      "keyword" : "And",
+      "text" : "任务详情分块行显示动态分段口径（`<已下载>/<总字节> · 动态分段`，D83）且无块大小展示面（块概念退役，D97①/D92 沿袭）"
+    } ],
+    "examples" : [ {
+      "msk" : "512"
+    }, {
+      "msk" : "64"
+    } ]
+  }, {
+    "name" : "01-persistence-config-06 download_slots 可配置生效（v1.17：迁入 [common]）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件设 [common] 表 download_slots = <slots>",
+      "parameters" : [ "slots" ]
+    }, {
+      "keyword" : "When",
+      "text" : "依次添加 <slots+2> 个下载任务"
+    }, {
+      "keyword" : "Then",
+      "text" : "前 <slots> 个任务开始下载且任务队列栏显示「下载槽位 n/<slots>」",
+      "parameters" : [ "slots", "slots" ]
+    }, {
+      "keyword" : "And",
+      "text" : "其余任务排队等待"
+    } ],
+    "examples" : [ {
+      "slots" : "2"
+    } ]
+  }, {
+    "name" : "01-persistence-config-07 单实例保护",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "ezr 实例已在运行"
+    }, {
+      "keyword" : "When",
+      "text" : "再次启动 ezr"
+    }, {
+      "keyword" : "Then",
+      "text" : "第二个实例在命令行提示「ezr 已在运行」并以非零退出码自动退出"
+    }, {
+      "keyword" : "And",
+      "text" : "首个实例持续正常运行不受影响"
+    }, {
+      "keyword" : "And",
+      "text" : "任意时刻进程中只有一个 ezr 实例"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-persistence-config-08 Q 优雅退出断点保留重启恢复",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务下载至进度 ≥ <progress>",
+      "parameters" : [ "progress" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 Q 退出"
+    }, {
+      "keyword" : "Then",
+      "text" : "传输停止且断点保留（sidecar 完整）"
+    }, {
+      "keyword" : "And",
+      "text" : "终端恢复正常显示"
+    }, {
+      "keyword" : "When",
+      "text" : "重新启动 ezr"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务从断点续传直至完成"
+    } ],
+    "examples" : [ {
+      "progress" : "30%"
+    } ]
+  }, {
+    "name" : "01-persistence-config-09 Esc 主界面无动作与 Ctrl+C 优雅退出终端无花屏",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务下载中"
+    }, {
+      "keyword" : "When",
+      "text" : "在主界面（无浮层打开）按 \"Esc\""
+    }, {
+      "keyword" : "Then",
+      "text" : "应用无任何动作（不退出、任务继续下载；退出仅 Q/Ctrl+C，01-tui-display-07 口径）"
+    }, {
+      "keyword" : "And",
+      "text" : "任务仍在下载（速度与进度继续推进）"
+    }, {
+      "keyword" : "When",
+      "text" : "以 \"Ctrl+C\" 退出"
+    }, {
+      "keyword" : "Then",
+      "text" : "退出语义与 Q 一致（停止传输、保留断点、保存注册表）"
+    }, {
+      "keyword" : "And",
+      "text" : "终端无花屏残留（光标与配色恢复正常）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-persistence-config-10 EZR_HOME 环境变量重定位 .ezr 目录",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "环境变量 EZR_HOME 指向一个空目录"
+    }, {
+      "keyword" : "When",
+      "text" : "运行 ezr 并添加任务（触发配置读取与注册表写入）"
+    }, {
+      "keyword" : "Then",
+      "text" : "配置文件读取自 $EZR_HOME/config.toml 且任务注册表写入 $EZR_HOME/state/registry.json"
+    }, {
+      "keyword" : "And",
+      "text" : "单实例锁文件位于 $EZR_HOME/state/ezr.lock"
+    }, {
+      "keyword" : "And",
+      "text" : "用户主目录下不存在 .ezr/（默认路径未被创建）"
+    }, {
+      "keyword" : "And",
+      "text" : "EZR_HOME 为空串或未设置时回退缺省 ~/.ezr（D16 缺省口径）"
+    }, {
+      "keyword" : "And",
+      "text" : "不同 EZR_HOME 的两组实例各自持有各自的锁与注册表（隔离语义，互不冲突）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-persistence-config-11 kill -9 异常终止终端自恢复",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "ezr TUI 运行中（raw mode、鼠标捕获、bracketed paste 与备用屏幕已启用）"
+    }, {
+      "keyword" : "When",
+      "text" : "从另一终端以 SIGKILL（kill -9）终止 ezr 进程"
+    }, {
+      "keyword" : "Then",
+      "text" : "运行 ezr 的终端立即自恢复：不再出现 \"32;64;10M\" 形态的鼠标事件转义字符残影输出"
+    }, {
+      "keyword" : "And",
+      "text" : "终端回到正常（cooked）模式：按键回显生效、CTRL+C 可正常产生 SIGINT 中断"
+    }, {
+      "keyword" : "And",
+      "text" : "鼠标捕获、bracketed paste 与备用屏幕均已复位，光标与配色正常"
+    }, {
+      "keyword" : "And",
+      "text" : "哨兵子进程随之退出，不留残留进程"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-persistence-config-12 旧格式顶层键与旧 [[proxies]] 表按未知键忽略（v1.17）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件为旧格式（顶层平铺键 download_slots = 2、block_size_http = 4194304、"
+    }, {
+      "keyword" : "When",
+      "text" : "启动 ezr 并正常使用（含添加任务与打开添加对话框代理下拉）"
+    }, {
+      "keyword" : "Then",
+      "text" : "全部旧键按未知键静默忽略：启动不报错、无任何忽略类 toast/警告（零警告零迁移，FR-01-71 口径）"
+    }, {
+      "keyword" : "And",
+      "text" : "相关配置项全部按默认值生效（槽位 5、动态分段 min_split 默认 1 MiB、并发默认 8、不限速——现行口径：v1.62 并发默认 8、v1.65/D97① 块概念随 blocks 引擎退役）"
+    }, {
+      "keyword" : "And",
+      "text" : "旧 [[proxies]] 条目不出现在代理下拉（proxy 键已改名迁入 [common.proxy]，旧表不读）"
+    }, {
+      "keyword" : "And",
+      "text" : "同文件追加新表头（[common] download_slots = 3 等）后新表键正常生效（新格式不受旧键干扰）"
+    }, {
+      "keyword" : "And",
+      "text" : "表内退役键拒绝启动口径（v1.65/D97①）：已知表含 block_size_http / throttle_burst_secs / throttle_sleep_ms / dns_race_grace_ms / scheduler 任一键（任意值）→ 启动失败并报错（孤儿键无替代 = 拒绝，D91 口径推广）——顶层平铺旧格式（无表头）整体忽略口径不变（本场景主臂）"
+    }, {
+      "keyword" : "And",
+      "text" : "退役键同口径（v1.21，FR-02-35）：配置含旧键 http_trackers / udp_trackers 时按未知键静默忽略——不迁移、不兼容、不并入 tracker 池、不阻塞启动（旧条目直接废弃；tracker 池只来自 [bt] trackers 键，场景见 09-bt-engine-09 v1.41）"
+    }, {
+      "keyword" : "And",
+      "text" : "退役键 seed_duration_secs 同口径（v1.24，FR-02-40②）：配置含旧键 [bt] seed_duration_secs（任意取值）时按未知键静默忽略——不迁移、不报错、无警告 toast、启动成功（退役键静默忽略正探针，与场景 04 拒绝行改判 default_seed_duration_m = 0 对账；runner 口径见 suite_persistence_config.py QA-PC-04 v1.24 正探针）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-persistence-config-13 全量配置键合法值生效冒烟（v1.18 新增，D62③）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件一次性写入全部 45 键的合法非默认值（[common] 6 键 + [[common.proxy]] 双条目 + [http] 8 键 + [bt] 31 键——proxy 双条目不计入 45（可选附加面）；[bt] 31 = trackers/peer_connection_protocol/bt_concurrency 3 核心键 + 20 调优键 + 发现四键（期号 03，FR-03-11/D131）+ 回补四键 super_seeding/anonymous_mode/upnp/natpmp（v1.69，FR-02-41）；v1.63/族A：scheduler 键退役（42 → 41 = 6+12+23，D91）；v1.65：block_size_http/throttle_burst_secs/throttle_sleep_ms/dns_race_grace_ms 四键退役（41 → 37 = 6+8+23，D97①）；期号 03：37 → 41（[bt] 23 → 27）；v1.69：41 → 45（[bt] 27 → 31）；runner _case_13 键集补齐（+8 键）归下一 QA 轮（沿期号 03「runner 同步归下一 coder/QA 轮」先例）；另可选子表 [bt.seed_exit_rule] 保持未配置（默认形态，default_seed_duration_m 生效）；取值均在模板注明取值范围内且非代码默认）"
+    }, {
+      "keyword" : "When",
+      "text" : "启动 ezr 并正常使用（添加 HTTP 下载、打开添加对话框与代理下拉、打开 BT 对话框）"
+    }, {
+      "keyword" : "Then",
+      "text" : "启动不报错且无任何警告 toast（全量合法值零警告）"
+    }, {
+      "keyword" : "And",
+      "text" : "可观察键逐项生效：download_dir = 添加对话框保存目录字段预填值；download_slots = 任务队列栏「n/<slots>」；global_max_download_speed = 下载限速生效（速度曲线封顶）、global_max_upload_speed = BT 上传限速生效、task_max_download_speed/task_max_upload_speed = 添加对话框（HTTP/BT）限速字段预填值；命名代理 = 代理下拉按配置顺序出现且可选；min_split_kib = 切分粒度按写入值生效（动态分段行为对齐，v1.65/D97②）；http_concurrency = HTTP 对话框并发自动回填值；auto_retry/max_retries/backoff_initial/backoff_cap = 失败重试行为按配置推进（序列与上限一致）；progress_tick_ms/sidecar_flush_secs = 运行期无异常（行为不劣化，无错误 toast）",
+      "parameters" : [ "slots" ]
+    }, {
+      "keyword" : "And",
+      "text" : "BT 键逐项生效：listen_port = 实际监听端口生效（fixture announce port 可观察）;trackers = BT 对话框 trackers 预填（配置 trackers 与种子 announce 合并；v1.26 改标——退役键 http_trackers/udp_trackers 不并入池，v1.21/FR-02-35）；bt_concurrency = BT 对话框并发预填值；peer_pipeline/upload_slots/upload_read_concurrency/idle_eviction_secs/connect_timeout_secs/handshake_timeout_secs/request_timeout_secs/requests_per_piece/rechoke_interval_secs/optimistic_interval_secs/progress_emit_min_interval_ms/tracker_numwant/peer_retry_base_secs/peer_retry_cap_secs/tracker_backoff_start_secs/tracker_backoff_cap_secs/udp_base_timeout_secs/udp_retries/default_seed_duration_m（exit rule 未配置时其生效：全量写入按写入非默认值生效、未配置默认 30 分钟，做种倒计时正常；v1.26 写入值口径） = BT 下载与做种全程无错误（引擎行为正常、无致命 toast；v1.21：seed_duration_secs 键退役）"
+    }, {
+      "keyword" : "And",
+      "text" : "下载正常完成且产物完整（全量配置下核心链路不致病）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-persistence-config-14 活跃模板起步改值生效链（v1.19 新增，D63②：操作者 bug14 复现路径回归）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "干净 HOME 首启 ezr 生成 v1.14 活跃配置模板（40 键值行为活跃 TOML）后退出"
+    }, {
+      "keyword" : "And",
+      "text" : "在生成的 config.toml 中直接改值：[bt] bt_concurrency = 10、[http] http_concurrency = 3、[common] download_slots = 2、[common] download_dir = \"<tmp_dl>\"",
+      "parameters" : [ "tmp_dl" ]
+    }, {
+      "keyword" : "When",
+      "text" : "再次启动 ezr 并正常使用"
+    }, {
+      "keyword" : "Then",
+      "text" : "启动不报错且无任何警告 toast（活跃模板 + 手改值合法解析）"
+    }, {
+      "keyword" : "And",
+      "text" : "下载槽位 = 2 生效（任务队列栏「n/2」，第 3 个任务排队）"
+    }, {
+      "keyword" : "And",
+      "text" : "打开「添加任务：BT」对话框：并发字段预填 = 10（bt_concurrency 生效，修 bug：改值后仍显示默认 20）"
+    }, {
+      "keyword" : "And",
+      "text" : "打开「添加任务：HTTP(S)」对话框：并发字段 = 3（http_concurrency 生效）、保存目录预填 = <tmp_dl>（download_dir 生效）",
+      "parameters" : [ "tmp_dl" ]
+    }, {
+      "keyword" : "And",
+      "text" : "操作者复现口径（v1.13 模板 + bt_concurrency = 10）全链路有证据：模板字节级 → 改值落盘 → 重启解析 → 对话框预填逐环可验"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-persistence-config-15 发现四键严格校验与生效（期号 03 新增，FR-03-11/D131）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件设 [bt] 发现四键组合 \"<case>\"",
+      "parameters" : [ "case" ]
+    }, {
+      "keyword" : "When",
+      "text" : "启动 ezr 并正常使用"
+    }, {
+      "keyword" : "Then",
+      "text" : "<expect>",
+      "parameters" : [ "expect" ]
+    }, {
+      "keyword" : "And",
+      "text" : "重复项拒绝启动并报错（FR-02-35/FR-03-11⑤：报错含 bt.dht_entries 键点路径与重复项说明；specifier 20261221 互斥裁决落定——操作者钦定「规格随实现：拒绝启动」，原「字符串精确去重（与 tracker 池同构）」臂退役，tracker 池 config 来源同为拒绝语义）；空数组 [] = 仅监听被动接入无警告"
+    }, {
+      "keyword" : "And",
+      "text" : "Ctrl+R 热加载：四键变更 = C 类需重启语义（新进程生效，运行中不热切换，D81③ 口径）"
+    } ],
+    "examples" : [ {
+      "case" : "use_dht/use_pex/use_lsd 全缺省（未配置）",
+      "expect" : "默认 true 全生效（D131，与模板缺省一致）"
+    }, {
+      "case" : "三 bool 全 false + dht_entries 缺省",
+      "expect" : "启动成功，发现面全停（零 KRPC/零 ut_pex/零多播）"
+    }, {
+      "case" : "dht_entries = [\"127.0.0.1:16999\", \"127.0.0.1:16999\"]",
+      "expect" : "启动失败，报错含重复项说明（FR-02-35）"
+    }, {
+      "case" : "dht_entries = []",
+      "expect" : "启动成功，仅监听被动接入"
+    } ]
+  } ],
+  "background" : [ {
+    "keyword" : "Given",
+    "text" : "ezr 以干净环境启动（独立 HOME，无历史注册表与配置文件）"
+  }, {
+    "keyword" : "And",
+    "text" : "本地 fixture 服务器已启动且根目录含测试文件"
+  } ]
+}

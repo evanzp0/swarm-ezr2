@@ -1,0 +1,15 @@
+{
+"stem": "10-bt-anti-leech",
+"domain": {
+"10-bt-anti-leech|0|0|up_thresh": "1 MiB",
+"10-bt-anti-leech|0|0|down_thresh": "64 KiB",
+"10-bt-anti-leech|0|0|window": "120",
+"10-bt-anti-leech|2|0|bad_count": "3",
+"10-bt-anti-leech|3|0|violation": "未知消息 id 或帧长度与载荷不符的破坏性消息",
+"10-bt-anti-leech|3|0|count": "首次即封",
+"10-bt-anti-leech|3|1|violation": "非法区间 request（不存在的 piece/越界区间）",
+"10-bt-anti-leech|3|1|count": "重复 3 次",
+"10-bt-anti-leech|5|0|ip": "192.0.2.7",
+"10-bt-anti-leech|6|0|ip": "192.0.2.7"
+}
+}

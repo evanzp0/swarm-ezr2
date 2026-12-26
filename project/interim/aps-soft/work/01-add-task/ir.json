@@ -1,0 +1,780 @@
+{
+  "name" : "01-add-task 任务添加（对话框与 CLI）",
+  "scenarios" : [ {
+    "name" : "01-add-task-01 对话框六字段创建任务（v1.39：+下载限速/上传限速 74×14；v1.40：上传限速退役 74×13）",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "按 A 打开「添加任务：HTTP(S)」对话框（74×18 圆角边框浮层、终端内居中；v1.32 标题更名，原「添加下载任务」退役；v1.34/FR-01-115：74×11 → 74×12 底部补齐 1 行 padding；v1.39/FR-02-29：74×12 → 74×14 新增限速两字段；v1.40/FR-02-29 v1.10：74×14 → 74×13「上传限速」字段退役，字段行 x = 内框 + 2、行宽 = 内框 − 4；v1.52/FR-01-120：74×13 → 74×18 新增 Cookies 多行输入盒——代理之后焦点 7，按钮顺延 8/9/10，D111；v1.53/D118：74×18 → 74×19（Cookies 盒外框 6 行，滚动条可交互门槛））"
+    }, {
+      "keyword" : "And",
+      "text" : "在 URL 字段输入 \"<url>\"",
+      "parameters" : [ "url" ]
+    }, {
+      "keyword" : "And",
+      "text" : "在保存目录字段输入 \"<dir>\"",
+      "parameters" : [ "dir" ]
+    }, {
+      "keyword" : "And",
+      "text" : "在并发数字段输入 \"<concurrency>\"",
+      "parameters" : [ "concurrency" ]
+    }, {
+      "keyword" : "And",
+      "text" : "下载限速字段保持预填（config 任务级默认，v1.39；v1.40 无上传限速字段）"
+    }, {
+      "keyword" : "And",
+      "text" : "校验算法选 \"SHA-256\" 并在校验码字段输入 \"<checksum>\"（打开时默认 NONE，校验码禁输入）",
+      "parameters" : [ "checksum" ]
+    }, {
+      "keyword" : "And",
+      "text" : "按 Enter 确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务列表出现任务 \"<filename>\" 且状态为「等待中」或「下载中」",
+      "parameters" : [ "filename" ]
+    }, {
+      "keyword" : "And",
+      "text" : "详情显示类型 \"<scheme>\"、并发数 <concurrency>、校验 \"SHA-256\"",
+      "parameters" : [ "scheme", "concurrency" ]
+    }, {
+      "keyword" : "And",
+      "text" : "目标文件按保存目录 \"<dir>\" 落盘",
+      "parameters" : [ "dir" ]
+    } ],
+    "examples" : [ {
+      "url" : "http://fixture.local/files/big-one.bin",
+      "dir" : "/tmp/qadl",
+      "concurrency" : "4",
+      "checksum" : "d869db7fe62fb06d1c488a04d5e68e93a4f0c0e0e0c0a1b2c3d4e5f60718293a",
+      "filename" : "big-one.bin",
+      "scheme" : "HTTP"
+    } ]
+  }, {
+    "name" : "01-add-task-19 URL 输入自动回填默认并发与 Esc 取消（v1.30 新增）",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "按 A 打开「添加任务：HTTP(S)」对话框且并发字段留空"
+    }, {
+      "keyword" : "And",
+      "text" : "在 URL 字段逐字输入 http(s) URL"
+    }, {
+      "keyword" : "Then",
+      "text" : "并发字段自动回填该协议默认并发 4（HTTP；BT 20 为 phase-02 预留；v1.30/FR-01-01 注记）"
+    }, {
+      "keyword" : "When",
+      "text" : "手动将并发改为 \"6\" 后继续修改 URL"
+    }, {
+      "keyword" : "Then",
+      "text" : "并发字段保持 \"6\" 不再被回填（仅未手动改过时自动同步）"
+    }, {
+      "keyword" : "When",
+      "text" : "按 Esc 取消"
+    }, {
+      "keyword" : "Then",
+      "text" : "对话框关闭且无任务创建（Esc 取消语义，v1.30）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-add-task-02 校验算法下拉八项含 NONE（v1.32 重写）",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "按 A 打开「添加任务：HTTP(S)」对话框"
+    }, {
+      "keyword" : "And",
+      "text" : "观察校验算法字段"
+    }, {
+      "keyword" : "Then",
+      "text" : "默认显示 \"NONE\"（不校验，右列 — 占位；校验码字段清空且不可输入——逐键/粘贴同拦截，v1.32）"
+    }, {
+      "keyword" : "When",
+      "text" : "在校验算法字段按 Enter 展开下拉列表"
+    }, {
+      "keyword" : "Then",
+      "text" : "下拉列出 8 项：首行 NONE（右列显示 — 占位）+ MD5 / SHA-1 / SHA-224 / SHA-256 / SHA-384 / SHA-512 / Adler-32（各右列显示期望位数；选项行左 2 列前缀缩进——前缀 2 空格，v1.34/FR-01-115；高度「项数 + 2」紧凑特例不变）"
+    }, {
+      "keyword" : "And",
+      "text" : "URL 字段与校验码字段无占位提示、校验行无「Enter 选择算法」尾注（提示删除，v1.32/P3）"
+    }, {
+      "keyword" : "When",
+      "text" : "按 ↓ 选中 \"SHA-512\""
+    }, {
+      "keyword" : "Then",
+      "text" : "选中即时生效（算法字段显示 \"SHA-512\"，校验码可输入）——校验下拉 ↑↓ 移动选中即改值"
+    }, {
+      "keyword" : "When",
+      "text" : "按 ↑ 回到 \"NONE\""
+    }, {
+      "keyword" : "Then",
+      "text" : "校验码字段实时清空且此后不可输入（逐键/粘贴同拦截，v1.32）"
+    }, {
+      "keyword" : "When",
+      "text" : "按 ↓ 选中 \"SHA-512\" 后按 Enter 确认选中"
+    }, {
+      "keyword" : "Then",
+      "text" : "算法字段显示 \"SHA-512\" 且下拉收起"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-add-task-03 校验码非法字符逐键拒绝（输入即过滤；空提交拒绝臂 v1.32 增补）",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "按 A 打开「添加任务：HTTP(S)」对话框"
+    }, {
+      "keyword" : "And",
+      "text" : "输入合法 URL、校验算法选 \"MD5\"，在校验码字段输入 \"<bad_input>\"（含非十六进制字符）",
+      "parameters" : [ "bad_input" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "非十六进制字符被逐键拒绝、不进入校验码字段（纯非法输入则字段保持空）"
+    }, {
+      "keyword" : "And",
+      "text" : "按 Enter 确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "提交被拒绝（校验码为空——非 NONE 算法必填，v1.32）：toast 逐字显示 \"⚠ MD5 校验码不可为空（需 32 位十六进制）\"、焦点回校验码字段、对话框未关闭"
+    } ],
+    "examples" : [ {
+      "bad_input" : "zz"
+    }, {
+      "bad_input" : "----------"
+    } ]
+  }, {
+    "name" : "01-add-task-04 校验码位数与算法不符确认报错",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "按 A 打开「添加任务：HTTP(S)」对话框"
+    }, {
+      "keyword" : "And",
+      "text" : "输入合法 URL、选择算法 \"<algo>\" 并输入 \"<digits>\" 位十六进制校验码",
+      "parameters" : [ "algo", "digits" ]
+    }, {
+      "keyword" : "And",
+      "text" : "按 Enter 确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "出现校验码位数与算法不符的 toast 报错（期望 <expected> 位）",
+      "parameters" : [ "expected" ]
+    }, {
+      "keyword" : "And",
+      "text" : "焦点回到校验码字段且对话框未关闭"
+    } ],
+    "examples" : [ {
+      "algo" : "SHA-256",
+      "digits" : "32",
+      "expected" : "64"
+    }, {
+      "algo" : "MD5",
+      "digits" : "64",
+      "expected" : "32"
+    } ]
+  }, {
+    "name" : "01-add-task-05 校验码必填与 NONE 臂；输入含大写确认统一小写（v1.32 重写）",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "按 A 打开「添加任务：HTTP(S)」对话框"
+    }, {
+      "keyword" : "And",
+      "text" : "输入合法 URL、校验算法保持默认 \"NONE\"（校验码清空且不可输入）"
+    }, {
+      "keyword" : "And",
+      "text" : "按 Enter 确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务创建成功且详情校验行显示「无校验」（NONE = 不校验，v1.32——原「MD5 留空创建」路径退役）"
+    }, {
+      "keyword" : "When",
+      "text" : "按 A 再次打开对话框"
+    }, {
+      "keyword" : "And",
+      "text" : "输入合法 URL、校验算法选 \"MD5\" 且校验码留空"
+    }, {
+      "keyword" : "And",
+      "text" : "按 Enter 确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "提交被拒绝且 toast 显示 \"⚠ MD5 校验码不可为空（需 32 位十六进制）\"、焦点回校验码字段（v1.32 必填）"
+    }, {
+      "keyword" : "When",
+      "text" : "在校验码字段输入 \"D869DB7FE62FB06D1C488A04D5E68E93\" 后按 Enter 确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务创建成功且详情校验行显示校验码前缀 \"d869db7f\"（确认时统一小写）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-add-task-06 并发数留空或非法回退默认 8（v1.51：默认 4 → 8，FR-05-05）",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "按 A 打开「添加任务：HTTP(S)」对话框"
+    }, {
+      "keyword" : "And",
+      "text" : "输入合法 URL 且并发数字段输入 \"<concurrency_input>\"",
+      "parameters" : [ "concurrency_input" ]
+    }, {
+      "keyword" : "And",
+      "text" : "按 Enter 确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务创建成功且详情显示并发数 8"
+    } ],
+    "examples" : [ {
+      "concurrency_input" : "（留空）"
+    }, {
+      "concurrency_input" : "0"
+    }, {
+      "concurrency_input" : "129"
+    }, {
+      "concurrency_input" : "abc"
+    } ]
+  }, {
+    "name" : "01-add-task-07 URL 仅接受 http(s)（含无协议前缀拒绝）",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "按 A 打开「添加任务：HTTP(S)」对话框"
+    }, {
+      "keyword" : "And",
+      "text" : "在 URL 字段输入 \"<url>\"",
+      "parameters" : [ "url" ]
+    }, {
+      "keyword" : "And",
+      "text" : "按 Enter 确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "出现 URL 非法的 toast 报错（仅支持 http/https）"
+    }, {
+      "keyword" : "And",
+      "text" : "任务列表不新增任何任务"
+    } ],
+    "examples" : [ {
+      "url" : "www.fixture.local/file.bin"
+    }, {
+      "url" : "ftp://fixture.local/file"
+    }, {
+      "url" : "/local/path/file.bin"
+    } ]
+  }, {
+    "name" : "01-add-task-08 文件名推导优先级",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 提供下载项 \"<case>\"：Content-Disposition \"<disposition>\"、探测请求跳转落点 URL 路径末段 \"<final_segment>\"（该次连接的当前值，不持久化，v1.28/FR-01-02）、原始 URL 路径末段 \"<origin_segment>\"",
+      "parameters" : [ "case", "disposition", "final_segment", "origin_segment" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按对话框添加该下载项并确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "目标文件名为 \"<expected_filename>\"",
+      "parameters" : [ "expected_filename" ]
+    } ],
+    "examples" : [ {
+      "case" : "1",
+      "disposition" : "attachment; filename=\"report.pdf\"",
+      "final_segment" : "data.bin",
+      "origin_segment" : "origin.bin",
+      "expected_filename" : "report.pdf"
+    }, {
+      "case" : "2",
+      "disposition" : "（无）",
+      "final_segment" : "dataset.tar.gz",
+      "origin_segment" : "origin.zip",
+      "expected_filename" : "dataset.tar.gz"
+    }, {
+      "case" : "3",
+      "disposition" : "（无）",
+      "final_segment" : "（末段为空）",
+      "origin_segment" : "archive.iso",
+      "expected_filename" : "archive.iso"
+    } ]
+  }, {
+    "name" : "01-add-task-09 文件名无法推导回退 download-<时间戳>",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 提供下载项：Content-Disposition 缺失、探测跳转落点与原始 URL 路径末段均为空"
+    }, {
+      "keyword" : "When",
+      "text" : "按对话框添加该下载项并确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "目标文件名匹配 download-<数字时间戳> 格式"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-add-task-10 目标文件已存在自动追加序号",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "保存目录 <dir> 已存在文件 \"<filename>\"",
+      "parameters" : [ "dir", "filename" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按对话框添加一个将推导出同名目标文件的下载项并确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "新任务目标文件名为 \"<filename>.1\" 且既有文件内容未被改动",
+      "parameters" : [ "filename" ]
+    } ],
+    "examples" : [ {
+      "dir" : "/tmp/qadl",
+      "filename" : "report.pdf"
+    } ]
+  }, {
+    "name" : "01-add-task-11 保存目录缺省链、打开预填与归一（v1.35 重写：~ 展开 + 相对→绝对，FR-01-03 v1.38/D62）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件 download_dir 为 \"<config_dir>\"",
+      "parameters" : [ "config_dir" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 A 打开「添加任务：HTTP(S)」对话框且未触碰保存目录字段"
+    }, {
+      "keyword" : "Then",
+      "text" : "保存目录字段预填 \"<prefilled>\"（配置未设/空白 → 代码默认；FR-01-01 v1.38/D48 同口径）",
+      "parameters" : [ "prefilled" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按对话框添加下载项且保存目录字段输入 \"<input_dir>\"",
+      "parameters" : [ "input_dir" ]
+    }, {
+      "keyword" : "And",
+      "text" : "按 Enter 确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "目标文件落在 \"<resolved_dir>\" 下（目录不存在时已自动创建）",
+      "parameters" : [ "resolved_dir" ]
+    }, {
+      "keyword" : "And",
+      "text" : "详情「路径」与注册表保存目录均为归一后绝对路径 \"<resolved_dir>\"（~ 展开用户主目录、相对路径按创建时工作目录转绝对、末尾 / 去除）",
+      "parameters" : [ "resolved_dir" ]
+    } ],
+    "examples" : [ {
+      "config_dir" : "/tmp/qadl-home",
+      "input_dir" : "（留空）",
+      "prefilled" : "/tmp/qadl-home",
+      "resolved_dir" : "/tmp/qadl-home"
+    }, {
+      "config_dir" : "（配置缺失）",
+      "input_dir" : "（留空）",
+      "prefilled" : "（用户主目录下载目录）",
+      "resolved_dir" : "（用户主目录下载目录）"
+    }, {
+      "config_dir" : "/tmp/qadl-home",
+      "input_dir" : "/tmp/qadl-new",
+      "prefilled" : "/tmp/qadl-home",
+      "resolved_dir" : "/tmp/qadl-new"
+    }, {
+      "config_dir" : "（配置缺失）",
+      "input_dir" : "~/qadl-docs",
+      "prefilled" : "（用户主目录下载目录）",
+      "resolved_dir" : "（用户主目录）/qadl-docs"
+    }, {
+      "config_dir" : "（配置缺失）",
+      "input_dir" : "qadl-rel/sub",
+      "prefilled" : "（用户主目录下载目录）",
+      "resolved_dir" : "（启动时工作目录）/qadl-rel/sub"
+    } ]
+  }, {
+    "name" : "01-add-task-12 CLI 参数创建任务且 -x <算法>=<校验码> 显式指定算法",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "以命令行启动 \"ezr <url> -d <dir> -c <concurrency> -x <x_arg>\"",
+      "parameters" : [ "url", "dir", "concurrency", "x_arg" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "启动成功且任务列表出现对应任务"
+    }, {
+      "keyword" : "And",
+      "text" : "详情显示校验算法 \"<algo>\"",
+      "parameters" : [ "algo" ]
+    } ],
+    "examples" : [ {
+      "url" : "http://fixture.local/files/a.bin",
+      "dir" : "/tmp/qadl",
+      "concurrency" : "4",
+      "x_arg" : "sha256=d869db7fe62fb06d1c488a04d5e68e93a4f0c0e0e0c0a1b2c3d4e5f60718293a",
+      "algo" : "SHA-256"
+    }, {
+      "url" : "http://fixture.local/files/b.bin",
+      "dir" : "/tmp/qadl",
+      "concurrency" : "2",
+      "x_arg" : "MD5=d869db7fe62fb06d1c488a04d5e68e93",
+      "algo" : "MD5"
+    }, {
+      "url" : "http://fixture.local/files/c.bin",
+      "dir" : "/tmp/qadl",
+      "concurrency" : "8",
+      "x_arg" : "adler32=d869db7f",
+      "algo" : "Adler-32"
+    } ]
+  }, {
+    "name" : "01-add-task-13 CLI -x 非法（缺前缀/算法无法识别/位数不符）启动报错退出",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "以命令行启动 \"ezr <url> -x <x_arg>\"",
+      "parameters" : [ "url", "x_arg" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "进程以非零退出码退出并提示 \"-x\" 校验参数非法（须为 <算法>=<校验码> 形式）"
+    }, {
+      "keyword" : "And",
+      "text" : "未创建任何任务"
+    } ],
+    "examples" : [ {
+      "url" : "http://fixture.local/files/a.bin",
+      "x_arg" : "d869db7fe62fb06d1c488a04d5e68e93a4f0c0e0e0c0a1b2c3d4e5f60718293a"
+    }, {
+      "url" : "http://fixture.local/files/a.bin",
+      "x_arg" : "sha3=d869db7f"
+    }, {
+      "url" : "http://fixture.local/files/a.bin",
+      "x_arg" : "md5=d869db7fe62fb06d1c488a04d5e68e93a4f0c0e0e0c0a1b2c3d4e5f60718293a"
+    } ]
+  }, {
+    "name" : "01-add-task-14 CLI -c 非法值启动报错退出",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "以命令行启动 \"ezr <url> -c <concurrency>\"",
+      "parameters" : [ "url", "concurrency" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "进程以非零退出码退出并提示并发数非法"
+    }, {
+      "keyword" : "And",
+      "text" : "未创建任何任务"
+    } ],
+    "examples" : [ {
+      "url" : "http://fixture.local/files/a.bin",
+      "concurrency" : "0"
+    }, {
+      "url" : "http://fixture.local/files/a.bin",
+      "concurrency" : "129"
+    }, {
+      "url" : "http://fixture.local/files/a.bin",
+      "concurrency" : "abc"
+    } ]
+  }, {
+    "name" : "01-add-task-15 CLI 多 URL 部分非法全部拒绝",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "以命令行启动 \"ezr <good_url> <bad_url>\"",
+      "parameters" : [ "good_url", "bad_url" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "进程以非零退出码退出并提示存在非法 URL"
+    }, {
+      "keyword" : "And",
+      "text" : "未创建任何任务（合法 URL 亦不添加）"
+    } ],
+    "examples" : [ {
+      "good_url" : "http://fixture.local/files/a.bin",
+      "bad_url" : "ftp://fixture.local/file"
+    }, {
+      "good_url" : "http://fixture.local/files/a.bin",
+      "bad_url" : "not-a-url"
+    } ]
+  }, {
+    "name" : "01-add-task-16 重复任务拒绝并提示（v1.43：判重 = 同 URL（与保存目录无关），bug27；v1.42：错误窗口「该链接的任务已存在」，bug25）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务列表已存在 URL \"<url>\" 的任务（保存目录任意——同目录或异目录均命中）",
+      "parameters" : [ "url" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按对话框再次添加相同 URL（保存目录同或异）并确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "弹出「错误」窗口（D56 几何/交互口径：66×7 圆角模态居中可拖拽，标题 ` 错误 `，红色消息行 + [ 确定 ] 按钮）且消息为 **\"该链接的任务已存在\"**（v1.42/bug25：原「⚠ 任务已存在」toast 承载退役；v1.43/bug27：判重谓词由「同 URL + 同保存目录」改判「同 URL」——任务按 URL 唯一，与保存目录无关）"
+    }, {
+      "keyword" : "And",
+      "text" : "添加对话框保持打开（错误窗口 z 序在对话框之上；关闭错误窗口——确定/Esc/q/Q/[✗]——后回到添加对话框，可修正 URL/目录或取消）"
+    }, {
+      "keyword" : "And",
+      "text" : "错误窗口关闭前任务列表数量不变且未创建新任务"
+    }, {
+      "keyword" : "And",
+      "text" : "该场景不出现 \"暂不支持该类型的链接\" 文案（D53 文案仅属命令窗口分流臂③非 http(s) 且非 .torrent 路径输入，与重复任务判定互斥）"
+    } ],
+    "examples" : [ {
+      "url" : "http://fixture.local/files/a.bin",
+      "dir" : "/tmp/qadl"
+    }, {
+      "url" : "http://fixture.local/files/a.bin",
+      "dir" : "/tmp/qadl-alt"
+    } ]
+  }, {
+    "name" : "01-add-task-16a CLI 添加同 URL 拒绝（v1.43 新增，bug27）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务列表已存在 URL \"<url>\" 的任务",
+      "parameters" : [ "url" ]
+    }, {
+      "keyword" : "When",
+      "text" : "以命令行再次添加相同 URL（-d 目录同或异）"
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"⚠ 该链接的任务已存在\"（CLI 无对话框/错误窗口载体，toast 语义沿 FR-01-80 ⚠ 前缀）且不创建新任务（列表数量不变）"
+    } ],
+    "examples" : [ {
+      "url" : "http://fixture.local/files/a.bin"
+    } ]
+  }, {
+    "name" : "01-add-task-17 对话框支持粘贴长文本",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "按 A 打开「添加任务：HTTP(S)」对话框"
+    }, {
+      "keyword" : "And",
+      "text" : "以终端粘贴（bracketed paste）向 URL 字段粘贴 <length> 字符的长 URL",
+      "parameters" : [ "length" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "URL 字段完整显示粘贴内容"
+    }, {
+      "keyword" : "And",
+      "text" : "按 Enter 确认后任务创建成功"
+    } ],
+    "examples" : [ {
+      "length" : "200"
+    } ]
+  }, {
+    "name" : "01-add-task-18 仅添加按钮：只添加任务不下载",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "按 A 打开「添加任务：HTTP(S)」对话框"
+    }, {
+      "keyword" : "Then",
+      "text" : "按钮行显示 [ 立即下载 ] [ 仅添加 ] [ 取消 ]（原「确认」钮已改名「立即下载」，FR-01-103；对话框 74×12、顶边框行右端 [✗] 关闭按钮——v1.34/FR-01-114/115，原地松开 = 取消）"
+    }, {
+      "keyword" : "And",
+      "text" : "焦点经 Tab/↑↓ 环绕可达三钮（序 6/7/8）"
+    }, {
+      "keyword" : "And",
+      "text" : "对话框无底部操作提示行（v1.30/FR-01-107 P3：交互说明收敛帮助窗口【弹窗】组；按钮激活 = Enter/空格/鼠标点击）"
+    }, {
+      "keyword" : "When",
+      "text" : "输入合法 URL \"<url>\" 后激活「仅添加」（Enter 或空格或鼠标点击）",
+      "parameters" : [ "url" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "对话框关闭且任务列表出现任务 \"<filename>\" 且状态为「已暂停」",
+      "parameters" : [ "filename" ]
+    }, {
+      "keyword" : "And",
+      "text" : "下载槽位未被占用（下载槽位 x/5 中 x 不含该任务）且任务不开始下载"
+    }, {
+      "keyword" : "And",
+      "text" : "toast 显示 \"已添加任务\" 且文案含「已暂停，按空格开始下载」（D29 钦定文案）"
+    }, {
+      "keyword" : "And",
+      "text" : "目标文件与 .downloading 未落盘（未发起传输）"
+    }, {
+      "keyword" : "When",
+      "text" : "选中该任务按空格继续"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务转为「等待中」或「下载中」并开始传输（FR-01-33 既有链路）"
+    }, {
+      "keyword" : "When",
+      "text" : "按 A 重新打开对话框、输入非法 URL \"<bad_url>\" 后激活「仅添加」",
+      "parameters" : [ "bad_url" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "出现 URL 非法 toast 报错且对话框未关闭且未创建任务（校验链与立即下载一致）"
+    } ],
+    "examples" : [ {
+      "url" : "http://fixture.local/files/paused-one.bin",
+      "filename" : "paused-one.bin",
+      "bad_url" : "ftp://fixture.local/file"
+    } ]
+  }, {
+    "name" : "01-add-task-20 限速字段预填 config 任务级默认值且可修改（v1.40，FR-02-29；v1.41：预填 fmt 规范化 + 裸数字 B/s + 旧写法废弃回退）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件 [common] 表 task_max_download_speed = \"<cfg_down>\"、task_max_upload_speed = \"<cfg_up>\"",
+      "parameters" : [ "cfg_down", "cfg_up" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 A 打开「添加任务：HTTP(S)」对话框（74×19；v1.53/D118 几何链沿场景 01：74×13 → 74×18 → 74×19）"
+    }, {
+      "keyword" : "Then",
+      "text" : "下载限速字段预填 \"<down_prefill>\"（config 解析后 fmt 规范化显示：KiB/MiB/GiB 整倍数带对应单位、非 1024 整倍数显裸 N B/s、0 显 0，v1.41）且无上传限速字段（v1.40 退役）",
+      "parameters" : [ "down_prefill" ]
+    }, {
+      "keyword" : "And",
+      "text" : "下载限速字段无占位提示（空态纯空白，v1.40）"
+    }, {
+      "keyword" : "And",
+      "text" : "在下载限速字段输入 \"<input>\"",
+      "parameters" : [ "input" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "字段即时规范化显示 \"<display>\"（二进制单位族；前导零剥离；退格不回写）",
+      "parameters" : [ "display" ]
+    }, {
+      "keyword" : "And",
+      "text" : "填其余必填项后确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务任务级下载限速落为 \"<result>\"（注册表落盘；留空或非法回退 config 默认，即预填值对应解析值）",
+      "parameters" : [ "result" ]
+    } ],
+    "examples" : [ {
+      "cfg_down" : "2 MiB/s",
+      "cfg_up" : "0",
+      "down_prefill" : "2 MiB/s",
+      "up_prefill" : "0",
+      "input" : "留空",
+      "display" : "2 MiB/s",
+      "result" : "2097152"
+    }, {
+      "cfg_down" : "2 MiB/s",
+      "cfg_up" : "0",
+      "down_prefill" : "2 MiB/s",
+      "up_prefill" : "0",
+      "input" : "500k",
+      "display" : "500 KiB/s",
+      "result" : "512000"
+    }, {
+      "cfg_down" : "0",
+      "cfg_up" : "1 MiB/s",
+      "down_prefill" : "0",
+      "up_prefill" : "1 MiB/s",
+      "input" : "1 M",
+      "display" : "1 MiB/s",
+      "result" : "1048576"
+    }, {
+      "cfg_down" : "0",
+      "cfg_up" : "512 KiB/s",
+      "down_prefill" : "0",
+      "up_prefill" : "500 KiB/s",
+      "input" : "512",
+      "display" : "512",
+      "result" : "512"
+    }, {
+      "cfg_down" : "2000000",
+      "cfg_up" : "0",
+      "down_prefill" : "2000000 B/s",
+      "up_prefill" : "0",
+      "input" : "留空",
+      "display" : "2000000 B/s",
+      "result" : "2000000"
+    } ]
+  }, {
+    "name" : "01-add-task-21 并发字段满容量重启录入（v1.40）",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "按 A 打开「添加任务：HTTP(S)」对话框并在并发字段输入 \"<before>\"（已满 2 位）",
+      "parameters" : [ "before" ]
+    }, {
+      "keyword" : "And",
+      "text" : "光标位于字段末尾时键入数字 \"<typed>\"",
+      "parameters" : [ "typed" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "并发字段清空并显示 \"<typed>\"（满容量重启录入：旧值清除、新值自首位录入）",
+      "parameters" : [ "typed" ]
+    }, {
+      "keyword" : "When",
+      "text" : "光标移至字段中间（非末尾）时键入数字且字段已满 2 位"
+    }, {
+      "keyword" : "Then",
+      "text" : "键入被忽略、字段内容不变（中位不动不插）"
+    }, {
+      "keyword" : "And",
+      "text" : "粘贴数字到末尾满容量字段同重启录入口径（清空后录入粘贴值，2 位封顶）"
+    } ],
+    "examples" : [ {
+      "before" : "64",
+      "typed" : "8"
+    }, {
+      "before" : "12",
+      "typed" : "3"
+    } ]
+  }, {
+    "name" : "01-add-task-22 Cookies 多行输入盒形态与编辑（v1.52 新增，FR-01-120/D112/D113）",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "按 A 打开「添加任务：HTTP(S)」对话框"
+    }, {
+      "keyword" : "Then",
+      "text" : "对话框 74×19（v1.52/FR-01-120：74×13 → 74×18 新增 Cookies 输入盒；v1.53/D118：74×18 → 74×19 盒外框 +1 行）且 Cookies 输入盒位于代理字段之后：外框 6 行 = 圆角边框 + 标题 ` Cookies ` + 可视内容 4 行（v1.61/D118 可视行口径），聚焦时边框高亮同弹窗聚焦口径"
+    }, {
+      "keyword" : "And",
+      "text" : "Cookies 盒初始为空且无占位提示；按钮行显示 [ 立即下载 ] [ 仅添加 ] [ 取消 ]（序 8/9/10 顺延，v1.52/D111）"
+    }, {
+      "keyword" : "And",
+      "text" : "焦点经 Tab/BackTab 环绕可达 Cookies 盒（校验码 → 代理 → Cookies → 立即下载；键入路由 = Cookies 聚焦时字符入盒）"
+    }, {
+      "keyword" : "When",
+      "text" : "在 Cookies 盒键入 \"<line1>\" 后按 ALT+ENTER 换行再键入 \"<line2>\"",
+      "parameters" : [ "line1", "line2" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "换行生效且两行分置（可视 4 行内、无滚动条）；↑↓ 在两行间移动光标、←←→→ 行内移动、Home 跳框首、End 跳框尾（D113）"
+    }, {
+      "keyword" : "When",
+      "text" : "向 Cookies 盒以 bracketed paste 粘贴 4 行文本 \"<pasted>\"",
+      "parameters" : [ "pasted" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "粘贴自动分行（4 行落盒）且内容可视行 = 4 = 可视容量 → 无滚动条（按需门槛 = 可视行 > 4，D118）"
+    }, {
+      "keyword" : "When",
+      "text" : "继续换行至 5 行"
+    }, {
+      "keyword" : "Then",
+      "text" : "垂直滚动条出现且可交互（track_len = 2：拖拽/轨道/箭头全命中、thumb 长度按 max(1, track_len × 可视/内容) 钳 1 行 = 小盒固有量化非缺陷，D118；wrap 自动换行、无水平滚动条）；滚轮/拖拽可滚动查看被遮行"
+    }, {
+      "keyword" : "When",
+      "text" : "继续换行至 64 行后再按 ALT+ENTER"
+    }, {
+      "keyword" : "Then",
+      "text" : "换行被拒绝且 toast 显示 \"⚠ Cookies 最多 64 行\"（行上限，D113；单行超 300 字符静默截断沿文本字段上限口径）"
+    } ],
+    "examples" : [ {
+      "line1" : "k1=v1",
+      "line2" : "k2=v2",
+      "pasted" : "a=1\\nb=2\\nc=3\\nd=4"
+    } ]
+  }, {
+    "name" : "01-add-task-23 Cookies 有值落库与留空臂（v1.52 新增，FR-01-120/D114/D115）",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "按 A 打开「添加任务：HTTP(S)」对话框并输入合法 URL \"<url>\"",
+      "parameters" : [ "url" ]
+    }, {
+      "keyword" : "And",
+      "text" : "在 Cookies 盒第一行输入 \"<cookie_a>\"、按 ALT+ENTER 换行后在第二行输入 \"<cookie_b>\"",
+      "parameters" : [ "cookie_a", "cookie_b" ]
+    }, {
+      "keyword" : "And",
+      "text" : "按 Enter 确认（Enter 在 Cookies 盒 = 确认对话框，D113）"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务创建成功且注册表该任务 cookies = \"<joined>\"（各行 trim、去空行、以 \"; \" 连接单串，D114）",
+      "parameters" : [ "joined" ]
+    }, {
+      "keyword" : "And",
+      "text" : "立即 Q 退出后重启，重开该任务修改框 Cookies 盒回显 \"<joined>\"（注册表持久化，D115）",
+      "parameters" : [ "joined" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 A 再开对话框、输入合法 URL \"<url2>\" 且 Cookies 盒保持空后确认",
+      "parameters" : [ "url2" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "任务创建成功且注册表该任务 cookies 为空串（空 Cookies 任务下载请求不携带 Cookie 头——请求面断言见 01-download-engine-17，D114 空值臂）"
+    } ],
+    "examples" : [ {
+      "url" : "http://fixture.local/files/ck-a.bin",
+      "cookie_a" : "k1=v1",
+      "cookie_b" : "k2=v2",
+      "joined" : "k1=v1; k2=v2",
+      "url2" : "http://fixture.local/files/ck-b.bin"
+    } ]
+  } ],
+  "background" : [ {
+    "keyword" : "Given",
+    "text" : "ezr 以干净环境启动（独立 HOME，无历史注册表与配置文件）"
+  }, {
+    "keyword" : "And",
+    "text" : "本地 fixture 服务器已启动且根目录含测试文件"
+  } ]
+}

@@ -1,0 +1,119 @@
+{
+  "summary" : {
+    "Total" : 9,
+    "Killed" : 9,
+    "Survived" : 0,
+    "Errors" : 0,
+    "SkippedScenarios" : 3,
+    "SkippedMutations" : 8
+  },
+  "results" : [ {
+    "Mutation" : {
+      "ID" : "m4",
+      "Path" : "$.scenarios[1].examples[0].n",
+      "Description" : "$.scenarios[1].examples[0].n: 3 -> 5",
+      "Original" : "3",
+      "Mutated" : "5"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 11-trackers-window|1|0|n: '3' -> '5'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m5",
+      "Path" : "$.scenarios[2].examples[0].kind",
+      "Description" : "$.scenarios[2].examples[0].kind: HTTP -> HtTP",
+      "Original" : "HTTP",
+      "Mutated" : "HtTP"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 11-trackers-window|2|0|kind: 'HTTP' -> 'HtTP'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m6",
+      "Path" : "$.scenarios[2].examples[0].status",
+      "Description" : "$.scenarios[2].examples[0].status: 工作中（Peers/Seeds 计数；消息 = 下轮 <s>s） -> 工作中（peers/Seeds 计数；消息 = 下轮 <s>s）",
+      "Original" : "工作中（Peers/Seeds 计数；消息 = 下轮 <s>s）",
+      "Mutated" : "工作中（peers/Seeds 计数；消息 = 下轮 <s>s）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 11-trackers-window|2|0|status: '工作中（Peers/Seeds 计数；消息 = 下轮 <s>s）' -> '工作中（peers/Seeds 计数；消息 = 下轮 <s>s）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m7",
+      "Path" : "$.scenarios[2].examples[1].kind",
+      "Description" : "$.scenarios[2].examples[1].kind: UDP -> uDP",
+      "Original" : "UDP",
+      "Mutated" : "uDP"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 11-trackers-window|2|1|kind: 'UDP' -> 'uDP'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m8",
+      "Path" : "$.scenarios[2].examples[1].status",
+      "Description" : "$.scenarios[2].examples[1].status: 工作中（Peers/Seeds 计数；消息 = 下轮 <s>s） -> 工作中（Peers/Seeds 计数；消息 = 下轮 xs>s）",
+      "Original" : "工作中（Peers/Seeds 计数；消息 = 下轮 <s>s）",
+      "Mutated" : "工作中（Peers/Seeds 计数；消息 = 下轮 xs>s）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 11-trackers-window|2|1|status: '工作中（Peers/Seeds 计数；消息 = 下轮 <s>s）' -> '工作中（Peers/Seeds 计数；消息 = 下轮 xs>s）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m9",
+      "Path" : "$.scenarios[2].examples[2].kind",
+      "Description" : "$.scenarios[2].examples[2].kind: HTTP -> HTTp",
+      "Original" : "HTTP",
+      "Mutated" : "HTTp"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 11-trackers-window|2|2|kind: 'HTTP' -> 'HTTp'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m10",
+      "Path" : "$.scenarios[2].examples[2].status",
+      "Description" : "$.scenarios[2].examples[2].status: 失败（Peers/Seeds = —；消息 = 重试 <s>s） -> 失败（Peers/Seeds = —x消息 = 重试 <s>s）",
+      "Original" : "失败（Peers/Seeds = —；消息 = 重试 <s>s）",
+      "Mutated" : "失败（Peers/Seeds = —x消息 = 重试 <s>s）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 11-trackers-window|2|2|status: '失败（Peers/Seeds = —；消息 = 重试 <s>s）' -> '失败（Peers/Seeds = —x消息 = 重试 <s>s）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m11",
+      "Path" : "$.scenarios[2].examples[3].kind",
+      "Description" : "$.scenarios[2].examples[3].kind: HTTP -> hTTP",
+      "Original" : "HTTP",
+      "Mutated" : "hTTP"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 11-trackers-window|2|3|kind: 'HTTP' -> 'hTTP'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m12",
+      "Path" : "$.scenarios[2].examples[3].status",
+      "Description" : "$.scenarios[2].examples[3].status: 待 announce（任务未运行；Peers/Seeds/消息 = —） -> 待 Announce（任务未运行；Peers/Seeds/消息 = —）",
+      "Original" : "待 announce（任务未运行；Peers/Seeds/消息 = —）",
+      "Mutated" : "待 Announce（任务未运行；Peers/Seeds/消息 = —）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 11-trackers-window|2|3|status: '待 announce（任务未运行；Peers/Seeds/消息 = —）' -> '待 Announce（任务未运行；Peers/Seeds/消息 = —）'\n",
+    "Error" : "",
+    "Duration" : 19
+  } ]
+}

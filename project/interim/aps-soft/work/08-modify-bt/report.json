@@ -1,0 +1,35 @@
+{
+  "summary" : {
+    "Total" : 2,
+    "Killed" : 2,
+    "Survived" : 0,
+    "Errors" : 0,
+    "SkippedScenarios" : 7,
+    "SkippedMutations" : 16
+  },
+  "results" : [ {
+    "Mutation" : {
+      "ID" : "m2",
+      "Path" : "$.scenarios[1].examples[0].name",
+      "Description" : "$.scenarios[1].examples[0].name: ubuntu-24.04.2-desktop-amd64 -> ubuntu-24.04.2-desktop-Amd64",
+      "Original" : "ubuntu-24.04.2-desktop-amd64",
+      "Mutated" : "ubuntu-24.04.2-desktop-Amd64"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 08-modify-bt|1|0|name: 'ubuntu-24.04.2-desktop-amd64' -> 'ubuntu-24.04.2-desktop-Amd64'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m16",
+      "Path" : "$.scenarios[9].examples[0].add",
+      "Description" : "$.scenarios[9].examples[0].add: 2 -> 10",
+      "Original" : "2",
+      "Mutated" : "10"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 08-modify-bt|9|0|add: '2' -> '10'\n",
+    "Error" : "",
+    "Duration" : 23
+  } ]
+}

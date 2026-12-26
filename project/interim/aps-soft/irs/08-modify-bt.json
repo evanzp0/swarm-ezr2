@@ -1,0 +1,437 @@
+{
+  "name" : "08-modify-bt 修改任务：BT 对话框",
+  "scenarios" : [ {
+    "name" : "08-modify-bt-01 M 键分流与布局",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "选中 BT 任务按 M"
+    }, {
+      "keyword" : "Then",
+      "text" : "打开 \" 修改任务：BT \" 对话框（78×27 圆角模态、居中、[✗] 关闭按钮；v1.5/FR-02-29：78×24 → 78×26 新增限速两字段；v1.51/FR-02-39：78×26 → 78×27 新增「按顺序下载」复选项行）而非「修改任务：HTTP(S)」"
+    }, {
+      "keyword" : "And",
+      "text" : "布局自上而下 = 顶 padding 1 行 / 任务 「name」静态行 / 文件列表框（高 8 = 边框 2 + 6 可视行）/ 并发 / 下载限速 / 上传限速 / 代理 / 按顺序下载 / trackers 输入框（5 可视行）/ 按钮前空行 / 按钮行 / 底 padding"
+    }, {
+      "keyword" : "And",
+      "text" : "「按顺序下载」复选项行 = 标签 \"按顺序下载\" + 复选框 ☐/☑（Space/Enter/点击切换；v1.51/FR-02-39）"
+    }, {
+      "keyword" : "And",
+      "text" : "按钮行 = \"[ 确定 ]  [ 取消 ]\"、初始焦点在文件列表（焦点表 0–8：文件列表/并发/下载限速/上传限速/代理/按顺序下载/trackers/确定/取消——v1.51 焦点环扩展：trackers 5→6、按钮 6/7→7/8）"
+    }, {
+      "keyword" : "And",
+      "text" : "文件列表框标题 \" 选择下载文件 \"、右上角 \"[全选]\" \"[全不选]\"、右下角统计 \"已选 <k> 个文件，共 <z>\"、树交互与添加对话框完全同口径",
+      "parameters" : [ "k", "z" ]
+    }, {
+      "keyword" : "When",
+      "text" : "选中 HTTP 任务按 M"
+    }, {
+      "keyword" : "Then",
+      "text" : "打开的仍是「修改任务：HTTP(S)」对话框（原口径不变）"
+    }, {
+      "keyword" : "When",
+      "text" : "选中已完成任务按 M"
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"⚠ 已完成任务不可修改\"（无对话框打开）"
+    }, {
+      "keyword" : "When",
+      "text" : "选中做种中 BT 任务按 M（D45：守卫 = state != Completed，demo open_modify_dialog 核证）"
+    }, {
+      "keyword" : "Then",
+      "text" : "正常打开 \" 修改任务：BT \" 对话框（做种中可修改文件勾选/并发/代理；不改做种计时）"
+    } ],
+    "examples" : [ {
+      "total_files" : "9"
+    } ]
+  }, {
+    "name" : "08-modify-bt-02 预填",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "打开「修改任务：BT」对话框"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务名静态行显示 \"任务 「<name>」\"（白色加粗、超宽截断）",
+      "parameters" : [ "name" ]
+    }, {
+      "keyword" : "And",
+      "text" : "文件列表框预填任务当前文件勾选状态（选中 = [x]、未选 = [ ]；按扁平 BtFile 重建树、目录默认收拢；BEP 47 padding 文件整行排除不入树（v1.56，phase-04 FR-04-08/D159——bt_prog_files 保全量与引擎 bt_file_bytes 下标对齐，删除语义 pad 恒未选天然安全））"
+    }, {
+      "keyword" : "And",
+      "text" : "并发预填任务当前并发值、下载限速/上传限速预填任务当前任务级限速值（fmt 规范化显示：KiB/MiB/GiB 整倍数带对应单位、非 1024 整倍数显裸 N B/s、0 显 0，v1.7；存量任务缺失按 0）、代理预填当前代理（不在选项表内时追加兜底项）"
+    }, {
+      "keyword" : "And",
+      "text" : "「按顺序下载」复选项预填任务当前勾选状态（任务未开启 = ☐、已开启 = ☑；v1.51/FR-02-39；存量任务无该字段 = ☐）"
+    }, {
+      "keyword" : "And",
+      "text" : "trackers 输入框预填任务 tracker 列表（每行一条，含 config 默认与来源解析与手输合并结果）"
+    }, {
+      "keyword" : "And",
+      "text" : "http(s)/www 形态 URL 行渲染层反终端自动链接（VS15 U+FE0E 零宽注入 + 相邻 span ±1 微差色交替——打断终端 hover 自动下划线识别；udp 行不注入；仅影响显示，不改缓冲内容与光标/点击映射、列宽与滚动计算；bug20 追轮，与 trackers 弹窗 URL 列同口径）"
+    } ],
+    "examples" : [ {
+      "name" : "ubuntu-24.04.2-desktop-amd64"
+    } ]
+  }, {
+    "name" : "08-modify-bt-03 修改文件勾选确认（v1.10：取消勾选删除 + 勾回从头补下）",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "取消 <cancel> 个未完成文件的勾选后按 Enter 确认",
+      "parameters" : [ "cancel" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "对话框关闭且 toast 逐字显示 \"✓ BT 任务已更新：<k>/<n> 文件 · 共 <size>（立即生效）\"",
+      "parameters" : [ "k", "n", "size" ]
+    }, {
+      "keyword" : "And",
+      "text" : "任务 total 重算为选中文件大小合计、已下载量钳制 ≤ 新 total、列表进度即时更新"
+    }, {
+      "keyword" : "And",
+      "text" : "取消选中的文件从保存目录删除（含部分下载的落盘数据；目标不存在静默跳过不报错；"
+    }, {
+      "keyword" : "And",
+      "text" : "未完成部分退出下载缺口（对应 piece 退出缺口记账）"
+    }, {
+      "keyword" : "When",
+      "text" : "重新打开修改对话框勾回该文件后确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "该文件重新纳入下载缺口并从头补下（数据已删无断点；新缺口内全部字节重新下载）"
+    } ],
+    "examples" : [ {
+      "cancel" : "1",
+      "k" : "7",
+      "n" : "9"
+    } ]
+  }, {
+    "name" : "08-modify-bt-04 确认校验",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "取消全部文件勾选后按 Enter 确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"⚠ 请至少保留一个要下载的文件（空格勾选）\"、焦点回文件列表、对话框未关闭"
+    }, {
+      "keyword" : "And",
+      "text" : "按 Esc 或 [✗] 或 [ 取消 ] 关闭时任务保持原状（无任何修改生效）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "08-modify-bt-05 并发/代理热调立即生效（v1.3 修订：引擎不重启）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务下载中且多连接在传"
+    }, {
+      "keyword" : "When",
+      "text" : "把并发改为 \"<conns>\" 并切换代理为 \"<proxy>\" 后按 Enter 确认",
+      "parameters" : [ "conns", "proxy" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "并发/代理立即生效且任务保持下载中不中断：引擎不重启（无全量重挂/重新排队/"
+    }, {
+      "keyword" : "And",
+      "text" : "上调（<conns> > 原并发）：新连接在下一调度周期加入至新并发数",
+      "parameters" : [ "conns" ]
+    }, {
+      "keyword" : "And",
+      "text" : "下调（<conns> < 原并发）：超额连接即时收缩（在传块请求立即中断、块内已写字节保留、",
+      "parameters" : [ "conns" ]
+    }, {
+      "keyword" : "And",
+      "text" : "代理切换立即对新发起的连接生效（在途连接按旧代理完成，同 FR-01-87/D19 口径）"
+    }, {
+      "keyword" : "And",
+      "text" : "头部「并发」与并发连接面板徽标随新并发数刷新"
+    }, {
+      "keyword" : "And",
+      "text" : "下调收缩的连接按连接生命周期礼仪收尾（v1.4/FR-02-27）：对端读到 EOF 的优雅关闭"
+    } ],
+    "examples" : [ {
+      "conns" : "8",
+      "proxy" : "直连"
+    } ]
+  }, {
+    "name" : "08-modify-bt-06 修改 trackers 确认后立即生效（v1.2）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务下载中且任务 tracker 池含 tracker-A（fixture 日志可观察其周期 announce）"
+    }, {
+      "keyword" : "When",
+      "text" : "按 M 打开修改对话框，在 trackers 输入框追加一行 tracker-B（另一台 fixture tracker）"
+    }, {
+      "keyword" : "Then",
+      "text" : "对话框关闭且 toast 照旧显示 \"✓ BT 任务已更新：<k>/<n> 文件 · 共 <size>（立即生效）\"",
+      "parameters" : [ "k", "n", "size" ]
+    }, {
+      "keyword" : "And",
+      "text" : "任务保持下载中不中断：已建立连接、进度与速度不受影响（不重挂引擎、无重新排队、"
+    }, {
+      "keyword" : "And",
+      "text" : "tracker-B 立即被 announce（fixture 日志可证：确认后收到该任务 info_hash 的 announce，"
+    }, {
+      "keyword" : "And",
+      "text" : "tracker-C 不再收到后续 announce（fixture 日志停止增长）"
+    }, {
+      "keyword" : "And",
+      "text" : "修改对话框重开时 trackers 预填 = 确认后的新列表（修改结果持久）"
+    }, {
+      "keyword" : "When",
+      "text" : "做种中任务同样修改 trackers 确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "同口径立即生效（做种 announce 按新列表继续）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "08-modify-bt-07 任意参数组合修改确认后立即生效且任务不中断（v1.3）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务下载中且多连接在传（观察窗 ≥ 10 进度帧）"
+    }, {
+      "keyword" : "When",
+      "text" : "在同一确认中同时修改：文件勾选（勾回与取消各 1 个）、并发改为 24、下载限速改为 2 MiB/s（v1.6 二进制口径）、"
+    }, {
+      "keyword" : "Then",
+      "text" : "场景 03/05/06/08 的全部判据在同一确认中同时成立（文件缺口调整与 total 重算、"
+    }, {
+      "keyword" : "And",
+      "text" : "任务保持下载中不中断：引擎不重启（判据同场景 05：无重新排队、无启动重校验窗、"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "08-modify-bt-08 修改限速两字段立即生效（v1.6，FR-02-29/FR-02-26；v1.7：清空回填 + fmt 回显）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务下载中（或做种中）且多连接在传"
+    }, {
+      "keyword" : "When",
+      "text" : "按 M 将下载限速/上传限速改为 <after> 并确认（键入/粘贴即规范化显示为二进制形态，如输入 1M 显示 1 MiB/s）",
+      "parameters" : [ "after" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "引擎不重启（无 CancelBt+StartBt、无重新排队、无启动重校验窗），任务保持运行"
+    }, {
+      "keyword" : "And",
+      "text" : "下载速度/上传速度（做种与互惠合计）约一进度帧内向 <after> 收敛（与全局取 min 合成，01-throttle-proxy-12）",
+      "parameters" : [ "after" ]
+    }, {
+      "keyword" : "And",
+      "text" : "toast 沿既有 \"✓ BT 任务已更新…（立即生效）\" 口径且注册表落盘（重开对话框预填新值）"
+    }, {
+      "keyword" : "When",
+      "text" : "限速字段输入非法值（如 \"abc\"）后确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "不生效：toast 逐字显示 \"⚠ 限速值非法（整数 B/s 或单位字符串，如 512 KiB/s）\"、焦点回非法字段、对话框不关闭（下载/上传两字段同文案，v1.6）"
+    }, {
+      "keyword" : "When",
+      "text" : "config [common] task_max_download_speed = 2 MiB/s、task_max_upload_speed = 1 MiB/s，将下载限速与上传限速字段全部清空后直接确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务级下载限速回填 2 MiB/s、上传限速回填 1 MiB/s（各自回填 config 对应键，v1.7 反转：原「留空 = 保持当前值」退役，操作者批准；toast 与落盘同上）"
+    }, {
+      "keyword" : "And",
+      "text" : "任务注册表任务级限速 = 512 / 0（裸整数 B/s）时重开对话框预填显示 \"512 B/s\" / \"0\"（fmt 回显：非 1024 整倍数显裸 N B/s、0 显 0，v1.7 操作者验收判据）"
+    } ],
+    "examples" : [ {
+      "after" : "1 MiB/s / 0"
+    }, {
+      "after" : "0 / 1 MiB/s"
+    } ]
+  }, {
+    "name" : "08-modify-bt-09 trackers scheme 校验确认（白名单外拒绝 / ws(s) 同权放行）（v1.9.1，FR-02-31；v1.8 反转，FR-02-31 v1.15）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务 tracker 池 <before> 条（全部 http/https/udp）",
+      "parameters" : [ "before" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 M 在 trackers 追加 <input> 行并按 Enter 确认",
+      "parameters" : [ "input" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "白名单外 scheme（ftp:// 等，大小写不敏感）时拒绝：toast \"⚠ 不支持的 tracker 协议（仅 http(s)/ws(s)/udp）：<url 截尾>\"（截尾 = 首 44 显示字符硬截尾、无省略号后缀）、焦点回 trackers、对话框保持打开"
+    }, {
+      "keyword" : "And",
+      "text" : "白名单外时任务 tracker 池保持 <before> 条不变（不落库、引擎池无变更、无 announce 变化；修改面板重开预填原 <before> 条）",
+      "parameters" : [ "before", "before" ]
+    }, {
+      "keyword" : "And",
+      "text" : "ws:// 或 wss://（大小写不敏感）时同权放行（v1.8 反转，原 wss/ws 拒绝臂退役）：确认成功、池 <after> 条且立即生效（tracker 池热更新、后续 announce 含该 tracker；修改面板重开预填含该行）",
+      "parameters" : [ "after" ]
+    } ],
+    "examples" : [ {
+      "before" : "2",
+      "input" : "ftp://tracker.example/ann",
+      "after" : "—"
+    }, {
+      "before" : "2",
+      "input" : "wss://tracker.example/ws",
+      "after" : "3"
+    } ]
+  }, {
+    "name" : "08-modify-bt-10 做种中任务勾选新文件回「下载中」（v1.10 新增，FR-02-03 v1.16/D73）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "上述下载中任务已全部下载完成转为「做种中」（任务列表做种形态；v1.52：列表行无"
+    }, {
+      "keyword" : "When",
+      "text" : "按 M 打开修改对话框，勾选 <add> 个此前未下载的文件/目录后按 Enter 确认",
+      "parameters" : [ "add" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "对话框关闭且 toast 沿既有 \"✓ BT 任务已更新：<k>/<n> 文件 · 共 <size>（立即生效）\" 口径",
+      "parameters" : [ "k", "n", "size" ]
+    }, {
+      "keyword" : "And",
+      "text" : "任务 total 重算 = 选中文件大小合计、完成度重算 < 100%（任务列表进度不再是 100%；"
+    }, {
+      "keyword" : "And",
+      "text" : "任务状态由「做种中」即时改回「下载中」（状态列即时翻转、不等下一进度帧；v1.52："
+    }, {
+      "keyword" : "And",
+      "text" : "上传暂停（D73②）：该任务上传速度 0、uploaded 与并发行累计上传不再增长、"
+    }, {
+      "keyword" : "And",
+      "text" : "新勾选文件覆盖 piece 进入缺口补下（fixture 可观察下载推进——v1.57/D183：对拥有缺口"
+    }, {
+      "keyword" : "When",
+      "text" : "新勾选文件全部下载完成"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务状态自动转回「做种中」、toast 再次显示 \"✓ 下载完成: <name>\"",
+      "parameters" : [ "name" ]
+    }, {
+      "keyword" : "And",
+      "text" : "回做种 seed_left 重置（D73③ v1.52 改判：seed_duration_secs 退役键按未知键口径静默废弃"
+    }, {
+      "keyword" : "And",
+      "text" : "上传恢复做种形态（fixture leecher 可从本端拉到数据）"
+    } ],
+    "examples" : [ {
+      "add" : "2"
+    } ]
+  }, {
+    "name" : "08-modify-bt-11 做种中任务取消勾选已完成文件（v1.10 新增，FR-02-19 v1.16/D73）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "上述下载中任务已全部下载完成转为「做种中」（选中文件全部完成）"
+    }, {
+      "keyword" : "When",
+      "text" : "按 M 打开修改对话框，取消 <cancel> 个已完成文件的勾选后按 Enter 确认",
+      "parameters" : [ "cancel" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "对话框关闭且 toast 沿既有更新口径"
+    }, {
+      "keyword" : "And",
+      "text" : "被取消文件从保存目录删除（变空目录整树清理；目标不存在静默跳过）"
+    }, {
+      "keyword" : "And",
+      "text" : "任务 total/完成度按剩余选中集合重算（仍 100%）、任务保持「做种中」继续做种"
+    }, {
+      "keyword" : "And",
+      "text" : "已删除文件对应 piece 退出可服务集合与缺口记账（fixture leecher 请求该文件区间无数据可给）"
+    } ],
+    "examples" : [ {
+      "cancel" : "1"
+    } ]
+  }, {
+    "name" : "08-modify-bt-12 已暂停任务文件勾选同口径（v1.10 新增，D73⑥）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "上述下载中任务已暂停（含已完成文件与未完成文件）"
+    }, {
+      "keyword" : "When",
+      "text" : "按 M 打开修改对话框，取消 <cancel> 个文件勾选并勾选 1 个此前未选文件后按 Enter 确认",
+      "parameters" : [ "cancel" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "被取消文件从保存目录删除（确认时立即生效；变空目录整树清理、不存在静默跳过）"
+    }, {
+      "keyword" : "And",
+      "text" : "任务保持「已暂停」不被唤醒（勾选的新文件不触发下载、不占下载槽位）"
+    }, {
+      "keyword" : "And",
+      "text" : "total/完成度按新选中集合重算、已下载量钳制 ≤ 新 total、注册表落盘"
+    }, {
+      "keyword" : "When",
+      "text" : "按空格恢复任务"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务进入下载后新勾选文件进入缺口补下（从头下载——数据此前未落盘或已被删除）"
+    } ],
+    "examples" : [ {
+      "cancel" : "1"
+    } ]
+  }, {
+    "name" : "08-modify-bt-13 按顺序下载修改立即生效（v1.51 新增，FR-02-39/D76）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "下载中 BT 任务「按顺序下载」= 未开启（☐）"
+    }, {
+      "keyword" : "When",
+      "text" : "打开修改对话框勾选 ☑ 并确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "确认后立即生效——piece 领用顺序切为按 piece 索引升序线性推进（fixture seeder 侧 request 日志可观察；09-bt-engine-24）"
+    }, {
+      "keyword" : "And",
+      "text" : "任务不中断（引擎不重启、进度不重置、已建立连接保持；FR-02-26 总规则）、toast 沿既有「✓ BT 任务已更新…（立即生效）」口径"
+    }, {
+      "keyword" : "When",
+      "text" : "重开修改对话框"
+    }, {
+      "keyword" : "Then",
+      "text" : "「按顺序下载」预填 ☑（随任务持久化，FR-02-22 机制）"
+    }, {
+      "keyword" : "When",
+      "text" : "取消勾选 ☐ 并确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "立即恢复 rarest-first 领用（任务不中断；重开对话框预填 ☐）"
+    }, {
+      "keyword" : "When",
+      "text" : "已暂停任务勾选 ☑ 确认后空格恢复任务"
+    }, {
+      "keyword" : "Then",
+      "text" : "恢复下载后按顺序策略执行（D73⑥ 不唤醒派生口径同族）；做种中任务改勾只影响后续补下语义（D76④）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "08-modify-bt-14 修改对话框文件树「下载进度」列（v1.53 新增，FR-02-03 v1.17/D109；v1.55 改判 D150）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "下载中/已暂停/做种中/等待中 BT 任务已有部分到手进度（真实 piece 分布——BT"
+    }, {
+      "keyword" : "When",
+      "text" : "按 M 打开修改对话框"
+    }, {
+      "keyword" : "Then",
+      "text" : "文件树每个树行行尾以右对齐百分比显示「下载进度」列（\"100.0%\" 形态、列宽 6、"
+    }, {
+      "keyword" : "And",
+      "text" : "文件行列值 = 该文件到手字节 ÷ 文件大小——done 片按 write_plan 逐文件段拆分 +"
+    }, {
+      "keyword" : "And",
+      "text" : "目录行列值 = 子树选中文件到手字节合计 ÷ 子树选中文件 size 合计（v1.55/D150 分子"
+    }, {
+      "keyword" : "And",
+      "text" : "列值 = 磁盘态（打开时快照：勾选集与到手字节均取打开时值）——对话框内勾选/"
+    }, {
+      "keyword" : "And",
+      "text" : "添加任务：BT 对话框（07-add-bt）同组件不渲染该列（无任务进度语义，TreeRow"
+    } ],
+    "examples" : [ ]
+  } ],
+  "background" : [ {
+    "keyword" : "Given",
+    "text" : "ezr 以干净环境启动"
+  }, {
+    "keyword" : "And",
+    "text" : "本地 BT fixture 已就绪（HTTP/UDP tracker + seeder peer）"
+  }, {
+    "keyword" : "And",
+    "text" : "已有一个下载中的多文件 BT 任务（.torrent 添加、共 <total_files> 个文件、已完成部分 piece）",
+    "parameters" : [ "total_files" ]
+  } ]
+}

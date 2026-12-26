@@ -1,0 +1,68 @@
+{
+  "summary" : {
+    "Total" : 2,
+    "Killed" : 2,
+    "Survived" : 0,
+    "Errors" : 0,
+    "FilteredEquivalents" : 3,
+    "SkippedScenarios" : 10,
+    "SkippedMutations" : 31
+  },
+  "results" : [ {
+    "Mutation" : {
+      "ID" : "m3",
+      "Path" : "$.scenarios[7].examples[0].conns",
+      "Description" : "$.scenarios[7].examples[0].conns: 4 -> 13",
+      "Original" : "4",
+      "Mutated" : "13"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 04-ui-conns|7|0|conns: '4' -> '13'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m4",
+      "Path" : "$.scenarios[7].examples[0].file",
+      "Description" : "$.scenarios[7].examples[0].file: conns4.bin -> connS4.bin",
+      "Original" : "conns4.bin",
+      "Mutated" : "connS4.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 04-ui-conns|7|0|file: 'conns4.bin' -> 'connS4.bin'\n",
+    "Error" : "",
+    "Duration" : 19
+  } ],
+  "filtered" : [ {
+    "ID" : "m2",
+    "Path" : "$.scenarios[4].examples[0].secs",
+    "Mutated" : "9",
+    "Invalidation" : "流量图/连接面板引入固定容量锚",
+    "Original" : "12",
+    "Description" : "$.scenarios[4].examples[0].secs: 12 -> 9",
+    "Class" : "sampling-mirror",
+    "scenario" : 4,
+    "Justification" : "采样/向下镜像：采样窗与连接数均按突变值驱动，图表点数/连接行数随值自洽"
+  }, {
+    "ID" : "m7",
+    "Path" : "$.scenarios[8].examples[0].secs",
+    "Mutated" : "11",
+    "Invalidation" : "流量图/连接面板引入固定容量锚",
+    "Original" : "8",
+    "Description" : "$.scenarios[8].examples[0].secs: 8 -> 11",
+    "Class" : "sampling-mirror",
+    "scenario" : 8,
+    "Justification" : "采样/向下镜像：采样窗与连接数均按突变值驱动，图表点数/连接行数随值自洽"
+  }, {
+    "ID" : "m26",
+    "Path" : "$.scenarios[12].examples[0].conns",
+    "Mutated" : "7",
+    "Invalidation" : "流量图/连接面板引入固定容量锚",
+    "Original" : "16",
+    "Description" : "$.scenarios[12].examples[0].conns: 16 -> 7",
+    "Class" : "sampling-mirror",
+    "scenario" : 12,
+    "Justification" : "采样/向下镜像：采样窗与连接数均按突变值驱动，图表点数/连接行数随值自洽"
+  } ],
+  "filter-hash" : "4c27edfa2594dc8d2f00432118d1f2b4a058de24d22cd0f1515aaaea4e689bb2"
+}

@@ -61,4 +61,39 @@ mod clipboard_tests {
             "1 字节载荷：两处 '=' 填充（mutant 输出 YQAA）"
         );
     }
+
+    #[tokio::test]
+    async fn mut_clip_copy_to_clipboard_records_last_copied() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-clip-mut");
+        let reg = dir.join("registry.json").to_string_lossy().to_string();
+        let mut app = App::new(crate::model::config::Config::default(), reg);
+        app.copy_to_clipboard("hello");
+        assert_eq!(
+            app.last_copied.as_deref(),
+            Some("hello"),
+            "复制后 last_copied 必须登记（copy_to_clipboard 体替换 mutant 必杀）"
+        );
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn mut_clip_osc52_write_reaches_stdout() {
+        let exe = std::env::current_exe().unwrap();
+        let out = std::process::Command::new(exe)
+            .args(["mut_clip_osc52_child", "--nocapture"])
+            .output()
+            .expect("子进程探针必须可运行");
+        let payload = b"\x1b]52;c;aGVsbG8=\x07";
+        assert!(
+            out.stdout.windows(payload.len()).any(|w| w == payload),
+            "OSC52 序列必须真实写入 stdout（copy_osc52 体替换 mutant 输出为空必杀）: {:?}",
+            String::from_utf8_lossy(&out.stdout)
+        );
+    }
+
+    #[test]
+    fn mut_clip_osc52_child() {
+        copy_osc52("hello");
+    }
 }

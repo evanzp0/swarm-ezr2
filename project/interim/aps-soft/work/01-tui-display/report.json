@@ -1,0 +1,251 @@
+{
+  "summary" : {
+    "Total" : 20,
+    "Killed" : 20,
+    "Survived" : 0,
+    "Errors" : 0,
+    "SkippedScenarios" : 11,
+    "SkippedMutations" : 54
+  },
+  "results" : [ {
+    "Mutation" : {
+      "ID" : "m1",
+      "Path" : "$.scenarios[1].examples[0].file",
+      "Description" : "$.scenarios[1].examples[0].file: queue1.bin -> queue1.Bin",
+      "Original" : "queue1.bin",
+      "Mutated" : "queue1.Bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-tui-display|1|0|file: 'queue1.bin' -> 'queue1.Bin'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m2",
+      "Path" : "$.scenarios[1].examples[0].info_pattern",
+      "Description" : "$.scenarios[1].examples[0].info_pattern: 排队第 N 位 · 等待空闲下载槽位 -> 排队第 N 位 · 等x空闲下载槽位",
+      "Original" : "排队第 N 位 · 等待空闲下载槽位",
+      "Mutated" : "排队第 N 位 · 等x空闲下载槽位"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-tui-display|1|0|info_pattern: '排队第 N 位 · 等待空闲下载槽位' -> '排队第 N 位 · 等x空闲下载槽位'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m3",
+      "Path" : "$.scenarios[1].examples[0].state",
+      "Description" : "$.scenarios[1].examples[0].state: 等待中 -> x待中",
+      "Original" : "等待中",
+      "Mutated" : "x待中"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-tui-display|1|0|state: '等待中' -> 'x待中'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m4",
+      "Path" : "$.scenarios[1].examples[0].total_size",
+      "Description" : "$.scenarios[1].examples[0].total_size: <size> -> <siZe>",
+      "Original" : "<size>",
+      "Mutated" : "<siZe>"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-tui-display|1|0|total_size: '<size>' -> '<siZe>'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m5",
+      "Path" : "$.scenarios[1].examples[1].file",
+      "Description" : "$.scenarios[1].examples[1].file: active1.bin -> acTive1.bin",
+      "Original" : "active1.bin",
+      "Mutated" : "acTive1.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-tui-display|1|1|file: 'active1.bin' -> 'acTive1.bin'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m6",
+      "Path" : "$.scenarios[1].examples[1].info_pattern",
+      "Description" : "$.scenarios[1].examples[1].info_pattern: ↓ <speed> LT <eta>（速度 0 B/s → LT -，v1.53） -> ↓ <speed> LT <eta>（速度 0 B/s → lT -，v1.53）",
+      "Original" : "↓ <speed> LT <eta>（速度 0 B/s → LT -，v1.53）",
+      "Mutated" : "↓ <speed> LT <eta>（速度 0 B/s → lT -，v1.53）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-tui-display|1|1|info_pattern: '↓ <speed> LT <eta>（速度 0 B/s → LT -，v1.53）' -> '↓ <speed> LT <eta>（速度 0 B/s → lT -，v1.53）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m7",
+      "Path" : "$.scenarios[1].examples[1].state",
+      "Description" : "$.scenarios[1].examples[1].state: 下载中 -> x载中",
+      "Original" : "下载中",
+      "Mutated" : "x载中"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-tui-display|1|1|state: '下载中' -> 'x载中'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m8",
+      "Path" : "$.scenarios[1].examples[1].total_size",
+      "Description" : "$.scenarios[1].examples[1].total_size: <size> -> <sIze>",
+      "Original" : "<size>",
+      "Mutated" : "<sIze>"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-tui-display|1|1|total_size: '<size>' -> '<sIze>'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m9",
+      "Path" : "$.scenarios[1].examples[2].file",
+      "Description" : "$.scenarios[1].examples[2].file: paused1.bin -> paused1.biN",
+      "Original" : "paused1.bin",
+      "Mutated" : "paused1.biN"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-tui-display|1|2|file: 'paused1.bin' -> 'paused1.biN'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m10",
+      "Path" : "$.scenarios[1].examples[2].info_pattern",
+      "Description" : "$.scenarios[1].examples[2].info_pattern: ↓ - LT - -> ↓ x LT -",
+      "Original" : "↓ - LT -",
+      "Mutated" : "↓ x LT -"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-tui-display|1|2|info_pattern: '↓ - LT -' -> '↓ x LT -'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m11",
+      "Path" : "$.scenarios[1].examples[2].state",
+      "Description" : "$.scenarios[1].examples[2].state: 已暂停 -> 已暂x",
+      "Original" : "已暂停",
+      "Mutated" : "已暂x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-tui-display|1|2|state: '已暂停' -> '已暂x'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m12",
+      "Path" : "$.scenarios[1].examples[2].total_size",
+      "Description" : "$.scenarios[1].examples[2].total_size: <size> -> <siZe>",
+      "Original" : "<size>",
+      "Mutated" : "<siZe>"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-tui-display|1|2|total_size: '<size>' -> '<siZe>'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m13",
+      "Path" : "$.scenarios[1].examples[3].file",
+      "Description" : "$.scenarios[1].examples[3].file: failed1.bin -> failedx.bin",
+      "Original" : "failed1.bin",
+      "Mutated" : "failedx.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-tui-display|1|3|file: 'failed1.bin' -> 'failedx.bin'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m14",
+      "Path" : "$.scenarios[1].examples[3].info_pattern",
+      "Description" : "$.scenarios[1].examples[3].info_pattern: 重试 N/5 · Ns 后重试（或「不自动重试」「已达上限」） -> 重试 N/5 · NS 后重试（或「不自动重试」「已达上限」）",
+      "Original" : "重试 N/5 · Ns 后重试（或「不自动重试」「已达上限」）",
+      "Mutated" : "重试 N/5 · NS 后重试（或「不自动重试」「已达上限」）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-tui-display|1|3|info_pattern: '重试 N/5 · Ns 后重试（或「不自动重试」「已达上限」）' -> '重试 N/5 · NS 后重试（或「不自动重试」「已达上限」）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m15",
+      "Path" : "$.scenarios[1].examples[3].state",
+      "Description" : "$.scenarios[1].examples[3].state: 已失败 -> x失败",
+      "Original" : "已失败",
+      "Mutated" : "x失败"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-tui-display|1|3|state: '已失败' -> 'x失败'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m16",
+      "Path" : "$.scenarios[1].examples[3].total_size",
+      "Description" : "$.scenarios[1].examples[3].total_size: <size> -> xsize>",
+      "Original" : "<size>",
+      "Mutated" : "xsize>"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-tui-display|1|3|total_size: '<size>' -> 'xsize>'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m17",
+      "Path" : "$.scenarios[1].examples[4].file",
+      "Description" : "$.scenarios[1].examples[4].file: done1.bin -> donE1.bin",
+      "Original" : "done1.bin",
+      "Mutated" : "donE1.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-tui-display|1|4|file: 'done1.bin' -> 'donE1.bin'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m18",
+      "Path" : "$.scenarios[1].examples[4].info_pattern",
+      "Description" : "$.scenarios[1].examples[4].info_pattern: （校验情况 · 如「SHA-256 校验成功」或「无校验」） -> （校验x况 · 如「SHA-256 校验成功」或「无校验」）",
+      "Original" : "（校验情况 · 如「SHA-256 校验成功」或「无校验」）",
+      "Mutated" : "（校验x况 · 如「SHA-256 校验成功」或「无校验」）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-tui-display|1|4|info_pattern: '（校验情况 · 如「SHA-256 校验成功」或「无校验」）' -> '（校验x况 · 如「SHA-256 校验成功」或「无校验」）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m19",
+      "Path" : "$.scenarios[1].examples[4].state",
+      "Description" : "$.scenarios[1].examples[4].state: 已完成 -> 已x成",
+      "Original" : "已完成",
+      "Mutated" : "已x成"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-tui-display|1|4|state: '已完成' -> '已x成'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m20",
+      "Path" : "$.scenarios[1].examples[4].total_size",
+      "Description" : "$.scenarios[1].examples[4].total_size: <size> -> <Size>",
+      "Original" : "<size>",
+      "Mutated" : "<Size>"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-tui-display|1|4|total_size: '<size>' -> '<Size>'\n",
+    "Error" : "",
+    "Duration" : 20
+  } ]
+}

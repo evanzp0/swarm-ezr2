@@ -1,0 +1,25 @@
+{
+"stem": "01-download-engine",
+"domain": {
+"01-download-engine|0|0|file": "five-m.bin",
+"01-download-engine|0|0|size": "5.0 MB",
+"01-download-engine|0|0|scheme": "HTTP",
+"01-download-engine|1|0|file": "streamy.bin",
+"01-download-engine|2|0|file": "three-m.bin",
+"01-download-engine|2|0|progress": "30%",
+"01-download-engine|7|0|origin_url": "http://fixture.local/r/jump/a.bin",
+"01-download-engine|7|0|redirects": "2",
+"01-download-engine|7|0|landing_url": "http://fixture.local/files/a.bin",
+"01-download-engine|8|0|chain_length": "21",
+"01-download-engine|9|0|target": "ftp://fixture.local/f",
+"01-download-engine|10|0|https_url": "https://fixture.local/files/a.bin",
+"01-download-engine|11|0|https_url": "https://fixture.local/files/tls.bin",
+"01-download-engine|12|0|file": "five-m.bin",
+"01-download-engine|14|0|file": "five-m.bin",
+"01-download-engine|14|0|display_size": "5.0 MB",
+"01-download-engine|16|0|cookie_line1": "sid=abc",
+"01-download-engine|16|0|cookie_line2": "theme=dark",
+"01-download-engine|16|0|joined": "sid=abc; theme=dark",
+"01-download-engine|16|0|url_empty": "http://fixture.local/files/no-ck.bin"
+}
+}

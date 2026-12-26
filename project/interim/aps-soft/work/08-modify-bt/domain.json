@@ -1,0 +1,23 @@
+{
+"stem": "08-modify-bt",
+"domain": {
+"08-modify-bt|0|0|total_files": "9",
+"08-modify-bt|1|0|name": "ubuntu-24.04.2-desktop-amd64",
+"08-modify-bt|2|0|cancel": "1",
+"08-modify-bt|2|0|k": "7",
+"08-modify-bt|2|0|n": "9",
+"08-modify-bt|4|0|conns": "8",
+"08-modify-bt|4|0|proxy": "直连",
+"08-modify-bt|7|0|after": "1 MiB/s / 0",
+"08-modify-bt|7|1|after": "0 / 1 MiB/s",
+"08-modify-bt|8|0|before": "2",
+"08-modify-bt|8|0|input": "ftp://tracker.example/ann",
+"08-modify-bt|8|0|after": "—",
+"08-modify-bt|8|1|before": "2",
+"08-modify-bt|8|1|input": "wss://tracker.example/ws",
+"08-modify-bt|8|1|after": "3",
+"08-modify-bt|9|0|add": "2",
+"08-modify-bt|10|0|cancel": "1",
+"08-modify-bt|11|0|cancel": "1"
+}
+}

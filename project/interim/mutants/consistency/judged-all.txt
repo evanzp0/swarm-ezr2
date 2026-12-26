@@ -1,0 +1,7 @@
+src/model/consistency.rs:16:5: replace header_unchanged -> bool with false
+src/model/consistency.rs:16:5: replace header_unchanged -> bool with true
+src/model/consistency.rs:17:33: replace == with != in header_unchanged
+src/model/consistency.rs:25:5: replace check -> Consistency with Default::default()
+src/model/consistency.rs:28:33: replace == with != in check
+src/model/consistency.rs:31:18: replace && with || in check
+src/model/consistency.rs:31:29: replace && with || in check

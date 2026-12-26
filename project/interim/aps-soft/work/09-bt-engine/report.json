@@ -1,0 +1,419 @@
+{
+  "summary" : {
+    "Total" : 34,
+    "Killed" : 34,
+    "Survived" : 0,
+    "Errors" : 0,
+    "SkippedScenarios" : 8,
+    "SkippedMutations" : 29
+  },
+  "results" : [ {
+    "Mutation" : {
+      "ID" : "m13",
+      "Path" : "$.scenarios[13].examples[0].conns",
+      "Description" : "$.scenarios[13].examples[0].conns: 8 -> 1",
+      "Original" : "8",
+      "Mutated" : "1"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|13|0|conns: '8' -> '1'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m14",
+      "Path" : "$.scenarios[13].examples[0].evict",
+      "Description" : "$.scenarios[13].examples[0].evict: 30 -> 39",
+      "Original" : "30",
+      "Mutated" : "39"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|13|0|evict: '30' -> '39'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m15",
+      "Path" : "$.scenarios[13].examples[0].seed_m",
+      "Description" : "$.scenarios[13].examples[0].seed_m: 1 -> 7",
+      "Original" : "1",
+      "Mutated" : "7"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|13|0|seed_m: '1' -> '7'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m20",
+      "Path" : "$.scenarios[18].examples[0].expect",
+      "Description" : "$.scenarios[18].examples[0].expect: 仅 WebRTC（零 TCP peer 连接） -> x WebRTC（零 TCP peer 连接）",
+      "Original" : "仅 WebRTC（零 TCP peer 连接）",
+      "Mutated" : "x WebRTC（零 TCP peer 连接）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|18|0|expect: '仅 WebRTC（零 TCP peer 连接）' -> 'x WebRTC（零 TCP peer 连接）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m21",
+      "Path" : "$.scenarios[18].examples[0].modes",
+      "Description" : "$.scenarios[18].examples[0].modes: [\"webrtc\"] -> [\"webrtc\"x",
+      "Original" : "[\"webrtc\"]",
+      "Mutated" : "[\"webrtc\"x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|18|0|modes: '[\"webrtc\"]' -> '[\"webrtc\"x'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m22",
+      "Path" : "$.scenarios[18].examples[1].expect",
+      "Description" : "$.scenarios[18].examples[1].expect: 仅 TCP（现行基线） -> 仅 TCPx现行基线）",
+      "Original" : "仅 TCP（现行基线）",
+      "Mutated" : "仅 TCPx现行基线）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|18|1|expect: '仅 TCP（现行基线）' -> '仅 TCPx现行基线）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m23",
+      "Path" : "$.scenarios[18].examples[1].modes",
+      "Description" : "$.scenarios[18].examples[1].modes: [\"tcp\"] -> [\"tcp\"x",
+      "Original" : "[\"tcp\"]",
+      "Mutated" : "[\"tcp\"x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|18|1|modes: '[\"tcp\"]' -> '[\"tcp\"x'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m24",
+      "Path" : "$.scenarios[18].examples[2].expect",
+      "Description" : "$.scenarios[18].examples[2].expect: TCP 与 WebRTC 均可（按 peer 能力择一） -> TCP 与 WebrTC 均可（按 peer 能力择一）",
+      "Original" : "TCP 与 WebRTC 均可（按 peer 能力择一）",
+      "Mutated" : "TCP 与 WebrTC 均可（按 peer 能力择一）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|18|2|expect: 'TCP 与 WebRTC 均可（按 peer 能力择一）' -> 'TCP 与 WebrTC 均可（按 peer 能力择一）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m25",
+      "Path" : "$.scenarios[18].examples[2].modes",
+      "Description" : "$.scenarios[18].examples[2].modes: [\"tcp\", \"webrtc\"] -> [\"tcP\", \"webrtc\"]",
+      "Original" : "[\"tcp\", \"webrtc\"]",
+      "Mutated" : "[\"tcP\", \"webrtc\"]"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|18|2|modes: '[\"tcp\", \"webrtc\"]' -> '[\"tcP\", \"webrtc\"]'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m26",
+      "Path" : "$.scenarios[18].examples[3].expect",
+      "Description" : "$.scenarios[18].examples[3].expect: 大小写不敏感，等价 [\"webrtc\",\"tcp\"] -> 大小写不敏感，等价 [\"webrTc\", \"tcp\"]",
+      "Original" : "大小写不敏感，等价 [\"webrtc\",\"tcp\"]",
+      "Mutated" : "大小写不敏感，等价 [\"webrTc\", \"tcp\"]"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|18|3|expect: '大小写不敏感，等价 [\"webrtc\",\"tcp\"]' -> '大小写不敏感，等价 [\"webrTc\", \"tcp\"]'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m27",
+      "Path" : "$.scenarios[18].examples[3].modes",
+      "Description" : "$.scenarios[18].examples[3].modes: [\"WEBRTC\", \"Tcp\"] -> [\"WEBRTC\", \"tcp\"]",
+      "Original" : "[\"WEBRTC\", \"Tcp\"]",
+      "Mutated" : "[\"WEBRTC\", \"tcp\"]"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|18|3|modes: '[\"WEBRTC\", \"Tcp\"]' -> '[\"WEBRTC\", \"tcp\"]'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m28",
+      "Path" : "$.scenarios[18].examples[4].expect",
+      "Description" : "$.scenarios[18].examples[4].expect: TCP 与 uTP 均可（uTP 臂见 09-bt-engine-25） -> TCP 与 uTP 均可（uTP 臂见 09-btxengine-25）",
+      "Original" : "TCP 与 uTP 均可（uTP 臂见 09-bt-engine-25）",
+      "Mutated" : "TCP 与 uTP 均可（uTP 臂见 09-btxengine-25）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|18|4|expect: 'TCP 与 uTP 均可（uTP 臂见 09-bt-engine-25）' -> 'TCP 与 uTP 均可（uTP 臂见 09-btxengine-25）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m29",
+      "Path" : "$.scenarios[18].examples[4].modes",
+      "Description" : "$.scenarios[18].examples[4].modes: [\"tcp\", \"utp\"] -> x\"tcp\", \"utp\"]",
+      "Original" : "[\"tcp\", \"utp\"]",
+      "Mutated" : "x\"tcp\", \"utp\"]"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|18|4|modes: '[\"tcp\", \"utp\"]' -> 'x\"tcp\", \"utp\"]'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m30",
+      "Path" : "$.scenarios[18].examples[5].expect",
+      "Description" : "$.scenarios[18].examples[5].expect: `µtp` 变体归一 Utp，等价 [\"utp\",\"tcp\"] -> `µtp` 变体归一 Utp，等价 x\"utp\", \"tcp\"]",
+      "Original" : "`µtp` 变体归一 Utp，等价 [\"utp\",\"tcp\"]",
+      "Mutated" : "`µtp` 变体归一 Utp，等价 x\"utp\", \"tcp\"]"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|18|5|expect: '`µtp` 变体归一 Utp，等价 [\"utp\",\"tcp\"]' -> '`µtp` 变体归一 Utp，等价 x\"utp\", \"tcp\"]'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m31",
+      "Path" : "$.scenarios[18].examples[5].modes",
+      "Description" : "$.scenarios[18].examples[5].modes: [\"µTP\", \"Tcp\"] -> [\"µTP\", \"tcp\"]",
+      "Original" : "[\"µTP\", \"Tcp\"]",
+      "Mutated" : "[\"µTP\", \"tcp\"]"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|18|5|modes: '[\"µTP\", \"Tcp\"]' -> '[\"µTP\", \"tcp\"]'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m32",
+      "Path" : "$.scenarios[19].examples[0].bad",
+      "Description" : "$.scenarios[19].examples[0].bad: [\"tcp\",\"tcp\"] -> x\"tcp\", \"tcp\"]",
+      "Original" : "[\"tcp\",\"tcp\"]",
+      "Mutated" : "x\"tcp\", \"tcp\"]"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|19|0|bad: '[\"tcp\",\"tcp\"]' -> 'x\"tcp\", \"tcp\"]'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m33",
+      "Path" : "$.scenarios[19].examples[0].ws_url",
+      "Description" : "$.scenarios[19].examples[0].ws_url: ws://127.0.0.1:17905/announce -> ws://127.0x0.1:17905/announce",
+      "Original" : "ws://127.0.0.1:17905/announce",
+      "Mutated" : "ws://127.0x0.1:17905/announce"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|19|0|ws_url: 'ws://127.0.0.1:17905/announce' -> 'ws://127.0x0.1:17905/announce'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m34",
+      "Path" : "$.scenarios[19].examples[1].bad",
+      "Description" : "$.scenarios[19].examples[1].bad: [\"quic\"] -> [\"qUic\"]",
+      "Original" : "[\"quic\"]",
+      "Mutated" : "[\"qUic\"]"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|19|1|bad: '[\"quic\"]' -> '[\"qUic\"]'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m35",
+      "Path" : "$.scenarios[19].examples[1].ws_url",
+      "Description" : "$.scenarios[19].examples[1].ws_url: wss://127.0.0.1:17906/announce -> wss://127.0.0.1:1x906/announce",
+      "Original" : "wss://127.0.0.1:17906/announce",
+      "Mutated" : "wss://127.0.0.1:1x906/announce"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|19|1|ws_url: 'wss://127.0.0.1:17906/announce' -> 'wss://127.0.0.1:1x906/announce'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m36",
+      "Path" : "$.scenarios[20].examples[0].seeders/peers",
+      "Description" : "$.scenarios[20].examples[0].seeders/peers: 12(45)/35(120) -> 12(45)/35(x20)",
+      "Original" : "12(45)/35(120)",
+      "Mutated" : "12(45)/35(x20)"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|20|0|seeders/peers: '12(45)/35(120)' -> '12(45)/35(x20)'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m37",
+      "Path" : "$.scenarios[20].examples[0].健康度",
+      "Description" : "$.scenarios[20].examples[0].健康度: 2.418 -> -1.182",
+      "Original" : "2.418",
+      "Mutated" : "-1.182"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|20|0|健康度: '2.418' -> '-1.182'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m38",
+      "Path" : "$.scenarios[20].examples[1].seeders/peers",
+      "Description" : "$.scenarios[20].examples[1].seeders/peers: 8(14)/23(31) -> x(14)/23(31)",
+      "Original" : "8(14)/23(31)",
+      "Mutated" : "x(14)/23(31)"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|20|1|seeders/peers: '8(14)/23(31)' -> 'x(14)/23(31)'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m39",
+      "Path" : "$.scenarios[20].examples[1].健康度",
+      "Description" : "$.scenarios[20].examples[1].健康度: 1.675 -> 11.205",
+      "Original" : "1.675",
+      "Mutated" : "11.205"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|20|1|健康度: '1.675' -> '11.205'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m53",
+      "Path" : "$.scenarios[24].examples[0].root",
+      "Description" : "$.scenarios[24].examples[0].root: uTP 先试成功下载 -> uTPx先试成功下载",
+      "Original" : "uTP 先试成功下载",
+      "Mutated" : "uTPx先试成功下载"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|24|0|root: 'uTP 先试成功下载' -> 'uTPx先试成功下载'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m54",
+      "Path" : "$.scenarios[25].examples[0].root",
+      "Description" : "$.scenarios[25].examples[0].root: pad 种子全链下载 -> pad 种x全链下载",
+      "Original" : "pad 种子全链下载",
+      "Mutated" : "pad 种x全链下载"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|25|0|root: 'pad 种子全链下载' -> 'pad 种x全链下载'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m55",
+      "Path" : "$.scenarios[26].examples[0].root",
+      "Description" : "$.scenarios[26].examples[0].root: v1 对齐建种回灌下载 -> v1 对齐建种x灌下载",
+      "Original" : "v1 对齐建种回灌下载",
+      "Mutated" : "v1 对齐建种x灌下载"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|26|0|root: 'v1 对齐建种回灌下载' -> 'v1 对齐建种x灌下载'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m56",
+      "Path" : "$.scenarios[27].examples[0].expect",
+      "Description" : "$.scenarios[27].examples[0].expect: 做种态超级种子分配轮转生效 -> 做种态超级种子分x轮转生效",
+      "Original" : "做种态超级种子分配轮转生效",
+      "Mutated" : "做种态超级种子分x轮转生效"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|27|0|expect: '做种态超级种子分配轮转生效' -> '做种态超级种子分x轮转生效'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m57",
+      "Path" : "$.scenarios[27].examples[0].keys",
+      "Description" : "$.scenarios[27].examples[0].keys: super_seeding = true -> Super_seeding = true",
+      "Original" : "super_seeding = true",
+      "Mutated" : "Super_seeding = true"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|27|0|keys: 'super_seeding = true' -> 'Super_seeding = true'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m58",
+      "Path" : "$.scenarios[27].examples[1].expect",
+      "Description" : "$.scenarios[27].examples[1].expect: 发现/端口映射全禁用 + v 抑制 -> 发现/端x映射全禁用 + v 抑制",
+      "Original" : "发现/端口映射全禁用 + v 抑制",
+      "Mutated" : "发现/端x映射全禁用 + v 抑制"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|27|1|expect: '发现/端口映射全禁用 + v 抑制' -> '发现/端x映射全禁用 + v 抑制'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m59",
+      "Path" : "$.scenarios[27].examples[1].keys",
+      "Description" : "$.scenarios[27].examples[1].keys: anonymous_mode = true -> anOnymous_mode = true",
+      "Original" : "anonymous_mode = true",
+      "Mutated" : "anOnymous_mode = true"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|27|1|keys: 'anonymous_mode = true' -> 'anOnymous_mode = true'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m60",
+      "Path" : "$.scenarios[27].examples[2].expect",
+      "Description" : "$.scenarios[27].examples[2].expect: UPnP 映射任务启动（沙箱无网关 → 失败 Toast） -> UPnP 映射任务启x（沙箱无网关 → 失败 Toast）",
+      "Original" : "UPnP 映射任务启动（沙箱无网关 → 失败 Toast）",
+      "Mutated" : "UPnP 映射任务启x（沙箱无网关 → 失败 Toast）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|27|2|expect: 'UPnP 映射任务启动（沙箱无网关 → 失败 Toast）' -> 'UPnP 映射任务启x（沙箱无网关 → 失败 Toast）'\n",
+    "Error" : "",
+    "Duration" : 30
+  }, {
+    "Mutation" : {
+      "ID" : "m61",
+      "Path" : "$.scenarios[27].examples[2].keys",
+      "Description" : "$.scenarios[27].examples[2].keys: upnp = true -> upnpx= true",
+      "Original" : "upnp = true",
+      "Mutated" : "upnpx= true"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|27|2|keys: 'upnp = true' -> 'upnpx= true'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m62",
+      "Path" : "$.scenarios[27].examples[3].expect",
+      "Description" : "$.scenarios[27].examples[3].expect: NAT-PMP 映射任务启动（同上） -> NAT-PMPx映射任务启动（同上）",
+      "Original" : "NAT-PMP 映射任务启动（同上）",
+      "Mutated" : "NAT-PMPx映射任务启动（同上）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|27|3|expect: 'NAT-PMP 映射任务启动（同上）' -> 'NAT-PMPx映射任务启动（同上）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m63",
+      "Path" : "$.scenarios[27].examples[3].keys",
+      "Description" : "$.scenarios[27].examples[3].keys: natpmp = true -> naTpmp = true",
+      "Original" : "natpmp = true",
+      "Mutated" : "naTpmp = true"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 09-bt-engine|27|3|keys: 'natpmp = true' -> 'naTpmp = true'\n",
+    "Error" : "",
+    "Duration" : 20
+  } ]
+}

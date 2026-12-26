@@ -1,0 +1,258 @@
+{
+  "summary" : {
+    "Total" : 17,
+    "Killed" : 17,
+    "Survived" : 0,
+    "Errors" : 0,
+    "FilteredEquivalents" : 4,
+    "SkippedScenarios" : 8,
+    "SkippedMutations" : 37
+  },
+  "results" : [ {
+    "Mutation" : {
+      "ID" : "m1",
+      "Path" : "$.scenarios[0].examples[0].algo",
+      "Description" : "$.scenarios[0].examples[0].algo: SHA-256 -> SHA-x56",
+      "Original" : "SHA-256",
+      "Mutated" : "SHA-x56"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 03-modify-task|0|0|algo: 'SHA-256' -> 'SHA-x56'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m3",
+      "Path" : "$.scenarios[0].examples[0].down",
+      "Description" : "$.scenarios[0].examples[0].down: 0 -> 5",
+      "Original" : "0",
+      "Mutated" : "5"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 03-modify-task|0|0|down: '0' -> '5'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m4",
+      "Path" : "$.scenarios[0].examples[0].down_parsed",
+      "Description" : "$.scenarios[0].examples[0].down_parsed: 0 -> 4",
+      "Original" : "0",
+      "Mutated" : "4"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 03-modify-task|0|0|down_parsed: '0' -> '4'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m5",
+      "Path" : "$.scenarios[0].examples[0].proxy",
+      "Description" : "$.scenarios[0].examples[0].proxy: 直连 -> x连",
+      "Original" : "直连",
+      "Mutated" : "x连"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 03-modify-task|0|0|proxy: '直连' -> 'x连'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m6",
+      "Path" : "$.scenarios[0].examples[0].value",
+      "Description" : "$.scenarios[0].examples[0].value: <fixture 摘要> -> <fixturE 摘要>",
+      "Original" : "<fixture 摘要>",
+      "Mutated" : "<fixturE 摘要>"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 03-modify-task|0|0|value: '<fixture 摘要>' -> '<fixturE 摘要>'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m7",
+      "Path" : "$.scenarios[0].examples[1].algo",
+      "Description" : "$.scenarios[0].examples[1].algo: SHA-256 -> SHa-256",
+      "Original" : "SHA-256",
+      "Mutated" : "SHa-256"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 03-modify-task|0|1|algo: 'SHA-256' -> 'SHa-256'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m8",
+      "Path" : "$.scenarios[0].examples[1].concurrency",
+      "Description" : "$.scenarios[0].examples[1].concurrency: 3 -> -1",
+      "Original" : "3",
+      "Mutated" : "-1"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 03-modify-task|0|1|concurrency: '3' -> '-1'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m9",
+      "Path" : "$.scenarios[0].examples[1].down",
+      "Description" : "$.scenarios[0].examples[1].down: 1 MiB/s -> 1 MiBxs",
+      "Original" : "1 MiB/s",
+      "Mutated" : "1 MiBxs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 03-modify-task|0|1|down: '1 MiB/s' -> '1 MiBxs'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m10",
+      "Path" : "$.scenarios[0].examples[1].down_parsed",
+      "Description" : "$.scenarios[0].examples[1].down_parsed: 1048576 -> 1048583",
+      "Original" : "1048576",
+      "Mutated" : "1048583"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 03-modify-task|0|1|down_parsed: '1048576' -> '1048583'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m11",
+      "Path" : "$.scenarios[0].examples[1].proxy",
+      "Description" : "$.scenarios[0].examples[1].proxy: 直连 -> 直x",
+      "Original" : "直连",
+      "Mutated" : "直x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 03-modify-task|0|1|proxy: '直连' -> '直x'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m12",
+      "Path" : "$.scenarios[0].examples[1].value",
+      "Description" : "$.scenarios[0].examples[1].value: <fixture 摘要> -> <fIxture 摘要>",
+      "Original" : "<fixture 摘要>",
+      "Mutated" : "<fIxture 摘要>"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 03-modify-task|0|1|value: '<fixture 摘要>' -> '<fIxture 摘要>'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m17",
+      "Path" : "$.scenarios[2].examples[0].after_proxy",
+      "Description" : "$.scenarios[2].examples[0].after_proxy: http://127.0.0.1:18766 -> http://127.0.0.1:1876x",
+      "Original" : "http://127.0.0.1:18766",
+      "Mutated" : "http://127.0.0.1:1876x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 03-modify-task|2|0|after_proxy: 'http://127.0.0.1:18766' -> 'http://127.0.0.1:1876x'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m18",
+      "Path" : "$.scenarios[2].examples[0].before_proxy",
+      "Description" : "$.scenarios[2].examples[0].before_proxy: 直连 -> x连",
+      "Original" : "直连",
+      "Mutated" : "x连"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 03-modify-task|2|0|before_proxy: '直连' -> 'x连'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m19",
+      "Path" : "$.scenarios[2].examples[1].after_proxy",
+      "Description" : "$.scenarios[2].examples[1].after_proxy: 直连 -> x连",
+      "Original" : "直连",
+      "Mutated" : "x连"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 03-modify-task|2|1|after_proxy: '直连' -> 'x连'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m20",
+      "Path" : "$.scenarios[2].examples[1].before_proxy",
+      "Description" : "$.scenarios[2].examples[1].before_proxy: proxy-a -> proxyxa",
+      "Original" : "proxy-a",
+      "Mutated" : "proxyxa"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 03-modify-task|2|1|before_proxy: 'proxy-a' -> 'proxyxa'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m57",
+      "Path" : "$.scenarios[10].examples[0].after",
+      "Description" : "$.scenarios[10].examples[0].after: sid=abc; theme=dark -> sid=abc; tHeme=dark",
+      "Original" : "sid=abc; theme=dark",
+      "Mutated" : "sid=abc; tHeme=dark"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 03-modify-task|10|0|after: 'sid=abc; theme=dark' -> 'sid=abc; tHeme=dark'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m58",
+      "Path" : "$.scenarios[10].examples[0].orig",
+      "Description" : "$.scenarios[10].examples[0].orig: k1=v1; k2=v2 -> k1=v1; k2=V2",
+      "Original" : "k1=v1; k2=v2",
+      "Mutated" : "k1=v1; k2=V2"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 03-modify-task|10|0|orig: 'k1=v1; k2=v2' -> 'k1=v1; k2=V2'\n",
+    "Error" : "",
+    "Duration" : 19
+  } ],
+  "filtered" : [ {
+    "ID" : "m2",
+    "Path" : "$.scenarios[0].examples[0].concurrency",
+    "Mutated" : "6",
+    "Invalidation" : "并发或限速引入规格校验边界，或新增非回显派生的可观察量",
+    "Original" : "3",
+    "Description" : "$.scenarios[0].examples[0].concurrency: 3 -> 6",
+    "Class" : "echo-mirror",
+    "scenario" : 0,
+    "Justification" : "输入回显镜像：添加/修改/重启往返均按突变值生效并回显，prefill/注册表/徽标三面同源自洽"
+  }, {
+    "ID" : "m16",
+    "Path" : "$.scenarios[1].examples[1].before",
+    "Mutated" : "1",
+    "Invalidation" : "并发或限速引入规格校验边界，或新增非回显派生的可观察量",
+    "Original" : "4",
+    "Description" : "$.scenarios[1].examples[1].before: 4 -> 1",
+    "Class" : "echo-mirror",
+    "scenario" : 1,
+    "Justification" : "输入回显镜像：添加/修改/重启往返均按突变值生效并回显，prefill/注册表/徽标三面同源自洽"
+  }, {
+    "ID" : "m35",
+    "Path" : "$.scenarios[7].examples[0].concurrency",
+    "Mutated" : "9",
+    "Invalidation" : "并发或限速引入规格校验边界，或新增非回显派生的可观察量",
+    "Original" : "2",
+    "Description" : "$.scenarios[7].examples[0].concurrency: 2 -> 9",
+    "Class" : "echo-mirror",
+    "scenario" : 7,
+    "Justification" : "输入回显镜像：添加/修改/重启往返均按突变值生效并回显，prefill/注册表/徽标三面同源自洽"
+  }, {
+    "ID" : "m49",
+    "Path" : "$.scenarios[9].examples[0].before",
+    "Mutated" : "9",
+    "Invalidation" : "并发或限速引入规格校验边界，或新增非回显派生的可观察量",
+    "Original" : "0",
+    "Description" : "$.scenarios[9].examples[0].before: 0 -> 9",
+    "Class" : "echo-mirror",
+    "scenario" : 9,
+    "Justification" : "输入回显镜像：添加/修改/重启往返均按突变值生效并回显，prefill/注册表/徽标三面同源自洽"
+  } ],
+  "filter-hash" : "4c27edfa2594dc8d2f00432118d1f2b4a058de24d22cd0f1515aaaea4e689bb2"
+}

@@ -1,0 +1,1 @@
+src/app/pieces.rs:39:18: replace < with <= in App::pieces_scroll_by

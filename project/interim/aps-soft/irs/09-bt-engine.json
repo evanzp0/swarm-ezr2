@@ -1,0 +1,844 @@
+{
+  "name" : "09-bt-engine BT 下载与做种引擎（tracker / peer / 上传 / 文件选择）",
+  "scenarios" : [ {
+    "name" : "09-bt-engine-01 .torrent 解析与任务元数据",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "经命令窗口以本地路径添加 \"<torrent>\" 任务",
+      "parameters" : [ "torrent" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "任务元数据解析正确：任务名 = info.name、分块行显示 \"x/y · <piece_len>/块\"（y = ⌈大小 ÷ piece_len⌉）",
+      "parameters" : [ "piece_len" ]
+    }, {
+      "keyword" : "And",
+      "text" : "announce-list 全部层级 tracker 纳入任务 tracker 池（BEP 12；多文件种子文件树路径 = 元数据相对路径）"
+    }, {
+      "keyword" : "And",
+      "text" : "infohash = info 字典字节 SHA-1（fixture 侧可观察对同一 infohash announce）"
+    }, {
+      "keyword" : "And",
+      "text" : "解析失败种子（非法 bencode / 缺 info）添加被拒绝且 toast \"⚠ 无法读取种子文件\""
+    } ],
+    "examples" : [ {
+      "torrent" : "multi-file.torrent",
+      "piece_len" : "256 KB"
+    }, {
+      "torrent" : "big-file.torrent",
+      "piece_len" : "256 KB"
+    } ]
+  }, {
+    "name" : "09-bt-engine-02 BEP 3 HTTP tracker 获取 peers",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "添加仅含 HTTP tracker 的任务并开始下载"
+    }, {
+      "keyword" : "Then",
+      "text" : "fixture HTTP tracker 收到 announce：info_hash / peer_id（-EZ2000- 形态，BEP 20）/ port / uploaded（真实累计上传字节，D58）/ downloaded / left / compact=1 / event=started"
+    }, {
+      "keyword" : "And",
+      "text" : "响应的 BEP 23 紧凑 peer 列表（每 peer 6 字节）被正确解析并建立连接（并发连接面板出现明细行）"
+    }, {
+      "keyword" : "And",
+      "text" : "后续按响应 interval 周期重 announce（event 空）；全部 piece 校验完成后下一轮 event=completed 且不停止轮询（做种继续 announce，D57）"
+    }, {
+      "keyword" : "And",
+      "text" : "tracker 响应 complete/incomplete 计入列表做种/peer 展示（<seeders>/<peers>）",
+      "parameters" : [ "seeders", "peers" ]
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "09-bt-engine-03 BEP 15 UDP tracker",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "添加含 UDP tracker（udp://fixture.local:6969/announce）的任务并开始下载"
+    }, {
+      "keyword" : "Then",
+      "text" : "fixture UDP tracker 收到 connect（magic 0x41727101980、action=0）并回 connection_id"
+    }, {
+      "keyword" : "And",
+      "text" : "随后收到 announce（action=1、info_hash / peer_id / downloaded / left / event）并回紧凑 peers"
+    }, {
+      "keyword" : "And",
+      "text" : "peers 被解析并建立连接、下载推进"
+    }, {
+      "keyword" : "When",
+      "text" : "UDP tracker 无响应（fixture 停服）"
+    }, {
+      "keyword" : "Then",
+      "text" : "该 tracker 按协议重试（倍增间隔）后判失败、任务经其他 tracker 继续下载（FR-02-16 冗余）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "09-bt-engine-04 BEP 7 IPv6 peers",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "fixture HTTP tracker 响应含 peers6（IPv6 紧凑列表、每 peer 18 字节）"
+    }, {
+      "keyword" : "Then",
+      "text" : "IPv6 peer 被解析并建立连接（并发面板 IP 列显示 IPv6 地址）"
+    }, {
+      "keyword" : "And",
+      "text" : "下载经 IPv6 peer 推进（字节可观察落盘）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "09-bt-engine-05 BEP 12 多 tracker 冗余与 tracker 池合并（v1.41：分型 = http(s)/ws(s)/udp 三族，FR-02-21 v1.15）",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "任务 tracker 池 = config 默认（<cfg_tracker>）+ torrent announce-list + 手输 tracker 合并（三来源，去磁力 tr=；ws(s) 与 http(s)/udp 同权入池，v1.41）",
+      "parameters" : [ "cfg_tracker" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "池内 URL 去重（同 URL 只保留一条）、scheme 大小写不敏感归一分型为 http(s)/ws(s)/udp 三族（WS:// 与 ws:// 同族）"
+    }, {
+      "keyword" : "And",
+      "text" : "主 tracker（fixture 停服）失败后其余 tracker 接续提供 peers、下载不中断（任一 tracker 可推进）"
+    }, {
+      "keyword" : "And",
+      "text" : "全部 tracker 失败 → 任务走失败臂（重试退避同 FR-01-41 口径）；tracker 列表随任务持久化并在修改对话框 trackers 预填"
+    } ],
+    "examples" : [ {
+      "cfg_tracker" : "https://tracker.fixture.local/announce"
+    }, {
+      "cfg_tracker" : "wss://tracker.fixture.local/ws"
+    } ]
+  }, {
+    "name" : "09-bt-engine-06 peer 下载与 piece 校验",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "下载进行中"
+    }, {
+      "keyword" : "Then",
+      "text" : "fixture seeder 侧观察到标准 peer wire 握手（19 + \"BitTorrent protocol\" + reserved + infohash + peer_id）"
+    }, {
+      "keyword" : "And",
+      "text" : "本端发送 interested 并按缺口对已选文件覆盖的 piece 发送 request（块长 ≤ 16 KB、单 peer 在飞窗口 5 块）"
+    }, {
+      "keyword" : "And",
+      "text" : "piece 全块落盘后 SHA-1 校验（对 metadata pieces 对应段）、通过后广播 have；校验失败 piece 重下"
+    }, {
+      "keyword" : "And",
+      "text" : "并发连接面板明细实时显示各 peer 下载速度/累计下载（口径同 HTTP 列）、上传速度/累计上传 = 真实统计（D45/D58：下载中互惠上传计入，fixture leecher 可从本端拉到已完成 piece 块）、客户端列 = 客户端识别显示（v1.36 修订：解析法 = qBittorrent 源码口径两级——①**扩展握手 `v` 自报名优先**：对端扩展握手携带 `v` 字符串时显示其原样（空白归并 + 不可打印字符剔除后；qBittorrent 同源行为——libtorrent bt_peer_connection.cpp 扩展握手 `v` 覆盖 peer id 解码结果，如 BitComet 自报 `BitComet 1.64`、libtorrent 自报 `libtorrent/<版本号>`）；②**无 `v` 时按 peer id 解码 = libtorrent identify_client 算法与映射表全量移植**（qBittorrent 捆绑同源）：非标准形态优先（generic_mappings 37 项按 offset+前缀子串匹配、仅名无版本，如 exbc→BitComet；`-BOW`+尾`-`→`Bits on Wheels <3 字符>`；`eX` 前缀→`eXeem ('<12 字符>')`；前 12 字节全零+第 13 字节 \\x97/\\0 → Experimental 两态）→ Transmission legacy（`-TRxYYR-`，x∈0–3、YY 两位 minor、R 为数字或 A–Z 字母 tag）→ Azureus 形态（`-XX????-`：首 `−`、码后首字符可打印、第 3–7 字符均 ≥'0'、尾 `−`；4 位版本逐位 decode_digit = 数字原值/大写字母→10–35）→ Shadow 形态（首字符字母或数字；`--` 结尾臂 = 后 3 字符逐位 decode，否则 = 后 3 字节原值且第 9 字节为 0）→ Mainline 形态（`<字符><1-3 位数>-<1-3 位数>-<1-3 位数>--`）；版本格式 = `M.m.r`（tag≠0 时追加 `.tag`）；全名映射表 = name_map 102 项全量按码排序查找（如 AR→Arctic Torrent、BC→BitComet、qB→qBittorrent、QD→QQDownload、SD/XL→Xunlei、DP→Propagate Data Client），未命中 → 以 1–2 字符码本体为名；全零 peer id 与全部形态均不匹配 → Unknown（不采用 lt 的 `Unknown [原始串]` 形态，v1.35 口径维持）。**验收例（操作者钦定）：同一 BitComet 1.64 对端，qBittorrent 解析版本号 = 1.64、ezr v1.35 旧实现 = 0.1.6.4——v1.36 起与 qBittorrent 同源同值**；旧 62 项子集表与逐位四段点分解码退役；D51 相应改判）、协议列 = TCP；地址列 = ip缩写/port（v1.35 修订：斜杠分隔，IPv4 首尾组遮掩与 IPv6 首尾组遮掩三形态同口径，如 1.*.4/51400、ffff:*:ffff/65535；旧冒号分隔形态退役，bug10 轮 coder 偏离登记收编清零）"
+    }, {
+      "keyword" : "And",
+      "text" : "头部全局 ↓/↑ 与峰值 ↓/↑ 计入 BT 任务真实速度（MAGENTA 上传位，header.rs 形态）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "09-bt-engine-07 BEP 9 元数据交换（做种侧响应）",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "本端任务做种中（全部 piece 已完成，元数据完整可用）"
+    }, {
+      "keyword" : "And",
+      "text" : "fixture leecher peer 以磁力方式连接本端并发起扩展握手（reserved 元数据位）与 ut_metadata request（msg_type=0，分片每片 16 KiB）"
+    }, {
+      "keyword" : "Then",
+      "text" : "本端回 extended handshake（上报 m.ut_metadata 消息 id + metadata_size）"
+    }, {
+      "keyword" : "And",
+      "text" : "对每个合法分片请求回 data（msg_type=1，携带对应元数据分片；首片携带 total_size）"
+    }, {
+      "keyword" : "And",
+      "text" : "对超出元数据范围的分片请求回 reject（msg_type=2）"
+    }, {
+      "keyword" : "And",
+      "text" : "leecher 拼接元数据后 SHA-1 = infohash 校验通过（fixture 侧观察；完整 BEP 10 与拉取侧属 phase-03）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "09-bt-engine-08 按文件下载语义",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "添加多文件任务且仅勾选 <selected> 个文件后确认下载",
+      "parameters" : [ "selected" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "只下载选中文件覆盖的 piece、未选文件不建立数据不落盘（保存目录无未选文件路径）"
+    }, {
+      "keyword" : "And",
+      "text" : "跨选中/未选边界的 piece 整 piece 下载（未选部分字节不写入文件、进度按 piece 记账）"
+    }, {
+      "keyword" : "And",
+      "text" : "下载完成后选中文件字节与 seeder 原始字节一致（fixture 侧校验）"
+    }, {
+      "keyword" : "When",
+      "text" : "经修改对话框补选先前未选文件"
+    }, {
+      "keyword" : "Then",
+      "text" : "新增文件覆盖 piece 进入缺口补下（已落盘数据不重下）"
+    }, {
+      "keyword" : "When",
+      "text" : "经修改对话框取消已下载文件的勾选后确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "该文件落盘数据删除（保存目录无该文件路径；变空目录自底向上整树清理；目标不存在静默跳过）"
+    }, {
+      "keyword" : "And",
+      "text" : "对应 piece 退出缺口与可服务集合、已下载量按新 total 钳制"
+    }, {
+      "keyword" : "When",
+      "text" : "重新勾选该文件后确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "该文件从头补下（数据已删无断点；v1.43 反转，原断点保留语义退役）"
+    }, {
+      "keyword" : "When",
+      "text" : "做种中任务经修改对话框补选新文件确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务回下载态且上传暂停（该任务上传速度 0、uploaded 与 announce uploaded 不增长、"
+    }, {
+      "keyword" : "And",
+      "text" : "再次全部完成后回做种态、上传恢复（seed_left 重置 D73③ v1.54 改判：seed_duration_secs"
+    } ],
+    "examples" : [ {
+      "selected" : "3"
+    } ]
+  }, {
+    "name" : "09-bt-engine-09 config trackers 配置项（v1.41：统一单键 [bt] trackers，FR-02-21 v1.15/FR-02-35）",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "配置文件写入 [bt] 表 trackers = [<t1>, <t2>]（http(s)/ws(s)/udp 混排，scheme 大小写不敏感）",
+      "parameters" : [ "t1", "t2" ]
+    }, {
+      "keyword" : "And",
+      "text" : "配置文件不存在时首次启动生成模板"
+    }, {
+      "keyword" : "Then",
+      "text" : "模板包含 trackers 单键注释示例行（位于 [bt] 表内，含用途与取值范围说明——元素限 http(s)/ws(s)/udp scheme 白名单，FR-01-85 机制）；白名单外 scheme 元素 = 启动失败并报错（FR-02-35，原「非法 URL 行启动忽略 + 警告」对 config 来源退役）"
+    }, {
+      "keyword" : "And",
+      "text" : "旧键 http_trackers / udp_trackers 出现时按未知键口径直接废弃（不迁移、不兼容、不并入池，FR-02-35 退役规则；池只来自 trackers 键）"
+    }, {
+      "keyword" : "And",
+      "text" : "新建 BT 任务（未提供来源 tracker 时）tracker 池 = trackers 键合并结果（ws(s) 同权）；有来源 tracker 时并入池内去重"
+    }, {
+      "keyword" : "And",
+      "text" : "手输 trackers（添加对话框 trackers 输入框每行一条）同样并入任务持久 tracker 列表"
+    } ],
+    "examples" : [ {
+      "t1" : "https://tracker.fixture.local/announce",
+      "t2" : "wss://tracker.fixture.local/ws"
+    }, {
+      "t1" : "ws://tracker.fixture.local:8080/announce",
+      "t2" : "udp://tracker.fixture.local:6969/announce"
+    } ]
+  }, {
+    "name" : "09-bt-engine-10 下载完成转做种",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "全部选中 piece 下载并通过 SHA-1 校验"
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"✓ 下载完成: <name>\"（demo 无校验完成文案）且任务状态转「做种中」（D45/D57）",
+      "parameters" : [ "name" ]
+    }, {
+      "keyword" : "And",
+      "text" : "列表信息行切做种中形态 \"↑ <上传速度>  <x1(x2)/y1(y2)>/<健康度> SR <分享率>\"（MAGENTA 做种/peer/健康度段，SR 数字 MAGENTA 粉红；v1.47 修订：原 \"<做种>/<peer>\" 两段与无分享率形态退役，FR-02-37/38/D74，细则见场景 21；v1.50 修订：原 `已上传 <x>/<总大小>` 项退役，分享率改接健康度项，FR-02-38 v1.20；v1.51 修订：seeders/peers 改 x1(x2)/y1(y2)（FR-02-37 v1.2/D78）、\"分享\" 标签改 \"SR\"（FR-02-38 v1.21/D77）、\"剩余做种 <时长>\" 项整项退役——v1.50\"健康度/剩余做种不变\"口径中剩余做种臂退役，做种退出规则归 FR-02-40，剩余时长不再展示；v1.53 修订：y1 = 实际连接的非种子 peers 数（排除种子，FR-02-37 v1.3/D80，细则见场景 21））",
+      "parameters" : [ "peer", "x" ]
+    }, {
+      "keyword" : "And",
+      "text" : "产物文件字节与 seeder 原始数据逐字节一致（fixture 侧校验）"
+    }, {
+      "keyword" : "And",
+      "text" : "引擎已对 tracker 发送 event=completed 且继续周期 announce（left=0、uploaded 真实）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "09-bt-engine-11 B 断开连接",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "任务下载中（或做种中，D45）并发面板选中一条连接按 B"
+    }, {
+      "keyword" : "Then",
+      "text" : "该连接被移除（fixture 侧可观察 socket 关闭）、并发明细行消失"
+    }, {
+      "keyword" : "And",
+      "text" : "其持有的未完成块回归待分配并由其他/新建连接分块补完、下载持续推进不回退（toast ✂ 前缀）"
+    }, {
+      "keyword" : "And",
+      "text" : "HTTP 任务按 B 仍 toast 拒绝（文案同 phase-01 D26 维持口径）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "09-bt-engine-12 P pieces 弹窗 BT 臂",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "选中下载中的 BT 任务按 P"
+    }, {
+      "keyword" : "Then",
+      "text" : "打开分块状态弹窗、元信息行显示 \"BT · 块大小 <piece_len> · x/y 块 · 并发 N\"（x/y = 真实 piece 进度）",
+      "parameters" : [ "piece_len" ]
+    }, {
+      "keyword" : "And",
+      "text" : "四态色块按真实 piece 状态渲染（🟩 已下载 / 🟦 正在下载 / 🟨 部分下载 / ⬜ 未下载、🟦 优先于 🟨）"
+    }, {
+      "keyword" : "And",
+      "text" : "打开定位下载前沿、滚动/关闭/鼠标交互同 FR-01-106 既有口径"
+    } ],
+    "examples" : [ {
+      "piece_len" : "256 KB"
+    } ]
+  }, {
+    "name" : "09-bt-engine-13 做种与上传端到端（D45，FR-02-23）",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "下载完成任务进入做种中（fixture leecher peer 连接本端）"
+    }, {
+      "keyword" : "Then",
+      "text" : "本端对 leecher 全量 unchoke 并响应其 request（发送已完成 piece 块、块 ≤ 16 KB）——leecher 从本端拉到数据字节（fixture 侧对账）"
+    }, {
+      "keyword" : "And",
+      "text" : "任务上传统计真实增长（头部 ↑ 与峰值 ↑、并发明细上传两列、tracker announce uploaded 参数；v1.50：列表行不再含已上传项，上传量仅经列表分享率体现，FR-02-38 v1.20）"
+    }, {
+      "keyword" : "And",
+      "text" : "做种中任务可查看并发明细、可按 B 断开、可按 M 修改（FR-02-03/08）、删除走既有删除对话框"
+    }, {
+      "keyword" : "When",
+      "text" : "做种退出条件满足（v1.51/FR-02-40：[bt.seed_exit_rule] 未配置 → default_seed_duration_m 时长倒计时归零（未配置默认 30 分钟，D57/D79）；已配置 → 已配置条件全部满足（AND）即时收尾）"
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"✓ 做种结束: <name>\" 且任务转「已完成」、上传连接清空、tracker 收到 stopped",
+      "parameters" : [ "name" ]
+    }, {
+      "keyword" : "When",
+      "text" : "做种中按空格提前停止"
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"⏸ 已停止做种（进入已完成）: <name>\" 且任务转「已完成」、tracker 收到 stopped",
+      "parameters" : [ "name" ]
+    }, {
+      "keyword" : "And",
+      "text" : "重启 ezr 后做种中任务恢复继续做种（uploaded 延续、default_seed_duration_m 臂 seed_left 续走 / [bt.seed_exit_rule] 臂做种时长累计续走，FR-02-22）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "09-bt-engine-14 [bt] 调优键配置生效与回退（v1.35，三大表重构；v1.51：seed_duration_secs → default_seed_duration_m）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件 [bt] 表设 bt_concurrency = <conns>、default_seed_duration_m = <seed_m>、",
+      "parameters" : [ "conns", "seed_m" ]
+    }, {
+      "keyword" : "When",
+      "text" : "添加 BT 任务（不经修改对话框改并发）并观察至下载完成转做种"
+    }, {
+      "keyword" : "Then",
+      "text" : "新任务并发预填/默认 = <conns>（v1.35：BT_DEFAULT_CONCURRENCY 硬编码退役，缺省回退代码常量 64——v1.68 同步：默认 20 → 64，六轮 FR-02-25 v1.22）",
+      "parameters" : [ "conns" ]
+    }, {
+      "keyword" : "And",
+      "text" : "做种时长默认 = <seed_m> 分钟（v1.35：SEED_DURATION_SECS 硬编码退役；v1.51：seed_duration_secs 键退役改 default_seed_duration_m，未配置默认 30 分钟（原 1800s 等值）；[bt.seed_exit_rule] 任一键配置时本键失效（FR-02-40/D79）；做种列表行不再显示剩余做种倒计时（FR-02-38 v1.21），退出时点经 fixture 侧观察）",
+      "parameters" : [ "seed_m" ]
+    }, {
+      "keyword" : "And",
+      "text" : "空闲连接置换按 <evict> 秒阈值执行（无新增进账超时即断开重拨；缺省回退 60，操作者已批默认值）",
+      "parameters" : [ "evict" ]
+    }, {
+      "keyword" : "And",
+      "text" : "其余 [bt] 调优键（peer_pipeline / upload_slots / upload_read_concurrency /"
+    }, {
+      "keyword" : "And",
+      "text" : "[http] 调优键同理（progress_tick_ms / sidecar_flush_secs / min_split_kib；"
+    }, {
+      "keyword" : "When",
+      "text" : "[bt] 表写入 0/负值/非法值后启动"
+    }, {
+      "keyword" : "Then",
+      "text" : "启动失败并报错（v1.41 反转：错误含配置文件路径、键点路径与非法原因，非零退出码退出；原「对应键回退代码常量默认值且启动不报错」口径随 FR-01-71 回退臂全局退役，FR-02-35）"
+    } ],
+    "examples" : [ {
+      "conns" : "8",
+      "seed_m" : "1",
+      "evict" : "30"
+    } ]
+  }, {
+    "name" : "09-bt-engine-15 peer 连接生命周期礼仪（v1.37，FR-02-27）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务下载中且与 fixture seeder 保持连接（fixture 可观察握手与 socket 关闭）"
+    }, {
+      "keyword" : "When",
+      "text" : "对该任务按空格暂停、再次按空格开始（重复 3 轮）"
+    }, {
+      "keyword" : "Then",
+      "text" : "每轮开始后 fixture seeder 收到的新握手 peer_id 与首轮完全一致（会话级稳定："
+    }, {
+      "keyword" : "And",
+      "text" : "每轮暂停时 fixture seeder 侧观察到有序关闭：本端先关写、seeder 读到 EOF，"
+    }, {
+      "keyword" : "And",
+      "text" : "fixture tracker 每轮收到的事件序列 = started（首轮）→ stopped（每轮暂停）→"
+    }, {
+      "keyword" : "And",
+      "text" : "重启后对同 peer 无并行双连（同 peer_id 单连接既有口径不变）"
+    }, {
+      "keyword" : "When",
+      "text" : "下载中任务修改并发下调收缩一条连接、随即改回原并发"
+    }, {
+      "keyword" : "Then",
+      "text" : "被收缩连接以同口径优雅关闭（seeder 侧读到 EOF，无 ConnectionReset）"
+    }, {
+      "keyword" : "And",
+      "text" : "被收缩候选不因自关计入失败退避（fails 不被污染），且自关冷却内不向该候选重拨"
+    }, {
+      "keyword" : "And",
+      "text" : "任务全程保持下载中、进度单调不减（收缩/回补判据同 08-modify-bt-05）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "09-bt-engine-16 BT 监听端口 [bt] listen_port（v1.38，FR-02-32）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件 [bt] 表 listen_port = <port>（未配置 / <port> 两分支）",
+      "parameters" : [ "port", "port" ]
+    }, {
+      "keyword" : "When",
+      "text" : "添加 BT 任务至引擎运行（fixture tracker 记录 announce 参数）"
+    }, {
+      "keyword" : "Then",
+      "text" : "监听端口为 <observed>（fixture 侧实际拨入端口与 announce port 参数一致）",
+      "parameters" : [ "observed" ]
+    }, {
+      "keyword" : "And",
+      "text" : "第二个 BT 任务并发运行时 announce port 与首个任务相同（进程级共享单端口，非每任务随机）"
+    }, {
+      "keyword" : "And",
+      "text" : "配置 0/负值/非法值时按未配置处理（随机绑定）；配置但绑定失败（端口被占用）时回退随机绑定"
+    } ],
+    "examples" : [ {
+      "port" : "未配置",
+      "observed" : "随机端口（非固定值）"
+    }, {
+      "port" : "51413",
+      "observed" : "51413"
+    } ]
+  }, {
+    "name" : "09-bt-engine-17 partial 进度持久化与恢复不重下（v1.39，FR-02-22/D68）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务下载中且已收部分块（含未满 piece 的 partial 块，fixture seeder 请求日志可观察已收区间）"
+    }, {
+      "keyword" : "When",
+      "text" : "按空格暂停后退出 ezr 并重新启动、恢复该任务"
+    }, {
+      "keyword" : "Then",
+      "text" : "启动恢复载入 sidecar partial 块（BtSidecar partial_pieces）：已收块不向 seeder 重发请求（fixture 请求日志：恢复后请求仅覆盖缺失块区间，已收 (piece, offset) 区间零重请求）"
+    }, {
+      "keyword" : "And",
+      "text" : "已收块字节保真（sidecar 载入与盘上字节一致；恢复凑齐的完整 piece 组装校验通过后直接落盘转 done，不等重下）"
+    }, {
+      "keyword" : "And",
+      "text" : "任务最终下载完成且产物与 seeder 原始数据逐字节一致"
+    }, {
+      "keyword" : "And",
+      "text" : "暂停→恢复全程对同一 peer 无同区间重复请求（BitComet 反吸血特征消除，与 10-bt-anti-leech 联合回归）"
+    }, {
+      "keyword" : "When",
+      "text" : "sidecar partial 记录被篡改（越界 / 区间重叠 / 坏 b64 / 指向已完成 piece）后重启恢复"
+    }, {
+      "keyword" : "Then",
+      "text" : "非法记录逐块丢弃自愈（该部分重下、其余合法块保留不重下、任务不卡死且最终完成）"
+    }, {
+      "keyword" : "And",
+      "text" : "允许边界（操作者批准登记，D68⑥）：启动重校验窗内再次暂停时上一轮 partial 丢弃（该部分重下）；正常路径（校验窗完成后暂停/退出）partial 完整持久化"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "09-bt-engine-18 并发 panel 标志列数据语义（v1.40，FR-02-33/D69；期号 03 扩充 X/H/L，FR-03-13/D133）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "BT 任务下载中或做种中且并发明细存在至少一条已建立连接（fixture seeder/leecher 可观察）"
+    }, {
+      "keyword" : "Then",
+      "text" : "每条并发行标志按下列判定表逐连接独立计算（每 tick 随 BtConns 事件同帧刷新，与速度列同节拍）："
+    }, {
+      "keyword" : "And",
+      "text" : "多标志按 qBt 图例序 D d U u O I K ? X H L 无空格连写（如下载互惠连接 = DU、被 choke 的候选源 = d、"
+    }, {
+      "keyword" : "And",
+      "text" : "标志随状态变化实时翻转：被对方 choke（Choke 消息）D→d、解除 choke（Unchoke 消息）d→D、"
+    }, {
+      "keyword" : "And",
+      "text" : "仅 BT 任务并发行显示标志（HTTP 四列形态不变）；握手未完成连接不显示（既有 peer_id=None 过滤口径）"
+    }, {
+      "keyword" : "And",
+      "text" : "qBt 图例其余旗标 P/S/E/e 不出现（μTP/snubbed/协议加密为 phase-04 未实现能力，phase-04 落地时再评估扩充；"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "09-bt-engine-19 [bt] peer_connection_protocol 全局开关与 WebRTC 数据传输（v1.41 新增，FR-02-34/D70）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件 [bt] 表 peer_connection_protocol = <modes>（无序字符串数组；大小写不敏感；全局开关——决定 BT 任务 peer 连接与数据传输可用的传输协议集合；元素限 {tcp, utp, webrtc}（v1.66：两值集退役，`utp`/`µtp` 同归 Utp）、去重后 1–3 项；未配置时默认 [\"tcp\",\"webrtc\"]，与模板示例值逐键一致）",
+      "parameters" : [ "modes" ]
+    }, {
+      "keyword" : "When",
+      "text" : "BT 任务经 tracker（含 ws(s) tracker harness）获取 peers 并下载至完成"
+    }, {
+      "keyword" : "Then",
+      "text" : "允许集 <expect>（Webrtc 臂 = WebRTC DataChannel 承载 peer wire 全消息族：握手后 bitfield/have/request/piece/cancel 收发与 TCP 臂同语义；piece SHA-1 校验、在飞窗口、上传统计、下载完成转做种口径不变）",
+      "parameters" : [ "expect" ]
+    }, {
+      "keyword" : "And",
+      "text" : "无跨协议回退：peer 在允许集内某传输上失败时，不对该 peer 换用另一允许传输重拨（按 FR-02-27 同传输重试礼仪退避；允许集之外的传输一律不发起、不回退、不接受）"
+    }, {
+      "keyword" : "And",
+      "text" : "未配置时默认 [\"tcp\",\"webrtc\"]：TCP 连接行为与既有基线一致、WebRTC 连接同为合法通道（缺省不改变既有 TCP 链路可用性）"
+    }, {
+      "keyword" : "And",
+      "text" : "并发面板「协议」列 = 该连接实际传输（\"TCP\" / \"uTP\" / \"WebRTC\" 三值，v1.66，列宽 8，见 04-ui-conns-08 v1.65；uTP 链路判据见 09-bt-engine-25）"
+    } ],
+    "examples" : [ {
+      "modes" : "[\"webrtc\"]",
+      "expect" : "仅 WebRTC（零 TCP peer 连接）"
+    }, {
+      "modes" : "[\"tcp\"]",
+      "expect" : "仅 TCP（现行基线）"
+    }, {
+      "modes" : "[\"tcp\", \"webrtc\"]",
+      "expect" : "TCP 与 WebRTC 均可（按 peer 能力择一）"
+    }, {
+      "modes" : "[\"WEBRTC\", \"Tcp\"]",
+      "expect" : "大小写不敏感，等价 [\"webrtc\",\"tcp\"]"
+    }, {
+      "modes" : "[\"tcp\", \"utp\"]",
+      "expect" : "TCP 与 uTP 均可（uTP 臂见 09-bt-engine-25）"
+    }, {
+      "modes" : "[\"µTP\", \"Tcp\"]",
+      "expect" : "`µtp` 变体归一 Utp，等价 [\"utp\",\"tcp\"]"
+    } ]
+  }, {
+    "name" : "09-bt-engine-20 ws(s) tracker announce 与 peer_connection_protocol 严格校验（v1.41 新增，FR-02-34/35/D70）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "ws(s) tracker harness（harness/tracker/mini_ws_tracker.py，行为规格见 QA-BE-20）已就绪（ws://127.0.0.1:17905/announce 与 wss://127.0.0.1:17906/announce）"
+    }, {
+      "keyword" : "When",
+      "text" : "配置 [bt] trackers = [\"<ws_url>\"]、peer_connection_protocol = [\"webrtc\"]，添加 harness 做种任务的 .torrent 下载至完成",
+      "parameters" : [ "ws_url" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "announce 经 ws(s) tracker 完成（trackers 弹窗该行状态 = 工作中、Peers/Seeds 真实计数；peer 列表经 ws(s) tracker 下发并被引擎接续拨号）"
+    }, {
+      "keyword" : "And",
+      "text" : "下载数据经 WebRTC DataChannel 完成（SHA-1 全部通过、产物字节与做种侧一致、完成后转做种口径不变；并发面板该连接「协议」列 = \"WebRTC\"）"
+    }, {
+      "keyword" : "And",
+      "text" : "[bt] peer_connection_protocol = <bad>（未知值或重复项，FR-02-35）时启动失败并报错（错误含配置文件路径、键点路径与非法元素；合法集合 = {tcp, utp, webrtc} 去重后 1–3 项，v1.66）",
+      "parameters" : [ "bad" ]
+    } ],
+    "examples" : [ {
+      "ws_url" : "ws://127.0.0.1:17905/announce",
+      "bad" : "[\"tcp\",\"tcp\"]"
+    }, {
+      "ws_url" : "wss://127.0.0.1:17906/announce",
+      "bad" : "[\"quic\"]"
+    } ]
+  }, {
+    "name" : "09-bt-engine-21 BT 下载列表行布局与种子健康度/分享率（v1.47 新增，v1.48 布局修订，v1.49 全类型扩面，v1.50 做种已上传对退役，v1.51 x1(x2)/y1(y2) + SR/LT + 做种剩余做种退役，v1.52 D77② 落定/D78② 追认，v1.53 y1 取值改排除种子，FR-02-37 v1.2/v1.3/38 v1.21/D74/D77/D78/D80，v1.56 零速 LT dash FR-02-38 v1.23/D108）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "BT 任务下载中且 tracker 已有成功 announce 应答（complete/incomplete 计入 x2/y2）"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务行「[状态]」徽标后以单空格间隔显示 \"<总字节> <单位>\"（fmt_size 口径、普通前景色；"
+    }, {
+      "keyword" : "And",
+      "text" : "列表统计行 seeders/peers 项显示 \"<x1(x2)/y1(y2)>/<健康度>\"（健康度保留 3 位小数，如 12(45)/35(120)/1.675；"
+    }, {
+      "keyword" : "And",
+      "text" : "列表统计行不再含 <已下载>/<总大小> 尺寸对（v1.18：整项上移任务行，原位退役）"
+    }, {
+      "keyword" : "And",
+      "text" : "列表统计行 <x1(x2)/y1(y2)>/<健康度> 项后以单空格显示 \" SR <分享率>\"（保留 2 位小数；分享率 = 累计上传 ÷ 累计下载，"
+    }, {
+      "keyword" : "And",
+      "text" : "BT 下载臂剩余时间标签显 \" LT <eta>\"（v1.51：标签 \"剩余\" 改缩写 \"LT\"（FR-02-38 v1.21/D77，具体名称见帮助窗口",
+      "parameters" : [ "eta" ]
+    }, {
+      "keyword" : "When",
+      "text" : "任务下载完成转做种中"
+    }, {
+      "keyword" : "Then",
+      "text" : "做种统计行同口径——\"↑ <上传速度>  <x1(x2)/y1(y2)>/<健康度> SR <分享率>\"（品红段整体同色；分享率数字 MAGENTA；"
+    }, {
+      "keyword" : "When",
+      "text" : "任务暂停（非活跃 BT 状态）"
+    }, {
+      "keyword" : "Then",
+      "text" : "速度段逐位 dash 照旧、seeders/peers 项显 \"-/-/-\"（dash 三段形态不变，D78③——不展开为六值括号形态）、"
+    }, {
+      "keyword" : "And",
+      "text" : "已完成 BT 任务行明细只剩校验结论（v1.49：尾部 ` · <总大小>` 上移退役，行 1 已含总字节）与"
+    } ],
+    "examples" : [ {
+      "seeders/peers" : "12(45)/35(120)",
+      "健康度" : "2.418"
+    }, {
+      "seeders/peers" : "8(14)/23(31)",
+      "健康度" : "1.675"
+    } ]
+  }, {
+    "name" : "09-bt-engine-22 并发 panel 相关度列数据语义（v1.47 新增，FR-02-36/D74）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "BT 任务下载中或做种中且并发明细存在至少一条已建立连接（fixture seeder/leecher 可观察）"
+    }, {
+      "keyword" : "Then",
+      "text" : "每条并发行相关度 = （对端拥有 ∧ 本端缺失的 piece 数）÷（本端缺失 piece 总数）"
+    }, {
+      "keyword" : "And",
+      "text" : "显示为百分数保留 1 位小数 + \"%\"（如 \"100.0%\"、\"37.5%\"、\"0.0%\"；qBt"
+    }, {
+      "keyword" : "And",
+      "text" : "相关度随并发明细同帧刷新（每 tick BtConns 事件与速度列同节拍）：对端发 Have/本端收块后"
+    }, {
+      "keyword" : "And",
+      "text" : "仅 BT 任务并发行显示（HTTP 三列形态不变）；握手未完成连接不显示（既有 peer_id=None 过滤口径）"
+    } ],
+    "examples" : [ {
+      "本端缺失" : "100",
+      "对端有∧本端缺" : "100",
+      "显示" : "100.0%"
+    }, {
+      "本端缺失" : "40",
+      "对端有∧本端缺" : "15",
+      "显示" : "37.5%"
+    }, {
+      "本端缺失" : "0",
+      "对端有∧本端缺" : "0",
+      "显示" : "0.0%"
+    } ]
+  }, {
+    "name" : "09-bt-engine-23 [bt.seed_exit_rule] 做种退出规则（v1.51 新增，v1.52 share_ratio_gt 保留 1 位小数细化，FR-02-40/D79）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件 [bt] 子表 [bt.seed_exit_rule] 设 <rule>（三键可选——share_ratio_gt：正浮点比率语义、",
+      "parameters" : [ "rule" ]
+    }, {
+      "keyword" : "When",
+      "text" : "BT 任务下载完成进入做种中并持续观察至退出"
+    }, {
+      "keyword" : "Then",
+      "text" : "退出判定 = 全部已配置条件同时满足（AND）即停止做种——任务转「已完成」、toast \"✓ 做种结束: <name>\"、",
+      "parameters" : [ "name" ]
+    }, {
+      "keyword" : "And",
+      "text" : "未配置的条件不参与判定（只配 share_ratio_gt = 1.5 即纯分享率退出、可能无限做种；"
+    }, {
+      "keyword" : "And",
+      "text" : "[bt.seed_exit_rule] 任一键配置时 [bt] default_seed_duration_m 失效（不再默认 30 分钟倒计时退出）；"
+    }, {
+      "keyword" : "And",
+      "text" : "条件随做种 tick 评估（秒级），满足即时收尾；seeders_count_gt 实时跟随 x1（实际连接种子数）变化；"
+    }, {
+      "keyword" : "And",
+      "text" : "做种中空格提前停止做种（FR-02-13）不变；D73③ 回做种重置在 exit rule 生效臂 = 做种时长累计清零"
+    }, {
+      "keyword" : "And",
+      "text" : "非法值拒绝启动（FR-02-35 ③：任一键 0/负 → 启动失败；seeders_count_gt/seed_duration_m 非整数 →"
+    } ],
+    "examples" : [ {
+      "rule" : "share_ratio_gt = 1.5"
+    }, {
+      "rule" : "seeders_count_gt = 3"
+    }, {
+      "rule" : "seed_duration_m = 60"
+    }, {
+      "rule" : "share_ratio_gt = 1.5 + seed_duration_m = 60"
+    } ]
+  }, {
+    "name" : "09-bt-engine-24 BT 顺序下载引擎语义（v1.51 新增，FR-02-39/D76）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "BT 任务开启「按顺序下载」（添加对话框勾选创建或修改对话框勾选确认；默认不勾选）"
+    }, {
+      "keyword" : "When",
+      "text" : "任务下载中观察 piece 领用与请求顺序（fixture seeder 侧 request 日志可观察）"
+    }, {
+      "keyword" : "Then",
+      "text" : "piece 请求顺序 = 按 piece 索引升序线性推进（自当前首个缺口 piece 起依序领用，"
+    }, {
+      "keyword" : "And",
+      "text" : "修改对话框取消勾选确认 → 立即恢复 rarest-first 领用（任务不中断、进度不重置、"
+    }, {
+      "keyword" : "And",
+      "text" : "修改补下臂（FR-02-03/08 新勾选文件补下）在顺序开启时按 piece 索引升序"
+    }, {
+      "keyword" : "And",
+      "text" : "顺序臂只改领用顺序：在飞窗口、SHA-1 校验、choke 礼仪（FR-02-27）、限速、"
+    }, {
+      "keyword" : "And",
+      "text" : "勾选状态随任务持久化（重启恢复保持，FR-02-22 机制）；既有任务（无该字段）默认不勾选"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "09-bt-engine-25 uTP 传输链路端到端（期号 04，FR-04-01/02/03/04/05）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "config [bt] peer_connection_protocol = [\"tcp\",\"utp\"] 且 fixture seeder 对端声明 uTP 能力（PEX added.f 0x04 或 holepunch 旗标面）"
+    }, {
+      "keyword" : "When",
+      "text" : "本端对该候选发起出站连接"
+    }, {
+      "keyword" : "Then",
+      "text" : "本端先经共享 UDP 口（listen_port，与 DHT 分流 hub）发起 uTP 握手（BEP 29，20B 头 type<<4|ver=1）"
+    }, {
+      "keyword" : "And",
+      "text" : "4s 试探窗内 uTP 建连成功 → 数据经 uTP 传输下载推进（piece SHA-1 全通过、在飞窗口/上传统计/完成转做种口径与 TCP 臂同语义；并发面板「协议」列 = \"uTP\"）"
+    }, {
+      "keyword" : "And",
+      "text" : "uTP 拥塞与可靠性语义生效：SACK 选择性 ack（扩展 id 1，隐式丢失候选 = peer_ack+1）、RTO 退避（base 500ms 翻倍 cap 60s、SYN 3000ms、有效包清零超时计数）、MTU 探测棘轮（floor 548/ceiling 1472/初值 1010；ack 升 floor、快重传命中降 ceiling、孤探测超时 ignore_loss）、Nagle 单欠尺寸包扣留、20s keepalive/60s idle 关闭"
+    }, {
+      "keyword" : "When",
+      "text" : "fixture seeder 不监听 UDP（仅 TCP 可达）或 uTP 握手 4s 无应答"
+    }, {
+      "keyword" : "Then",
+      "text" : "本端回退 TCP 分支完成下载（socks5 代理任务经 socks5 CONNECT 隧道或直连，同既有口径；协议列 = \"TCP\"）"
+    }, {
+      "keyword" : "And",
+      "text" : "非 uTP 旗标候选（无 0x04）直接 TCP，不付 uTP 试探延迟（D151）"
+    }, {
+      "keyword" : "When",
+      "text" : "fixture 对端主动经 uTP 拨入本端共享 UDP 口"
+    }, {
+      "keyword" : "Then",
+      "text" : "入站受理（claim-once；允许集含 uTP ∧ 连接准入 ∧ 非黑名单）并参与下载或上传（协议列 = \"uTP\"）"
+    }, {
+      "keyword" : "And",
+      "text" : "config socks5 代理任务存在时：共享 UDP 口的 uTP/DHT/UDP tracker 出站经 socks5 UDP ASSOCIATE 隧道透传（TunnelState 三态——None 直发/Pending 丢弃/Active 帧化发 BND 中继口、接收仅 BND 源解帧；退避重连 delay = min(120, n²/2)+5s、hung_up 不自增成功清零；first-wins 单例 D153——不同代理任务共享首隧道）"
+    } ],
+    "examples" : [ {
+      "root" : "uTP 先试成功下载"
+    } ]
+  }, {
+    "name" : "09-bt-engine-26 BEP 47 padding files 引擎行为面（期号 04，FR-04-06/07/10）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "v1 多文件种子含 padding 文件（`.pad/<N>` 条目 attr \"p\"）与真实文件混排",
+      "parameters" : [ "N" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "元数据解析：FileAttrs 五旗标逐字符解析（p/l/h/x/r；'r' readonly 解析保留零行为、未知字符忽略，D158）；symlink path 键解析为相对种子根目标；is_pad_file = attrs.p ∥ `.pad/` 路径段（超集判定 D159）"
+    }, {
+      "keyword" : "And",
+      "text" : "任务总量 = 真实文件字节合计（selected_total 排除 pad；列表/详情/toast 全链一致）"
+    }, {
+      "keyword" : "When",
+      "text" : "下载推进"
+    }, {
+      "keyword" : "Then",
+      "text" : "pad 区间不申领不下载（claim_visit_begins 跳 pad-only 块）、不落盘（磁盘无 .pad/ 条目）、以零参与 piece SHA-1 校验（read_piece_from_disk 零初始化）"
+    }, {
+      "keyword" : "And",
+      "text" : "pad 直接续接真实文件尾的整块 pad-only 块：组装注入合成零块（不进 partial 不落 sidecar）、endgame 跳过、上传面 UploadSrc::Zeros 零段免读盘且服务对端此类请求（BEP 47 对等义务）"
+    }, {
+      "keyword" : "And",
+      "text" : "v2/hybrid 种子：v2 pad 叶完全透明（不占 v2 地址空间/免 pieces root/不入校验器；hybrid 一致性两侧过滤，D160）"
+    }, {
+      "keyword" : "When",
+      "text" : "种子为畸形 pad-only piece（pad-only 整 piece）"
+    }, {
+      "keyword" : "Then",
+      "text" : "引擎启动预填 = pad_only_pieces ∩ verify_zero_piece（v1 全零 SHA-1）→ 直接 done；预填失败 → 永不完成（BEP 47 不一致种子语义，D161）"
+    }, {
+      "keyword" : "And",
+      "text" : "边界 piece 申领序 = write_plan 派生选中段优先（选中段相交块先、未选段块后，各段内升序稳定；字节守恒不变，FR-04-10）"
+    } ],
+    "examples" : [ {
+      "root" : "pad 种子全链下载"
+    } ]
+  }, {
+    "name" : "09-bt-engine-27 BEP 47 建种对齐与 ezr-mktorrent CLI（期号 04，FR-04-09）",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "`ezr-mktorrent --out <x.torrent> [--version v1|v2|hybrid] [--piece-len N] [--announce url] [--name root] [--no-optimize-alignment] <file|目录>...` 建种"
+    }, {
+      "keyword" : "Then",
+      "text" : "v1：默认优化对齐——未对齐非空文件前插入 `.pad/<pad_len>` 条目（attr \"p\"；空文件前不插 pad）",
+      "parameters" : [ "pad_len" ]
+    }, {
+      "keyword" : "And",
+      "text" : "hybrid：恒对齐（BEP 52 跨格式字节等同强制，旗标不作用）；v2-only：恒无 pad（对齐间隙隐式）"
+    }, {
+      "keyword" : "When",
+      "text" : "追加 `--no-optimize-alignment`"
+    }, {
+      "keyword" : "Then",
+      "text" : "v1 建种零 pad 插入（其余参数不变）"
+    }, {
+      "keyword" : "And",
+      "text" : "产物 .torrent 可被 ezr 添加为 BT 任务且按场景 26 语义下载逐字节一致"
+    }, {
+      "keyword" : "And",
+      "text" : "多文件 rels = 相对公共父目录的嵌套树路径（子目录层级入 info，树序 = bencode 字典序；D167 v1.67 定案被操作者 20261220 裁决覆盖）"
+    }, {
+      "keyword" : "When",
+      "text" : "输入含子目录路径（如 `pkg/2.bin pkg/sub/1.bin`）或单目录输入（如 `pkg/`）"
+    }, {
+      "keyword" : "Then",
+      "text" : "rels = 嵌套树路径（前例 → \"2.bin\" + \"sub/1.bin\"；目录输入递归整树，name 默认取目录名，空目录跳过、零长文件保留）"
+    }, {
+      "keyword" : "And",
+      "text" : "同目录平铺输入 rels = 裸文件名（QA runner 建种形态不变）；多输入无公共父目录 → 报错退出（exit 2）"
+    } ],
+    "examples" : [ {
+      "root" : "v1 对齐建种回灌下载"
+    } ]
+  }, {
+    "name" : "09-bt-engine-28 [bt] 扩展四键与匿名模式门控（FR-02-41）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "config [bt] 表写入 <keys>",
+      "parameters" : [ "keys" ]
+    }, {
+      "keyword" : "When",
+      "text" : "ezr 启动并运行 BT 任务"
+    }, {
+      "keyword" : "Then",
+      "text" : "<expect>",
+      "parameters" : [ "expect" ]
+    }, {
+      "keyword" : "And",
+      "text" : "四键默认全 false（未配置 = 缺省行为）；标量非法值（非 true/false）启动失败并报错（FR-02-35）"
+    }, {
+      "keyword" : "And",
+      "text" : "super_seeding=true 且任务做种（全部选中 piece 完成）：首态对 peer 逐片分配 Have（轮转跳占用），不再发 HaveAll/全 bitfield；非分配片 request = 证据换片 Have(next) + fast RejectRequest + 不上传；conn 关闭 release"
+    }, {
+      "keyword" : "And",
+      "text" : "anonymous_mode=true：DHT/PeX/LSD/UPnP/NAT-PMP 全部强制禁用（config 各开关键置 true 亦被匿名门压住）、扩展握手 v 字段抑制（不报客户端版本）"
+    }, {
+      "keyword" : "And",
+      "text" : "upnp=true / natpmp=true：会话级端口映射启动（UPnP = SSDP 发现→设备 XML 服务扫描→SOAP AddPortMapping；NAT-PMP = UDP 53571 定长帧；lease/lifetime 7200s、半周期续约；成功/失败 Toast 通报；anonymous_mode=true 时强制禁用）"
+    }, {
+      "keyword" : "And",
+      "text" : "模板收录：[bt] 表含四键三行式注释块（features/01-config-template v1.69）"
+    } ],
+    "examples" : [ {
+      "keys" : "super_seeding = true",
+      "expect" : "做种态超级种子分配轮转生效"
+    }, {
+      "keys" : "anonymous_mode = true",
+      "expect" : "发现/端口映射全禁用 + v 抑制"
+    }, {
+      "keys" : "upnp = true",
+      "expect" : "UPnP 映射任务启动（沙箱无网关 → 失败 Toast）"
+    }, {
+      "keys" : "natpmp = true",
+      "expect" : "NAT-PMP 映射任务启动（同上）"
+    } ]
+  } ],
+  "background" : [ {
+    "keyword" : "Given",
+    "text" : "ezr 以干净环境启动"
+  }, {
+    "keyword" : "And",
+    "text" : "本地 BT fixture 已启动（HTTP tracker、UDP tracker、seeder peer、leecher peer 各至少一台，日志可观察）"
+  }, {
+    "keyword" : "And",
+    "text" : "预置种子文件（单文件 / 多文件两种；piece length <piece_len>）",
+    "parameters" : [ "piece_len" ]
+  } ]
+}

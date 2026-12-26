@@ -1,0 +1,34 @@
+{
+  "summary" : {
+    "Total" : 0,
+    "Killed" : 0,
+    "Survived" : 0,
+    "Errors" : 0,
+    "FilteredEquivalents" : 2,
+    "SkippedScenarios" : 9,
+    "SkippedMutations" : 14
+  },
+  "results" : [ ],
+  "filtered" : [ {
+    "ID" : "m5",
+    "Path" : "$.scenarios[3].examples[0].slots",
+    "Mutated" : "5",
+    "Invalidation" : "规格钉死槽位测试点，或 fixture 文件清单有限使填充不可满足",
+    "Original" : "2",
+    "Description" : "$.scenarios[3].examples[0].slots: 2 -> 5",
+    "Class" : "capacity-mirror",
+    "scenario" : 3,
+    "Justification" : "容量镜像：handler 按突变值配置容量并等量填充，徽标/排队/递补全链路自洽"
+  }, {
+    "ID" : "m8",
+    "Path" : "$.scenarios[6].examples[0].slots",
+    "Mutated" : "9",
+    "Invalidation" : "规格钉死槽位测试点，或 fixture 文件清单有限使填充不可满足",
+    "Original" : "5",
+    "Description" : "$.scenarios[6].examples[0].slots: 5 -> 9",
+    "Class" : "capacity-mirror",
+    "scenario" : 6,
+    "Justification" : "容量镜像：handler 按突变值配置容量并等量填充，徽标/排队/递补全链路自洽"
+  } ],
+  "filter-hash" : "4c27edfa2594dc8d2f00432118d1f2b4a058de24d22cd0f1515aaaea4e689bb2"
+}

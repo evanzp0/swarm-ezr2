@@ -1,0 +1,10 @@
+src/app/pieces.rs:5:9: replace App::open_pieces with ()
+src/app/pieces.rs:12:20: replace && with || in App::open_pieces
+src/app/pieces.rs:12:12: delete ! in App::open_pieces
+src/app/pieces.rs:12:29: replace == with != in App::open_pieces
+src/app/pieces.rs:16:12: delete ! in App::open_pieces
+src/app/pieces.rs:20:18: replace == with != in App::open_pieces
+src/app/pieces.rs:32:9: replace App::close_pieces with ()
+src/app/pieces.rs:39:9: replace App::pieces_scroll_by with ()
+src/app/pieces.rs:39:18: replace < with == in App::pieces_scroll_by
+src/app/pieces.rs:39:18: replace < with > in App::pieces_scroll_by

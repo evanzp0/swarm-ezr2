@@ -1,0 +1,1 @@
+src/app/popups.rs:5:18: replace < with <= in App::trackers_scroll_by

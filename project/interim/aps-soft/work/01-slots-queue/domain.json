@@ -1,0 +1,21 @@
+{
+"stem": "01-slots-queue",
+"domain": {
+"01-slots-queue|1|0|active": "3",
+"01-slots-queue|2|0|file": "verify1.bin",
+"01-slots-queue|2|0|slots": "3",
+"01-slots-queue|2|0|others": "2",
+"01-slots-queue|3|0|slots": "2",
+"01-slots-queue|4|0|total": "7",
+"01-slots-queue|4|0|slots": "5",
+"01-slots-queue|6|0|slots": "5",
+"01-slots-queue|7|0|file": "pause1.bin",
+"01-slots-queue|7|0|progress": "20%",
+"01-slots-queue|8|0|file": "pause1.bin",
+"01-slots-queue|9|0|slots": "5",
+"01-slots-queue|11|0|file": "retry1.bin",
+"01-slots-queue|11|0|count": "3",
+"01-slots-queue|13|0|file": "retry1.bin",
+"01-slots-queue|14|0|file": "retry1.bin"
+}
+}

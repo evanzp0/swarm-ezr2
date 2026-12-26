@@ -1,0 +1,7 @@
+src/ui/help.rs:131:5: replace draw_help with ()
+src/ui/help.rs:148:20: replace + with * in draw_help
+src/ui/help.rs:148:20: replace + with - in draw_help
+src/ui/help.rs:17:5: replace help_lines -> Vec<Line<'static>> with vec![Default::default()]
+src/ui/help.rs:17:5: replace help_lines -> Vec<Line<'static>> with vec![]
+src/ui/help.rs:18:9: replace help_lines::sec -> Line<'static> with Default::default()
+src/ui/help.rs:26:9: replace help_lines::kd -> Line<'static> with Default::default()

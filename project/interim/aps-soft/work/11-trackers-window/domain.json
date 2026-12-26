@@ -1,0 +1,22 @@
+{
+"stem": "11-trackers-window",
+"domain": {
+"11-trackers-window|0|0|arm": "未选中任务 → toast \"未选中任务，无法查看 trackers\"",
+"11-trackers-window|0|1|arm": "选中 HTTP 任务 → toast \"该任务没有 trackers（仅 BT 任务支持）\"",
+"11-trackers-window|0|2|arm": "选中 BT 任务（下载中/做种中/暂停均可）→ 打开 trackers 窗口",
+"11-trackers-window|1|0|n": "3",
+"11-trackers-window|2|0|kind": "HTTP",
+"11-trackers-window|2|0|status": "工作中（Peers/Seeds 计数；消息 = 下轮 <s>s）",
+"11-trackers-window|2|1|kind": "UDP",
+"11-trackers-window|2|1|status": "工作中（Peers/Seeds 计数；消息 = 下轮 <s>s）",
+"11-trackers-window|2|2|kind": "HTTP",
+"11-trackers-window|2|2|status": "失败（Peers/Seeds = —；消息 = 重试 <s>s）",
+"11-trackers-window|2|3|kind": "HTTP",
+"11-trackers-window|2|3|status": "待 announce（任务未运行；Peers/Seeds/消息 = —）",
+"11-trackers-window|3|0|trackers": "12",
+"11-trackers-window|5|0|ws_url": "wss://tracker.example/ws",
+"11-trackers-window|5|0|bad_url": "ftp://tracker.example/ann",
+"11-trackers-window|5|1|ws_url": "ws://tracker.example/ws",
+"11-trackers-window|5|1|bad_url": "ftp://tracker.example/ann"
+}
+}

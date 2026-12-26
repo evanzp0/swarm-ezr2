@@ -1,0 +1,349 @@
+{
+  "name" : "01-integrity-check 完整性校验（七算法 · 来源优先级 · 校验行为）",
+  "scenarios" : [ {
+    "name" : "01-integrity-check-01 CLI -x <算法>=<校验码> 显式覆盖七种算法",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "以命令行启动 \"ezr <url> -x <x_arg>\"",
+      "parameters" : [ "url", "x_arg" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "启动成功且详情校验行显示算法 \"<algo>\"",
+      "parameters" : [ "algo" ]
+    } ],
+    "examples" : [ {
+      "url" : "http://fixture.local/files/a0.bin",
+      "x_arg" : "adler32=d869db7f",
+      "algo" : "Adler-32"
+    }, {
+      "url" : "http://fixture.local/files/a1.bin",
+      "x_arg" : "md5=d869db7fe62fb06d1c488a04d5e68e93",
+      "algo" : "MD5"
+    }, {
+      "url" : "http://fixture.local/files/a2.bin",
+      "x_arg" : "sha1=d869db7fe62fb06d1c488a04d5e68e93cb4d5f2a",
+      "algo" : "SHA-1"
+    }, {
+      "url" : "http://fixture.local/files/a3.bin",
+      "x_arg" : "sha224=d869db7fe62fb06d1c488a04d5e68e93cb4d5f2a3e4f5a6b",
+      "algo" : "SHA-224"
+    }, {
+      "url" : "http://fixture.local/files/a4.bin",
+      "x_arg" : "sha256=d869db7fe62fb06d1c488a04d5e68e93a4f0c0e0e0c0a1b2c3d4e5f60718293a",
+      "algo" : "SHA-256"
+    }, {
+      "url" : "http://fixture.local/files/a5.bin",
+      "x_arg" : "sha384=d869db7fe62fb06d1c488a04d5e68e93a4f0c0e0e0c0a1b2c3d4e5f60718293a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e",
+      "algo" : "SHA-384"
+    }, {
+      "url" : "http://fixture.local/files/a6.bin",
+      "x_arg" : "sha512=d869db7fe62fb06d1c488a04d5e68e93a4f0c0e0e0c0a1b2c3d4e5f60718293a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6a7b8c9d",
+      "algo" : "SHA-512"
+    } ]
+  }, {
+    "name" : "01-integrity-check-02 显式校验值优先于伴随文件",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "保存目录已存在内容正确 \"<algo>\" 摘要的伴随文件 \"<file>.<ext>\"",
+      "parameters" : [ "algo", "file", "ext" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按对话框添加该文件并显式提供与文件内容一致的 \"<algo2>\" 校验值",
+      "parameters" : [ "algo2" ]
+    }, {
+      "keyword" : "And",
+      "text" : "下载完成进入校验"
+    }, {
+      "keyword" : "Then",
+      "text" : "校验按显式 \"<algo2>\" 期望值进行并显示「<algo2> 校验成功」（未采用伴随文件）",
+      "parameters" : [ "algo2", "algo2" ]
+    } ],
+    "examples" : [ {
+      "file" : "verify2.bin",
+      "algo" : "SHA-256",
+      "ext" : "sha256",
+      "algo2" : "MD5"
+    } ]
+  }, {
+    "name" : "01-integrity-check-03 伴随文件按算法后缀识别（大小写不敏感）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "保存目录已预置 \"<file>.<ext>\"，内容为该文件的正确 <algo> 十六进制摘要",
+      "parameters" : [ "file", "ext", "algo" ]
+    }, {
+      "keyword" : "And",
+      "text" : "任务未显式提供校验值"
+    }, {
+      "keyword" : "When",
+      "text" : "下载完成进入校验"
+    }, {
+      "keyword" : "Then",
+      "text" : "列表与详情显示「<algo> 校验成功」",
+      "parameters" : [ "algo" ]
+    } ],
+    "examples" : [ {
+      "file" : "v-md5.bin",
+      "ext" : "md5",
+      "algo" : "MD5"
+    }, {
+      "file" : "v-sha1.bin",
+      "ext" : "sha1",
+      "algo" : "SHA-1"
+    }, {
+      "file" : "v-sha224.bin",
+      "ext" : "sha224",
+      "algo" : "SHA-224"
+    }, {
+      "file" : "v-sha256.bin",
+      "ext" : "sha256",
+      "algo" : "SHA-256"
+    }, {
+      "file" : "v-sha256.bin",
+      "ext" : "SHA256",
+      "algo" : "SHA-256"
+    }, {
+      "file" : "v-sha384.bin",
+      "ext" : "sha384",
+      "algo" : "SHA-384"
+    }, {
+      "file" : "v-sha512.bin",
+      "ext" : "sha512",
+      "algo" : "SHA-512"
+    }, {
+      "file" : "v-adler.bin",
+      "ext" : "adler32",
+      "algo" : "Adler-32"
+    } ]
+  }, {
+    "name" : "01-integrity-check-04 伴随文件接受裸 hex 与 hex 文件名两种格式",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "保存目录已预置 \"<file>.<ext>\"，内容格式为 \"<format>\"",
+      "parameters" : [ "file", "ext", "format" ]
+    }, {
+      "keyword" : "When",
+      "text" : "下载完成进入校验"
+    }, {
+      "keyword" : "Then",
+      "text" : "校验正常执行并显示「<algo> 校验成功」",
+      "parameters" : [ "algo" ]
+    } ],
+    "examples" : [ {
+      "file" : "fmt-a.bin",
+      "ext" : "md5",
+      "format" : "裸 hex 摘要",
+      "algo" : "MD5"
+    }, {
+      "file" : "fmt-b.bin",
+      "ext" : "md5",
+      "format" : "hex 空格 文件名",
+      "algo" : "MD5"
+    } ]
+  }, {
+    "name" : "01-integrity-check-05 伴随文件摘要位数不符视为无效",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "保存目录已预置 \"<file>.<ext>\"，其摘要为 <digits> 位（与 <algo> 期望 <expected> 位不符）",
+      "parameters" : [ "file", "ext", "digits", "algo", "expected" ]
+    }, {
+      "keyword" : "When",
+      "text" : "下载完成"
+    }, {
+      "keyword" : "Then",
+      "text" : "出现「校验伴随文件无效」类 toast 提醒"
+    }, {
+      "keyword" : "And",
+      "text" : "忽略校验直接转「已完成」且显示「无校验」"
+    } ],
+    "examples" : [ {
+      "file" : "badlen.bin",
+      "ext" : "sha256",
+      "digits" : "32",
+      "algo" : "SHA-256",
+      "expected" : "64"
+    } ]
+  }, {
+    "name" : "01-integrity-check-06 多伴随文件并存按算法表声明顺序取最先",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "保存目录同时存在 \"<file>.md5\"（正确）与 \"<file>.adler32\"（正确）",
+      "parameters" : [ "file", "file" ]
+    }, {
+      "keyword" : "And",
+      "text" : "任务未显式提供校验值"
+    }, {
+      "keyword" : "When",
+      "text" : "下载完成进入校验"
+    }, {
+      "keyword" : "Then",
+      "text" : "按算法表声明顺序取 MD5 执行校验"
+    }, {
+      "keyword" : "And",
+      "text" : "显示「MD5 校验成功」"
+    } ],
+    "examples" : [ {
+      "file" : "multi.bin"
+    } ]
+  }, {
+    "name" : "01-integrity-check-07 校验成功流转已完成并收尾",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务 \"<file>\" 的校验期望值为正确的 \"<algo>\" 摘要",
+      "parameters" : [ "file", "algo" ]
+    }, {
+      "keyword" : "When",
+      "text" : "下载完成"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务转「校验中」且期间继续占用下载槽位"
+    }, {
+      "keyword" : "And",
+      "text" : "校验通过后转「已完成」"
+    }, {
+      "keyword" : "And",
+      "text" : "列表与详情显示「<algo> 校验成功」",
+      "parameters" : [ "algo" ]
+    }, {
+      "keyword" : "And",
+      "text" : "目标文件 .downloading 扩展名已移除且 sidecar 已删除"
+    }, {
+      "keyword" : "And",
+      "text" : "下载槽位已释放"
+    } ],
+    "examples" : [ {
+      "file" : "oksha.bin",
+      "algo" : "SHA-256"
+    } ]
+  }, {
+    "name" : "01-integrity-check-08 校验失败停等不自动重试",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务 \"<file>\" 的校验期望值与文件实际内容不符",
+      "parameters" : [ "file" ]
+    }, {
+      "keyword" : "When",
+      "text" : "下载完成进入校验"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务转「已失败」且原因显示「<algo> 校验失败：内容与校验值不符」",
+      "parameters" : [ "algo" ]
+    }, {
+      "keyword" : "And",
+      "text" : "列表行显示「不自动重试」且释放槽位"
+    } ],
+    "examples" : [ {
+      "file" : "badsha.bin",
+      "algo" : "SHA-256"
+    } ]
+  }, {
+    "name" : "01-integrity-check-09 校验失败 R 重新校验且修正来源后通过",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务 \"<file>\" 已因「<algo> 校验失败」停等",
+      "parameters" : [ "file", "algo" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 R"
+    }, {
+      "keyword" : "Then",
+      "text" : "不发生任何块重传（fixture 无新 Range 请求）且重新校验后仍失败"
+    }, {
+      "keyword" : "When",
+      "text" : "将伴随文件 \"<file>.<ext>\" 修正为正确摘要后再次按 R",
+      "parameters" : [ "file", "ext" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "重新校验通过并显示「<algo> 校验成功」转「已完成」",
+      "parameters" : [ "algo" ]
+    } ],
+    "examples" : [ {
+      "file" : "fixsha.bin",
+      "algo" : "SHA-256",
+      "ext" : "sha256"
+    } ]
+  }, {
+    "name" : "01-integrity-check-10 无期望值直接完成显示无校验",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务 \"<file>\" 无显式校验值且保存目录无任何校验伴随文件",
+      "parameters" : [ "file" ]
+    }, {
+      "keyword" : "When",
+      "text" : "下载完成"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务直接转「已完成」且不经过「校验中」"
+    }, {
+      "keyword" : "And",
+      "text" : "列表与详情显示「无校验」"
+    }, {
+      "keyword" : "And",
+      "text" : "下载槽位随下载结束释放"
+    } ],
+    "examples" : [ {
+      "file" : "plain.bin"
+    } ]
+  }, {
+    "name" : "01-integrity-check-11 Range 短响应按网络类瞬态续传补齐",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 对文件 \"<file>\" 的 Range 响应返回短数据（实际写入字节数与 Content-Length 不符）",
+      "parameters" : [ "file" ]
+    }, {
+      "keyword" : "When",
+      "text" : "任务分块全部结束"
+    }, {
+      "keyword" : "Then",
+      "text" : "短响应按网络类瞬态失败处理并进入自动重试"
+    }, {
+      "keyword" : "And",
+      "text" : "退避倒计时后续传补齐缺失字节"
+    }, {
+      "keyword" : "And",
+      "text" : "重试成功后下载完成且文件字节完整"
+    }, {
+      "keyword" : "And",
+      "text" : "「文件大小不符」失败文案与可补齐互斥（块记账不变式下正常路径不可达）"
+    } ],
+    "examples" : [ {
+      "file" : "shorty.bin"
+    } ]
+  }, {
+    "name" : "01-integrity-check-12 校验失败后清空校验码按 R 不校验直接完成",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务 \"<file>\" 已因「<algo> 校验失败」停等且保存目录无任何校验伴随文件",
+      "parameters" : [ "file", "algo" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 m 清空校验码并确定修改"
+    }, {
+      "keyword" : "And",
+      "text" : "按 R"
+    }, {
+      "keyword" : "Then",
+      "text" : "不发送校验指令、不发生任何块重传（fixture 无新 Range 请求）"
+    }, {
+      "keyword" : "And",
+      "text" : "任务不经过「校验中」直接转「已完成」且显示「无校验」"
+    }, {
+      "keyword" : "And",
+      "text" : "已下载文件保留在保存目录（.downloading 后缀已去除）"
+    } ],
+    "examples" : [ {
+      "file" : "badsha.bin",
+      "algo" : "SHA-256"
+    } ]
+  } ],
+  "background" : [ {
+    "keyword" : "Given",
+    "text" : "ezr 以干净环境启动（独立 HOME，无历史注册表与配置文件）"
+  }, {
+    "keyword" : "And",
+    "text" : "本地 fixture 服务器已启动且根目录含测试文件"
+  }, {
+    "keyword" : "And",
+    "text" : "保存目录为 <save_dir>",
+    "parameters" : [ "save_dir" ]
+  } ]
+}

@@ -1,0 +1,7 @@
+ INFO Iteration excludes 21 previously caught or unviable mutants
+Found 62 mutants to test
+TIMEOUT  src/engine/supervisor/download/worker.rs:270:16: replace match guard per_node_etag(hub, sent.as_ref(), &head, len) with true in request in 20s build + 150s test
+MISSED   src/engine/supervisor/download/worker.rs:270:16: replace match guard per_node_etag(hub, sent.as_ref(), &head, len) with false in request in 19s build + 97s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

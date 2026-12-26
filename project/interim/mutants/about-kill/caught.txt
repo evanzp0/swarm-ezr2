@@ -1,0 +1,1 @@
+src/ui/about.rs:26:25: replace || with && in draw_about

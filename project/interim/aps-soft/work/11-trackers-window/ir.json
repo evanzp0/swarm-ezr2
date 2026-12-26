@@ -1,0 +1,163 @@
+{
+  "name" : "11-trackers-window trackers 弹窗（t）",
+  "scenarios" : [ {
+    "name" : "11-trackers-window-01 t 键门控与拒绝臂",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "任务列表按 t（含 T）"
+    }, {
+      "keyword" : "Then",
+      "text" : "逐臂判定（顺序固定，toast 且弹窗不打开）：<arm>",
+      "parameters" : [ "arm" ]
+    } ],
+    "examples" : [ {
+      "arm" : "未选中任务 → toast \"未选中任务，无法查看 trackers\""
+    }, {
+      "arm" : "选中 HTTP 任务 → toast \"该任务没有 trackers（仅 BT 任务支持）\""
+    }, {
+      "arm" : "选中 BT 任务（下载中/做种中/暂停均可）→ 打开 trackers 窗口"
+    } ]
+  }, {
+    "name" : "11-trackers-window-02 窗口形态与布局",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "选中 BT 任务（tracker 池 = <n> 条，config/announce-list/手输三来源合并）",
+      "parameters" : [ "n" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 t 打开 trackers 窗口"
+    }, {
+      "keyword" : "Then",
+      "text" : "出现 94×22 圆角模态浮层居中显示、标题 \" Trackers \"、顶边框行右端 [✗]（v1.12：D67⑤ 修订，90×22 退役）"
+    }, {
+      "keyword" : "And",
+      "text" : "布局 = 任务名行（白色加粗，超宽截尾）/ 表头行（# / URL / 状态 / Peers / Seeds / 消息）/ tracker 显示行（URL 折行后逐行占位）；底部无提示行（v1.11 全部删除，内容区延伸至底边框）；内容区左右 padding 对称各 2 列"
+    }, {
+      "keyword" : "And",
+      "text" : "相邻 tracker 明细行之间以 ─ 通栏细线分隔（首条之前与末条之后不画，同一 tracker 的折行续行之间不画）"
+    }, {
+      "keyword" : "And",
+      "text" : "每行首行 = #（右对齐 2 位）/ tracker URL（44 列宽列内自动换行，续行仅回填 URL 列，前缀列留空，续行与首行同色同 FG）/ 状态 / Peers / Seeds / 消息"
+    }, {
+      "keyword" : "And",
+      "text" : "末列「消息」预算 12 列（起点 76，内容区宽 88 − 76，v1.12）：「下轮 <s>s」与「重试 <s>s」3–6 位秒数完整显示，无 '…' 截断（bug24）",
+      "parameters" : [ "s", "s" ]
+    }, {
+      "keyword" : "And",
+      "text" : "http(s)/www 形态 URL 渲染层注入 VS15（U+FE0E 零宽）+ 相邻 span ±1 微差色交替——反终端 hover 自动下划线识别（udp 行不注入；显示文本、列宽/滚动/换行计算不变）"
+    }, {
+      "keyword" : "And",
+      "text" : "显示行数（含折行续行与分隔细线）> 可视行数时右缘滚动条（FR-01-109 通用滚动条口径，滑块恒绿）"
+    }, {
+      "keyword" : "And",
+      "text" : "列表头部 sticky 三行 `** [DHT] **` / `** [PeX] **` / `** [LSD] **`（期号 03/FR-03-12/D132：灰显、# 留空、"
+    } ],
+    "examples" : [ {
+      "n" : "3"
+    } ]
+  }, {
+    "name" : "11-trackers-window-03 状态列三态与 Peers/Seeds/消息",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "选中 BT 任务运行中且其 tracker 池含 <kind> tracker",
+      "parameters" : [ "kind" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 t 打开 trackers 窗口"
+    }, {
+      "keyword" : "Then",
+      "text" : "该行显示 状态 \"<status>\"（数据源 = 引擎 tracker 池真实状态，非伪造）",
+      "parameters" : [ "status" ]
+    }, {
+      "keyword" : "And",
+      "text" : "消息列倒计时秒数（含 3 位及以上，如 120s / 3600s）在 12 列预算内完整显示无 '…' 截断（v1.12，bug24）"
+    }, {
+      "keyword" : "And",
+      "text" : "sticky 三行状态/消息/计数按 18-trackers-discovery-02/03 判据（期号 03：工作中/停用/不适用·私有种子 + 来源连接计数）"
+    } ],
+    "examples" : [ {
+      "kind" : "HTTP",
+      "status" : "工作中（Peers/Seeds 计数；消息 = 下轮 <s>s）"
+    }, {
+      "kind" : "UDP",
+      "status" : "工作中（Peers/Seeds 计数；消息 = 下轮 <s>s）"
+    }, {
+      "kind" : "HTTP",
+      "status" : "失败（Peers/Seeds = —；消息 = 重试 <s>s）"
+    }, {
+      "kind" : "HTTP",
+      "status" : "待 announce（任务未运行；Peers/Seeds/消息 = —）"
+    } ]
+  }, {
+    "name" : "11-trackers-window-04 滚动与鼠标",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "trackers 窗口打开且 tracker 显示行数（含 URL 折行续行）超一屏"
+    }, {
+      "keyword" : "When",
+      "text" : "↑↓ 逐行滚动 / PgUp·PgDn 翻页 / Home·End 跳首尾 / 滚轮滚动（每滚 2 行）"
+    }, {
+      "keyword" : "Then",
+      "text" : "视口滚动且行内容完整（选择无关——本窗口只读无行选择，滚动即视口滚动；折行续行、分隔细线与首行同为滚动单位）"
+    }, {
+      "keyword" : "And",
+      "text" : "左键按住窗口空白处拖拽移动（位置钳制终端内、关闭不保留）；点击窗口外部 = 无任何操作"
+    } ],
+    "examples" : [ {
+      "trackers" : "12"
+    } ]
+  }, {
+    "name" : "11-trackers-window-05 关闭通道与模态",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "trackers 窗口打开"
+    }, {
+      "keyword" : "When",
+      "text" : "按 t / T / Esc / q / Q 或点击 [✗]"
+    }, {
+      "keyword" : "Then",
+      "text" : "窗口关闭回主界面（q/Q 先关窗不退出；Ctrl+C 退出优先级不变）"
+    }, {
+      "keyword" : "And",
+      "text" : "窗口打开期间底层面板降级暗框（FR-01-108 浮层集合含 trackers 窗口）、其余快捷键被窗口消费"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "11-trackers-window-06 t 页签切换废除与 tracker 协议白名单（v1.13：ws(s) 入池，FR-02-31 v1.15）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "主界面（无浮层）"
+    }, {
+      "keyword" : "When",
+      "text" : "按 t/T"
+    }, {
+      "keyword" : "Then",
+      "text" : "不再切换过滤页签（原 cycle_filter 的 t/T 臂退役；过滤页签切换仅 ]/[ 承担；帮助【页签】组 T 条目同步移除、帮助【任务列表】组新增 T 条目、帮助【trackers 弹窗（T）】组含列口径与滚动条目）"
+    }, {
+      "keyword" : "And",
+      "text" : "任务 tracker 来源含 \"<ws_url>\"（ws:// 或 wss:// 形态，大小写不敏感）时同权入池并照常显示（v1.13 反转，原「wss/ws 拒入池」臂退役；窗口行、Peers/Seeds/消息列与非 ws 行同口径，状态真实数据源不变）",
+      "parameters" : [ "ws_url" ]
+    }, {
+      "keyword" : "And",
+      "text" : "来源含白名单外 scheme \"<bad_url>\"（ftp:// 形态）时三来源分流：config trackers 键来源 = 启动失败并报错（FR-02-35）；announce-list 来源 = 该行忽略 + 警告（trackers 窗口与任务 tracker 列表均不出现）；对话框手输来源 = 确认时 toast \"⚠ 不支持的 tracker 协议（仅 http(s)/ws(s)/udp）：<url 截尾>\"、焦点回 trackers、不落库",
+      "parameters" : [ "bad_url" ]
+    } ],
+    "examples" : [ {
+      "ws_url" : "wss://tracker.example/ws",
+      "bad_url" : "ftp://tracker.example/ann"
+    }, {
+      "ws_url" : "ws://tracker.example/ws",
+      "bad_url" : "ftp://tracker.example/ann"
+    } ]
+  } ],
+  "background" : [ {
+    "keyword" : "Given",
+    "text" : "ezr 以干净环境启动（独立 HOME，无历史注册表与配置文件）"
+  }, {
+    "keyword" : "And",
+    "text" : "本地 BT fixture 已就绪（HTTP/UDP tracker + seeder peer + 预置 .torrent 文件目录 /tmp/qatorrents）"
+  }, {
+    "keyword" : "And",
+    "text" : "终端尺寸 120×44"
+  } ]
+}

@@ -1,0 +1,719 @@
+{
+  "summary" : {
+    "Total" : 59,
+    "Killed" : 59,
+    "Survived" : 0,
+    "Errors" : 0,
+    "SkippedScenarios" : 14,
+    "SkippedMutations" : 86
+  },
+  "results" : [ {
+    "Mutation" : {
+      "ID" : "m1",
+      "Path" : "$.scenarios[0].examples[0].checksum",
+      "Description" : "$.scenarios[0].examples[0].checksum: d869db7fe62fb06d1c488a04d5e68e93a4f0c0e0e0c0a1b2c3d4e5f60718293a -> d869db7fe62fb06d1c488a04d5e68E93a4f0c0e0e0c0a1b2c3d4e5f60718293a",
+      "Original" : "d869db7fe62fb06d1c488a04d5e68e93a4f0c0e0e0c0a1b2c3d4e5f60718293a",
+      "Mutated" : "d869db7fe62fb06d1c488a04d5e68E93a4f0c0e0e0c0a1b2c3d4e5f60718293a"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|0|0|checksum: 'd869db7fe62fb06d1c488a04d5e68e93a4f0c0e0e0c0a1b2c3d4e5f60718293a' -> 'd869db7fe62fb06d1c488a04d5e68E93a4f0c0e0e0c0a1b2c3d4e5f60718293a'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m2",
+      "Path" : "$.scenarios[0].examples[0].concurrency",
+      "Description" : "$.scenarios[0].examples[0].concurrency: 4 -> -2",
+      "Original" : "4",
+      "Mutated" : "-2"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|0|0|concurrency: '4' -> '-2'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m3",
+      "Path" : "$.scenarios[0].examples[0].dir",
+      "Description" : "$.scenarios[0].examples[0].dir: /tmp/qadl -> /tmp/qaDl",
+      "Original" : "/tmp/qadl",
+      "Mutated" : "/tmp/qaDl"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|0|0|dir: '/tmp/qadl' -> '/tmp/qaDl'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m4",
+      "Path" : "$.scenarios[0].examples[0].filename",
+      "Description" : "$.scenarios[0].examples[0].filename: big-one.bin -> biG-one.bin",
+      "Original" : "big-one.bin",
+      "Mutated" : "biG-one.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|0|0|filename: 'big-one.bin' -> 'biG-one.bin'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m5",
+      "Path" : "$.scenarios[0].examples[0].scheme",
+      "Description" : "$.scenarios[0].examples[0].scheme: HTTP -> HTtP",
+      "Original" : "HTTP",
+      "Mutated" : "HTtP"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|0|0|scheme: 'HTTP' -> 'HTtP'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m6",
+      "Path" : "$.scenarios[0].examples[0].url",
+      "Description" : "$.scenarios[0].examples[0].url: http://fixture.local/files/big-one.bin -> http:x/fixture.local/files/big-one.bin",
+      "Original" : "http://fixture.local/files/big-one.bin",
+      "Mutated" : "http:x/fixture.local/files/big-one.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|0|0|url: 'http://fixture.local/files/big-one.bin' -> 'http:x/fixture.local/files/big-one.bin'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m15",
+      "Path" : "$.scenarios[6].examples[0].concurrency_input",
+      "Description" : "$.scenarios[6].examples[0].concurrency_input: （留空） -> （x空）",
+      "Original" : "（留空）",
+      "Mutated" : "（x空）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|6|0|concurrency_input: '（留空）' -> '（x空）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m16",
+      "Path" : "$.scenarios[6].examples[1].concurrency_input",
+      "Description" : "$.scenarios[6].examples[1].concurrency_input: 0 -> -8",
+      "Original" : "0",
+      "Mutated" : "-8"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|6|1|concurrency_input: '0' -> '-8'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m17",
+      "Path" : "$.scenarios[6].examples[2].concurrency_input",
+      "Description" : "$.scenarios[6].examples[2].concurrency_input: 129 -> 137",
+      "Original" : "129",
+      "Mutated" : "137"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|6|2|concurrency_input: '129' -> '137'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m18",
+      "Path" : "$.scenarios[6].examples[3].concurrency_input",
+      "Description" : "$.scenarios[6].examples[3].concurrency_input: abc -> Abc",
+      "Original" : "abc",
+      "Mutated" : "Abc"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|6|3|concurrency_input: 'abc' -> 'Abc'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m80",
+      "Path" : "$.scenarios[14].examples[0].concurrency",
+      "Description" : "$.scenarios[14].examples[0].concurrency: 0 -> 2",
+      "Original" : "0",
+      "Mutated" : "2"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|14|0|concurrency: '0' -> '2'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m81",
+      "Path" : "$.scenarios[14].examples[0].url",
+      "Description" : "$.scenarios[14].examples[0].url: http://fixture.local/files/a.bin -> http:/xfixture.local/files/a.bin",
+      "Original" : "http://fixture.local/files/a.bin",
+      "Mutated" : "http:/xfixture.local/files/a.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|14|0|url: 'http://fixture.local/files/a.bin' -> 'http:/xfixture.local/files/a.bin'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m82",
+      "Path" : "$.scenarios[14].examples[1].concurrency",
+      "Description" : "$.scenarios[14].examples[1].concurrency: 129 -> 125",
+      "Original" : "129",
+      "Mutated" : "125"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|14|1|concurrency: '129' -> '125'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m83",
+      "Path" : "$.scenarios[14].examples[1].url",
+      "Description" : "$.scenarios[14].examples[1].url: http://fixture.local/files/a.bin -> http://fixture.local/files/A.bin",
+      "Original" : "http://fixture.local/files/a.bin",
+      "Mutated" : "http://fixture.local/files/A.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|14|1|url: 'http://fixture.local/files/a.bin' -> 'http://fixture.local/files/A.bin'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m84",
+      "Path" : "$.scenarios[14].examples[2].concurrency",
+      "Description" : "$.scenarios[14].examples[2].concurrency: abc -> Abc",
+      "Original" : "abc",
+      "Mutated" : "Abc"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|14|2|concurrency: 'abc' -> 'Abc'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m85",
+      "Path" : "$.scenarios[14].examples[2].url",
+      "Description" : "$.scenarios[14].examples[2].url: http://fixture.local/files/a.bin -> Http://fixture.local/files/a.bin",
+      "Original" : "http://fixture.local/files/a.bin",
+      "Mutated" : "Http://fixture.local/files/a.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|14|2|url: 'http://fixture.local/files/a.bin' -> 'Http://fixture.local/files/a.bin'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m99",
+      "Path" : "$.scenarios[20].examples[0].cfg_down",
+      "Description" : "$.scenarios[20].examples[0].cfg_down: 2 MiB/s -> 2xMiB/s",
+      "Original" : "2 MiB/s",
+      "Mutated" : "2xMiB/s"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|0|cfg_down: '2 MiB/s' -> '2xMiB/s'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m100",
+      "Path" : "$.scenarios[20].examples[0].cfg_up",
+      "Description" : "$.scenarios[20].examples[0].cfg_up: 0 -> 7",
+      "Original" : "0",
+      "Mutated" : "7"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|0|cfg_up: '0' -> '7'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m101",
+      "Path" : "$.scenarios[20].examples[0].display",
+      "Description" : "$.scenarios[20].examples[0].display: 2 MiB/s -> 2xMiB/s",
+      "Original" : "2 MiB/s",
+      "Mutated" : "2xMiB/s"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|0|display: '2 MiB/s' -> '2xMiB/s'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m102",
+      "Path" : "$.scenarios[20].examples[0].down_prefill",
+      "Description" : "$.scenarios[20].examples[0].down_prefill: 2 MiB/s -> x MiB/s",
+      "Original" : "2 MiB/s",
+      "Mutated" : "x MiB/s"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|0|down_prefill: '2 MiB/s' -> 'x MiB/s'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m103",
+      "Path" : "$.scenarios[20].examples[0].input",
+      "Description" : "$.scenarios[20].examples[0].input: 留空 -> x空",
+      "Original" : "留空",
+      "Mutated" : "x空"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|0|input: '留空' -> 'x空'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m104",
+      "Path" : "$.scenarios[20].examples[0].result",
+      "Description" : "$.scenarios[20].examples[0].result: 2097152 -> 2097144",
+      "Original" : "2097152",
+      "Mutated" : "2097144"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|0|result: '2097152' -> '2097144'\n",
+    "Error" : "",
+    "Duration" : 22
+  }, {
+    "Mutation" : {
+      "ID" : "m105",
+      "Path" : "$.scenarios[20].examples[0].up_prefill",
+      "Description" : "$.scenarios[20].examples[0].up_prefill: 0 -> 8",
+      "Original" : "0",
+      "Mutated" : "8"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|0|up_prefill: '0' -> '8'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m106",
+      "Path" : "$.scenarios[20].examples[1].cfg_down",
+      "Description" : "$.scenarios[20].examples[1].cfg_down: 2 MiB/s -> 2 MiB/S",
+      "Original" : "2 MiB/s",
+      "Mutated" : "2 MiB/S"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|1|cfg_down: '2 MiB/s' -> '2 MiB/S'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m107",
+      "Path" : "$.scenarios[20].examples[1].cfg_up",
+      "Description" : "$.scenarios[20].examples[1].cfg_up: 0 -> -9",
+      "Original" : "0",
+      "Mutated" : "-9"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|1|cfg_up: '0' -> '-9'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m108",
+      "Path" : "$.scenarios[20].examples[1].display",
+      "Description" : "$.scenarios[20].examples[1].display: 500 KiB/s -> 500xKiB/s",
+      "Original" : "500 KiB/s",
+      "Mutated" : "500xKiB/s"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|1|display: '500 KiB/s' -> '500xKiB/s'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m109",
+      "Path" : "$.scenarios[20].examples[1].down_prefill",
+      "Description" : "$.scenarios[20].examples[1].down_prefill: 2 MiB/s -> 2 MiBxs",
+      "Original" : "2 MiB/s",
+      "Mutated" : "2 MiBxs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|1|down_prefill: '2 MiB/s' -> '2 MiBxs'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m110",
+      "Path" : "$.scenarios[20].examples[1].input",
+      "Description" : "$.scenarios[20].examples[1].input: 500k -> 50xk",
+      "Original" : "500k",
+      "Mutated" : "50xk"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|1|input: '500k' -> '50xk'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m111",
+      "Path" : "$.scenarios[20].examples[1].result",
+      "Description" : "$.scenarios[20].examples[1].result: 512000 -> 512003",
+      "Original" : "512000",
+      "Mutated" : "512003"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|1|result: '512000' -> '512003'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m112",
+      "Path" : "$.scenarios[20].examples[1].up_prefill",
+      "Description" : "$.scenarios[20].examples[1].up_prefill: 0 -> -2",
+      "Original" : "0",
+      "Mutated" : "-2"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|1|up_prefill: '0' -> '-2'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m113",
+      "Path" : "$.scenarios[20].examples[2].cfg_down",
+      "Description" : "$.scenarios[20].examples[2].cfg_down: 0 -> -2",
+      "Original" : "0",
+      "Mutated" : "-2"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|2|cfg_down: '0' -> '-2'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m114",
+      "Path" : "$.scenarios[20].examples[2].cfg_up",
+      "Description" : "$.scenarios[20].examples[2].cfg_up: 1 MiB/s -> 1 MiB/S",
+      "Original" : "1 MiB/s",
+      "Mutated" : "1 MiB/S"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|2|cfg_up: '1 MiB/s' -> '1 MiB/S'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m115",
+      "Path" : "$.scenarios[20].examples[2].display",
+      "Description" : "$.scenarios[20].examples[2].display: 1 MiB/s -> 1xMiB/s",
+      "Original" : "1 MiB/s",
+      "Mutated" : "1xMiB/s"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|2|display: '1 MiB/s' -> '1xMiB/s'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m116",
+      "Path" : "$.scenarios[20].examples[2].down_prefill",
+      "Description" : "$.scenarios[20].examples[2].down_prefill: 0 -> -3",
+      "Original" : "0",
+      "Mutated" : "-3"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|2|down_prefill: '0' -> '-3'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m117",
+      "Path" : "$.scenarios[20].examples[2].input",
+      "Description" : "$.scenarios[20].examples[2].input: 1 M -> 1 m",
+      "Original" : "1 M",
+      "Mutated" : "1 m"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|2|input: '1 M' -> '1 m'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m118",
+      "Path" : "$.scenarios[20].examples[2].result",
+      "Description" : "$.scenarios[20].examples[2].result: 1048576 -> 1048578",
+      "Original" : "1048576",
+      "Mutated" : "1048578"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|2|result: '1048576' -> '1048578'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m119",
+      "Path" : "$.scenarios[20].examples[2].up_prefill",
+      "Description" : "$.scenarios[20].examples[2].up_prefill: 1 MiB/s -> 1 Mib/s",
+      "Original" : "1 MiB/s",
+      "Mutated" : "1 Mib/s"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|2|up_prefill: '1 MiB/s' -> '1 Mib/s'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m120",
+      "Path" : "$.scenarios[20].examples[3].cfg_down",
+      "Description" : "$.scenarios[20].examples[3].cfg_down: 0 -> 5",
+      "Original" : "0",
+      "Mutated" : "5"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|3|cfg_down: '0' -> '5'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m121",
+      "Path" : "$.scenarios[20].examples[3].cfg_up",
+      "Description" : "$.scenarios[20].examples[3].cfg_up: 512 KiB/s -> 512 kiB/s",
+      "Original" : "512 KiB/s",
+      "Mutated" : "512 kiB/s"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|3|cfg_up: '512 KiB/s' -> '512 kiB/s'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m122",
+      "Path" : "$.scenarios[20].examples[3].display",
+      "Description" : "$.scenarios[20].examples[3].display: 512 -> 507",
+      "Original" : "512",
+      "Mutated" : "507"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|3|display: '512' -> '507'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m123",
+      "Path" : "$.scenarios[20].examples[3].down_prefill",
+      "Description" : "$.scenarios[20].examples[3].down_prefill: 0 -> 2",
+      "Original" : "0",
+      "Mutated" : "2"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|3|down_prefill: '0' -> '2'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m124",
+      "Path" : "$.scenarios[20].examples[3].input",
+      "Description" : "$.scenarios[20].examples[3].input: 512 -> 508",
+      "Original" : "512",
+      "Mutated" : "508"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|3|input: '512' -> '508'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m125",
+      "Path" : "$.scenarios[20].examples[3].result",
+      "Description" : "$.scenarios[20].examples[3].result: 512 -> 520",
+      "Original" : "512",
+      "Mutated" : "520"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|3|result: '512' -> '520'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m126",
+      "Path" : "$.scenarios[20].examples[3].up_prefill",
+      "Description" : "$.scenarios[20].examples[3].up_prefill: 500 KiB/s -> 50x KiB/s",
+      "Original" : "500 KiB/s",
+      "Mutated" : "50x KiB/s"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|3|up_prefill: '500 KiB/s' -> '50x KiB/s'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m127",
+      "Path" : "$.scenarios[20].examples[4].cfg_down",
+      "Description" : "$.scenarios[20].examples[4].cfg_down: 2000000 -> 1999993",
+      "Original" : "2000000",
+      "Mutated" : "1999993"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|4|cfg_down: '2000000' -> '1999993'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m128",
+      "Path" : "$.scenarios[20].examples[4].cfg_up",
+      "Description" : "$.scenarios[20].examples[4].cfg_up: 0 -> 6",
+      "Original" : "0",
+      "Mutated" : "6"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|4|cfg_up: '0' -> '6'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m129",
+      "Path" : "$.scenarios[20].examples[4].display",
+      "Description" : "$.scenarios[20].examples[4].display: 2000000 B/s -> 200000x B/s",
+      "Original" : "2000000 B/s",
+      "Mutated" : "200000x B/s"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|4|display: '2000000 B/s' -> '200000x B/s'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m130",
+      "Path" : "$.scenarios[20].examples[4].down_prefill",
+      "Description" : "$.scenarios[20].examples[4].down_prefill: 2000000 B/s -> 200000x B/s",
+      "Original" : "2000000 B/s",
+      "Mutated" : "200000x B/s"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|4|down_prefill: '2000000 B/s' -> '200000x B/s'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m131",
+      "Path" : "$.scenarios[20].examples[4].input",
+      "Description" : "$.scenarios[20].examples[4].input: 留空 -> x空",
+      "Original" : "留空",
+      "Mutated" : "x空"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|4|input: '留空' -> 'x空'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m132",
+      "Path" : "$.scenarios[20].examples[4].result",
+      "Description" : "$.scenarios[20].examples[4].result: 2000000 -> 1999996",
+      "Original" : "2000000",
+      "Mutated" : "1999996"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|4|result: '2000000' -> '1999996'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m133",
+      "Path" : "$.scenarios[20].examples[4].up_prefill",
+      "Description" : "$.scenarios[20].examples[4].up_prefill: 0 -> 6",
+      "Original" : "0",
+      "Mutated" : "6"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|20|4|up_prefill: '0' -> '6'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m138",
+      "Path" : "$.scenarios[22].examples[0].line1",
+      "Description" : "$.scenarios[22].examples[0].line1: k1=v1 -> k1=V1",
+      "Original" : "k1=v1",
+      "Mutated" : "k1=V1"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|22|0|line1: 'k1=v1' -> 'k1=V1'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m139",
+      "Path" : "$.scenarios[22].examples[0].line2",
+      "Description" : "$.scenarios[22].examples[0].line2: k2=v2 -> kx=v2",
+      "Original" : "k2=v2",
+      "Mutated" : "kx=v2"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|22|0|line2: 'k2=v2' -> 'kx=v2'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m140",
+      "Path" : "$.scenarios[22].examples[0].pasted",
+      "Description" : "$.scenarios[22].examples[0].pasted: a=1\\nb=2\\nc=3\\nd=4 -> a=1\\nb=2\\nc=3\\ndx4",
+      "Original" : "a=1\\nb=2\\nc=3\\nd=4",
+      "Mutated" : "a=1\\nb=2\\nc=3\\ndx4"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|22|0|pasted: 'a=1\\\\nb=2\\\\nc=3\\\\nd=4' -> 'a=1\\\\nb=2\\\\nc=3\\\\ndx4'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m141",
+      "Path" : "$.scenarios[23].examples[0].cookie_a",
+      "Description" : "$.scenarios[23].examples[0].cookie_a: k1=v1 -> k1xv1",
+      "Original" : "k1=v1",
+      "Mutated" : "k1xv1"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|23|0|cookie_a: 'k1=v1' -> 'k1xv1'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m142",
+      "Path" : "$.scenarios[23].examples[0].cookie_b",
+      "Description" : "$.scenarios[23].examples[0].cookie_b: k2=v2 -> k2=vx",
+      "Original" : "k2=v2",
+      "Mutated" : "k2=vx"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|23|0|cookie_b: 'k2=v2' -> 'k2=vx'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m143",
+      "Path" : "$.scenarios[23].examples[0].joined",
+      "Description" : "$.scenarios[23].examples[0].joined: k1=v1; k2=v2 -> K1=v1; k2=v2",
+      "Original" : "k1=v1; k2=v2",
+      "Mutated" : "K1=v1; k2=v2"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|23|0|joined: 'k1=v1; k2=v2' -> 'K1=v1; k2=v2'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m144",
+      "Path" : "$.scenarios[23].examples[0].url",
+      "Description" : "$.scenarios[23].examples[0].url: http://fixture.local/files/ck-a.bin -> http://fixTure.local/files/ck-a.bin",
+      "Original" : "http://fixture.local/files/ck-a.bin",
+      "Mutated" : "http://fixTure.local/files/ck-a.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|23|0|url: 'http://fixture.local/files/ck-a.bin' -> 'http://fixTure.local/files/ck-a.bin'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m145",
+      "Path" : "$.scenarios[23].examples[0].url2",
+      "Description" : "$.scenarios[23].examples[0].url2: http://fixture.local/files/ck-b.bin -> http://fixture.local/files/ckxb.bin",
+      "Original" : "http://fixture.local/files/ck-b.bin",
+      "Mutated" : "http://fixture.local/files/ckxb.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-add-task|23|0|url2: 'http://fixture.local/files/ck-b.bin' -> 'http://fixture.local/files/ckxb.bin'\n",
+    "Error" : "",
+    "Duration" : 20
+  } ]
+}

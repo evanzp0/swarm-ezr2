@@ -1,0 +1,20 @@
+{
+"stem": "12-reload-config",
+"domain": {
+"12-reload-config|0|0|slots_before": "5",
+"12-reload-config|0|0|slots_after": "3",
+"12-reload-config|1|0|limit_before": "0",
+"12-reload-config|1|0|limit_after": "512 KiB/s",
+"12-reload-config|3|0|auto_retry_before": "true",
+"12-reload-config|3|0|auto_retry_after": "false",
+"12-reload-config|3|1|auto_retry_before": "false",
+"12-reload-config|3|1|auto_retry_after": "true",
+"12-reload-config|4|0|proxy_before": "127.0.0.1:18081",
+"12-reload-config|4|0|proxy_after": "127.0.0.1:18082",
+"12-reload-config|7|0|port": "51444",
+"12-reload-config|7|0|port2": "51555",
+"12-reload-config|9|0|cli_limit": "256 KiB/s",
+"12-reload-config|9|0|file_limit": "1 MiB/s",
+"12-reload-config|9|0|limit_after": "2 MiB/s"
+}
+}

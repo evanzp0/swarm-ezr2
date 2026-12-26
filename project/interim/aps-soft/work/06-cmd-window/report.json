@@ -1,0 +1,120 @@
+{
+  "summary" : {
+    "Total" : 8,
+    "Killed" : 8,
+    "Survived" : 0,
+    "Errors" : 0,
+    "FilteredEquivalents" : 1,
+    "SkippedScenarios" : 2,
+    "SkippedMutations" : 26
+  },
+  "results" : [ {
+    "Mutation" : {
+      "ID" : "m28",
+      "Path" : "$.scenarios[7].examples[0].input",
+      "Description" : "$.scenarios[7].examples[0].input: ftp://fixture.local/files/big-one.bin -> ftp://fixture.local/files/big-One.bin",
+      "Original" : "ftp://fixture.local/files/big-one.bin",
+      "Mutated" : "ftp://fixture.local/files/big-One.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 06-cmd-window|7|0|input: 'ftp://fixture.local/files/big-one.bin' -> 'ftp://fixture.local/files/big-One.bin'\n",
+    "Error" : "",
+    "Duration" : 27
+  }, {
+    "Mutation" : {
+      "ID" : "m29",
+      "Path" : "$.scenarios[7].examples[0].message",
+      "Description" : "$.scenarios[7].examples[0].message: 暂不支持该类型的链接 -> 暂不支持该类型的链x",
+      "Original" : "暂不支持该类型的链接",
+      "Mutated" : "暂不支持该类型的链x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 06-cmd-window|7|0|message: '暂不支持该类型的链接' -> '暂不支持该类型的链x'\n",
+    "Error" : "",
+    "Duration" : 30
+  }, {
+    "Mutation" : {
+      "ID" : "m30",
+      "Path" : "$.scenarios[7].examples[1].input",
+      "Description" : "$.scenarios[7].examples[1].input: 随手一行普通文本 -> 随手一行普x文本",
+      "Original" : "随手一行普通文本",
+      "Mutated" : "随手一行普x文本"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 06-cmd-window|7|1|input: '随手一行普通文本' -> '随手一行普x文本'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m31",
+      "Path" : "$.scenarios[7].examples[1].message",
+      "Description" : "$.scenarios[7].examples[1].message: 暂不支持该类型的链接 -> 暂不支持该类x的链接",
+      "Original" : "暂不支持该类型的链接",
+      "Mutated" : "暂不支持该类x的链接"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 06-cmd-window|7|1|message: '暂不支持该类型的链接' -> '暂不支持该类x的链接'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m32",
+      "Path" : "$.scenarios[7].examples[2].input",
+      "Description" : "$.scenarios[7].examples[2].input: /tmp/qatorrents/missing.torrent -> /tmp/qatorrents/missing.tOrrent",
+      "Original" : "/tmp/qatorrents/missing.torrent",
+      "Mutated" : "/tmp/qatorrents/missing.tOrrent"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 06-cmd-window|7|2|input: '/tmp/qatorrents/missing.torrent' -> '/tmp/qatorrents/missing.tOrrent'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m33",
+      "Path" : "$.scenarios[7].examples[2].message",
+      "Description" : "$.scenarios[7].examples[2].message: 无法读取种子文件 -> 无法读取种子文x",
+      "Original" : "无法读取种子文件",
+      "Mutated" : "无法读取种子文x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 06-cmd-window|7|2|message: '无法读取种子文件' -> '无法读取种子文x'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m34",
+      "Path" : "$.scenarios[7].examples[3].input",
+      "Description" : "$.scenarios[7].examples[3].input: /tmp/qatorrents/corrupt.torrent -> /tmp/qatorRents/corrupt.torrent",
+      "Original" : "/tmp/qatorrents/corrupt.torrent",
+      "Mutated" : "/tmp/qatorRents/corrupt.torrent"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 06-cmd-window|7|3|input: '/tmp/qatorrents/corrupt.torrent' -> '/tmp/qatorRents/corrupt.torrent'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m35",
+      "Path" : "$.scenarios[7].examples[3].message",
+      "Description" : "$.scenarios[7].examples[3].message: 无法读取种子文件 -> 无法读取种子x件",
+      "Original" : "无法读取种子文件",
+      "Mutated" : "无法读取种子x件"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 06-cmd-window|7|3|message: '无法读取种子文件' -> '无法读取种子x件'\n",
+    "Error" : "",
+    "Duration" : 20
+  } ],
+  "filtered" : [ {
+    "ID" : "m6",
+    "Path" : "$.scenarios[1].examples[1].extra_lines",
+    "Mutated" : "2",
+    "Invalidation" : "产品对 0 行输入产生区分性行为，或规格钉死行数测试点",
+    "Original" : "0",
+    "Description" : "$.scenarios[1].examples[1].extra_lines: 0 -> 2",
+    "Class" : "count-mirror",
+    "scenario" : 1,
+    "Justification" : "计数镜像：词汇面 open_int（lo=0）使 0→2 界内幸存、负 δ（0→-3/2→-4 实测）域外被杀；产品 toast 计数对任意行数自洽"
+  } ],
+  "filter-hash" : "4c27edfa2594dc8d2f00432118d1f2b4a058de24d22cd0f1515aaaea4e689bb2"
+}

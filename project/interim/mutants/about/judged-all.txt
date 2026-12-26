@@ -1,0 +1,8 @@
+src/ui/about.rs:15:5: replace draw_about with ()
+src/ui/about.rs:26:20: replace == with != in draw_about
+src/ui/about.rs:26:25: replace || with && in draw_about
+src/ui/about.rs:26:41: replace == with != in draw_about
+src/ui/about.rs:39:24: replace + with * in draw_about
+src/ui/about.rs:39:24: replace + with - in draw_about
+src/ui/about.rs:39:39: replace / with % in draw_about
+src/ui/about.rs:39:39: replace / with * in draw_about

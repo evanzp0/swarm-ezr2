@@ -1,0 +1,372 @@
+{
+  "name" : "01-throttle-proxy 全局与任务级限速",
+  "scenarios" : [ {
+    "name" : "01-throttle-proxy-01 配置全局下载限速生效于全部任务合计速度",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件设 [common] 表 global_max_download_speed = \"<speed>\"",
+      "parameters" : [ "speed" ]
+    }, {
+      "keyword" : "When",
+      "text" : "下载文件 \"<file>\" 至传输稳定",
+      "parameters" : [ "file" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "全局下载速度稳定在 <speed> ±10%（头部 ↓ 与列表行速度一致）",
+      "parameters" : [ "speed" ]
+    } ],
+    "examples" : [ {
+      "speed" : "1 MiB/s",
+      "file" : "five-m.bin"
+    } ]
+  }, {
+    "name" : "01-throttle-proxy-02 多任务并发时限速作用于合计速度",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件设 [common] 表 global_max_download_speed = \"<speed>\"",
+      "parameters" : [ "speed" ]
+    }, {
+      "keyword" : "And",
+      "text" : "同时有 <tasks> 个任务在下载中（<mix>）",
+      "parameters" : [ "tasks", "mix" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "全部任务合计速度稳定在 <speed> ±10%（单任务速度为合计的均摊）",
+      "parameters" : [ "speed" ]
+    } ],
+    "examples" : [ {
+      "speed" : "1 MiB/s",
+      "tasks" : "2",
+      "mix" : "HTTP×2"
+    }, {
+      "speed" : "1 MiB/s",
+      "tasks" : "2",
+      "mix" : "HTTP+BT"
+    } ]
+  }, {
+    "name" : "01-throttle-proxy-03 --max-speed 参数优先于配置",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件设 [common] 表 global_max_download_speed = \"1 MiB/s\""
+    }, {
+      "keyword" : "When",
+      "text" : "以命令行启动 \"ezr <url> --max-speed <param_speed>\"",
+      "parameters" : [ "url", "param_speed" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "下载稳定后全局速度按 <param_speed> ±10% 生效（参数覆盖配置）",
+      "parameters" : [ "param_speed" ]
+    } ],
+    "examples" : [ {
+      "url" : "http://fixture.local/files/a.bin",
+      "param_speed" : "512 KiB/s"
+    } ]
+  }, {
+    "name" : "01-throttle-proxy-04 global_max_download_speed 为 0 不限速且非法值拒绝启动（v1.12 回退臂退役，FR-02-35）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件设 [common] 表 global_max_download_speed = \"<speed>\"",
+      "parameters" : [ "speed" ]
+    }, {
+      "keyword" : "When",
+      "text" : "下载文件至传输稳定"
+    }, {
+      "keyword" : "Then",
+      "text" : "全局速度行为为 \"<behavior>\"",
+      "parameters" : [ "behavior" ]
+    } ],
+    "examples" : [ {
+      "speed" : "0",
+      "behavior" : "不限速（满速下载）"
+    }, {
+      "speed" : "abc",
+      "behavior" : "启动失败并报错（v1.12，FR-02-35：标量语义非法拒绝启动；原「回退默认 0」臂退役）"
+    }, {
+      "speed" : "2 MB/s",
+      "behavior" : "启动失败并报错（旧写法 KB/MB/GB 废弃不识别，v1.11；v1.12 起 FR-02-35 拒绝启动）"
+    } ]
+  }, {
+    "name" : "01-throttle-proxy-05 限速值单位格式解析（新写法二进制生效 + 旧写法十进制废弃，v1.11）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件设 [common] 表 <key> = \"<value>\"",
+      "parameters" : [ "key", "value" ]
+    }, {
+      "keyword" : "When",
+      "text" : "下载至传输稳定（global_max_upload_speed 场景以 BT 上传观察）"
+    }, {
+      "keyword" : "Then",
+      "text" : "限速按 <expected>",
+      "parameters" : [ "expected" ]
+    } ],
+    "examples" : [ {
+      "key" : "global_max_download_speed",
+      "value" : "2 MiB/s",
+      "expected" : "2097152 B/s 生效（新写法二进制 1024^2）"
+    }, {
+      "key" : "global_max_download_speed",
+      "value" : "500 KiB/s",
+      "expected" : "512000 B/s 生效（新写法二进制）"
+    }, {
+      "key" : "global_max_download_speed",
+      "value" : "2 GiB/s",
+      "expected" : "2147483648 B/s 生效（新写法二进制 1024^3）"
+    }, {
+      "key" : "global_max_download_speed",
+      "value" : "2000000",
+      "expected" : "2000000 B/s 生效（裸整数 = B/s）"
+    }, {
+      "key" : "global_max_download_speed",
+      "value" : "512 B/s",
+      "expected" : "512 B/s 生效（B 后缀 = B/s）"
+    }, {
+      "key" : "global_max_download_speed",
+      "value" : "2 MB/s",
+      "expected" : "旧写法废弃不识别 → 启动失败并报错（v1.12，FR-02-35）"
+    }, {
+      "key" : "global_max_download_speed",
+      "value" : "500KB/s",
+      "expected" : "旧写法废弃不识别 → 启动失败并报错（v1.12，FR-02-35）"
+    }, {
+      "key" : "global_max_upload_speed",
+      "value" : "1 MiB/s",
+      "expected" : "1048576 B/s 生效（BT 上传合计观察）"
+    } ]
+  }, {
+    "name" : "01-throttle-proxy-06 限速对不支持续传的任务同样生效",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件设 [common] 表 global_max_download_speed = \"1 MiB/s\""
+    }, {
+      "keyword" : "When",
+      "text" : "下载不支持续传的文件（<file>）至传输稳定",
+      "parameters" : [ "file" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "速度同样受限 ±10%"
+    } ],
+    "examples" : [ {
+      "file" : "streamy.bin"
+    } ]
+  }, {
+    "name" : "01-throttle-proxy-07 头部与图表不新增全局限速控件",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "检查全部界面区块与页脚"
+    }, {
+      "keyword" : "Then",
+      "text" : "头部/图表布局不变且无全局限速控件（添加/修改对话框的任务级限速字段属 FR-02-29，不算全局限速控件）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-throttle-proxy-08 全局上传限速生效于 BT 上传合计",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件设 [common] 表 global_max_upload_speed = \"1 MiB/s\""
+    }, {
+      "keyword" : "And",
+      "text" : "本地 BT fixture 已就绪（leecher 对本端做种任务拉取数据）"
+    }, {
+      "keyword" : "When",
+      "text" : "leecher 从本端上传合计稳定"
+    }, {
+      "keyword" : "Then",
+      "text" : "全部任务上传合计稳定在 1 MiB/s ±10%（头部 ↑ 与列表行上传速度一致；做种与互惠上传均计入）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-throttle-proxy-09 任务级限速默认值来自 config 且添加对话框预填可改（v1.10：二进制 + HTTP 单字段；v1.11：预填 fmt 规范化 + 裸数字 B/s + config 旧写法废弃回退）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件设 [common] 表 task_max_download_speed = \"<down>\" 与 task_max_upload_speed = \"<up>\"",
+      "parameters" : [ "down", "up" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 A 打开「添加任务：HTTP(S)」对话框（v1.10：仅下载限速字段；上传限速字段退役，FR-02-29 v1.10）与命令窗口分流打开的「添加任务：BT」对话框（下载/上传两字段均在）"
+    }, {
+      "keyword" : "Then",
+      "text" : "下载限速字段预填 \"<down_prefill>\"、上传限速字段预填 \"<up_prefill>\"（config 解析后 fmt 规范化显示：KiB/MiB/GiB 整倍数带单位、非 1024 整倍数显裸 N B/s、0 显 0，v1.11；限速字段无占位提示，v1.10）",
+      "parameters" : [ "down_prefill", "up_prefill" ]
+    }, {
+      "keyword" : "And",
+      "text" : "限速字段均可编辑（接受整数 B/s 或二进制单位字符串；键入/粘贴即规范化显示，前导零剥离）"
+    }, {
+      "keyword" : "And",
+      "text" : "输入 \"<input>\" 后字段即时规范化显示 \"<display>\"（二进制单位族；退格不回写）",
+      "parameters" : [ "input", "display" ]
+    }, {
+      "keyword" : "And",
+      "text" : "确认后任务任务级限速落为 \"<result>\"（留空或非法回退 config 默认，即预填值对应解析值）",
+      "parameters" : [ "result" ]
+    } ],
+    "examples" : [ {
+      "down" : "2 MiB/s",
+      "up" : "0",
+      "down_prefill" : "2 MiB/s",
+      "up_prefill" : "0",
+      "input" : "留空",
+      "display" : "2 MiB/s",
+      "result" : "2097152"
+    }, {
+      "down" : "2 MiB/s",
+      "up" : "0",
+      "down_prefill" : "2 MiB/s",
+      "up_prefill" : "0",
+      "input" : "500k",
+      "display" : "500 KiB/s",
+      "result" : "512000"
+    }, {
+      "down" : "0",
+      "up" : "1 MiB/s",
+      "down_prefill" : "0",
+      "up_prefill" : "1 MiB/s",
+      "input" : "1 M",
+      "display" : "1 MiB/s",
+      "result" : "1048576"
+    }, {
+      "down" : "0",
+      "up" : "512 KiB/s",
+      "down_prefill" : "0",
+      "up_prefill" : "500 KiB/s",
+      "input" : "512",
+      "display" : "512",
+      "result" : "512"
+    }, {
+      "down" : "2000000",
+      "up" : "0",
+      "down_prefill" : "2000000 B/s",
+      "up_prefill" : "0",
+      "input" : "留空",
+      "display" : "2000000 B/s",
+      "result" : "2000000"
+    } ]
+  }, {
+    "name" : "01-throttle-proxy-10 任务级与全局限速取 min 合成",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件设 [common] 表 global_max_download_speed = \"<g_down>\" 与 task_max_download_speed = \"<t_down>\"",
+      "parameters" : [ "g_down", "t_down" ]
+    }, {
+      "keyword" : "When",
+      "text" : "任务（任务级下载限速 <t_down>）下载至传输稳定",
+      "parameters" : [ "t_down" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "任务速度稳定在 <expected> ±10%（有效限制 = min(全局, 任务级)；0 视为不限）",
+      "parameters" : [ "expected" ]
+    } ],
+    "examples" : [ {
+      "g_down" : "1 MiB/s",
+      "t_down" : "500 KiB/s",
+      "expected" : "500 KiB/s"
+    }, {
+      "g_down" : "1 MiB/s",
+      "t_down" : "0",
+      "expected" : "1 MiB/s"
+    }, {
+      "g_down" : "0",
+      "t_down" : "2 MiB/s",
+      "expected" : "2 MiB/s"
+    } ]
+  }, {
+    "name" : "01-throttle-proxy-11 修改 HTTP 任务限速确认后立即生效",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务 A（HTTP）下载中且任务级下载限速为 \"<before>\"",
+      "parameters" : [ "before" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 M 打开「修改任务：HTTP(S)」对话框将下载限速改为 \"<after>\" 并确认",
+      "parameters" : [ "after" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "任务保持下载中（不重启、不重新排队），约一进度帧内速度向 <after> 收敛（上调/下调同口径）",
+      "parameters" : [ "after" ]
+    }, {
+      "keyword" : "And",
+      "text" : "toast 报告修改成功且注册表立即落盘（重开对话框预填 <after>）",
+      "parameters" : [ "after" ]
+    } ],
+    "examples" : [ {
+      "before" : "0",
+      "after" : "1 MiB/s"
+    }, {
+      "before" : "1 MiB/s",
+      "after" : "500 KiB/s"
+    }, {
+      "before" : "500 KiB/s",
+      "after" : "0"
+    } ]
+  }, {
+    "name" : "01-throttle-proxy-12 修改 BT 任务限速确认后立即生效",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务 B（BT）下载中（或做种中）且任务级下载/上传限速为 \"<before>\"",
+      "parameters" : [ "before" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 M 打开「修改任务：BT」对话框将下载限速/上传限速改为 \"<after>\" 并确认",
+      "parameters" : [ "after" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "引擎不重启（无 CancelBt+StartBt、无重新排队、无启动重校验窗），任务保持运行"
+    }, {
+      "keyword" : "And",
+      "text" : "下载速度/上传速度（做种与互惠上传合计）约一进度帧内向 <after> 收敛（与全局取 min 合成）",
+      "parameters" : [ "after" ]
+    }, {
+      "keyword" : "And",
+      "text" : "toast 沿既有 \"✓ BT 任务已更新…（立即生效）\" 口径且注册表落盘"
+    } ],
+    "examples" : [ {
+      "before" : "0 / 0",
+      "after" : "1 MiB/s / 0"
+    }, {
+      "before" : "1 MiB/s / 0",
+      "after" : "0 / 1 MiB/s"
+    } ]
+  }, {
+    "name" : "01-throttle-proxy-13 任务级限速随注册表持久化",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务（<proto>）任务级下载/上传限速为 \"<down>\"/\"<up>\"",
+      "parameters" : [ "proto", "down", "up" ]
+    }, {
+      "keyword" : "When",
+      "text" : "退出 ezr 并重新启动"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务预填与生效限速仍为 \"<down>\"/\"<up>\"（注册表保留；修改对话框回读一致）",
+      "parameters" : [ "down", "up" ]
+    } ],
+    "examples" : [ {
+      "proto" : "HTTP",
+      "down" : "1 MiB/s",
+      "up" : "0"
+    }, {
+      "proto" : "BT",
+      "down" : "0",
+      "up" : "1 MiB/s"
+    } ]
+  }, {
+    "name" : "01-throttle-proxy-14 旧 max_speed 键退役按未知键忽略",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件仅含 [common] 表 max_speed = \"1 MB/s\"（旧键名）"
+    }, {
+      "keyword" : "When",
+      "text" : "ezr 启动"
+    }, {
+      "keyword" : "Then",
+      "text" : "启动不报错且全局下载限速为 0（旧键按未知键静默忽略回退默认，FR-01-71 口径；迁移 = 改用 global_max_download_speed）"
+    } ],
+    "examples" : [ ]
+  } ],
+  "background" : [ {
+    "keyword" : "Given",
+    "text" : "ezr 以干净环境启动（独立 HOME，无历史注册表与配置文件）"
+  }, {
+    "keyword" : "And",
+    "text" : "本地 fixture 服务器已启动且根目录含测试文件"
+  } ]
+}

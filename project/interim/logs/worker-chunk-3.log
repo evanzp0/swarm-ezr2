@@ -1,0 +1,7 @@
+ INFO Iteration excludes 1 previously caught or unviable mutants
+Found 108 mutants to test
+TIMEOUT  src/engine/supervisor/download/worker.rs:36:5: replace worker -> Result<(), Fault> with Ok(()) in 19s build + 150s test
+MISSED   src/engine/supervisor/download/worker.rs:41:32: replace || with && in worker in 19s build + 97s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

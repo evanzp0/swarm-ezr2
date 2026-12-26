@@ -1,0 +1,6 @@
+ INFO Iteration excludes 17 previously caught or unviable mutants
+Found 72 mutants to test
+TIMEOUT  src/engine/supervisor/download/worker.rs:254:48: replace && with || in request in 19s build + 150s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

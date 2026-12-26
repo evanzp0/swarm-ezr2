@@ -1,0 +1,182 @@
+{
+  "name" : "10-bt-anti-leech BT 自动反吸血与黑名单",
+  "scenarios" : [ {
+    "name" : "10-bt-anti-leech-01 吸血判定——只下载不上传（leech）自动封禁",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "BT 任务 T 下载中（非做种）"
+    }, {
+      "keyword" : "And",
+      "text" : "leecher fixture L 挂入 tracker（L 连接本端后只发 request 接收数据，从不回传任何 piece，连接存活 <window> 秒以上）",
+      "parameters" : [ "window" ]
+    }, {
+      "keyword" : "When",
+      "text" : "本端对 L 累计上传达到 <up_thresh>（L 对本端累计下载 <down_thresh> 以内）",
+      "parameters" : [ "up_thresh", "down_thresh" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "本端断开 L 连接且 L 的 IP 进入黑名单（toast \"⛔ 已封禁吸血对端 <ip>（只下载不上传）\"）",
+      "parameters" : [ "ip" ]
+    }, {
+      "keyword" : "And",
+      "text" : "blacklist.yaml 出现该条目（reason = leech）"
+    }, {
+      "keyword" : "And",
+      "text" : "后续调度不再拨出 L（候选过滤）；L 重连（入连）被拒绝"
+    } ],
+    "examples" : [ {
+      "up_thresh" : "1 MiB",
+      "down_thresh" : "64 KiB",
+      "window" : "120"
+    } ]
+  }, {
+    "name" : "10-bt-anti-leech-02 做种任务豁免互惠判定",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "BT 任务 T 下载完成转做种中"
+    }, {
+      "keyword" : "And",
+      "text" : "leecher fixture L 只从本端拉取数据且从不回传（纯 leecher 合法形态）"
+    }, {
+      "keyword" : "When",
+      "text" : "上传持续超过 leech 判定阈值（up ≥ 1 MiB 且存活 ≥ 120s）"
+    }, {
+      "keyword" : "Then",
+      "text" : "不触发 leech 封禁（连接保持，上传继续；做种无私上传合法——BitComet 口径）"
+    }, {
+      "keyword" : "And",
+      "text" : "黑名单不出现 L 条目、blacklist.yaml 不变"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "10-bt-anti-leech-03 连续坏块（bad_piece）自动封禁",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "BT 任务 T 下载中，seeder fixture S 对 request 返回与元数据 pieces 校验不符的 piece 数据"
+    }, {
+      "keyword" : "When",
+      "text" : "同一连接 S 累计导致 <bad_count> 次 piece 校验失败（均归属 S 提供的数据）",
+      "parameters" : [ "bad_count" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "本端断开 S 且封禁其 IP（toast \"⛔ 已封禁对端 <ip>（连续提供坏块）\"）",
+      "parameters" : [ "ip" ]
+    }, {
+      "keyword" : "And",
+      "text" : "blacklist.yaml 出现该条目（reason = bad_piece）；坏块 piece 照常重新调度下载（既有重下口径不变）"
+    } ],
+    "examples" : [ {
+      "bad_count" : "3"
+    } ]
+  }, {
+    "name" : "10-bt-anti-leech-04 协议违规（protocol）自动封禁",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "BT 任务 T 运行中，恶意 fixture M 与本端握手成功"
+    }, {
+      "keyword" : "When",
+      "text" : "M 发送 \"<violation>\"（<count> 形态）",
+      "parameters" : [ "violation", "count" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "本端断开 M 且封禁其 IP（toast \"⛔ 已封禁对端 <ip>（协议违规）\"）",
+      "parameters" : [ "ip" ]
+    }, {
+      "keyword" : "And",
+      "text" : "blacklist.yaml 出现该条目（reason = protocol）"
+    } ],
+    "examples" : [ {
+      "violation" : "未知消息 id 或帧长度与载荷不符的破坏性消息",
+      "count" : "首次即封"
+    }, {
+      "violation" : "非法区间 request（不存在的 piece/越界区间）",
+      "count" : "重复 3 次"
+    } ]
+  }, {
+    "name" : "10-bt-anti-leech-05 自动封禁可观察：断开 + toast + blacklist.yaml 即时落盘",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任一自动封禁判定命中（leech/bad_piece/protocol 之一）"
+    }, {
+      "keyword" : "When",
+      "text" : "判定触发"
+    }, {
+      "keyword" : "Then",
+      "text" : "对应连接有序关闭（沿 FR-02-27② 优雅关闭口径）且 toast 在本端可见（前缀 ⛔，3 秒自动消失）"
+    }, {
+      "keyword" : "And",
+      "text" : "blacklist.yaml 在封禁后即时可读出该条目（ip/reason/banned_at 三字段）"
+    }, {
+      "keyword" : "And",
+      "text" : "并发面板该连接行约一进度帧内消失（B 键同款观察面）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "10-bt-anti-leech-06 blacklist.yaml 启动加载与跨重启生效（含手工编辑解封）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "blacklist.yaml 预置条目（ip = <ip>，reason = leech）",
+      "parameters" : [ "ip" ]
+    }, {
+      "keyword" : "When",
+      "text" : "ezr 启动（或退出重启）"
+    }, {
+      "keyword" : "Then",
+      "text" : "<ip> 在黑名单内：候选拨出/入连 accept 均被拒绝且无相关连接",
+      "parameters" : [ "ip" ]
+    }, {
+      "keyword" : "And",
+      "text" : "手工从 blacklist.yaml 删除该条目并重启 ezr 后解封（该 IP 可正常连接）"
+    }, {
+      "keyword" : "And",
+      "text" : "文件缺失/损坏（非法 YAML）时按空名单启动 + 启动警告（黑名单非致命，D67）"
+    } ],
+    "examples" : [ {
+      "ip" : "192.0.2.7"
+    } ]
+  }, {
+    "name" : "10-bt-anti-leech-07 黑名单全面生效：拨出候选 / 入连 accept / tracker peers 吸纳三面过滤",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "黑名单含 <ip>",
+      "parameters" : [ "ip" ]
+    }, {
+      "keyword" : "When",
+      "text" : "tracker 响应 peers 列表中包含 <ip> 且 <ip> 同时尝试入连",
+      "parameters" : [ "ip", "ip" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "三面均拒绝：announce peers 吸纳候选时过滤、调度拨出时过滤、入连 accept 后立即拒绝（沿既有 is_blacklisted 口径 + 持久化名单）"
+    } ],
+    "examples" : [ {
+      "ip" : "192.0.2.7"
+    } ]
+  }, {
+    "name" : "10-bt-anti-leech-08 手动 B 键封禁与自动封禁共存且同文件持久化",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "BT 任务并发面板选中一连接"
+    }, {
+      "keyword" : "When",
+      "text" : "按 B 断开（既有手动封禁）随后某 peer 触发自动封禁"
+    }, {
+      "keyword" : "Then",
+      "text" : "两条目共存于 blacklist.yaml（reason 分别为 manual 与自动原因）且重启后均生效"
+    }, {
+      "keyword" : "And",
+      "text" : "B 键 toast 沿既有 \"✂ 已断开 <ip> 并加入黑名单（剩余 <n> 条）\" 口径（计数含自动条目）",
+      "parameters" : [ "ip", "n" ]
+    } ],
+    "examples" : [ ]
+  } ],
+  "background" : [ {
+    "keyword" : "Given",
+    "text" : "ezr 以干净环境启动（独立 HOME，无历史注册表与配置文件）"
+  }, {
+    "keyword" : "And",
+    "text" : "本地 BT fixture 已就绪（HTTP/UDP tracker + seeder/leecher peer 可编程控制，握手与消息日志可观察）"
+  }, {
+    "keyword" : "And",
+    "text" : "终端尺寸 120×44"
+  } ]
+}

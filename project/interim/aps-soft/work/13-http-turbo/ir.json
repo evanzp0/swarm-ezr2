@@ -1,0 +1,607 @@
+{
+  "name" : "13-http-turbo HTTP 引擎 MDM 完全移植（phase-05 v1.3：planner 动态分段 · 探测即数据流 · MDM 重试节奏 · Writer 流水线 · Limiter/DNS/主机上限）",
+  "scenarios" : [ {
+    "name" : "13-http-turbo-01 探测即数据流与封闭区间并发",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 文件 \"<file>\" 大小 <size> 且支持 Range 请求",
+      "parameters" : [ "file", "size" ]
+    }, {
+      "keyword" : "When",
+      "text" : "以默认配置添加并开始下载"
+    }, {
+      "keyword" : "Then",
+      "text" : "fixture 记录的首个请求为不带 Range 头的完整 GET（探测即数据流，MDM D-007）"
+    }, {
+      "keyword" : "And",
+      "text" : "首请求响应体自字节 0 起持续落盘（fixture 首请求未中断至完成，FR-05-02）"
+    }, {
+      "keyword" : "And",
+      "text" : "其余连接以封闭区间 Range（bytes=<from>-<to-1> 形态）并发加入（fixture 请求日志，D99③）",
+      "parameters" : [ "from" ]
+    }, {
+      "keyword" : "And",
+      "text" : "详情分块行显示动态分段口径（\"<size> · 动态分段\" 形态，随 <已下载>/<总字节> 推进，D83）",
+      "parameters" : [ "size" ]
+    }, {
+      "keyword" : "And",
+      "text" : "下载最终完成且文件字节完整"
+    } ],
+    "examples" : [ {
+      "file" : "ten-m.bin",
+      "size" : "10.0 MB"
+    }, {
+      "file" : "big-100m.bin",
+      "size" : "100 MB"
+    } ]
+  }, {
+    "name" : "13-http-turbo-02 自适应分段切分维持并发",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 文件 <file> 支持且可记录各连接请求区间",
+      "parameters" : [ "file" ]
+    }, {
+      "keyword" : "When",
+      "text" : "以并发数 <concurrency> 添加并开始下载",
+      "parameters" : [ "concurrency" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "实际活跃连接峰值 ≥ <min_conns> 且各连接持段互不重叠（并发连接面板与 fixture 日志，planner 不变量 FR-05-01）",
+      "parameters" : [ "min_conns" ]
+    }, {
+      "keyword" : "And",
+      "text" : "实际并发不超过 <concurrency>",
+      "parameters" : [ "concurrency" ]
+    }, {
+      "keyword" : "And",
+      "text" : "全程任意时刻的段边界（fixture 请求区间起点并集）均为 <split> 的倍数（D101 切分对齐规则）",
+      "parameters" : [ "split" ]
+    }, {
+      "keyword" : "And",
+      "text" : "下载完成后详情分块行显示 \"<size> · 动态分段\"（D83）且文件字节完整",
+      "parameters" : [ "size" ]
+    } ],
+    "examples" : [ {
+      "file" : "five-m.bin",
+      "concurrency" : "8",
+      "min_conns" : "2",
+      "split" : "1.00 MiB"
+    }, {
+      "file" : "twelve-m.bin",
+      "concurrency" : "8",
+      "min_conns" : "8",
+      "split" : "1.00 MiB"
+    } ]
+  }, {
+    "name" : "13-http-turbo-03 慢连接段抢占（重指派 + 最大段对半切）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 文件 \"stall-20m.bin\" 支持且可对指定连接延迟应答 ≥ <stall>",
+      "parameters" : [ "stall" ]
+    }, {
+      "keyword" : "When",
+      "text" : "以并发数 4 添加并开始下载"
+    }, {
+      "keyword" : "Then",
+      "text" : "空闲连接按 planner 规则取得新工作：紧随其刚完成段的下一段在其 worker 未开始接收且等待 ≥ preempt_after 时被抢占（2×TTFB 下限 20 ms，FR-05-01②），或最大剩余段（含被延迟连接的未认领字节）被对半切分取得上半（FR-05-01③；fixture 出现段内新请求）；切分点为 min_split 倍数，D101"
+    }, {
+      "keyword" : "And",
+      "text" : "被延迟连接未认领字节逐步被其他连接封闭区间请求接管"
+    }, {
+      "keyword" : "And",
+      "text" : "任务保持「下载中」不转「已失败」"
+    }, {
+      "keyword" : "And",
+      "text" : "下载最终完成且文件字节完整"
+    } ],
+    "examples" : [ {
+      "stall" : "2 s"
+    } ]
+  }, {
+    "name" : "13-http-turbo-04 瞬态断连重新认领（不转任务级失败）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 文件 \"eight-m.bin\" 且传输中对已建立连接断连 <drops> 次（重连后从剩余区间继续供数）",
+      "parameters" : [ "drops" ]
+    }, {
+      "keyword" : "When",
+      "text" : "以默认配置添加并开始下载"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务全程保持「下载中」且不出现「已失败」、重试倒计时与失败 toast（连接失败释放段后重新认领，FR-05-03；有进展重置沿 MDM at_last_failure）"
+    }, {
+      "keyword" : "And",
+      "text" : "fixture 记录到同字节区间的重新请求（段回归未分配后由原连接或其他连接认领，FR-05-01 release）"
+    }, {
+      "keyword" : "And",
+      "text" : "下载最终完成且文件字节完整"
+    } ],
+    "examples" : [ {
+      "drops" : "2"
+    } ]
+  }, {
+    "name" : "13-http-turbo-05 连接重试耗尽升级任务级退避",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 文件 \"flappy-always.bin\" 的连接一律在传输首段即断连（重试持续失败、无进展）"
+    }, {
+      "keyword" : "When",
+      "text" : "以默认配置添加并开始下载（auto_retry = true）"
+    }, {
+      "keyword" : "Then",
+      "text" : "累计 6 次连接尝试仍失败后任务转「已失败」（引擎重试 5 次：首次立即 + 1/2/4/8 s 翻倍封顶 30 s，D97④/FR-05-03）"
+    }, {
+      "keyword" : "And",
+      "text" : "列表行按既有指数退避自动重试（8→16→32→60 s 封顶，应用层 auto_retry 族沿袭）且倒计时结束续传"
+    }, {
+      "keyword" : "And",
+      "text" : "auto_retry = false 时同 fixture 直接「已失败」停等且无倒计时"
+    } ],
+    "examples" : [ {
+      "file" : "flappy-always.bin"
+    } ]
+  }, {
+    "name" : "13-http-turbo-06 限速贴住设定值（Limiter 令牌桶）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件设 [common] 表 global_max_download_speed = \"<speed>\"",
+      "parameters" : [ "speed" ]
+    }, {
+      "keyword" : "When",
+      "text" : "下载文件 \"<file>\" 至传输稳定（≥ 3 秒滑动窗）",
+      "parameters" : [ "file" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "全局下载速度稳定在 <speed> ±10%（MDM Limiter 移植：burst 常量 1.0 s、收包侧计费 TCP 反压，FR-05-05；throttle_burst_secs/throttle_sleep_ms 键已退役 D97①）",
+      "parameters" : [ "speed" ]
+    }, {
+      "keyword" : "And",
+      "text" : "下载中修改任务级限速后速率按新限速收敛（热改生效于在途等待，MDM earned-mark）"
+    } ],
+    "examples" : [ {
+      "speed" : "8 MiB/s",
+      "file" : "big-100m.bin"
+    }, {
+      "speed" : "20 MiB/s",
+      "file" : "big-100m.bin"
+    } ]
+  }, {
+    "name" : "13-http-turbo-07 默认并发 8 与对话框回退",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "默认配置（无 config 文件，http_concurrency 默认 8，FR-05-05 沿袭）"
+    }, {
+      "keyword" : "When",
+      "text" : "按 A 打开「添加任务：HTTP(S)」对话框并检查并发字段"
+    }, {
+      "keyword" : "Then",
+      "text" : "并发字段留空预填 8"
+    }, {
+      "keyword" : "When",
+      "text" : "添加 \"twelve-m.bin\" 并开始下载"
+    }, {
+      "keyword" : "Then",
+      "text" : "实际并发不超过 8 且并发连接面板出现 8 行活跃连接（12 MB 足够切满 8 段）"
+    }, {
+      "keyword" : "And",
+      "text" : "下载最终完成且文件字节完整"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "13-http-turbo-08 并发范围 1–128（CLI 与 config）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 文件 \"five-m.bin\" 且支持 Range 请求"
+    }, {
+      "keyword" : "When",
+      "text" : "以命令行启动 \"ezr <url> -c <cli_concurrency>\"",
+      "parameters" : [ "url", "cli_concurrency" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "启动行为为 \"<behavior>\"",
+      "parameters" : [ "behavior" ]
+    } ],
+    "examples" : [ {
+      "url" : "http://fixture.local/files/five-m.bin",
+      "cli_concurrency" : "128",
+      "behavior" : "启动成功且实际并发不超过 128"
+    }, {
+      "url" : "http://fixture.local/files/five-m.bin",
+      "cli_concurrency" : "129",
+      "behavior" : "非零退出并提示并发数非法（应为 1–128 的整数）"
+    }, {
+      "url" : "http://fixture.local/files/five-m.bin",
+      "cli_concurrency" : "0",
+      "behavior" : "非零退出并提示并发数非法（应为 1–128 的整数）"
+    } ]
+  }, {
+    "name" : "13-http-turbo-08b config http_concurrency 边界与非法拒绝",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件设 [http] 表 http_concurrency = \"<value>\"",
+      "parameters" : [ "value" ]
+    }, {
+      "keyword" : "When",
+      "text" : "ezr 启动并添加 \"five-m.bin\" 下载"
+    }, {
+      "keyword" : "Then",
+      "text" : "启动行为为 \"<behavior>\"（非法值拒绝启动沿 FR-02-35）",
+      "parameters" : [ "behavior" ]
+    } ],
+    "examples" : [ {
+      "value" : "128",
+      "behavior" : "启动成功且实际并发不超过 128（fixture 连接数上限 128 生效）"
+    }, {
+      "value" : "129",
+      "behavior" : "启动失败并报错（FR-02-35 标量语义非法）"
+    } ]
+  }, {
+    "name" : "13-http-turbo-09 大文件端到端正确性（Writer 写流水线）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 文件 \"big-100m.bin\" 大小 100 MB（稀疏构造）且支持 Range 请求"
+    }, {
+      "keyword" : "And",
+      "text" : "源文件的正确 SHA-256 摘要已预置为伴随文件 \"big-100m.bin.sha256\""
+    }, {
+      "keyword" : "When",
+      "text" : "以默认配置（MDM 移植引擎 · 并发 8）添加并下载该文件"
+    }, {
+      "keyword" : "Then",
+      "text" : "完成后任务转「已完成」且显示「SHA-256 校验成功」（源与目标校验值一致）"
+    }, {
+      "keyword" : "And",
+      "text" : "目标文件字节数为 104857600"
+    }, {
+      "keyword" : "And",
+      "text" : "fixture 请求日志显示多连接封闭区间分段交付（Writer 256 KiB batch/≤4 MiB 定位写/256 MiB 跑道不引入字节错位，FR-05-04）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "13-http-turbo-10 稀疏预分配磁盘占用随进度增长",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 文件 \"sparse-g.bin\" 名义大小 1 GiB（流式生成、支持 Range）且下载器限速 global_max_download_speed = \"64 MiB/s\""
+    }, {
+      "keyword" : "When",
+      "text" : "以默认配置添加并下载至已接收约 <received> 后按 Space 暂停",
+      "parameters" : [ "received" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "part 文件名义大小为 1073741824 字节且磁盘占用（du/st_blocks）显著小于名义大小（稀疏预分配生效：MDM MIN_SIZE 5 MiB 门槛、平台分支失败静默回退，FR-05-10/D88；磁盘占用随接收字节增长而非提前全额分配）"
+    }, {
+      "keyword" : "And",
+      "text" : "按 Space 继续任务后下载最终完成且文件字节完整"
+    } ],
+    "examples" : [ {
+      "received" : "64 MB"
+    } ]
+  }, {
+    "name" : "13-http-turbo-11 kill -9 崩溃一致性续传",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 文件 \"eight-m.bin\" 且源 SHA-256 摘要已预置为伴随文件"
+    }, {
+      "keyword" : "When",
+      "text" : "以默认配置下载至已接收 ≥ 2 MB 后 kill -9 终止 ezr"
+    }, {
+      "keyword" : "And",
+      "text" : "重新启动 ezr 并继续该任务"
+    }, {
+      "keyword" : "Then",
+      "text" : "sidecar 声称的已下载字节数 ≤ 磁盘 part 文件实际数据量（snapshot→flush→write 纪律，FR-05-09：flush 条件 = clamp(size/16,1 MiB,64 MiB) 或 30 s 且 fits 门控）"
+    }, {
+      "keyword" : "And",
+      "text" : "任务从 sidecar 进度续传（不从头重下）且下载最终完成"
+    }, {
+      "keyword" : "And",
+      "text" : "完成后「SHA-256 校验成功」且文件字节完整"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "13-http-turbo-12 无长度单流下载与暂停重启（无 Content-Length 臂）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 文件 \"chunked-8m.bin\" 以 chunked 编码应答（无 Content-Length）"
+    }, {
+      "keyword" : "When",
+      "text" : "以默认配置添加并开始下载"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务以单连接顺序下载完成（fixture 全程恰 1 条连接、请求无 Range 头、无分段请求，FR-05-12 无长度臂）"
+    }, {
+      "keyword" : "And",
+      "text" : "完成后文件字节完整且无 sidecar 台账文件（无长度无台账，FR-05-12）"
+    }, {
+      "keyword" : "When",
+      "text" : "下载至已收字节 ≥ 2 MB 后按 Space 暂停"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务「已暂停」且已收字节保留（part 文件保留已写入字节）"
+    }, {
+      "keyword" : "When",
+      "text" : "按 Space 继续"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务从头重新下载（无台账不续传：fixture 收到新的完整 GET、无 Range 头，part 自字节 0 覆写重下，FR-05-12/D96⑤）"
+    }, {
+      "keyword" : "And",
+      "text" : "最终完成且文件字节完整"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "13-http-turbo-13 config 键面严格校验",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件预置 <config_part>",
+      "parameters" : [ "config_part" ]
+    }, {
+      "keyword" : "When",
+      "text" : "ezr 启动"
+    }, {
+      "keyword" : "Then",
+      "text" : "启动行为为 \"<behavior>\"",
+      "parameters" : [ "behavior" ]
+    } ],
+    "examples" : [ {
+      "config_part" : "[http] min_split_kib = 1024",
+      "behavior" : "启动成功（默认口径）"
+    }, {
+      "config_part" : "[http] min_split_kib = 64",
+      "behavior" : "启动成功（合法非默认值）"
+    }, {
+      "config_part" : "[http] min_split_kib = 0",
+      "behavior" : "启动失败并报错（min_split_kib 非正数，FR-02-35）"
+    }, {
+      "config_part" : "[http] min_split_kib = 12 与 block_size_http = \"1 MB\"",
+      "behavior" : "启动失败并报错（block_size_http 键退役 = 未知键，D97①/FR-02-35）"
+    }, {
+      "config_part" : "[http] min_split_kib = 12 与 throttle_burst_secs = 1.0",
+      "behavior" : "启动失败并报错（throttle_burst_secs 键退役 = 未知键，D97①）"
+    }, {
+      "config_part" : "[http] min_split_kib = 12 与 throttle_sleep_ms = 20",
+      "behavior" : "启动失败并报错（throttle_sleep_ms 键退役 = 未知键，D97①）"
+    }, {
+      "config_part" : "[http] min_split_kib = 12 与 dns_race_grace_ms = 800",
+      "behavior" : "启动失败并报错（dns_race_grace_ms 键退役 = 未知键，D97①）"
+    }, {
+      "config_part" : "[http] min_split_kib = 12 与 scheduler = \"any\"",
+      "behavior" : "启动失败并报错（scheduler 键退役沿袭，D91）"
+    } ]
+  }, {
+    "name" : "13-http-turbo-13b 恢复遇服务器不再支持 Range（不可保收口 → 删台账单流重启）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 文件 \"eight-m.bin\" 支持 Range 且任务下载至进度 ≥ 30% 后按 Space 暂停（sidecar 台账存在）"
+    }, {
+      "keyword" : "When",
+      "text" : "fixture 同 URL 切换为忽略 Range 模式（一律 200 全量应答）后按 Space 继续"
+    }, {
+      "keyword" : "Then",
+      "text" : "恢复段请求收到 200（Range 证据失效）→ Range 学习态转 NO 且 toast 显示「⚠ 服务器不支持断点续传，单线程下载: <name>」（NO 首学触发点，FR-05-02/FR-05-12）",
+      "parameters" : [ "name" ]
+    }, {
+      "keyword" : "And",
+      "text" : "探测流不可保（FR-05-12 收口第二分支）→ 台账删除 + 单流重启：fixture 收到新的完整 GET（无 Range 头）从头下载（D98）"
+    }, {
+      "keyword" : "And",
+      "text" : "最终完成且文件字节完整（原地补齐不截断语义）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "13-http-turbo-14 断点续传（封闭区间 + 64 B 覆叠校验 + 平铺台账）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 文件 \"eight-m.bin\" 支持且请求区间可被记录"
+    }, {
+      "keyword" : "When",
+      "text" : "以默认配置下载至进度 ≥ <progress> 后按 Space 暂停",
+      "parameters" : [ "progress" ]
+    }, {
+      "keyword" : "And",
+      "text" : "按 Space 继续任务"
+    }, {
+      "keyword" : "Then",
+      "text" : "续传请求为封闭区间 Range bytes=<resume_from>-<end-1> 且 resume_from = 首个未提交字节 − 64（覆叠重取：前 64 B 与盘上字节逐字节比对通过后续传，MDM/IDM resume overlap check，FR-05-04/FR-05-08）",
+      "parameters" : [ "resume_from" ]
+    }, {
+      "keyword" : "And",
+      "text" : "已提交字节零重复写入（磁盘内容不回退；claim 只授予未认领部分）"
+    }, {
+      "keyword" : "And",
+      "text" : "列表进度从 sidecar 声称值继续（平铺台账 (start,cursor,end) 恢复，D98）"
+    }, {
+      "keyword" : "And",
+      "text" : "下载最终完成且文件字节完整"
+    } ],
+    "examples" : [ {
+      "progress" : "30%"
+    } ]
+  }, {
+    "name" : "13-http-turbo-15 服务器不支持 Range 降级单流（探测流吸收收口）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 文件 \"norange-8m.bin\" 忽略 Range 头（一律 200 全量应答）"
+    }, {
+      "keyword" : "When",
+      "text" : "以默认配置添加并开始下载"
+    }, {
+      "keyword" : "Then",
+      "text" : "Range 学习态转 NO（200 应答）且其余连接的分段请求静默退出不写入（NoRanges 臂，FR-05-03/FR-05-12）"
+    }, {
+      "keyword" : "And",
+      "text" : "探测连接经 absorb_next/make_single 以既有数据流单连接完成整文件（探测流不中断、不重发全量请求，MDM keep_reading/make_single）"
+    }, {
+      "keyword" : "And",
+      "text" : "toast 显示「⚠ 服务器不支持断点续传，单线程下载: <name>」（ezr 降级文案沿袭）",
+      "parameters" : [ "name" ]
+    }, {
+      "keyword" : "And",
+      "text" : "任务完成且文件字节完整"
+    }, {
+      "keyword" : "And",
+      "text" : "该任务暂停后继续时从头重新下载（无 Range 下载无台账可续，state 不保存，FR-05-12/D98；原「保留断点稍后重试」口径退役 D87②）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "13-http-turbo-16 启动坡道（INITIAL_PIECE 64 KiB/连接）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 文件 <file> 名义大小 <size> 且支持 Range 请求",
+      "parameters" : [ "file", "size" ]
+    }, {
+      "keyword" : "When",
+      "text" : "以并发数 8 添加并开始下载"
+    }, {
+      "keyword" : "Then",
+      "text" : "初始并发拨号上界 = min(8, ⌈<size> ÷ 64 KiB⌉)（至少 1，INITIAL_PIECE 坡道，FR-05-01；planner 懒增长按 assign 实际可得工作收窄真实拨号：可切分臂首波到达数 = 上界且 fixture 记录的并发到达数吻合；不可切分臂无工作可领的坡道连接在拨号前退出、fixture 零额外请求，有效初始并发 = <conns_cap>，v1.68）",
+      "parameters" : [ "size", "conns_cap" ]
+    }, {
+      "keyword" : "And",
+      "text" : "后续并发形态为 \"<regime>\"（切分回升臂 = 经 planner 切分活跃并发回升至 <conns_cap>、段边界 = min_split 1024 KiB 的倍数（D97② v1.5/D101）；不可切分臂 = 每半 < min_split 1024 KiB、planner 不切分，空闲连接收尾退出、由单连接完成下载）",
+      "parameters" : [ "regime", "conns_cap" ]
+    }, {
+      "keyword" : "And",
+      "text" : "下载最终完成且文件字节完整"
+    } ],
+    "examples" : [ {
+      "file" : "quarter-m.bin",
+      "size" : "256 KB",
+      "regime" : "不可切分",
+      "conns_cap" : "1"
+    }, {
+      "file" : "twelve-m.bin",
+      "size" : "12 MB",
+      "regime" : "切分回升",
+      "conns_cap" : "8"
+    } ]
+  }, {
+    "name" : "13-http-turbo-17 引擎级 429 Retry-After 重试",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 文件 \"retry-429.bin\" 支持且可对指定请求返回 429 并携带 Retry-After: <retry_after>",
+      "parameters" : [ "retry_after" ]
+    }, {
+      "keyword" : "When",
+      "text" : "以默认配置添加并开始下载"
+    }, {
+      "keyword" : "Then",
+      "text" : "收到 429 的连接按 Retry-After 等待后重试（Throttled 分类，FR-05-03；封顶 5 分钟）"
+    }, {
+      "keyword" : "And",
+      "text" : "任务保持「下载中」不转「已失败」（429 = Transient 非 link_dead）"
+    }, {
+      "keyword" : "And",
+      "text" : "下载最终完成且文件字节完整"
+    } ],
+    "examples" : [ {
+      "retry_after" : "1 s"
+    } ]
+  }, {
+    "name" : "13-http-turbo-18 慢连接剔除重连（shed）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 文件 \"shed-20m.bin\" 支持且可对指定连接限速至 <slow_rate>（其余连接全速）",
+      "parameters" : [ "slow_rate" ]
+    }, {
+      "keyword" : "When",
+      "text" : "以并发数 4、不限速配置添加并开始下载"
+    }, {
+      "keyword" : "Then",
+      "text" : "慢连接在应答运行 ≥ 2 s（SHED_GRACE）且净速 < 单连接可达速度 ÷ 4、剩余工作量 > 2 s 时被剔除重连（SlowConnection 非失败、不耗重试计数，FR-05-03/FR-05-05；fixture 记录慢连接段区间的新请求）"
+    }, {
+      "keyword" : "And",
+      "text" : "并发面板该连接行回「正在连接...」后继续接收（D99②）"
+    }, {
+      "keyword" : "And",
+      "text" : "下载最终完成且文件字节完整"
+    } ],
+    "examples" : [ {
+      "slow_rate" : "64 KiB/s"
+    } ]
+  }, {
+    "name" : "13-http-turbo-19 主机连接上限学习与退役",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 文件 \"hostcap-8m.bin\" 支持且对第 <cap> 条之后的连接一律以 403 拒绝（其余连接正常供数）",
+      "parameters" : [ "cap" ]
+    }, {
+      "keyword" : "When",
+      "text" : "以并发数 <concurrency> 添加并开始下载",
+      "parameters" : [ "concurrency" ]
+    }, {
+      "keyword" : "And",
+      "text" : "任务完成后再以并发数 <concurrency> 添加同 host 第二个任务",
+      "parameters" : [ "concurrency" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "第一任务下载期间被拒连接在学习表计数满 2 次后按学习上限收窄并发（NEEDED=2，FR-05-07：学习上限 = 被拒时刻在收连接数、随在收数上浮修正——拓扑敏感，本 fixture 拓扑实测 3，非例列 fixture 拒绝阈值 <cap> 本身，v1.68）",
+      "parameters" : [ "cap" ]
+    }, {
+      "keyword" : "And",
+      "text" : "被拒连接转 Retired{host, cap} 退场且不再耗重试（cap = 学习上限；并发面板活跃行口径下不显示，D99④）"
+    }, {
+      "keyword" : "And",
+      "text" : "两任务下载均最终完成且文件字节完整"
+    } ],
+    "examples" : [ {
+      "cap" : "2"
+    } ]
+  }, {
+    "name" : "13-http-turbo-20 网页应答拒收（GotWebPage）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 提供地址 \"<url>\" 应答 Content-Type text/html 的 HTML 页面（非命名文件）",
+      "parameters" : [ "url" ]
+    }, {
+      "keyword" : "When",
+      "text" : "添加该地址的下载任务并等待结果"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务转「已失败」且失败原因属 URL 失效类（GotWebPage：网页而非文件，不落盘，FR-05-02/FR-05-11/D100）"
+    }, {
+      "keyword" : "And",
+      "text" : "目标位置不产生任何 part 文件或台账文件"
+    }, {
+      "keyword" : "And",
+      "text" : "列表行显示「不自动重试」且任务不占用下载槽位"
+    } ],
+    "examples" : [ {
+      "url" : "http://fixture.local/page/app.html"
+    } ]
+  }, {
+    "name" : "13-http-turbo-21 单流降级端点热切感知（在传流弃旧换新，进度保留）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 文件 \"norange-8m.bin\" 忽略 Range 头（一律 200 全量应答）"
+    }, {
+      "keyword" : "And",
+      "text" : "命名代理 pa = <proxy_a> 与 pb = <proxy_b> 已配置，任务以代理 pa 下载中且已降级单流（进度 ≥ 30%）",
+      "parameters" : [ "proxy_a", "proxy_b" ]
+    }, {
+      "keyword" : "When",
+      "text" : "修改任务代理为 pb（修改对话框确定，热切确定）"
+    }, {
+      "keyword" : "Then",
+      "text" : "在传响应体弃置且 fixture <proxy_a> 连接关闭；fixture <proxy_b> 收到无 Range 头的完整 GET（D108）",
+      "parameters" : [ "proxy_a", "proxy_b" ]
+    }, {
+      "keyword" : "And",
+      "text" : "新响应体跳过已落盘前缀后从已落盘字节数处续写——任务详情进度单调不减（不回退不重写）、任务全程「下载中」无失败行（不暂停）"
+    }, {
+      "keyword" : "And",
+      "text" : "连接行 1 保持且信息列经「正在连接...」回「正在接收数据...」（D99② 形态）"
+    }, {
+      "keyword" : "And",
+      "text" : "下载最终完成且文件字节完整"
+    } ],
+    "examples" : [ ]
+  } ],
+  "background" : [ {
+    "keyword" : "Given",
+    "text" : "ezr 以干净环境启动（独立 HOME，无历史注册表与配置文件）"
+  }, {
+    "keyword" : "And",
+    "text" : "本地 fixture 服务器已启动且根目录含测试文件"
+  } ]
+}

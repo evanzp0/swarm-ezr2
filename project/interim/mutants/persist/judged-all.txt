@@ -1,0 +1,6 @@
+src/model/persist.rs:10:5: replace save_json_atomic -> std::io::Result<()> with Ok(())
+src/model/persist.rs:12:58: replace == with != in save_json_atomic
+src/model/persist.rs:2:5: replace remove_missing_ok -> std::io::Result<()> with Ok(())
+src/model/persist.rs:4:19: replace match guard e.kind() == std::io::ErrorKind::NotFound with false in remove_missing_ok
+src/model/persist.rs:4:19: replace match guard e.kind() == std::io::ErrorKind::NotFound with true in remove_missing_ok
+src/model/persist.rs:4:28: replace == with != in remove_missing_ok

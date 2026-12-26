@@ -1,0 +1,344 @@
+{
+  "name" : "03-modify-task 任务修改对话框（并发/校验/代理热生效）",
+  "scenarios" : [ {
+    "name" : "03-modify-task-01 按 m 弹出修改对话框且五字段预填当前值（v1.32：标题更名；v1.36：+限速两字段 74×12；v1.37：上传限速退役 74×11）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "添加任务时设并发 <concurrency>、校验 <algo>/<value>、代理 <proxy>、任务级下载限速 <down>",
+      "parameters" : [ "concurrency", "algo", "value", "proxy", "down" ]
+    }, {
+      "keyword" : "When",
+      "text" : "列表选中该任务按 m"
+    }, {
+      "keyword" : "Then",
+      "text" : "弹出「修改任务：HTTP(S)」对话框（74×17；v1.32 标题更名，原「修改任务」退役；v1.34/FR-01-115：74×9 → 74×10 底部补齐 1 行 padding；v1.36/FR-02-29：74×10 → 74×12 新增限速两字段；v1.37/FR-02-29 v1.10：74×12 → 74×11「上传限速」字段退役，字段行 x = 内框 + 2；v1.40/FR-01-120：74×11 → 74×16 新增 Cookies 输入盒；v1.41/D118：74×16 → 74×17 Cookies 盒外框 6 行）："
+    }, {
+      "keyword" : "And",
+      "text" : "字段焦点次序 = 并发 → 下载限速 → 算法 → 校验码 → 代理 → 确定 → 取消（键盘可完整操作）"
+    }, {
+      "keyword" : "When",
+      "text" : "另选一个无校验码任务（NONE 创建或清除校验后）按 m"
+    }, {
+      "keyword" : "Then",
+      "text" : "算法下拉预填 \"NONE\" 且校验码输入框为空、不可输入（v1.32/FR-01-87：无校验任务预填 NONE）"
+    } ],
+    "examples" : [ {
+      "concurrency" : "3",
+      "algo" : "SHA-256",
+      "value" : "<fixture 摘要>",
+      "proxy" : "直连",
+      "down" : "0",
+      "down_parsed" : "0"
+    }, {
+      "concurrency" : "3",
+      "algo" : "SHA-256",
+      "value" : "<fixture 摘要>",
+      "proxy" : "直连",
+      "down" : "1 MiB/s",
+      "down_parsed" : "1048576"
+    } ]
+  }, {
+    "name" : "03-modify-task-02 修改并发立即生效（上调连接数上升 / 下调即时收缩，v1.16 修订）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务以并发 <before> 下载中（文件足够大以维持多块在途）",
+      "parameters" : [ "before" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 m 将并发改为 <after> 并确定",
+      "parameters" : [ "after" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "上调（<after> > <before>）：详情活跃连接数在下一调度周期升至 ≤ <after>",
+      "parameters" : [ "after", "before", "after" ]
+    }, {
+      "keyword" : "And",
+      "text" : "下调（<after> < <before>）：确定后约 1 秒内（进度帧粒度）活跃连接数降至 ≤ <after>，",
+      "parameters" : [ "after", "before", "after" ]
+    }, {
+      "keyword" : "And",
+      "text" : "被中断块的块内已写字节保留（分块进度不减、已下载字节单调不减），"
+    }, {
+      "keyword" : "And",
+      "text" : "全程任务不暂停"
+    } ],
+    "examples" : [ {
+      "before" : "1",
+      "after" : "4"
+    }, {
+      "before" : "4",
+      "after" : "1"
+    } ]
+  }, {
+    "name" : "03-modify-task-03 修改代理立即生效（v1.39：存量连接端点改道——「在途请求按旧代理完成」退役）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务以 <before_proxy> 下载中（多块文件，传输持续）",
+      "parameters" : [ "before_proxy" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 m 将代理改为 <after_proxy> 并确定",
+      "parameters" : [ "after_proxy" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "存量连接经端点改道立即以 <after_proxy> 重发，新发起连接同经 <after_proxy> 执行",
+      "parameters" : [ "after_proxy", "after_proxy" ]
+    }, {
+      "keyword" : "And",
+      "text" : "任务不暂停、活跃连接数守恒（连接行原地保持，不收缩回补）且已下载字节单调不减；"
+    } ],
+    "examples" : [ {
+      "before_proxy" : "直连",
+      "after_proxy" : "http://127.0.0.1:18766"
+    }, {
+      "before_proxy" : "proxy-a",
+      "after_proxy" : "直连"
+    } ]
+  }, {
+    "name" : "03-modify-task-04 修改校验算法与校验码，完成校验按新值判定",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务下载中且原校验为 <orig_algo>/<orig_value>（或无校验）",
+      "parameters" : [ "orig_algo", "orig_value" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 m 将校验改为 <new_algo>/<new_value> 并确定",
+      "parameters" : [ "new_algo", "new_value" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "任务完成时按新算法/校验码校验：正确值 → 状态「已完成」+ 校验通过标识；"
+    } ],
+    "examples" : [ {
+      "orig_algo" : "无",
+      "orig_value" : "",
+      "new_algo" : "SHA-256",
+      "new_value" : "<正确摘要>",
+      "verdict" : "通过"
+    }, {
+      "orig_algo" : "SHA-256",
+      "orig_value" : "<正确摘要>",
+      "new_algo" : "MD5",
+      "new_value" : "<错误摘要>",
+      "verdict" : "失败"
+    } ]
+  }, {
+    "name" : "03-modify-task-05 选择 NONE = 清除校验（v1.32 重写）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务原设校验 SHA-256/<某摘要>"
+    }, {
+      "keyword" : "When",
+      "text" : "按 m 将校验算法选为 \"NONE\"（选中即时生效：校验码输入实时清空且不可输入）并确定"
+    }, {
+      "keyword" : "Then",
+      "text" : "详情显示无校验期望；任务完成时不校验直接「已完成」（无校验通过/失败标识）"
+    }, {
+      "keyword" : "And",
+      "text" : "清除路径唯一 = NONE 选项（原「清空校验码 = 清除校验」退役——非 NONE 算法校验码必填，"
+    } ],
+    "examples" : [ {
+      "file" : "one-m.bin"
+    } ]
+  }, {
+    "name" : "03-modify-task-06 非法输入不生效并聚焦提示（不关闭对话框）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "修改对话框已打开"
+    }, {
+      "keyword" : "When",
+      "text" : "校验码输入与所选算法位数不符的十六进制（如 SHA-256 配 32 位 hex）并确定"
+    }, {
+      "keyword" : "Then",
+      "text" : "对话框不关闭、参数不生效（任务无变化）；校验码字段聚焦并提示位数不符"
+    }, {
+      "keyword" : "And",
+      "text" : "修正为合法值后确定生效（正向路径恢复）"
+    } ],
+    "examples" : [ {
+      "algo" : "SHA-256",
+      "bad_value" : "deadbeef（8 位）"
+    } ]
+  }, {
+    "name" : "03-modify-task-07 已完成任务按 m 拒绝（toast 提示）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "列表存在一个「已完成」任务"
+    }, {
+      "keyword" : "When",
+      "text" : "选中它按 m"
+    }, {
+      "keyword" : "Then",
+      "text" : "不弹对话框；toast 逐字显示 \"⚠ 已完成任务不可修改\"（v1.30 逐字校准，对齐 ezr-demo 重构版源码）"
+    } ],
+    "examples" : [ {
+      "file" : "one-m.bin"
+    } ]
+  }, {
+    "name" : "03-modify-task-08 修改后注册表立即落盘（重启保留新参数）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务下载中（或暂停），按 m 修改并发/校验/代理并确定"
+    }, {
+      "keyword" : "When",
+      "text" : "立即退出 ezr（Q）后重新启动"
+    }, {
+      "keyword" : "Then",
+      "text" : "该任务的并发/校验算法/校验码/代理与修改后一致（详情与修改对话框预填可证）"
+    }, {
+      "keyword" : "And",
+      "text" : "续传/重试按新参数执行"
+    } ],
+    "examples" : [ {
+      "file" : "big-m.bin",
+      "concurrency" : "2",
+      "proxy" : "proxy-a"
+    } ]
+  }, {
+    "name" : "03-modify-task-09 修改对话框支持粘贴（校验码/并发字段）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "列表选中任务按 m 弹出修改对话框"
+    }, {
+      "keyword" : "When",
+      "text" : "以终端粘贴（bracketed paste）向校验码字段粘贴含杂质的 <algo> 摘要 <pasted>",
+      "parameters" : [ "algo", "pasted" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "校验码字段仅接收十六进制字符 <expected_hex>（≤128 位）",
+      "parameters" : [ "expected_hex" ]
+    }, {
+      "keyword" : "And",
+      "text" : "以终端粘贴向并发字段粘贴 <conns_pasted>",
+      "parameters" : [ "conns_pasted" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "并发字段仅接收数字且不超过 2 位，结果为 <conns_expected>",
+      "parameters" : [ "conns_expected" ]
+    }, {
+      "keyword" : "When",
+      "text" : "算法下拉展开后（或焦点在按钮上）以终端粘贴任意文本"
+    }, {
+      "keyword" : "Then",
+      "text" : "粘贴被忽略、参数无变化"
+    } ],
+    "examples" : [ {
+      "algo" : "SHA-256",
+      "pasted" : "\"  zzFF88ff00!dead-beef  \"",
+      "expected_hex" : "FF88ff00deadbeef",
+      "conns_pasted" : "\"1a2b3\"",
+      "conns_expected" : "12"
+    }, {
+      "algo" : "MD5",
+      "pasted" : "\"0123456789abcdefg\"",
+      "expected_hex" : "0123456789abcdef",
+      "conns_pasted" : "\"9x64\"",
+      "conns_expected" : "96"
+    } ]
+  }, {
+    "name" : "03-modify-task-10 修改下载限速立即生效（v1.37，FR-02-29/FR-02-26；v1.38：清空回填 + fmt 回显）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务以任务级下载限速 <before> 运行中（下载中/暂停均可，已完成拒绝不变）且 config [common] task_max_download_speed = <cfg>",
+      "parameters" : [ "before", "cfg" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 m 将下载限速改为 <after> 并确定（键入/粘贴即规范化显示为二进制形态，如输入 1M 显示 1 MiB/s）",
+      "parameters" : [ "after" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "对话框关闭、任务保持原状态（不重启、不重新排队），速度约束约一进度帧内向 <after> 收敛",
+      "parameters" : [ "after" ]
+    }, {
+      "keyword" : "And",
+      "text" : "toast 报告修改成功且注册表立即落盘（重启后保留新限速，03-modify-task-08 口径）"
+    }, {
+      "keyword" : "When",
+      "text" : "限速字段输入非法值（如 \"abc\"）后确定"
+    }, {
+      "keyword" : "Then",
+      "text" : "不生效：toast 逐字显示 \"⚠ 限速值非法（整数 B/s 或单位字符串，如 512 KiB/s）\"、焦点回下载限速字段、对话框不关闭（03-modify-task-06 口径）"
+    }, {
+      "keyword" : "When",
+      "text" : "下载限速字段清空（删除全部预填字符）后直接确定"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务级下载限速回填 config 任务级默认 <cfg>（v1.38 反转：原「留空 = 保持当前值」口径退役，操作者批准；toast 与落盘同上，注册表落 config 默认值）",
+      "parameters" : [ "cfg" ]
+    }, {
+      "keyword" : "And",
+      "text" : "重开对话框预填显示 <cfg> 的 fmt 形态（如 cfg = 2 MiB/s → 预填 \"2 MiB/s\"；cfg = 2000000 → 预填 \"2000000 B/s\"；cfg = 0 → 预填 \"0\"）",
+      "parameters" : [ "cfg" ]
+    }, {
+      "keyword" : "And",
+      "text" : "任务注册表任务级下载限速 = 512（裸整数 B/s）时重开对话框预填显示 \"512 B/s\"（fmt 回显：非 1024 整倍数显裸 N B/s，v1.38 操作者验收判据；1 MiB/s → \"1 MiB/s\"、0 → \"0\" 同口径）"
+    } ],
+    "examples" : [ {
+      "before" : "0",
+      "cfg" : "2 MiB/s",
+      "after" : "1 MiB/s"
+    }, {
+      "before" : "1 MiB/s",
+      "cfg" : "2 MiB/s",
+      "after" : "500 KiB/s"
+    }, {
+      "before" : "500 KiB/s",
+      "cfg" : "2 MiB/s",
+      "after" : "0"
+    } ]
+  }, {
+    "name" : "03-modify-task-11 修改对话框 Cookies 预填、修改立即生效与清空清除（v1.40 新增，FR-01-120/D114/D115）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务以 Cookies \"<orig>\" 创建（Cookies 有值任务，下载中或已暂停）",
+      "parameters" : [ "orig" ]
+    }, {
+      "keyword" : "When",
+      "text" : "列表选中该任务按 m"
+    }, {
+      "keyword" : "Then",
+      "text" : "弹出「修改任务：HTTP(S)」对话框 74×17（v1.40/FR-01-120：74×11 → 74×16 新增 Cookies 输入盒——代理之后焦点 5，按钮 6/7 顺延；v1.41/D118：74×16 → 74×17 盒外框 +1 行）且 Cookies 盒预填 \"<orig>\"（存储值原样回显，D115）",
+      "parameters" : [ "orig" ]
+    }, {
+      "keyword" : "And",
+      "text" : "焦点次序 = 并发 → 下载限速 → 算法 → 校验码 → 代理 → Cookies → 确定 → 取消（v1.40 顺延，键盘可完整操作）"
+    }, {
+      "keyword" : "When",
+      "text" : "将 Cookies 改为 \"<after>\" 并确定（Enter 在 Cookies 盒 = 确定）",
+      "parameters" : [ "after" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "对话框关闭、任务参数更新且注册表 cookies = \"<after>\"（toast 与落盘沿 03-modify-task-08 口径；重启后下载请求按新值携带——请求面断言见 01-download-engine-17）",
+      "parameters" : [ "after" ]
+    }, {
+      "keyword" : "And",
+      "text" : "重开修改框 Cookies 盒回显 \"<after>\"（回读一致，D115）",
+      "parameters" : [ "after" ]
+    }, {
+      "keyword" : "When",
+      "text" : "清空 Cookies 盒（删除全部内容）后直接确定"
+    }, {
+      "keyword" : "Then",
+      "text" : "注册表该任务 cookies 为空串（清空确认 = 清除，D114；后续请求不再携带 Cookie 头）且重开修改框 Cookies 盒为空"
+    }, {
+      "keyword" : "When",
+      "text" : "按 m 修改其他参数（如并发）并确定（Cookies 盒不触碰）"
+    }, {
+      "keyword" : "Then",
+      "text" : "cookies 保持清空后的值不变（未触碰字段不回写）"
+    } ],
+    "examples" : [ {
+      "orig" : "k1=v1; k2=v2",
+      "after" : "sid=abc; theme=dark"
+    } ]
+  } ],
+  "background" : [ {
+    "keyword" : "Given",
+    "text" : "ezr 以干净环境启动（独立 HOME，无历史注册表与配置文件）"
+  }, {
+    "keyword" : "And",
+    "text" : "本地 fixture 服务器已启动且根目录含测试文件"
+  }, {
+    "keyword" : "And",
+    "text" : "本地 fixture 代理（可区分记录经手请求，支持 --name 多实例）已启动"
+  } ]
+}

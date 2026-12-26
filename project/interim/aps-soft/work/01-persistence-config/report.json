@@ -1,0 +1,923 @@
+{
+  "summary" : {
+    "Total" : 76,
+    "Killed" : 76,
+    "Survived" : 0,
+    "Errors" : 0,
+    "SkippedScenarios" : 3,
+    "SkippedMutations" : 4
+  },
+  "results" : [ {
+    "Mutation" : {
+      "ID" : "m3",
+      "Path" : "$.scenarios[3].examples[0].key",
+      "Description" : "$.scenarios[3].examples[0].key: http.block_size_http -> http.Block_size_http",
+      "Original" : "http.block_size_http",
+      "Mutated" : "http.Block_size_http"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|0|key: 'http.block_size_http' -> 'http.Block_size_http'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m4",
+      "Path" : "$.scenarios[3].examples[0].value",
+      "Description" : "$.scenarios[3].examples[0].value: 1048576（键退役 = 未知键，D97①） -> 10x8576（键退役 = 未知键，D97①）",
+      "Original" : "1048576（键退役 = 未知键，D97①）",
+      "Mutated" : "10x8576（键退役 = 未知键，D97①）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|0|value: '1048576（键退役 = 未知键，D97①）' -> '10x8576（键退役 = 未知键，D97①）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m5",
+      "Path" : "$.scenarios[3].examples[1].key",
+      "Description" : "$.scenarios[3].examples[1].key: http.throttle_burst_secs -> http.throttle_burst_Secs",
+      "Original" : "http.throttle_burst_secs",
+      "Mutated" : "http.throttle_burst_Secs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|1|key: 'http.throttle_burst_secs' -> 'http.throttle_burst_Secs'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m6",
+      "Path" : "$.scenarios[3].examples[1].value",
+      "Description" : "$.scenarios[3].examples[1].value: 1.0（键退役 = 未知键，D97①） -> 1.0（键x役 = 未知键，D97①）",
+      "Original" : "1.0（键退役 = 未知键，D97①）",
+      "Mutated" : "1.0（键x役 = 未知键，D97①）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|1|value: '1.0（键退役 = 未知键，D97①）' -> '1.0（键x役 = 未知键，D97①）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m7",
+      "Path" : "$.scenarios[3].examples[2].key",
+      "Description" : "$.scenarios[3].examples[2].key: http.throttle_sleep_ms -> http.throttle_sleep_Ms",
+      "Original" : "http.throttle_sleep_ms",
+      "Mutated" : "http.throttle_sleep_Ms"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|2|key: 'http.throttle_sleep_ms' -> 'http.throttle_sleep_Ms'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m8",
+      "Path" : "$.scenarios[3].examples[2].value",
+      "Description" : "$.scenarios[3].examples[2].value: 20（键退役 = 未知键，D97①） -> 20（键退役 = 未x键，D97①）",
+      "Original" : "20（键退役 = 未知键，D97①）",
+      "Mutated" : "20（键退役 = 未x键，D97①）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|2|value: '20（键退役 = 未知键，D97①）' -> '20（键退役 = 未x键，D97①）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m9",
+      "Path" : "$.scenarios[3].examples[3].key",
+      "Description" : "$.scenarios[3].examples[3].key: http.dns_race_grace_ms -> http.dns_race_grace_mS",
+      "Original" : "http.dns_race_grace_ms",
+      "Mutated" : "http.dns_race_grace_mS"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|3|key: 'http.dns_race_grace_ms' -> 'http.dns_race_grace_mS'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m10",
+      "Path" : "$.scenarios[3].examples[3].value",
+      "Description" : "$.scenarios[3].examples[3].value: 1000（键退役 = 未知键，D97①） -> 1000x键退役 = 未知键，D97①）",
+      "Original" : "1000（键退役 = 未知键，D97①）",
+      "Mutated" : "1000x键退役 = 未知键，D97①）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|3|value: '1000（键退役 = 未知键，D97①）' -> '1000x键退役 = 未知键，D97①）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m11",
+      "Path" : "$.scenarios[3].examples[4].key",
+      "Description" : "$.scenarios[3].examples[4].key: http.min_split_kib -> hTtp.min_split_kib",
+      "Original" : "http.min_split_kib",
+      "Mutated" : "hTtp.min_split_kib"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|4|key: 'http.min_split_kib' -> 'hTtp.min_split_kib'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m12",
+      "Path" : "$.scenarios[3].examples[4].value",
+      "Description" : "$.scenarios[3].examples[4].value: 0 -> 9",
+      "Original" : "0",
+      "Mutated" : "9"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|4|value: '0' -> '9'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m13",
+      "Path" : "$.scenarios[3].examples[5].key",
+      "Description" : "$.scenarios[3].examples[5].key: common.download_slots -> comMon.download_slots",
+      "Original" : "common.download_slots",
+      "Mutated" : "comMon.download_slots"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|5|key: 'common.download_slots' -> 'comMon.download_slots'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m14",
+      "Path" : "$.scenarios[3].examples[5].value",
+      "Description" : "$.scenarios[3].examples[5].value: 0 -> -6",
+      "Original" : "0",
+      "Mutated" : "-6"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|5|value: '0' -> '-6'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m15",
+      "Path" : "$.scenarios[3].examples[6].key",
+      "Description" : "$.scenarios[3].examples[6].key: http.max_retries -> http.max_retriEs",
+      "Original" : "http.max_retries",
+      "Mutated" : "http.max_retriEs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|6|key: 'http.max_retries' -> 'http.max_retriEs'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m16",
+      "Path" : "$.scenarios[3].examples[6].value",
+      "Description" : "$.scenarios[3].examples[6].value: -1 -> 3",
+      "Original" : "-1",
+      "Mutated" : "3"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|6|value: '-1' -> '3'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m17",
+      "Path" : "$.scenarios[3].examples[7].key",
+      "Description" : "$.scenarios[3].examples[7].key: http.http_concurrency -> http.http_concUrrency",
+      "Original" : "http.http_concurrency",
+      "Mutated" : "http.http_concUrrency"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|7|key: 'http.http_concurrency' -> 'http.http_concUrrency'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m18",
+      "Path" : "$.scenarios[3].examples[7].value",
+      "Description" : "$.scenarios[3].examples[7].value: 99 -> 94",
+      "Original" : "99",
+      "Mutated" : "94"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|7|value: '99' -> '94'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m19",
+      "Path" : "$.scenarios[3].examples[8].key",
+      "Description" : "$.scenarios[3].examples[8].key: http.progress_tick_ms -> Http.progress_tick_ms",
+      "Original" : "http.progress_tick_ms",
+      "Mutated" : "Http.progress_tick_ms"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|8|key: 'http.progress_tick_ms' -> 'Http.progress_tick_ms'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m20",
+      "Path" : "$.scenarios[3].examples[8].value",
+      "Description" : "$.scenarios[3].examples[8].value: 0 -> 8",
+      "Original" : "0",
+      "Mutated" : "8"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|8|value: '0' -> '8'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m21",
+      "Path" : "$.scenarios[3].examples[9].key",
+      "Description" : "$.scenarios[3].examples[9].key: http.sidecar_flush_secs -> http.siDecar_flush_secs",
+      "Original" : "http.sidecar_flush_secs",
+      "Mutated" : "http.siDecar_flush_secs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|9|key: 'http.sidecar_flush_secs' -> 'http.siDecar_flush_secs'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m22",
+      "Path" : "$.scenarios[3].examples[9].value",
+      "Description" : "$.scenarios[3].examples[9].value: 0 -> -9",
+      "Original" : "0",
+      "Mutated" : "-9"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|9|value: '0' -> '-9'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m23",
+      "Path" : "$.scenarios[3].examples[10].key",
+      "Description" : "$.scenarios[3].examples[10].key: bt.bt_concurrency -> bt.bt_coNcurrency",
+      "Original" : "bt.bt_concurrency",
+      "Mutated" : "bt.bt_coNcurrency"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|10|key: 'bt.bt_concurrency' -> 'bt.bt_coNcurrency'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m24",
+      "Path" : "$.scenarios[3].examples[10].value",
+      "Description" : "$.scenarios[3].examples[10].value: 0 -> -1",
+      "Original" : "0",
+      "Mutated" : "-1"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|10|value: '0' -> '-1'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m25",
+      "Path" : "$.scenarios[3].examples[11].key",
+      "Description" : "$.scenarios[3].examples[11].key: bt.bt_concurrency -> bt.btxconcurrency",
+      "Original" : "bt.bt_concurrency",
+      "Mutated" : "bt.btxconcurrency"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|11|key: 'bt.bt_concurrency' -> 'bt.btxconcurrency'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m26",
+      "Path" : "$.scenarios[3].examples[11].value",
+      "Description" : "$.scenarios[3].examples[11].value: 99 -> 102",
+      "Original" : "99",
+      "Mutated" : "102"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|11|value: '99' -> '102'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m27",
+      "Path" : "$.scenarios[3].examples[12].key",
+      "Description" : "$.scenarios[3].examples[12].key: bt.peer_pipeline -> bT.peer_pipeline",
+      "Original" : "bt.peer_pipeline",
+      "Mutated" : "bT.peer_pipeline"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|12|key: 'bt.peer_pipeline' -> 'bT.peer_pipeline'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m28",
+      "Path" : "$.scenarios[3].examples[12].value",
+      "Description" : "$.scenarios[3].examples[12].value: 0 -> -8",
+      "Original" : "0",
+      "Mutated" : "-8"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|12|value: '0' -> '-8'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m29",
+      "Path" : "$.scenarios[3].examples[13].key",
+      "Description" : "$.scenarios[3].examples[13].key: bt.upload_slots -> bt.upload_slotS",
+      "Original" : "bt.upload_slots",
+      "Mutated" : "bt.upload_slotS"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|13|key: 'bt.upload_slots' -> 'bt.upload_slotS'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m30",
+      "Path" : "$.scenarios[3].examples[13].value",
+      "Description" : "$.scenarios[3].examples[13].value: 0 -> 5",
+      "Original" : "0",
+      "Mutated" : "5"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|13|value: '0' -> '5'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m31",
+      "Path" : "$.scenarios[3].examples[14].key",
+      "Description" : "$.scenarios[3].examples[14].key: bt.upload_read_concurrency -> Bt.upload_read_concurrency",
+      "Original" : "bt.upload_read_concurrency",
+      "Mutated" : "Bt.upload_read_concurrency"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|14|key: 'bt.upload_read_concurrency' -> 'Bt.upload_read_concurrency'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m32",
+      "Path" : "$.scenarios[3].examples[14].value",
+      "Description" : "$.scenarios[3].examples[14].value: 0 -> -1",
+      "Original" : "0",
+      "Mutated" : "-1"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|14|value: '0' -> '-1'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m33",
+      "Path" : "$.scenarios[3].examples[15].key",
+      "Description" : "$.scenarios[3].examples[15].key: bt.idle_eviction_secs -> bT.idle_eviction_secs",
+      "Original" : "bt.idle_eviction_secs",
+      "Mutated" : "bT.idle_eviction_secs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|15|key: 'bt.idle_eviction_secs' -> 'bT.idle_eviction_secs'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m34",
+      "Path" : "$.scenarios[3].examples[15].value",
+      "Description" : "$.scenarios[3].examples[15].value: -1 -> 7",
+      "Original" : "-1",
+      "Mutated" : "7"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|15|value: '-1' -> '7'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m35",
+      "Path" : "$.scenarios[3].examples[16].key",
+      "Description" : "$.scenarios[3].examples[16].key: bt.connect_timeout_secs -> bt.connecT_timeout_secs",
+      "Original" : "bt.connect_timeout_secs",
+      "Mutated" : "bt.connecT_timeout_secs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|16|key: 'bt.connect_timeout_secs' -> 'bt.connecT_timeout_secs'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m36",
+      "Path" : "$.scenarios[3].examples[16].value",
+      "Description" : "$.scenarios[3].examples[16].value: 0 -> -2",
+      "Original" : "0",
+      "Mutated" : "-2"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|16|value: '0' -> '-2'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m37",
+      "Path" : "$.scenarios[3].examples[17].key",
+      "Description" : "$.scenarios[3].examples[17].key: bt.handshake_timeout_secs -> bt.handshaKe_timeout_secs",
+      "Original" : "bt.handshake_timeout_secs",
+      "Mutated" : "bt.handshaKe_timeout_secs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|17|key: 'bt.handshake_timeout_secs' -> 'bt.handshaKe_timeout_secs'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m38",
+      "Path" : "$.scenarios[3].examples[17].value",
+      "Description" : "$.scenarios[3].examples[17].value: 0 -> 5",
+      "Original" : "0",
+      "Mutated" : "5"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|17|value: '0' -> '5'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m39",
+      "Path" : "$.scenarios[3].examples[18].key",
+      "Description" : "$.scenarios[3].examples[18].key: bt.request_timeout_secs -> bt.request_timeoutxsecs",
+      "Original" : "bt.request_timeout_secs",
+      "Mutated" : "bt.request_timeoutxsecs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|18|key: 'bt.request_timeout_secs' -> 'bt.request_timeoutxsecs'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m40",
+      "Path" : "$.scenarios[3].examples[18].value",
+      "Description" : "$.scenarios[3].examples[18].value: 0 -> -9",
+      "Original" : "0",
+      "Mutated" : "-9"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|18|value: '0' -> '-9'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m41",
+      "Path" : "$.scenarios[3].examples[19].key",
+      "Description" : "$.scenarios[3].examples[19].key: bt.requests_per_piece -> btxrequests_per_piece",
+      "Original" : "bt.requests_per_piece",
+      "Mutated" : "btxrequests_per_piece"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|19|key: 'bt.requests_per_piece' -> 'btxrequests_per_piece'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m42",
+      "Path" : "$.scenarios[3].examples[19].value",
+      "Description" : "$.scenarios[3].examples[19].value: 0 -> 3",
+      "Original" : "0",
+      "Mutated" : "3"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|19|value: '0' -> '3'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m43",
+      "Path" : "$.scenarios[3].examples[20].key",
+      "Description" : "$.scenarios[3].examples[20].key: bt.rechoke_interval_secs -> bt.rechoke_inteRval_secs",
+      "Original" : "bt.rechoke_interval_secs",
+      "Mutated" : "bt.rechoke_inteRval_secs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|20|key: 'bt.rechoke_interval_secs' -> 'bt.rechoke_inteRval_secs'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m44",
+      "Path" : "$.scenarios[3].examples[20].value",
+      "Description" : "$.scenarios[3].examples[20].value: 0 -> 6",
+      "Original" : "0",
+      "Mutated" : "6"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|20|value: '0' -> '6'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m45",
+      "Path" : "$.scenarios[3].examples[21].key",
+      "Description" : "$.scenarios[3].examples[21].key: bt.optimistic_interval_secs -> bt.optimisTic_interval_secs",
+      "Original" : "bt.optimistic_interval_secs",
+      "Mutated" : "bt.optimisTic_interval_secs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|21|key: 'bt.optimistic_interval_secs' -> 'bt.optimisTic_interval_secs'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m46",
+      "Path" : "$.scenarios[3].examples[21].value",
+      "Description" : "$.scenarios[3].examples[21].value: 0 -> -5",
+      "Original" : "0",
+      "Mutated" : "-5"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|21|value: '0' -> '-5'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m47",
+      "Path" : "$.scenarios[3].examples[22].key",
+      "Description" : "$.scenarios[3].examples[22].key: bt.progress_emit_min_interval_ms -> bt.progress_emIt_min_interval_ms",
+      "Original" : "bt.progress_emit_min_interval_ms",
+      "Mutated" : "bt.progress_emIt_min_interval_ms"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|22|key: 'bt.progress_emit_min_interval_ms' -> 'bt.progress_emIt_min_interval_ms'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m48",
+      "Path" : "$.scenarios[3].examples[22].value",
+      "Description" : "$.scenarios[3].examples[22].value: 0 -> 3",
+      "Original" : "0",
+      "Mutated" : "3"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|22|value: '0' -> '3'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m49",
+      "Path" : "$.scenarios[3].examples[23].key",
+      "Description" : "$.scenarios[3].examples[23].key: bt.tracker_numwant -> bt.tracKer_numwant",
+      "Original" : "bt.tracker_numwant",
+      "Mutated" : "bt.tracKer_numwant"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|23|key: 'bt.tracker_numwant' -> 'bt.tracKer_numwant'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m50",
+      "Path" : "$.scenarios[3].examples[23].value",
+      "Description" : "$.scenarios[3].examples[23].value: 0 -> -2",
+      "Original" : "0",
+      "Mutated" : "-2"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|23|value: '0' -> '-2'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m51",
+      "Path" : "$.scenarios[3].examples[24].key",
+      "Description" : "$.scenarios[3].examples[24].key: bt.peer_retry_base_secs -> bt.Peer_retry_base_secs",
+      "Original" : "bt.peer_retry_base_secs",
+      "Mutated" : "bt.Peer_retry_base_secs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|24|key: 'bt.peer_retry_base_secs' -> 'bt.Peer_retry_base_secs'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m52",
+      "Path" : "$.scenarios[3].examples[24].value",
+      "Description" : "$.scenarios[3].examples[24].value: 0 -> 3",
+      "Original" : "0",
+      "Mutated" : "3"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|24|value: '0' -> '3'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m53",
+      "Path" : "$.scenarios[3].examples[25].key",
+      "Description" : "$.scenarios[3].examples[25].key: bt.peer_retry_cap_secs -> bt.peer_retry_cap_secS",
+      "Original" : "bt.peer_retry_cap_secs",
+      "Mutated" : "bt.peer_retry_cap_secS"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|25|key: 'bt.peer_retry_cap_secs' -> 'bt.peer_retry_cap_secS'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m54",
+      "Path" : "$.scenarios[3].examples[25].value",
+      "Description" : "$.scenarios[3].examples[25].value: 0 -> -7",
+      "Original" : "0",
+      "Mutated" : "-7"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|25|value: '0' -> '-7'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m55",
+      "Path" : "$.scenarios[3].examples[26].key",
+      "Description" : "$.scenarios[3].examples[26].key: bt.tracker_backoff_start_secs -> bt.tracker_backoff_start_secS",
+      "Original" : "bt.tracker_backoff_start_secs",
+      "Mutated" : "bt.tracker_backoff_start_secS"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|26|key: 'bt.tracker_backoff_start_secs' -> 'bt.tracker_backoff_start_secS'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m56",
+      "Path" : "$.scenarios[3].examples[26].value",
+      "Description" : "$.scenarios[3].examples[26].value: 0 -> 6",
+      "Original" : "0",
+      "Mutated" : "6"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|26|value: '0' -> '6'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m57",
+      "Path" : "$.scenarios[3].examples[27].key",
+      "Description" : "$.scenarios[3].examples[27].key: bt.tracker_backoff_cap_secs -> bt.tracker_backoff_capxsecs",
+      "Original" : "bt.tracker_backoff_cap_secs",
+      "Mutated" : "bt.tracker_backoff_capxsecs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|27|key: 'bt.tracker_backoff_cap_secs' -> 'bt.tracker_backoff_capxsecs'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m58",
+      "Path" : "$.scenarios[3].examples[27].value",
+      "Description" : "$.scenarios[3].examples[27].value: 0 -> -3",
+      "Original" : "0",
+      "Mutated" : "-3"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|27|value: '0' -> '-3'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m59",
+      "Path" : "$.scenarios[3].examples[28].key",
+      "Description" : "$.scenarios[3].examples[28].key: bt.udp_base_timeout_secs -> bt.udp_base_timEout_secs",
+      "Original" : "bt.udp_base_timeout_secs",
+      "Mutated" : "bt.udp_base_timEout_secs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|28|key: 'bt.udp_base_timeout_secs' -> 'bt.udp_base_timEout_secs'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m60",
+      "Path" : "$.scenarios[3].examples[28].value",
+      "Description" : "$.scenarios[3].examples[28].value: 0 -> 6",
+      "Original" : "0",
+      "Mutated" : "6"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|28|value: '0' -> '6'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m61",
+      "Path" : "$.scenarios[3].examples[29].key",
+      "Description" : "$.scenarios[3].examples[29].key: bt.udp_retries -> bt.udp_rEtries",
+      "Original" : "bt.udp_retries",
+      "Mutated" : "bt.udp_rEtries"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|29|key: 'bt.udp_retries' -> 'bt.udp_rEtries'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m62",
+      "Path" : "$.scenarios[3].examples[29].value",
+      "Description" : "$.scenarios[3].examples[29].value: 0 -> -4",
+      "Original" : "0",
+      "Mutated" : "-4"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|29|value: '0' -> '-4'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m63",
+      "Path" : "$.scenarios[3].examples[30].key",
+      "Description" : "$.scenarios[3].examples[30].key: bt.default_seed_duration_m -> bt.default_sEed_duration_m",
+      "Original" : "bt.default_seed_duration_m",
+      "Mutated" : "bt.default_sEed_duration_m"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|30|key: 'bt.default_seed_duration_m' -> 'bt.default_sEed_duration_m'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m64",
+      "Path" : "$.scenarios[3].examples[30].value",
+      "Description" : "$.scenarios[3].examples[30].value: 0 -> -6",
+      "Original" : "0",
+      "Mutated" : "-6"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|30|value: '0' -> '-6'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m65",
+      "Path" : "$.scenarios[3].examples[31].key",
+      "Description" : "$.scenarios[3].examples[31].key: bt.trackers -> bt.trAckers",
+      "Original" : "bt.trackers",
+      "Mutated" : "bt.trAckers"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|31|key: 'bt.trackers' -> 'bt.trAckers'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m66",
+      "Path" : "$.scenarios[3].examples[31].value",
+      "Description" : "$.scenarios[3].examples[31].value: [\"ftp://x/ann\"]（白名单外 scheme = 未知值） -> [\"ftp://x/ann\"]（白名单x scheme = 未知值）",
+      "Original" : "[\"ftp://x/ann\"]（白名单外 scheme = 未知值）",
+      "Mutated" : "[\"ftp://x/ann\"]（白名单x scheme = 未知值）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|31|value: '[\"ftp://x/ann\"]（白名单外 scheme = 未知值）' -> '[\"ftp://x/ann\"]（白名单x scheme = 未知值）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m67",
+      "Path" : "$.scenarios[3].examples[32].key",
+      "Description" : "$.scenarios[3].examples[32].key: bt.peer_connection_protocol -> bt.peer_connection_protOcol",
+      "Original" : "bt.peer_connection_protocol",
+      "Mutated" : "bt.peer_connection_protOcol"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|32|key: 'bt.peer_connection_protocol' -> 'bt.peer_connection_protOcol'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m68",
+      "Path" : "$.scenarios[3].examples[32].value",
+      "Description" : "$.scenarios[3].examples[32].value: [\"tcp\",\"tcp\"]（重复项） -> [\"tcp\", \"tcP\"]（重复项）",
+      "Original" : "[\"tcp\",\"tcp\"]（重复项）",
+      "Mutated" : "[\"tcp\", \"tcP\"]（重复项）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|3|32|value: '[\"tcp\",\"tcp\"]（重复项）' -> '[\"tcp\", \"tcP\"]（重复项）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m69",
+      "Path" : "$.scenarios[4].examples[0].msk",
+      "Description" : "$.scenarios[4].examples[0].msk: 512 -> 506",
+      "Original" : "512",
+      "Mutated" : "506"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|4|0|msk: '512' -> '506'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m70",
+      "Path" : "$.scenarios[4].examples[1].msk",
+      "Description" : "$.scenarios[4].examples[1].msk: 64 -> 70",
+      "Original" : "64",
+      "Mutated" : "70"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|4|1|msk: '64' -> '70'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m73",
+      "Path" : "$.scenarios[14].examples[0].case",
+      "Description" : "$.scenarios[14].examples[0].case: use_dht/use_pex/use_lsd 全缺省（未配置） -> use_dht/use_pex/use_lsd 全x省（未配置）",
+      "Original" : "use_dht/use_pex/use_lsd 全缺省（未配置）",
+      "Mutated" : "use_dht/use_pex/use_lsd 全x省（未配置）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|14|0|case: 'use_dht/use_pex/use_lsd 全缺省（未配置）' -> 'use_dht/use_pex/use_lsd 全x省（未配置）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m74",
+      "Path" : "$.scenarios[14].examples[0].expect",
+      "Description" : "$.scenarios[14].examples[0].expect: 默认 true 全生效（D131，与模板缺省一致） -> 默认 True 全生效（D131，与模板缺省一致）",
+      "Original" : "默认 true 全生效（D131，与模板缺省一致）",
+      "Mutated" : "默认 True 全生效（D131，与模板缺省一致）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|14|0|expect: '默认 true 全生效（D131，与模板缺省一致）' -> '默认 True 全生效（D131，与模板缺省一致）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m75",
+      "Path" : "$.scenarios[14].examples[1].case",
+      "Description" : "$.scenarios[14].examples[1].case: 三 bool 全 false + dht_entries 缺省 -> 三 bool 全 false + dht_entrIes 缺省",
+      "Original" : "三 bool 全 false + dht_entries 缺省",
+      "Mutated" : "三 bool 全 false + dht_entrIes 缺省"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|14|1|case: '三 bool 全 false + dht_entries 缺省' -> '三 bool 全 false + dht_entrIes 缺省'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m76",
+      "Path" : "$.scenarios[14].examples[1].expect",
+      "Description" : "$.scenarios[14].examples[1].expect: 启动成功，发现面全停（零 KRPC/零 ut_pex/零多播） -> 启动成功，发现面全停（零 KRPC/零xut_pex/零多播）",
+      "Original" : "启动成功，发现面全停（零 KRPC/零 ut_pex/零多播）",
+      "Mutated" : "启动成功，发现面全停（零 KRPC/零xut_pex/零多播）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|14|1|expect: '启动成功，发现面全停（零 KRPC/零 ut_pex/零多播）' -> '启动成功，发现面全停（零 KRPC/零xut_pex/零多播）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m77",
+      "Path" : "$.scenarios[14].examples[2].case",
+      "Description" : "$.scenarios[14].examples[2].case: dht_entries = [\"127.0.0.1:16999\", \"127.0.0.1:16999\"] -> dht_entries = x\"127.0.0.1:16999\", \"127.0.0.1:16999\"]",
+      "Original" : "dht_entries = [\"127.0.0.1:16999\", \"127.0.0.1:16999\"]",
+      "Mutated" : "dht_entries = x\"127.0.0.1:16999\", \"127.0.0.1:16999\"]"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|14|2|case: 'dht_entries = [\"127.0.0.1:16999\", \"127.0.0.1:16999\"]' -> 'dht_entries = x\"127.0.0.1:16999\", \"127.0.0.1:16999\"]'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m78",
+      "Path" : "$.scenarios[14].examples[2].expect",
+      "Description" : "$.scenarios[14].examples[2].expect: 启动失败，报错含重复项说明（FR-02-35） -> 启动失败，报错含重复项说明（FR-0x-35）",
+      "Original" : "启动失败，报错含重复项说明（FR-02-35）",
+      "Mutated" : "启动失败，报错含重复项说明（FR-0x-35）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|14|2|expect: '启动失败，报错含重复项说明（FR-02-35）' -> '启动失败，报错含重复项说明（FR-0x-35）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m79",
+      "Path" : "$.scenarios[14].examples[3].case",
+      "Description" : "$.scenarios[14].examples[3].case: dht_entries = [] -> dht_entriesx= []",
+      "Original" : "dht_entries = []",
+      "Mutated" : "dht_entriesx= []"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|14|3|case: 'dht_entries = []' -> 'dht_entriesx= []'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m80",
+      "Path" : "$.scenarios[14].examples[3].expect",
+      "Description" : "$.scenarios[14].examples[3].expect: 启动成功，仅监听被动接入 -> x动成功，仅监听被动接入",
+      "Original" : "启动成功，仅监听被动接入",
+      "Mutated" : "x动成功，仅监听被动接入"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-persistence-config|14|3|expect: '启动成功，仅监听被动接入' -> 'x动成功，仅监听被动接入'\n",
+    "Error" : "",
+    "Duration" : 20
+  } ]
+}

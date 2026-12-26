@@ -1,0 +1,11 @@
+{
+  "summary" : {
+    "Total" : 0,
+    "Killed" : 0,
+    "Survived" : 0,
+    "Errors" : 0,
+    "SkippedScenarios" : 5,
+    "SkippedMutations" : 10
+  },
+  "results" : [ ]
+}

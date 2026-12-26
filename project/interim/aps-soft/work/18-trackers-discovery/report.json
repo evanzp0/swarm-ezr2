@@ -1,0 +1,369 @@
+{
+  "summary" : {
+    "Total" : 30,
+    "Killed" : 30,
+    "Survived" : 0,
+    "Errors" : 0
+  },
+  "results" : [ {
+    "Mutation" : {
+      "ID" : "m1",
+      "Path" : "$.scenarios[0].examples[0].n",
+      "Description" : "$.scenarios[0].examples[0].n: 3 -> -1",
+      "Original" : "3",
+      "Mutated" : "-1"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|0|0|n: '3' -> '-1'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m2",
+      "Path" : "$.scenarios[1].examples[0].count_expect",
+      "Description" : "$.scenarios[1].examples[0].count_expect: 实时计数（无连接 = 0） -> 实时计数（无连x = 0）",
+      "Original" : "实时计数（无连接 = 0）",
+      "Mutated" : "实时计数（无连x = 0）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|1|0|count_expect: '实时计数（无连接 = 0）' -> '实时计数（无连x = 0）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m3",
+      "Path" : "$.scenarios[1].examples[0].msg_expect",
+      "Description" : "$.scenarios[1].examples[0].msg_expect: 空 -> x",
+      "Original" : "空",
+      "Mutated" : "x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|1|0|msg_expect: '空' -> 'x'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m4",
+      "Path" : "$.scenarios[1].examples[0].privacy",
+      "Description" : "$.scenarios[1].examples[0].privacy: private=0 -> privatE=0",
+      "Original" : "private=0",
+      "Mutated" : "privatE=0"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|1|0|privacy: 'private=0' -> 'privatE=0'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m5",
+      "Path" : "$.scenarios[1].examples[0].status_expect",
+      "Description" : "$.scenarios[1].examples[0].status_expect: 三行全 `工作中`（GREEN） -> 三行全 `工作中`xGREEN）",
+      "Original" : "三行全 `工作中`（GREEN）",
+      "Mutated" : "三行全 `工作中`xGREEN）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|1|0|status_expect: '三行全 `工作中`（GREEN）' -> '三行全 `工作中`xGREEN）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m6",
+      "Path" : "$.scenarios[1].examples[0].switches",
+      "Description" : "$.scenarios[1].examples[0].switches: use_dht/pex/lsd 全 true -> use_dht/Pex/lsd 全 true",
+      "Original" : "use_dht/pex/lsd 全 true",
+      "Mutated" : "use_dht/Pex/lsd 全 true"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|1|0|switches: 'use_dht/pex/lsd 全 true' -> 'use_dht/Pex/lsd 全 true'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m7",
+      "Path" : "$.scenarios[1].examples[1].count_expect",
+      "Description" : "$.scenarios[1].examples[1].count_expect: [DHT] 实时计数；停用两行 = 0 -> [DHt] 实时计数；停用两行 = 0",
+      "Original" : "[DHT] 实时计数；停用两行 = 0",
+      "Mutated" : "[DHt] 实时计数；停用两行 = 0"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|1|1|count_expect: '[DHT] 实时计数；停用两行 = 0' -> '[DHt] 实时计数；停用两行 = 0'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m8",
+      "Path" : "$.scenarios[1].examples[1].msg_expect",
+      "Description" : "$.scenarios[1].examples[1].msg_expect: 空 -> x",
+      "Original" : "空",
+      "Mutated" : "x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|1|1|msg_expect: '空' -> 'x'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m9",
+      "Path" : "$.scenarios[1].examples[1].privacy",
+      "Description" : "$.scenarios[1].examples[1].privacy: private=0 -> private=x",
+      "Original" : "private=0",
+      "Mutated" : "private=x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|1|1|privacy: 'private=0' -> 'private=x'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m10",
+      "Path" : "$.scenarios[1].examples[1].status_expect",
+      "Description" : "$.scenarios[1].examples[1].status_expect: [DHT] `工作中`；[PeX]/[LSD] `停用`（DIM2） -> [DHT] `工作中`；[PeX]/[LSD] `停用`（DIM2x",
+      "Original" : "[DHT] `工作中`；[PeX]/[LSD] `停用`（DIM2）",
+      "Mutated" : "[DHT] `工作中`；[PeX]/[LSD] `停用`（DIM2x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|1|1|status_expect: '[DHT] `工作中`；[PeX]/[LSD] `停用`（DIM2）' -> '[DHT] `工作中`；[PeX]/[LSD] `停用`（DIM2x'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m11",
+      "Path" : "$.scenarios[1].examples[1].switches",
+      "Description" : "$.scenarios[1].examples[1].switches: use_dht=true 其余 false -> use_dht=true 其余 faLse",
+      "Original" : "use_dht=true 其余 false",
+      "Mutated" : "use_dht=true 其余 faLse"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|1|1|switches: 'use_dht=true 其余 false' -> 'use_dht=true 其余 faLse'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m12",
+      "Path" : "$.scenarios[1].examples[2].count_expect",
+      "Description" : "$.scenarios[1].examples[2].count_expect: 三行全 0 -> 三行全x0",
+      "Original" : "三行全 0",
+      "Mutated" : "三行全x0"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|1|2|count_expect: '三行全 0' -> '三行全x0'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m13",
+      "Path" : "$.scenarios[1].examples[2].msg_expect",
+      "Description" : "$.scenarios[1].examples[2].msg_expect: 空 -> x",
+      "Original" : "空",
+      "Mutated" : "x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|1|2|msg_expect: '空' -> 'x'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m14",
+      "Path" : "$.scenarios[1].examples[2].privacy",
+      "Description" : "$.scenarios[1].examples[2].privacy: private=0 -> prIvate=0",
+      "Original" : "private=0",
+      "Mutated" : "prIvate=0"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|1|2|privacy: 'private=0' -> 'prIvate=0'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m15",
+      "Path" : "$.scenarios[1].examples[2].status_expect",
+      "Description" : "$.scenarios[1].examples[2].status_expect: 三行全 `停用`（DIM2） -> 三行全 `停x`（DIM2）",
+      "Original" : "三行全 `停用`（DIM2）",
+      "Mutated" : "三行全 `停x`（DIM2）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|1|2|status_expect: '三行全 `停用`（DIM2）' -> '三行全 `停x`（DIM2）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m16",
+      "Path" : "$.scenarios[1].examples[2].switches",
+      "Description" : "$.scenarios[1].examples[2].switches: 三开关全 false -> 三开关全 fAlse",
+      "Original" : "三开关全 false",
+      "Mutated" : "三开关全 fAlse"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|1|2|switches: '三开关全 false' -> '三开关全 fAlse'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m17",
+      "Path" : "$.scenarios[1].examples[3].count_expect",
+      "Description" : "$.scenarios[1].examples[3].count_expect: 三行全 0（私有豁免无来源连接） -> 三行全 0（私有豁免无来源连接x",
+      "Original" : "三行全 0（私有豁免无来源连接）",
+      "Mutated" : "三行全 0（私有豁免无来源连接x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|1|3|count_expect: '三行全 0（私有豁免无来源连接）' -> '三行全 0（私有豁免无来源连接x'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m18",
+      "Path" : "$.scenarios[1].examples[3].msg_expect",
+      "Description" : "$.scenarios[1].examples[3].msg_expect: 三行全 `私有种子` -> 三行全 `私有种子x",
+      "Original" : "三行全 `私有种子`",
+      "Mutated" : "三行全 `私有种子x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|1|3|msg_expect: '三行全 `私有种子`' -> '三行全 `私有种子x'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m19",
+      "Path" : "$.scenarios[1].examples[3].privacy",
+      "Description" : "$.scenarios[1].examples[3].privacy: private=1 -> privatE=1",
+      "Original" : "private=1",
+      "Mutated" : "privatE=1"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|1|3|privacy: 'private=1' -> 'privatE=1'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m20",
+      "Path" : "$.scenarios[1].examples[3].status_expect",
+      "Description" : "$.scenarios[1].examples[3].status_expect: 三行全 `不适用`（DIM2） -> 三行全x`不适用`（DIM2）",
+      "Original" : "三行全 `不适用`（DIM2）",
+      "Mutated" : "三行全x`不适用`（DIM2）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|1|3|status_expect: '三行全 `不适用`（DIM2）' -> '三行全x`不适用`（DIM2）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m21",
+      "Path" : "$.scenarios[1].examples[3].switches",
+      "Description" : "$.scenarios[1].examples[3].switches: 任意组合 -> 任意组x",
+      "Original" : "任意组合",
+      "Mutated" : "任意组x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|1|3|switches: '任意组合' -> '任意组x'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m22",
+      "Path" : "$.scenarios[1].examples[4].count_expect",
+      "Description" : "$.scenarios[1].examples[4].count_expect: 0（无连接） -> 0（无x接）",
+      "Original" : "0（无连接）",
+      "Mutated" : "0（无x接）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|1|4|count_expect: '0（无连接）' -> '0（无x接）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m23",
+      "Path" : "$.scenarios[1].examples[4].msg_expect",
+      "Description" : "$.scenarios[1].examples[4].msg_expect: 空 -> x",
+      "Original" : "空",
+      "Mutated" : "x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|1|4|msg_expect: '空' -> 'x'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m24",
+      "Path" : "$.scenarios[1].examples[4].privacy",
+      "Description" : "$.scenarios[1].examples[4].privacy: private=0 -> prIvate=0",
+      "Original" : "private=0",
+      "Mutated" : "prIvate=0"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|1|4|privacy: 'private=0' -> 'prIvate=0'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m25",
+      "Path" : "$.scenarios[1].examples[4].status_expect",
+      "Description" : "$.scenarios[1].examples[4].status_expect: 按 config 组合显示（进程级不随任务状态变化） -> 按 configx组合显示（进程级不随任务状态变化）",
+      "Original" : "按 config 组合显示（进程级不随任务状态变化）",
+      "Mutated" : "按 configx组合显示（进程级不随任务状态变化）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|1|4|status_expect: '按 config 组合显示（进程级不随任务状态变化）' -> '按 configx组合显示（进程级不随任务状态变化）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m26",
+      "Path" : "$.scenarios[1].examples[4].switches",
+      "Description" : "$.scenarios[1].examples[4].switches: 任意组合（任务未运行） -> 任意组合（任务x运行）",
+      "Original" : "任意组合（任务未运行）",
+      "Mutated" : "任意组合（任务x运行）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|1|4|switches: '任意组合（任务未运行）' -> '任意组合（任务x运行）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m27",
+      "Path" : "$.scenarios[2].examples[0].sources",
+      "Description" : "$.scenarios[2].examples[0].sources: tracker-only ×1 -> tracker-Only ×1",
+      "Original" : "tracker-only ×1",
+      "Mutated" : "tracker-Only ×1"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|2|0|sources: 'tracker-only ×1' -> 'tracker-Only ×1'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m28",
+      "Path" : "$.scenarios[2].examples[1].sources",
+      "Description" : "$.scenarios[2].examples[1].sources: DHT ×2（1 seed 1 leech） -> DHT ×2（1 seed 1 leeCh）",
+      "Original" : "DHT ×2（1 seed 1 leech）",
+      "Mutated" : "DHT ×2（1 seed 1 leeCh）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|2|1|sources: 'DHT ×2（1 seed 1 leech）' -> 'DHT ×2（1 seed 1 leeCh）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m29",
+      "Path" : "$.scenarios[2].examples[2].sources",
+      "Description" : "$.scenarios[2].examples[2].sources: PeX ×1 + DHT ×1 同 peer -> Pex ×1 + DHT ×1 同 peer",
+      "Original" : "PeX ×1 + DHT ×1 同 peer",
+      "Mutated" : "Pex ×1 + DHT ×1 同 peer"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|2|2|sources: 'PeX ×1 + DHT ×1 同 peer' -> 'Pex ×1 + DHT ×1 同 peer'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m30",
+      "Path" : "$.scenarios[2].examples[3].sources",
+      "Description" : "$.scenarios[2].examples[3].sources: LSD ×1 -> LSd ×1",
+      "Original" : "LSD ×1",
+      "Mutated" : "LSd ×1"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 18-trackers-discovery|2|3|sources: 'LSD ×1' -> 'LSd ×1'\n",
+    "Error" : "",
+    "Duration" : 19
+  } ]
+}

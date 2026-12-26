@@ -1,0 +1,131 @@
+{
+  "summary" : {
+    "Total" : 10,
+    "Killed" : 10,
+    "Survived" : 0,
+    "Errors" : 0,
+    "SkippedScenarios" : 2,
+    "SkippedMutations" : 5
+  },
+  "results" : [ {
+    "Mutation" : {
+      "ID" : "m1",
+      "Path" : "$.scenarios[0].examples[0].slots_after",
+      "Description" : "$.scenarios[0].examples[0].slots_after: 3 -> 1",
+      "Original" : "3",
+      "Mutated" : "1"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 12-reload-config|0|0|slots_after: '3' -> '1'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m2",
+      "Path" : "$.scenarios[0].examples[0].slots_before",
+      "Description" : "$.scenarios[0].examples[0].slots_before: 5 -> 10",
+      "Original" : "5",
+      "Mutated" : "10"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 12-reload-config|0|0|slots_before: '5' -> '10'\n",
+    "Error" : "",
+    "Duration" : 25
+  }, {
+    "Mutation" : {
+      "ID" : "m3",
+      "Path" : "$.scenarios[1].examples[0].limit_after",
+      "Description" : "$.scenarios[1].examples[0].limit_after: 512 KiB/s -> 5x2 KiB/s",
+      "Original" : "512 KiB/s",
+      "Mutated" : "5x2 KiB/s"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 12-reload-config|1|0|limit_after: '512 KiB/s' -> '5x2 KiB/s'\n",
+    "Error" : "",
+    "Duration" : 28
+  }, {
+    "Mutation" : {
+      "ID" : "m4",
+      "Path" : "$.scenarios[1].examples[0].limit_before",
+      "Description" : "$.scenarios[1].examples[0].limit_before: 0 -> 2",
+      "Original" : "0",
+      "Mutated" : "2"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 12-reload-config|1|0|limit_before: '0' -> '2'\n",
+    "Error" : "",
+    "Duration" : 24
+  }, {
+    "Mutation" : {
+      "ID" : "m5",
+      "Path" : "$.scenarios[3].examples[0].auto_retry_after",
+      "Description" : "$.scenarios[3].examples[0].auto_retry_after: false -> true",
+      "Original" : "false",
+      "Mutated" : "true"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 12-reload-config|3|0|auto_retry_after: 'false' -> 'true'\n",
+    "Error" : "",
+    "Duration" : 23
+  }, {
+    "Mutation" : {
+      "ID" : "m6",
+      "Path" : "$.scenarios[3].examples[0].auto_retry_before",
+      "Description" : "$.scenarios[3].examples[0].auto_retry_before: true -> false",
+      "Original" : "true",
+      "Mutated" : "false"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 12-reload-config|3|0|auto_retry_before: 'true' -> 'false'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m7",
+      "Path" : "$.scenarios[3].examples[1].auto_retry_after",
+      "Description" : "$.scenarios[3].examples[1].auto_retry_after: true -> false",
+      "Original" : "true",
+      "Mutated" : "false"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 12-reload-config|3|1|auto_retry_after: 'true' -> 'false'\n",
+    "Error" : "",
+    "Duration" : 25
+  }, {
+    "Mutation" : {
+      "ID" : "m8",
+      "Path" : "$.scenarios[3].examples[1].auto_retry_before",
+      "Description" : "$.scenarios[3].examples[1].auto_retry_before: false -> true",
+      "Original" : "false",
+      "Mutated" : "true"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 12-reload-config|3|1|auto_retry_before: 'false' -> 'true'\n",
+    "Error" : "",
+    "Duration" : 24
+  }, {
+    "Mutation" : {
+      "ID" : "m11",
+      "Path" : "$.scenarios[7].examples[0].port",
+      "Description" : "$.scenarios[7].examples[0].port: 51444 -> 51451",
+      "Original" : "51444",
+      "Mutated" : "51451"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 12-reload-config|7|0|port: '51444' -> '51451'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m12",
+      "Path" : "$.scenarios[7].examples[0].port2",
+      "Description" : "$.scenarios[7].examples[0].port2: 51555 -> 51550",
+      "Original" : "51555",
+      "Mutated" : "51550"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 12-reload-config|7|0|port2: '51555' -> '51550'\n",
+    "Error" : "",
+    "Duration" : 19
+  } ]
+}

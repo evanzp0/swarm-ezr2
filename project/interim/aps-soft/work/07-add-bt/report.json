@@ -1,0 +1,131 @@
+{
+  "summary" : {
+    "Total" : 10,
+    "Killed" : 10,
+    "Survived" : 0,
+    "Errors" : 0,
+    "SkippedScenarios" : 8,
+    "SkippedMutations" : 61
+  },
+  "results" : [ {
+    "Mutation" : {
+      "ID" : "m8",
+      "Path" : "$.scenarios[4].examples[0].name",
+      "Description" : "$.scenarios[4].examples[0].name: ubuntu-24.04.2-desktop-amd64 -> ubuntu-2x.04.2-desktop-amd64",
+      "Original" : "ubuntu-24.04.2-desktop-amd64",
+      "Mutated" : "ubuntu-2x.04.2-desktop-amd64"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 07-add-bt|4|0|name: 'ubuntu-24.04.2-desktop-amd64' -> 'ubuntu-2x.04.2-desktop-amd64'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m9",
+      "Path" : "$.scenarios[4].examples[0].selected",
+      "Description" : "$.scenarios[4].examples[0].selected: 8 -> -1",
+      "Original" : "8",
+      "Mutated" : "-1"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 07-add-bt|4|0|selected: '8' -> '-1'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m10",
+      "Path" : "$.scenarios[4].examples[0].source",
+      "Description" : "$.scenarios[4].examples[0].source: /tmp/qatorrents/ubuntu-24.04.2-desktop-amd64.torrent -> /tmP/qatorrents/ubuntu-24.04.2-desktop-amd64.torrent",
+      "Original" : "/tmp/qatorrents/ubuntu-24.04.2-desktop-amd64.torrent",
+      "Mutated" : "/tmP/qatorrents/ubuntu-24.04.2-desktop-amd64.torrent"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 07-add-bt|4|0|source: '/tmp/qatorrents/ubuntu-24.04.2-desktop-amd64.torrent' -> '/tmP/qatorrents/ubuntu-24.04.2-desktop-amd64.torrent'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m11",
+      "Path" : "$.scenarios[4].examples[0].total",
+      "Description" : "$.scenarios[4].examples[0].total: 9 -> 4",
+      "Original" : "9",
+      "Mutated" : "4"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 07-add-bt|4|0|total: '9' -> '4'\n",
+    "Error" : "",
+    "Duration" : 32
+  }, {
+    "Mutation" : {
+      "ID" : "m12",
+      "Path" : "$.scenarios[4].examples[1].name",
+      "Description" : "$.scenarios[4].examples[1].name: big-file.bin -> bIg-file.bin",
+      "Original" : "big-file.bin",
+      "Mutated" : "bIg-file.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 07-add-bt|4|1|name: 'big-file.bin' -> 'bIg-file.bin'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m13",
+      "Path" : "$.scenarios[4].examples[1].selected",
+      "Description" : "$.scenarios[4].examples[1].selected: 1 -> -3",
+      "Original" : "1",
+      "Mutated" : "-3"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 07-add-bt|4|1|selected: '1' -> '-3'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m14",
+      "Path" : "$.scenarios[4].examples[1].source",
+      "Description" : "$.scenarios[4].examples[1].source: /tmp/qatorrents/big-file.torrent -> /tmp/qatorrents/bigxfile.torrent",
+      "Original" : "/tmp/qatorrents/big-file.torrent",
+      "Mutated" : "/tmp/qatorrents/bigxfile.torrent"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 07-add-bt|4|1|source: '/tmp/qatorrents/big-file.torrent' -> '/tmp/qatorrents/bigxfile.torrent'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m15",
+      "Path" : "$.scenarios[4].examples[1].total",
+      "Description" : "$.scenarios[4].examples[1].total: 1 -> 5",
+      "Original" : "1",
+      "Mutated" : "5"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 07-add-bt|4|1|total: '1' -> '5'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m17",
+      "Path" : "$.scenarios[6].examples[0].magnet",
+      "Description" : "$.scenarios[6].examples[0].magnet: magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-amd64.iso -> magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.x-desktop-amd64.iso",
+      "Original" : "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-amd64.iso",
+      "Mutated" : "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.x-desktop-amd64.iso"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 07-add-bt|6|0|magnet: 'magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-amd64.iso' -> 'magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.x-desktop-amd64.iso'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m18",
+      "Path" : "$.scenarios[6].examples[1].magnet",
+      "Description" : "$.scenarios[6].examples[1].magnet: magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&tr=http%3A%2F%2Ftracker.example%2Fann -> Magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&tr=http%3A%2F%2Ftracker.example%2Fann",
+      "Original" : "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&tr=http%3A%2F%2Ftracker.example%2Fann",
+      "Mutated" : "Magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&tr=http%3A%2F%2Ftracker.example%2Fann"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 07-add-bt|6|1|magnet: 'magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&tr=http%3A%2F%2Ftracker.example%2Fann' -> 'Magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&tr=http%3A%2F%2Ftracker.example%2Fann'\n",
+    "Error" : "",
+    "Duration" : 20
+  } ]
+}

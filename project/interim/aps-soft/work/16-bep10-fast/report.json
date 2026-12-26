@@ -1,0 +1,285 @@
+{
+  "summary" : {
+    "Total" : 23,
+    "Killed" : 23,
+    "Survived" : 0,
+    "Errors" : 0
+  },
+  "results" : [ {
+    "Mutation" : {
+      "ID" : "m1",
+      "Path" : "$.scenarios[0].examples[0].infohash",
+      "Description" : "$.scenarios[0].examples[0].infohash: 08ada5a7a6183aae1e09d831df6748d566095a10 -> 08ada5a7a6183aae1e09d831df674xd566095a10",
+      "Original" : "08ada5a7a6183aae1e09d831df6748d566095a10",
+      "Mutated" : "08ada5a7a6183aae1e09d831df674xd566095a10"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 16-bep10-fast|0|0|infohash: '08ada5a7a6183aae1e09d831df6748d566095a10' -> '08ada5a7a6183aae1e09d831df674xd566095a10'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m2",
+      "Path" : "$.scenarios[1].examples[0].case",
+      "Description" : "$.scenarios[1].examples[0].case: ext id = 99（本端 m 未声明） -> ext id = 99（本端 m 未声x）",
+      "Original" : "ext id = 99（本端 m 未声明）",
+      "Mutated" : "ext id = 99（本端 m 未声x）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 16-bep10-fast|1|0|case: 'ext id = 99（本端 m 未声明）' -> 'ext id = 99（本端 m 未声x）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m3",
+      "Path" : "$.scenarios[1].examples[0].expect",
+      "Description" : "$.scenarios[1].examples[0].expect: 忽略消息、连接保持、无回包 -> 忽略消息、连接保持、无回x",
+      "Original" : "忽略消息、连接保持、无回包",
+      "Mutated" : "忽略消息、连接保持、无回x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 16-bep10-fast|1|0|expect: '忽略消息、连接保持、无回包' -> '忽略消息、连接保持、无回x'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m4",
+      "Path" : "$.scenarios[1].examples[1].case",
+      "Description" : "$.scenarios[1].examples[1].case: ext id = 对端 m 中的 ut_foo 自报名 -> ext id = 对端 m 中的 ut_fOo 自报名",
+      "Original" : "ext id = 对端 m 中的 ut_foo 自报名",
+      "Mutated" : "ext id = 对端 m 中的 ut_fOo 自报名"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 16-bep10-fast|1|1|case: 'ext id = 对端 m 中的 ut_foo 自报名' -> 'ext id = 对端 m 中的 ut_fOo 自报名'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m5",
+      "Path" : "$.scenarios[1].examples[1].expect",
+      "Description" : "$.scenarios[1].examples[1].expect: 忽略消息、连接保持 -> 忽略消息、连接x持",
+      "Original" : "忽略消息、连接保持",
+      "Mutated" : "忽略消息、连接x持"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 16-bep10-fast|1|1|expect: '忽略消息、连接保持' -> '忽略消息、连接x持'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m6",
+      "Path" : "$.scenarios[1].examples[2].case",
+      "Description" : "$.scenarios[1].examples[2].case: ext id = 0 的二次握手含未知字段 -> ext id = 0 的二次x手含未知字段",
+      "Original" : "ext id = 0 的二次握手含未知字段",
+      "Mutated" : "ext id = 0 的二次x手含未知字段"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 16-bep10-fast|1|2|case: 'ext id = 0 的二次握手含未知字段' -> 'ext id = 0 的二次x手含未知字段'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m7",
+      "Path" : "$.scenarios[1].examples[2].expect",
+      "Description" : "$.scenarios[1].examples[2].expect: 未知字段忽略、已知字段照常更新 -> x知字段忽略、已知字段照常更新",
+      "Original" : "未知字段忽略、已知字段照常更新",
+      "Mutated" : "x知字段忽略、已知字段照常更新"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 16-bep10-fast|1|2|expect: '未知字段忽略、已知字段照常更新' -> 'x知字段忽略、已知字段照常更新'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m8",
+      "Path" : "$.scenarios[2].examples[0].codec_expect",
+      "Description" : "$.scenarios[2].examples[0].codec_expect: Suggest Piece(0x0D)/Have All(0x0E)/Have None(0x0F)/Reject Request(0x10)/Allowed Fast(0x11) 收发编解码 round-trip 正确、载荷字段逐字节对账 -> Suggest Piece(0x0D)/Have All(0x0E)/Have None(0x0F)/Reject Request(0xx0)/Allowed Fast(0x11) 收发编解码 round-trip 正确、载荷字段逐字节对账",
+      "Original" : "Suggest Piece(0x0D)/Have All(0x0E)/Have None(0x0F)/Reject Request(0x10)/Allowed Fast(0x11) 收发编解码 round-trip 正确、载荷字段逐字节对账",
+      "Mutated" : "Suggest Piece(0x0D)/Have All(0x0E)/Have None(0x0F)/Reject Request(0xx0)/Allowed Fast(0x11) 收发编解码 round-trip 正确、载荷字段逐字节对账"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 16-bep10-fast|2|0|codec_expect: 'Suggest Piece(0x0D)/Have All(0x0E)/Have None(0x0F)/Reject Request(0x10)/Allowed Fast(0x11) 收发编解码 round-trip 正确、载荷字段逐字节对账' -> 'Suggest Piece(0x0D)/Have All(0x0E)/Have None(0x0F)/Reject Request(0xx0)/Allowed Fast(0x11) 收发编解码 round-trip 正确、载荷字段逐字节对账'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m9",
+      "Path" : "$.scenarios[2].examples[0].fast_state",
+      "Description" : "$.scenarios[2].examples[0].fast_state: 启用（双方协商成立） -> 启用x双方协商成立）",
+      "Original" : "启用（双方协商成立）",
+      "Mutated" : "启用x双方协商成立）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 16-bep10-fast|2|0|fast_state: '启用（双方协商成立）' -> '启用x双方协商成立）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m10",
+      "Path" : "$.scenarios[2].examples[0].local_bit",
+      "Description" : "$.scenarios[2].examples[0].local_bit: 置位 -> x位",
+      "Original" : "置位",
+      "Mutated" : "x位"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 16-bep10-fast|2|0|local_bit: '置位' -> 'x位'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m11",
+      "Path" : "$.scenarios[2].examples[0].remote_bit",
+      "Description" : "$.scenarios[2].examples[0].remote_bit: 置位 -> 置x",
+      "Original" : "置位",
+      "Mutated" : "置x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 16-bep10-fast|2|0|remote_bit: '置位' -> '置x'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m12",
+      "Path" : "$.scenarios[2].examples[1].codec_expect",
+      "Description" : "$.scenarios[2].examples[1].codec_expect: 本端零 fast 五消息发送；bitfield/request/piece 既有语义不变 -> 本端零 fast x消息发送；bitfield/request/piece 既有语义不变",
+      "Original" : "本端零 fast 五消息发送；bitfield/request/piece 既有语义不变",
+      "Mutated" : "本端零 fast x消息发送；bitfield/request/piece 既有语义不变"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 16-bep10-fast|2|1|codec_expect: '本端零 fast 五消息发送；bitfield/request/piece 既有语义不变' -> '本端零 fast x消息发送；bitfield/request/piece 既有语义不变'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m13",
+      "Path" : "$.scenarios[2].examples[1].fast_state",
+      "Description" : "$.scenarios[2].examples[1].fast_state: 关闭（仅本端支持） -> 关x（仅本端支持）",
+      "Original" : "关闭（仅本端支持）",
+      "Mutated" : "关x（仅本端支持）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 16-bep10-fast|2|1|fast_state: '关闭（仅本端支持）' -> '关x（仅本端支持）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m14",
+      "Path" : "$.scenarios[2].examples[1].local_bit",
+      "Description" : "$.scenarios[2].examples[1].local_bit: 置位 -> 置x",
+      "Original" : "置位",
+      "Mutated" : "置x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 16-bep10-fast|2|1|local_bit: '置位' -> '置x'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m15",
+      "Path" : "$.scenarios[2].examples[1].remote_bit",
+      "Description" : "$.scenarios[2].examples[1].remote_bit: 不置位 -> x置位",
+      "Original" : "不置位",
+      "Mutated" : "x置位"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 16-bep10-fast|2|1|remote_bit: '不置位' -> 'x置位'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m16",
+      "Path" : "$.scenarios[2].examples[2].codec_expect",
+      "Description" : "$.scenarios[2].examples[2].codec_expect: 对端 fast 消息按未知消息忽略（既有口径）、本端按普通 peer wire 交互 -> 对端 fast 消息按未知消息忽略（既有口径）、本端按普通 peer wirex交互",
+      "Original" : "对端 fast 消息按未知消息忽略（既有口径）、本端按普通 peer wire 交互",
+      "Mutated" : "对端 fast 消息按未知消息忽略（既有口径）、本端按普通 peer wirex交互"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 16-bep10-fast|2|2|codec_expect: '对端 fast 消息按未知消息忽略（既有口径）、本端按普通 peer wire 交互' -> '对端 fast 消息按未知消息忽略（既有口径）、本端按普通 peer wirex交互'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m17",
+      "Path" : "$.scenarios[2].examples[2].fast_state",
+      "Description" : "$.scenarios[2].examples[2].fast_state: 关闭（仅对端支持） -> 关闭x仅对端支持）",
+      "Original" : "关闭（仅对端支持）",
+      "Mutated" : "关闭x仅对端支持）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 16-bep10-fast|2|2|fast_state: '关闭（仅对端支持）' -> '关闭x仅对端支持）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m18",
+      "Path" : "$.scenarios[2].examples[2].local_bit",
+      "Description" : "$.scenarios[2].examples[2].local_bit: 不置位 -> 不置x",
+      "Original" : "不置位",
+      "Mutated" : "不置x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 16-bep10-fast|2|2|local_bit: '不置位' -> '不置x'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m19",
+      "Path" : "$.scenarios[2].examples[2].remote_bit",
+      "Description" : "$.scenarios[2].examples[2].remote_bit: 置位 -> 置x",
+      "Original" : "置位",
+      "Mutated" : "置x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 16-bep10-fast|2|2|remote_bit: '置位' -> '置x'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m20",
+      "Path" : "$.scenarios[3].examples[0].inflight",
+      "Description" : "$.scenarios[3].examples[0].inflight: 3 -> -4",
+      "Original" : "3",
+      "Mutated" : "-4"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 16-bep10-fast|3|0|inflight: '3' -> '-4'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m21",
+      "Path" : "$.scenarios[4].examples[0].sz",
+      "Description" : "$.scenarios[4].examples[0].sz: 40 -> 34",
+      "Original" : "40",
+      "Mutated" : "34"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 16-bep10-fast|4|0|sz: '40' -> '34'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m22",
+      "Path" : "$.scenarios[5].examples[0].base",
+      "Description" : "$.scenarios[5].examples[0].base: 0 -> 8",
+      "Original" : "0",
+      "Mutated" : "8"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 16-bep10-fast|5|0|base: '0' -> '8'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m23",
+      "Path" : "$.scenarios[5].examples[0].root",
+      "Description" : "$.scenarios[5].examples[0].root: 525f4a8dccaf8da4b3b4e2b6f5f5c3a1b2e3f4a5b6c7d8e9f0a1b2c3d4e5f607 -> 525f4a8dccaf8da4b3b4e2b6f5f5c3a1b2e3f4a5b6c7d8E9f0a1b2c3d4e5f607",
+      "Original" : "525f4a8dccaf8da4b3b4e2b6f5f5c3a1b2e3f4a5b6c7d8e9f0a1b2c3d4e5f607",
+      "Mutated" : "525f4a8dccaf8da4b3b4e2b6f5f5c3a1b2e3f4a5b6c7d8E9f0a1b2c3d4e5f607"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 16-bep10-fast|5|0|root: '525f4a8dccaf8da4b3b4e2b6f5f5c3a1b2e3f4a5b6c7d8e9f0a1b2c3d4e5f607' -> '525f4a8dccaf8da4b3b4e2b6f5f5c3a1b2e3f4a5b6c7d8E9f0a1b2c3d4e5f607'\n",
+    "Error" : "",
+    "Duration" : 21
+  } ]
+}

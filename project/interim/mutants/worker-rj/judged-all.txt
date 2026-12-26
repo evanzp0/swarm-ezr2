@@ -1,0 +1,113 @@
+src/engine/supervisor/download/worker.rs:124:65: replace || with && in worker
+src/engine/supervisor/download/worker.rs:134:24: delete ! in worker
+src/engine/supervisor/download/worker.rs:145:38: replace > with < in worker
+src/engine/supervisor/download/worker.rs:145:38: replace > with == in worker
+src/engine/supervisor/download/worker.rs:145:38: replace > with >= in worker
+src/engine/supervisor/download/worker.rs:146:32: replace && with || in worker
+src/engine/supervisor/download/worker.rs:146:42: replace && with || in worker
+src/engine/supervisor/download/worker.rs:146:45: delete ! in worker
+src/engine/supervisor/download/worker.rs:14:5: replace retire -> Result<(), Fault> with Ok(())
+src/engine/supervisor/download/worker.rs:159:29: replace > with < in worker
+src/engine/supervisor/download/worker.rs:159:29: replace > with == in worker
+src/engine/supervisor/download/worker.rs:159:29: replace > with >= in worker
+src/engine/supervisor/download/worker.rs:163:26: replace += with *= in worker
+src/engine/supervisor/download/worker.rs:163:26: replace += with -= in worker
+src/engine/supervisor/download/worker.rs:164:29: replace > with < in worker
+src/engine/supervisor/download/worker.rs:164:29: replace > with == in worker
+src/engine/supervisor/download/worker.rs:164:29: replace > with >= in worker
+src/engine/supervisor/download/worker.rs:165:75: replace > with < in worker
+src/engine/supervisor/download/worker.rs:165:75: replace > with == in worker
+src/engine/supervisor/download/worker.rs:165:75: replace > with >= in worker
+src/engine/supervisor/download/worker.rs:196:5: replace receive_all -> Result<Option<u64>, Fault> with Ok(None)
+src/engine/supervisor/download/worker.rs:196:5: replace receive_all -> Result<Option<u64>, Fault> with Ok(Some(0))
+src/engine/supervisor/download/worker.rs:196:5: replace receive_all -> Result<Option<u64>, Fault> with Ok(Some(1))
+src/engine/supervisor/download/worker.rs:199:45: replace - with + in receive_all
+src/engine/supervisor/download/worker.rs:199:45: replace - with / in receive_all
+src/engine/supervisor/download/worker.rs:214:5: replace ep_reroute with ()
+src/engine/supervisor/download/worker.rs:218:20: replace != with == in ep_reroute
+src/engine/supervisor/download/worker.rs:238:5: replace request -> Result<(Response, SharedEndpoint), Fault> with Ok((Default::default(), Default::default()))
+src/engine/supervisor/download/worker.rs:254:28: replace && with || in request
+src/engine/supervisor/download/worker.rs:254:31: delete ! in request
+src/engine/supervisor/download/worker.rs:254:48: replace && with || in request
+src/engine/supervisor/download/worker.rs:257:24: replace == with != in request
+src/engine/supervisor/download/worker.rs:257:31: replace && with || in request
+src/engine/supervisor/download/worker.rs:25:5: replace request_end -> Option<u64> with None
+src/engine/supervisor/download/worker.rs:25:5: replace request_end -> Option<u64> with Some(0)
+src/engine/supervisor/download/worker.rs:25:5: replace request_end -> Option<u64> with Some(1)
+src/engine/supervisor/download/worker.rs:265:16: delete ! in request
+src/engine/supervisor/download/worker.rs:265:16: replace match guard !digest_agrees(hub, sent.is_some(), &head) with false in request
+src/engine/supervisor/download/worker.rs:265:16: replace match guard !digest_agrees(hub, sent.is_some(), &head) with true in request
+src/engine/supervisor/download/worker.rs:266:9: delete match arm 206 in request
+src/engine/supervisor/download/worker.rs:26:15: replace + with * in request_end
+src/engine/supervisor/download/worker.rs:26:15: replace + with - in request_end
+src/engine/supervisor/download/worker.rs:270:16: replace match guard per_node_etag(hub, sent.as_ref(), &head, len) with false in request
+src/engine/supervisor/download/worker.rs:270:16: replace match guard per_node_etag(hub, sent.as_ref(), &head, len) with true in request
+src/engine/supervisor/download/worker.rs:273:16: replace match guard copy_by_digest(hub, sent.as_ref(), &head, len) with false in request
+src/engine/supervisor/download/worker.rs:273:16: replace match guard copy_by_digest(hub, sent.as_ref(), &head, len) with true in request
+src/engine/supervisor/download/worker.rs:276:16: replace match guard hub.ranges.load(Ordering::SeqCst) == fault::RANGES_YES with false in request
+src/engine/supervisor/download/worker.rs:276:16: replace match guard hub.ranges.load(Ordering::SeqCst) == fault::RANGES_YES with true in request
+src/engine/supervisor/download/worker.rs:276:50: replace == with != in request
+src/engine/supervisor/download/worker.rs:283:16: replace match guard other_version(hub, &head) with false in request
+src/engine/supervisor/download/worker.rs:283:16: replace match guard other_version(hub, &head) with true in request
+src/engine/supervisor/download/worker.rs:284:9: delete match arm 200 in request
+src/engine/supervisor/download/worker.rs:288:9: delete match arm 429 | 503 in request
+src/engine/supervisor/download/worker.rs:295:22: replace != with == in request
+src/engine/supervisor/download/worker.rs:295:30: replace || with && in request
+src/engine/supervisor/download/worker.rs:295:57: replace != with == in request
+src/engine/supervisor/download/worker.rs:318:5: replace receive -> Result<Received, Fault> with Ok(Default::default())
+src/engine/supervisor/download/worker.rs:363:27: replace > with < in receive
+src/engine/supervisor/download/worker.rs:363:27: replace > with == in receive
+src/engine/supervisor/download/worker.rs:363:27: replace > with >= in receive
+src/engine/supervisor/download/worker.rs:365:62: replace - with + in receive
+src/engine/supervisor/download/worker.rs:365:62: replace - with / in receive
+src/engine/supervisor/download/worker.rs:369:33: replace != with == in receive
+src/engine/supervisor/download/worker.rs:36:5: replace worker -> Result<(), Fault> with Ok(())
+src/engine/supervisor/download/worker.rs:373:28: replace -= with += in receive
+src/engine/supervisor/download/worker.rs:373:28: replace -= with /= in receive
+src/engine/supervisor/download/worker.rs:404:42: replace && with || in receive
+src/engine/supervisor/download/worker.rs:404:79: replace != with == in receive
+src/engine/supervisor/download/worker.rs:409:40: replace && with || in receive
+src/engine/supervisor/download/worker.rs:409:45: replace < with <= in receive
+src/engine/supervisor/download/worker.rs:409:45: replace < with == in receive
+src/engine/supervisor/download/worker.rs:409:45: replace < with > in receive
+src/engine/supervisor/download/worker.rs:409:52: replace && with || in receive
+src/engine/supervisor/download/worker.rs:410:46: replace + with * in receive
+src/engine/supervisor/download/worker.rs:410:46: replace + with - in receive
+src/engine/supervisor/download/worker.rs:410:56: replace - with + in receive
+src/engine/supervisor/download/worker.rs:410:56: replace - with / in receive
+src/engine/supervisor/download/worker.rs:411:52: replace += with *= in receive
+src/engine/supervisor/download/worker.rs:411:52: replace += with -= in receive
+src/engine/supervisor/download/worker.rs:416:39: replace + with * in receive
+src/engine/supervisor/download/worker.rs:416:39: replace + with - in receive
+src/engine/supervisor/download/worker.rs:416:44: replace == with != in receive
+src/engine/supervisor/download/worker.rs:416:55: replace && with || in receive
+src/engine/supervisor/download/worker.rs:416:58: delete ! in receive
+src/engine/supervisor/download/worker.rs:416:73: replace && with || in receive
+src/engine/supervisor/download/worker.rs:41:32: replace || with && in worker
+src/engine/supervisor/download/worker.rs:428:22: replace < with <= in receive
+src/engine/supervisor/download/worker.rs:428:22: replace < with == in receive
+src/engine/supervisor/download/worker.rs:428:22: replace < with > in receive
+src/engine/supervisor/download/worker.rs:429:33: replace - with + in receive
+src/engine/supervisor/download/worker.rs:429:33: replace - with / in receive
+src/engine/supervisor/download/worker.rs:431:34: replace == with != in receive
+src/engine/supervisor/download/worker.rs:431:39: replace && with || in receive
+src/engine/supervisor/download/worker.rs:431:44: replace > with < in receive
+src/engine/supervisor/download/worker.rs:431:44: replace > with == in receive
+src/engine/supervisor/download/worker.rs:431:44: replace > with >= in receive
+src/engine/supervisor/download/worker.rs:437:31: replace += with *= in receive
+src/engine/supervisor/download/worker.rs:437:31: replace += with -= in receive
+src/engine/supervisor/download/worker.rs:439:38: replace >= with < in receive
+src/engine/supervisor/download/worker.rs:466:34: replace && with || in receive
+src/engine/supervisor/download/worker.rs:466:45: replace >= with < in receive
+src/engine/supervisor/download/worker.rs:466:51: replace && with || in receive
+src/engine/supervisor/download/worker.rs:466:54: delete ! in receive
+src/engine/supervisor/download/worker.rs:46:24: replace > with < in worker
+src/engine/supervisor/download/worker.rs:46:24: replace > with == in worker
+src/engine/supervisor/download/worker.rs:46:24: replace > with >= in worker
+src/engine/supervisor/download/worker.rs:471:21: replace match guard ended with false in receive
+src/engine/supervisor/download/worker.rs:471:21: replace match guard ended with true in receive
+src/engine/supervisor/download/worker.rs:62:28: replace && with || in worker
+src/engine/supervisor/download/worker.rs:62:65: replace == with != in worker
+src/engine/supervisor/download/worker.rs:78:38: replace match guard a.from == 0 with false in worker
+src/engine/supervisor/download/worker.rs:78:38: replace match guard a.from == 0 with true in worker
+src/engine/supervisor/download/worker.rs:78:45: replace == with != in worker

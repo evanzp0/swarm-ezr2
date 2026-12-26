@@ -1,0 +1,2 @@
+src/model/sidecar.rs:97:9: replace Sidecar::stamp -> ServerStamp with Default::default()
+src/model/sidecar.rs:119:9: replace Sidecar::remove -> std::io::Result<()> with Ok(())

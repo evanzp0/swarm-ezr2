@@ -1,0 +1,28 @@
+{
+"stem": "16-bep10-fast",
+"domain": {
+"16-bep10-fast|0|0|infohash": "08ada5a7a6183aae1e09d831df6748d566095a10",
+"16-bep10-fast|1|0|case": "ext id = 99（本端 m 未声明）",
+"16-bep10-fast|1|0|expect": "忽略消息、连接保持、无回包",
+"16-bep10-fast|1|1|case": "ext id = 对端 m 中的 ut_foo 自报名",
+"16-bep10-fast|1|1|expect": "忽略消息、连接保持",
+"16-bep10-fast|1|2|case": "ext id = 0 的二次握手含未知字段",
+"16-bep10-fast|1|2|expect": "未知字段忽略、已知字段照常更新",
+"16-bep10-fast|2|0|local_bit": "置位",
+"16-bep10-fast|2|0|remote_bit": "置位",
+"16-bep10-fast|2|0|fast_state": "启用（双方协商成立）",
+"16-bep10-fast|2|0|codec_expect": "Suggest Piece(0x0D)/Have All(0x0E)/Have None(0x0F)/Reject Request(0x10)/Allowed Fast(0x11) 收发编解码 round-trip 正确、载荷字段逐字节对账",
+"16-bep10-fast|2|1|local_bit": "置位",
+"16-bep10-fast|2|1|remote_bit": "不置位",
+"16-bep10-fast|2|1|fast_state": "关闭（仅本端支持）",
+"16-bep10-fast|2|1|codec_expect": "本端零 fast 五消息发送；bitfield/request/piece 既有语义不变",
+"16-bep10-fast|2|2|local_bit": "不置位",
+"16-bep10-fast|2|2|remote_bit": "置位",
+"16-bep10-fast|2|2|fast_state": "关闭（仅对端支持）",
+"16-bep10-fast|2|2|codec_expect": "对端 fast 消息按未知消息忽略（既有口径）、本端按普通 peer wire 交互",
+"16-bep10-fast|3|0|inflight": "3",
+"16-bep10-fast|4|0|sz": "40",
+"16-bep10-fast|5|0|root": "525f4a8dccaf8da4b3b4e2b6f5f5c3a1b2e3f4a5b6c7d8e9f0a1b2c3d4e5f607",
+"16-bep10-fast|5|0|base": "0"
+}
+}

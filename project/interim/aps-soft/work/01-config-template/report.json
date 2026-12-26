@@ -1,0 +1,2217 @@
+{
+  "summary" : {
+    "Total" : 184,
+    "Killed" : 184,
+    "Survived" : 0,
+    "Errors" : 0
+  },
+  "results" : [ {
+    "Mutation" : {
+      "ID" : "m1",
+      "Path" : "$.scenarios[0].examples[0].default_line",
+      "Description" : "$.scenarios[0].examples[0].default_line: download_dir = \"\" -> downloAd_dir = \"\"",
+      "Original" : "download_dir = \"\"",
+      "Mutated" : "downloAd_dir = \"\""
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|0|default_line: 'download_dir = \"\"' -> 'downloAd_dir = \"\"'\n",
+    "Error" : "",
+    "Duration" : 22
+  }, {
+    "Mutation" : {
+      "ID" : "m2",
+      "Path" : "$.scenarios[0].examples[0].key",
+      "Description" : "$.scenarios[0].examples[0].key: download_dir -> downloadxdir",
+      "Original" : "download_dir",
+      "Mutated" : "downloadxdir"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|0|key: 'download_dir' -> 'downloadxdir'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m3",
+      "Path" : "$.scenarios[0].examples[0].purpose",
+      "Description" : "$.scenarios[0].examples[0].purpose: 默认保存目录 -> x认保存目录",
+      "Original" : "默认保存目录",
+      "Mutated" : "x认保存目录"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|0|purpose: '默认保存目录' -> 'x认保存目录'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m4",
+      "Path" : "$.scenarios[0].examples[0].range",
+      "Description" : "$.scenarios[0].examples[0].range: 留空或缺失 = 用户主目录下的下载目录 -> x空或缺失 = 用户主目录下的下载目录",
+      "Original" : "留空或缺失 = 用户主目录下的下载目录",
+      "Mutated" : "x空或缺失 = 用户主目录下的下载目录"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|0|range: '留空或缺失 = 用户主目录下的下载目录' -> 'x空或缺失 = 用户主目录下的下载目录'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m5",
+      "Path" : "$.scenarios[0].examples[1].default_line",
+      "Description" : "$.scenarios[0].examples[1].default_line: download_slots = 5 -> download_sloTs = 5",
+      "Original" : "download_slots = 5",
+      "Mutated" : "download_sloTs = 5"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|1|default_line: 'download_slots = 5' -> 'download_sloTs = 5'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m6",
+      "Path" : "$.scenarios[0].examples[1].key",
+      "Description" : "$.scenarios[0].examples[1].key: download_slots -> download_Slots",
+      "Original" : "download_slots",
+      "Mutated" : "download_Slots"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|1|key: 'download_slots' -> 'download_Slots'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m7",
+      "Path" : "$.scenarios[0].examples[1].purpose",
+      "Description" : "$.scenarios[0].examples[1].purpose: 全局下载槽位数 -> 全局下载槽x数",
+      "Original" : "全局下载槽位数",
+      "Mutated" : "全局下载槽x数"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|1|purpose: '全局下载槽位数' -> '全局下载槽x数'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m8",
+      "Path" : "$.scenarios[0].examples[1].range",
+      "Description" : "$.scenarios[0].examples[1].range: 正整数（≥1）；0 或非法值拒绝启动 -> 正整数（≥1）；0x或非法值拒绝启动",
+      "Original" : "正整数（≥1）；0 或非法值拒绝启动",
+      "Mutated" : "正整数（≥1）；0x或非法值拒绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|1|range: '正整数（≥1）；0 或非法值拒绝启动' -> '正整数（≥1）；0x或非法值拒绝启动'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m9",
+      "Path" : "$.scenarios[0].examples[2].default_line",
+      "Description" : "$.scenarios[0].examples[2].default_line: global_max_download_speed = 0 -> globalxmax_download_speed = 0",
+      "Original" : "global_max_download_speed = 0",
+      "Mutated" : "globalxmax_download_speed = 0"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|2|default_line: 'global_max_download_speed = 0' -> 'globalxmax_download_speed = 0'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m10",
+      "Path" : "$.scenarios[0].examples[2].key",
+      "Description" : "$.scenarios[0].examples[2].key: global_max_download_speed -> global_max_download_spEed",
+      "Original" : "global_max_download_speed",
+      "Mutated" : "global_max_download_spEed"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|2|key: 'global_max_download_speed' -> 'global_max_download_spEed'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m11",
+      "Path" : "$.scenarios[0].examples[2].purpose",
+      "Description" : "$.scenarios[0].examples[2].purpose: 全局下载限速（全部任务合计） -> 全局下载限x（全部任务合计）",
+      "Original" : "全局下载限速（全部任务合计）",
+      "Mutated" : "全局下载限x（全部任务合计）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|2|purpose: '全局下载限速（全部任务合计）' -> '全局下载限x（全部任务合计）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m12",
+      "Path" : "$.scenarios[0].examples[2].range",
+      "Description" : "$.scenarios[0].examples[2].range: ≥0；支持 \"2 MiB/s\" / \"500 KiB/s\" / 整数 B/s -> ≥0；支持 \"2 MiB/s\" / \"500 KiB/s\" / 整数 b/s",
+      "Original" : "≥0；支持 \"2 MiB/s\" / \"500 KiB/s\" / 整数 B/s",
+      "Mutated" : "≥0；支持 \"2 MiB/s\" / \"500 KiB/s\" / 整数 b/s"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|2|range: '≥0；支持 \"2 MiB/s\" / \"500 KiB/s\" / 整数 B/s' -> '≥0；支持 \"2 MiB/s\" / \"500 KiB/s\" / 整数 b/s'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m13",
+      "Path" : "$.scenarios[0].examples[3].default_line",
+      "Description" : "$.scenarios[0].examples[3].default_line: global_max_upload_speed = 0 -> gLobal_max_upload_speed = 0",
+      "Original" : "global_max_upload_speed = 0",
+      "Mutated" : "gLobal_max_upload_speed = 0"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|3|default_line: 'global_max_upload_speed = 0' -> 'gLobal_max_upload_speed = 0'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m14",
+      "Path" : "$.scenarios[0].examples[3].key",
+      "Description" : "$.scenarios[0].examples[3].key: global_max_upload_speed -> global_max_upLoad_speed",
+      "Original" : "global_max_upload_speed",
+      "Mutated" : "global_max_upLoad_speed"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|3|key: 'global_max_upload_speed' -> 'global_max_upLoad_speed'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m15",
+      "Path" : "$.scenarios[0].examples[3].purpose",
+      "Description" : "$.scenarios[0].examples[3].purpose: 全局上传限速（BT 上传合计） -> 全局上传限速（BT 上传合计x",
+      "Original" : "全局上传限速（BT 上传合计）",
+      "Mutated" : "全局上传限速（BT 上传合计x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|3|purpose: '全局上传限速（BT 上传合计）' -> '全局上传限速（BT 上传合计x'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m16",
+      "Path" : "$.scenarios[0].examples[3].range",
+      "Description" : "$.scenarios[0].examples[3].range: ≥0；支持 \"2 MiB/s\" / \"500 KiB/s\" / 整数 B/s -> ≥0；支持 \"2 MiB/s\" / \"500 KiB/sx / 整数 B/s",
+      "Original" : "≥0；支持 \"2 MiB/s\" / \"500 KiB/s\" / 整数 B/s",
+      "Mutated" : "≥0；支持 \"2 MiB/s\" / \"500 KiB/sx / 整数 B/s"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|3|range: '≥0；支持 \"2 MiB/s\" / \"500 KiB/s\" / 整数 B/s' -> '≥0；支持 \"2 MiB/s\" / \"500 KiB/sx / 整数 B/s'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m17",
+      "Path" : "$.scenarios[0].examples[4].default_line",
+      "Description" : "$.scenarios[0].examples[4].default_line: task_max_download_speed = 0 -> task_maX_download_speed = 0",
+      "Original" : "task_max_download_speed = 0",
+      "Mutated" : "task_maX_download_speed = 0"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|4|default_line: 'task_max_download_speed = 0' -> 'task_maX_download_speed = 0'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m18",
+      "Path" : "$.scenarios[0].examples[4].key",
+      "Description" : "$.scenarios[0].examples[4].key: task_max_download_speed -> task_max_downlOad_speed",
+      "Original" : "task_max_download_speed",
+      "Mutated" : "task_max_downlOad_speed"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|4|key: 'task_max_download_speed' -> 'task_max_downlOad_speed'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m19",
+      "Path" : "$.scenarios[0].examples[4].purpose",
+      "Description" : "$.scenarios[0].examples[4].purpose: 新任务默认任务级下载限速 -> 新任务默认任务级下载x速",
+      "Original" : "新任务默认任务级下载限速",
+      "Mutated" : "新任务默认任务级下载x速"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|4|purpose: '新任务默认任务级下载限速' -> '新任务默认任务级下载x速'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m20",
+      "Path" : "$.scenarios[0].examples[4].range",
+      "Description" : "$.scenarios[0].examples[4].range: ≥0；支持 \"2 MiB/s\" / \"500 KiB/s\" / 整数 B/s -> ≥0；支持 \"2 MiB/s\" / \"500 Kib/s\" / 整数 B/s",
+      "Original" : "≥0；支持 \"2 MiB/s\" / \"500 KiB/s\" / 整数 B/s",
+      "Mutated" : "≥0；支持 \"2 MiB/s\" / \"500 Kib/s\" / 整数 B/s"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|4|range: '≥0；支持 \"2 MiB/s\" / \"500 KiB/s\" / 整数 B/s' -> '≥0；支持 \"2 MiB/s\" / \"500 Kib/s\" / 整数 B/s'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m21",
+      "Path" : "$.scenarios[0].examples[5].default_line",
+      "Description" : "$.scenarios[0].examples[5].default_line: task_max_upload_speed = 0 -> task_max_upload_speed =x0",
+      "Original" : "task_max_upload_speed = 0",
+      "Mutated" : "task_max_upload_speed =x0"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|5|default_line: 'task_max_upload_speed = 0' -> 'task_max_upload_speed =x0'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m22",
+      "Path" : "$.scenarios[0].examples[5].key",
+      "Description" : "$.scenarios[0].examples[5].key: task_max_upload_speed -> task_max_uPload_speed",
+      "Original" : "task_max_upload_speed",
+      "Mutated" : "task_max_uPload_speed"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|5|key: 'task_max_upload_speed' -> 'task_max_uPload_speed'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m23",
+      "Path" : "$.scenarios[0].examples[5].purpose",
+      "Description" : "$.scenarios[0].examples[5].purpose: 新任务默认任务级上传限速 -> 新任务默认任务级上传x速",
+      "Original" : "新任务默认任务级上传限速",
+      "Mutated" : "新任务默认任务级上传x速"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|5|purpose: '新任务默认任务级上传限速' -> '新任务默认任务级上传x速'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m24",
+      "Path" : "$.scenarios[0].examples[5].range",
+      "Description" : "$.scenarios[0].examples[5].range: ≥0；支持 \"2 MiB/s\" / \"500 KiB/s\" / 整数 B/s -> ≥0；支持 \"2 MiB/s\" / \"500 KiB/s\" / x数 B/s",
+      "Original" : "≥0；支持 \"2 MiB/s\" / \"500 KiB/s\" / 整数 B/s",
+      "Mutated" : "≥0；支持 \"2 MiB/s\" / \"500 KiB/s\" / x数 B/s"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|5|range: '≥0；支持 \"2 MiB/s\" / \"500 KiB/s\" / 整数 B/s' -> '≥0；支持 \"2 MiB/s\" / \"500 KiB/s\" / x数 B/s'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m25",
+      "Path" : "$.scenarios[0].examples[6].default_line",
+      "Description" : "$.scenarios[0].examples[6].default_line: min_split_kib = 1024 -> min_split_kib = 102x",
+      "Original" : "min_split_kib = 1024",
+      "Mutated" : "min_split_kib = 102x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|6|default_line: 'min_split_kib = 1024' -> 'min_split_kib = 102x'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m26",
+      "Path" : "$.scenarios[0].examples[6].key",
+      "Description" : "$.scenarios[0].examples[6].key: min_split_kib -> Min_split_kib",
+      "Original" : "min_split_kib",
+      "Mutated" : "Min_split_kib"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|6|key: 'min_split_kib' -> 'Min_split_kib'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m27",
+      "Path" : "$.scenarios[0].examples[6].purpose",
+      "Description" : "$.scenarios[0].examples[6].purpose: 动态分段调度初始切分粒度下限（KiB，v1.51 新增；v1.65/D97②：默认 256 → 12 = MDM/IDM；v1.67/D105：默认 12 → 1024 = 1 MiB，操作者钦定） -> 动态分段调度初始切分粒度下限（KiB，v1.51 新增；v1.65/D97②：x认 256 → 12 = MDM/IDM；v1.67/D105：默认 12 → 1024 = 1 MiB，操作者钦定）",
+      "Original" : "动态分段调度初始切分粒度下限（KiB，v1.51 新增；v1.65/D97②：默认 256 → 12 = MDM/IDM；v1.67/D105：默认 12 → 1024 = 1 MiB，操作者钦定）",
+      "Mutated" : "动态分段调度初始切分粒度下限（KiB，v1.51 新增；v1.65/D97②：x认 256 → 12 = MDM/IDM；v1.67/D105：默认 12 → 1024 = 1 MiB，操作者钦定）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|6|purpose: '动态分段调度初始切分粒度下限（KiB，v1.51 新增；v1.65/D97②：默认 256 → 12 = MDM/IDM；v1.67/D105：默认 12 → 1024 = 1 MiB，操作者钦定）' -> '动态分段调度初始切分粒度下限（KiB，v1.51 新增；v1.65/D97②：x认 256 → 12 = MDM/IDM；v1.67/D105：默认 12 → 1024 = 1 MiB，操作者钦定）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m28",
+      "Path" : "$.scenarios[0].examples[6].range",
+      "Description" : "$.scenarios[0].examples[6].range: 正整数（≥1）；0 或非法值拒绝启动 -> 正整数（≥1）；x 或非法值拒绝启动",
+      "Original" : "正整数（≥1）；0 或非法值拒绝启动",
+      "Mutated" : "正整数（≥1）；x 或非法值拒绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|6|range: '正整数（≥1）；0 或非法值拒绝启动' -> '正整数（≥1）；x 或非法值拒绝启动'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m29",
+      "Path" : "$.scenarios[0].examples[7].default_line",
+      "Description" : "$.scenarios[0].examples[7].default_line: http_concurrency = 8 -> http_concurreNcy = 8",
+      "Original" : "http_concurrency = 8",
+      "Mutated" : "http_concurreNcy = 8"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|7|default_line: 'http_concurrency = 8' -> 'http_concurreNcy = 8'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m30",
+      "Path" : "$.scenarios[0].examples[7].key",
+      "Description" : "$.scenarios[0].examples[7].key: http_concurrency -> http_coNcurrency",
+      "Original" : "http_concurrency",
+      "Mutated" : "http_coNcurrency"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|7|key: 'http_concurrency' -> 'http_coNcurrency'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m31",
+      "Path" : "$.scenarios[0].examples[7].purpose",
+      "Description" : "$.scenarios[0].examples[7].purpose: 默认并发数（v1.51：默认 4 → 8） -> 默认并发数（v1.51：默认 4 →x8）",
+      "Original" : "默认并发数（v1.51：默认 4 → 8）",
+      "Mutated" : "默认并发数（v1.51：默认 4 →x8）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|7|purpose: '默认并发数（v1.51：默认 4 → 8）' -> '默认并发数（v1.51：默认 4 →x8）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m32",
+      "Path" : "$.scenarios[0].examples[7].range",
+      "Description" : "$.scenarios[0].examples[7].range: 1–128 的整数；0 或越界拒绝启动（v1.51：上限 64 → 128） -> 1–128 的整数；x 或越界拒绝启动（v1.51：上限 64 → 128）",
+      "Original" : "1–128 的整数；0 或越界拒绝启动（v1.51：上限 64 → 128）",
+      "Mutated" : "1–128 的整数；x 或越界拒绝启动（v1.51：上限 64 → 128）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|7|range: '1–128 的整数；0 或越界拒绝启动（v1.51：上限 64 → 128）' -> '1–128 的整数；x 或越界拒绝启动（v1.51：上限 64 → 128）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m33",
+      "Path" : "$.scenarios[0].examples[8].default_line",
+      "Description" : "$.scenarios[0].examples[8].default_line: max_retries = 5 -> max_reTries = 5",
+      "Original" : "max_retries = 5",
+      "Mutated" : "max_reTries = 5"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|8|default_line: 'max_retries = 5' -> 'max_reTries = 5'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m34",
+      "Path" : "$.scenarios[0].examples[8].key",
+      "Description" : "$.scenarios[0].examples[8].key: max_retries -> max_reTries",
+      "Original" : "max_retries",
+      "Mutated" : "max_reTries"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|8|key: 'max_retries' -> 'max_reTries'\n",
+    "Error" : "",
+    "Duration" : 34
+  }, {
+    "Mutation" : {
+      "ID" : "m35",
+      "Path" : "$.scenarios[0].examples[8].purpose",
+      "Description" : "$.scenarios[0].examples[8].purpose: 自动重试上限次数 -> x动重试上限次数",
+      "Original" : "自动重试上限次数",
+      "Mutated" : "x动重试上限次数"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|8|purpose: '自动重试上限次数' -> 'x动重试上限次数'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m36",
+      "Path" : "$.scenarios[0].examples[8].range",
+      "Description" : "$.scenarios[0].examples[8].range: ≥1 的整数；0 或非法值拒绝启动 -> ≥1 的整数；0 或非法x拒绝启动",
+      "Original" : "≥1 的整数；0 或非法值拒绝启动",
+      "Mutated" : "≥1 的整数；0 或非法x拒绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|8|range: '≥1 的整数；0 或非法值拒绝启动' -> '≥1 的整数；0 或非法x拒绝启动'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m37",
+      "Path" : "$.scenarios[0].examples[9].default_line",
+      "Description" : "$.scenarios[0].examples[9].default_line: auto_retry = true -> auto_rEtry = true",
+      "Original" : "auto_retry = true",
+      "Mutated" : "auto_rEtry = true"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|9|default_line: 'auto_retry = true' -> 'auto_rEtry = true'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m38",
+      "Path" : "$.scenarios[0].examples[9].key",
+      "Description" : "$.scenarios[0].examples[9].key: auto_retry -> autO_retry",
+      "Original" : "auto_retry",
+      "Mutated" : "autO_retry"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|9|key: 'auto_retry' -> 'autO_retry'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m39",
+      "Path" : "$.scenarios[0].examples[9].purpose",
+      "Description" : "$.scenarios[0].examples[9].purpose: 失败后是否自动重试 -> 失败后是否自动重x",
+      "Original" : "失败后是否自动重试",
+      "Mutated" : "失败后是否自动重x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|9|purpose: '失败后是否自动重试' -> '失败后是否自动重x'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m40",
+      "Path" : "$.scenarios[0].examples[9].range",
+      "Description" : "$.scenarios[0].examples[9].range: true / false -> true / faLse",
+      "Original" : "true / false",
+      "Mutated" : "true / faLse"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|9|range: 'true / false' -> 'true / faLse'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m41",
+      "Path" : "$.scenarios[0].examples[10].default_line",
+      "Description" : "$.scenarios[0].examples[10].default_line: backoff_initial = 8.0 -> bAckoff_initial = 8.0",
+      "Original" : "backoff_initial = 8.0",
+      "Mutated" : "bAckoff_initial = 8.0"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|10|default_line: 'backoff_initial = 8.0' -> 'bAckoff_initial = 8.0'\n",
+    "Error" : "",
+    "Duration" : 22
+  }, {
+    "Mutation" : {
+      "ID" : "m42",
+      "Path" : "$.scenarios[0].examples[10].key",
+      "Description" : "$.scenarios[0].examples[10].key: backoff_initial -> baCkoff_initial",
+      "Original" : "backoff_initial",
+      "Mutated" : "baCkoff_initial"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|10|key: 'backoff_initial' -> 'baCkoff_initial'\n",
+    "Error" : "",
+    "Duration" : 24
+  }, {
+    "Mutation" : {
+      "ID" : "m43",
+      "Path" : "$.scenarios[0].examples[10].purpose",
+      "Description" : "$.scenarios[0].examples[10].purpose: 自动重试退避初始秒 -> 自动重试退避初x秒",
+      "Original" : "自动重试退避初始秒",
+      "Mutated" : "自动重试退避初x秒"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|10|purpose: '自动重试退避初始秒' -> '自动重试退避初x秒'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m44",
+      "Path" : "$.scenarios[0].examples[10].range",
+      "Description" : "$.scenarios[0].examples[10].range: >0 的有限数；非法值拒绝启动 -> >0 的有限数；x法值拒绝启动",
+      "Original" : ">0 的有限数；非法值拒绝启动",
+      "Mutated" : ">0 的有限数；x法值拒绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|10|range: '>0 的有限数；非法值拒绝启动' -> '>0 的有限数；x法值拒绝启动'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m45",
+      "Path" : "$.scenarios[0].examples[11].default_line",
+      "Description" : "$.scenarios[0].examples[11].default_line: backoff_cap = 60.0 -> bAckoff_cap = 60.0",
+      "Original" : "backoff_cap = 60.0",
+      "Mutated" : "bAckoff_cap = 60.0"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|11|default_line: 'backoff_cap = 60.0' -> 'bAckoff_cap = 60.0'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m46",
+      "Path" : "$.scenarios[0].examples[11].key",
+      "Description" : "$.scenarios[0].examples[11].key: backoff_cap -> backoffxcap",
+      "Original" : "backoff_cap",
+      "Mutated" : "backoffxcap"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|11|key: 'backoff_cap' -> 'backoffxcap'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m47",
+      "Path" : "$.scenarios[0].examples[11].purpose",
+      "Description" : "$.scenarios[0].examples[11].purpose: 自动重试退避封顶秒 -> 自动重试退避封x秒",
+      "Original" : "自动重试退避封顶秒",
+      "Mutated" : "自动重试退避封x秒"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|11|purpose: '自动重试退避封顶秒' -> '自动重试退避封x秒'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m48",
+      "Path" : "$.scenarios[0].examples[11].range",
+      "Description" : "$.scenarios[0].examples[11].range: >0 的有限数；非法值拒绝启动 -> >0 的有限数；非法值拒绝启x",
+      "Original" : ">0 的有限数；非法值拒绝启动",
+      "Mutated" : ">0 的有限数；非法值拒绝启x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|11|range: '>0 的有限数；非法值拒绝启动' -> '>0 的有限数；非法值拒绝启x'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m49",
+      "Path" : "$.scenarios[0].examples[12].default_line",
+      "Description" : "$.scenarios[0].examples[12].default_line: progress_tick_ms = 100 -> prOgress_tick_ms = 100",
+      "Original" : "progress_tick_ms = 100",
+      "Mutated" : "prOgress_tick_ms = 100"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|12|default_line: 'progress_tick_ms = 100' -> 'prOgress_tick_ms = 100'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m50",
+      "Path" : "$.scenarios[0].examples[12].key",
+      "Description" : "$.scenarios[0].examples[12].key: progress_tick_ms -> proGress_tick_ms",
+      "Original" : "progress_tick_ms",
+      "Mutated" : "proGress_tick_ms"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|12|key: 'progress_tick_ms' -> 'proGress_tick_ms'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m51",
+      "Path" : "$.scenarios[0].examples[12].purpose",
+      "Description" : "$.scenarios[0].examples[12].purpose: HTTP 下载进度事件节拍（毫秒） -> HTTP 下载进度事件节拍x毫秒）",
+      "Original" : "HTTP 下载进度事件节拍（毫秒）",
+      "Mutated" : "HTTP 下载进度事件节拍x毫秒）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|12|purpose: 'HTTP 下载进度事件节拍（毫秒）' -> 'HTTP 下载进度事件节拍x毫秒）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m52",
+      "Path" : "$.scenarios[0].examples[12].range",
+      "Description" : "$.scenarios[0].examples[12].range: 正整数（≥1）；0 或非法值拒绝启动 -> 正整数（≥1）；0 或非法x拒绝启动",
+      "Original" : "正整数（≥1）；0 或非法值拒绝启动",
+      "Mutated" : "正整数（≥1）；0 或非法x拒绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|12|range: '正整数（≥1）；0 或非法值拒绝启动' -> '正整数（≥1）；0 或非法x拒绝启动'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m53",
+      "Path" : "$.scenarios[0].examples[13].default_line",
+      "Description" : "$.scenarios[0].examples[13].default_line: sidecar_flush_secs = 2 -> sidecarxflush_secs = 2",
+      "Original" : "sidecar_flush_secs = 2",
+      "Mutated" : "sidecarxflush_secs = 2"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|13|default_line: 'sidecar_flush_secs = 2' -> 'sidecarxflush_secs = 2'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m54",
+      "Path" : "$.scenarios[0].examples[13].key",
+      "Description" : "$.scenarios[0].examples[13].key: sidecar_flush_secs -> sIdecar_flush_secs",
+      "Original" : "sidecar_flush_secs",
+      "Mutated" : "sIdecar_flush_secs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|13|key: 'sidecar_flush_secs' -> 'sIdecar_flush_secs'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m55",
+      "Path" : "$.scenarios[0].examples[13].purpose",
+      "Description" : "$.scenarios[0].examples[13].purpose: 断点 sidecar 落盘间隔（秒） -> x点 sidecar 落盘间隔（秒）",
+      "Original" : "断点 sidecar 落盘间隔（秒）",
+      "Mutated" : "x点 sidecar 落盘间隔（秒）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|13|purpose: '断点 sidecar 落盘间隔（秒）' -> 'x点 sidecar 落盘间隔（秒）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m56",
+      "Path" : "$.scenarios[0].examples[13].range",
+      "Description" : "$.scenarios[0].examples[13].range: 正整数（≥1）；0 或非法值拒绝启动 -> 正整数（≥1）；0 或非法值x绝启动",
+      "Original" : "正整数（≥1）；0 或非法值拒绝启动",
+      "Mutated" : "正整数（≥1）；0 或非法值x绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|13|range: '正整数（≥1）；0 或非法值拒绝启动' -> '正整数（≥1）；0 或非法值x绝启动'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m57",
+      "Path" : "$.scenarios[0].examples[14].default_line",
+      "Description" : "$.scenarios[0].examples[14].default_line: trackers = [] -> trAckers = []",
+      "Original" : "trackers = []",
+      "Mutated" : "trAckers = []"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|14|default_line: 'trackers = []' -> 'trAckers = []'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m58",
+      "Path" : "$.scenarios[0].examples[14].key",
+      "Description" : "$.scenarios[0].examples[14].key: trackers -> tracKers",
+      "Original" : "trackers",
+      "Mutated" : "tracKers"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|14|key: 'trackers' -> 'tracKers'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m59",
+      "Path" : "$.scenarios[0].examples[14].purpose",
+      "Description" : "$.scenarios[0].examples[14].purpose: BT 任务默认 tracker 池（默认池来源之一，三来源合并） -> BT 任务默认 tracker 池（默认x来源之一，三来源合并）",
+      "Original" : "BT 任务默认 tracker 池（默认池来源之一，三来源合并）",
+      "Mutated" : "BT 任务默认 tracker 池（默认x来源之一，三来源合并）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|14|purpose: 'BT 任务默认 tracker 池（默认池来源之一，三来源合并）' -> 'BT 任务默认 tracker 池（默认x来源之一，三来源合并）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m60",
+      "Path" : "$.scenarios[0].examples[14].range",
+      "Description" : "$.scenarios[0].examples[14].range: 字符串数组；元素限 http(s)/ws(s)/udp scheme（大小写不敏感）；未知 scheme 或重复项拒绝启动 -> 字x串数组；元素限 http(s)/ws(s)/udp scheme（大小写不敏感）；未知 scheme 或重复项拒绝启动",
+      "Original" : "字符串数组；元素限 http(s)/ws(s)/udp scheme（大小写不敏感）；未知 scheme 或重复项拒绝启动",
+      "Mutated" : "字x串数组；元素限 http(s)/ws(s)/udp scheme（大小写不敏感）；未知 scheme 或重复项拒绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|14|range: '字符串数组；元素限 http(s)/ws(s)/udp scheme（大小写不敏感）；未知 scheme 或重复项拒绝启动' -> '字x串数组；元素限 http(s)/ws(s)/udp scheme（大小写不敏感）；未知 scheme 或重复项拒绝启动'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m61",
+      "Path" : "$.scenarios[0].examples[15].default_line",
+      "Description" : "$.scenarios[0].examples[15].default_line: peer_connection_protocol = [\"tcp\", \"webrtc\"] -> peer_connection_protocol = [\"tcpx, \"webrtc\"]",
+      "Original" : "peer_connection_protocol = [\"tcp\", \"webrtc\"]",
+      "Mutated" : "peer_connection_protocol = [\"tcpx, \"webrtc\"]"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|15|default_line: 'peer_connection_protocol = [\"tcp\", \"webrtc\"]' -> 'peer_connection_protocol = [\"tcpx, \"webrtc\"]'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m62",
+      "Path" : "$.scenarios[0].examples[15].key",
+      "Description" : "$.scenarios[0].examples[15].key: peer_connection_protocol -> Peer_connection_protocol",
+      "Original" : "peer_connection_protocol",
+      "Mutated" : "Peer_connection_protocol"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|15|key: 'peer_connection_protocol' -> 'Peer_connection_protocol'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m63",
+      "Path" : "$.scenarios[0].examples[15].purpose",
+      "Description" : "$.scenarios[0].examples[15].purpose: BT peer 连接与数据传输的传输协议全局开关（v1.16 新增） -> BT peer 连接与数据传输的传输协议全局开关（V1.16 新增）",
+      "Original" : "BT peer 连接与数据传输的传输协议全局开关（v1.16 新增）",
+      "Mutated" : "BT peer 连接与数据传输的传输协议全局开关（V1.16 新增）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|15|purpose: 'BT peer 连接与数据传输的传输协议全局开关（v1.16 新增）' -> 'BT peer 连接与数据传输的传输协议全局开关（V1.16 新增）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m64",
+      "Path" : "$.scenarios[0].examples[15].range",
+      "Description" : "$.scenarios[0].examples[15].range: 无序字符串数组；元素限 tcp/utp/webrtc（大小写不敏感、去重，1–3 项；v1.69 修订）；未知值或重复项拒绝启动 -> 无序字符串数组；元素限 tcp/Utp/webrtc（大小写不敏感、去重，1–3 项；v1.69 修订）；未知值或重复项拒绝启动",
+      "Original" : "无序字符串数组；元素限 tcp/utp/webrtc（大小写不敏感、去重，1–3 项；v1.69 修订）；未知值或重复项拒绝启动",
+      "Mutated" : "无序字符串数组；元素限 tcp/Utp/webrtc（大小写不敏感、去重，1–3 项；v1.69 修订）；未知值或重复项拒绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|15|range: '无序字符串数组；元素限 tcp/utp/webrtc（大小写不敏感、去重，1–3 项；v1.69 修订）；未知值或重复项拒绝启动' -> '无序字符串数组；元素限 tcp/Utp/webrtc（大小写不敏感、去重，1–3 项；v1.69 修订）；未知值或重复项拒绝启动'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m65",
+      "Path" : "$.scenarios[0].examples[16].default_line",
+      "Description" : "$.scenarios[0].examples[16].default_line: super_seeding = false -> super_seedinG = false",
+      "Original" : "super_seeding = false",
+      "Mutated" : "super_seedinG = false"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|16|default_line: 'super_seeding = false' -> 'super_seedinG = false'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m66",
+      "Path" : "$.scenarios[0].examples[16].key",
+      "Description" : "$.scenarios[0].examples[16].key: super_seeding -> superxseeding",
+      "Original" : "super_seeding",
+      "Mutated" : "superxseeding"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|16|key: 'super_seeding' -> 'superxseeding'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m67",
+      "Path" : "$.scenarios[0].examples[16].purpose",
+      "Description" : "$.scenarios[0].examples[16].purpose: 超级种子模式（v1.69 新增，FR-02-41） -> 超级种子x式（v1.69 新增，FR-02-41）",
+      "Original" : "超级种子模式（v1.69 新增，FR-02-41）",
+      "Mutated" : "超级种子x式（v1.69 新增，FR-02-41）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|16|purpose: '超级种子模式（v1.69 新增，FR-02-41）' -> '超级种子x式（v1.69 新增，FR-02-41）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m68",
+      "Path" : "$.scenarios[0].examples[16].range",
+      "Description" : "$.scenarios[0].examples[16].range: true / false；非法值拒绝启动 -> truE / false；非法值拒绝启动",
+      "Original" : "true / false；非法值拒绝启动",
+      "Mutated" : "truE / false；非法值拒绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|16|range: 'true / false；非法值拒绝启动' -> 'truE / false；非法值拒绝启动'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m69",
+      "Path" : "$.scenarios[0].examples[17].default_line",
+      "Description" : "$.scenarios[0].examples[17].default_line: anonymous_mode = false -> anonymous_modex= false",
+      "Original" : "anonymous_mode = false",
+      "Mutated" : "anonymous_modex= false"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|17|default_line: 'anonymous_mode = false' -> 'anonymous_modex= false'\n",
+    "Error" : "",
+    "Duration" : 32
+  }, {
+    "Mutation" : {
+      "ID" : "m70",
+      "Path" : "$.scenarios[0].examples[17].key",
+      "Description" : "$.scenarios[0].examples[17].key: anonymous_mode -> anoNymous_mode",
+      "Original" : "anonymous_mode",
+      "Mutated" : "anoNymous_mode"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|17|key: 'anonymous_mode' -> 'anoNymous_mode'\n",
+    "Error" : "",
+    "Duration" : 24
+  }, {
+    "Mutation" : {
+      "ID" : "m71",
+      "Path" : "$.scenarios[0].examples[17].purpose",
+      "Description" : "$.scenarios[0].examples[17].purpose: 匿名模式（v1.69 新增，FR-02-41） -> 匿名模式（v1.69 新增，FR-02x41）",
+      "Original" : "匿名模式（v1.69 新增，FR-02-41）",
+      "Mutated" : "匿名模式（v1.69 新增，FR-02x41）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|17|purpose: '匿名模式（v1.69 新增，FR-02-41）' -> '匿名模式（v1.69 新增，FR-02x41）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m72",
+      "Path" : "$.scenarios[0].examples[17].range",
+      "Description" : "$.scenarios[0].examples[17].range: true / false；非法值拒绝启动 -> true / falSe；非法值拒绝启动",
+      "Original" : "true / false；非法值拒绝启动",
+      "Mutated" : "true / falSe；非法值拒绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|17|range: 'true / false；非法值拒绝启动' -> 'true / falSe；非法值拒绝启动'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m73",
+      "Path" : "$.scenarios[0].examples[18].default_line",
+      "Description" : "$.scenarios[0].examples[18].default_line: upnp = false -> uPnp = false",
+      "Original" : "upnp = false",
+      "Mutated" : "uPnp = false"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|18|default_line: 'upnp = false' -> 'uPnp = false'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m74",
+      "Path" : "$.scenarios[0].examples[18].key",
+      "Description" : "$.scenarios[0].examples[18].key: upnp -> upNp",
+      "Original" : "upnp",
+      "Mutated" : "upNp"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|18|key: 'upnp' -> 'upNp'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m75",
+      "Path" : "$.scenarios[0].examples[18].purpose",
+      "Description" : "$.scenarios[0].examples[18].purpose: UPnP IGD 端口映射（v1.69 新增，FR-02-41） -> UPnP IGD 端口映射（v1.69 新增，Fr-02-41）",
+      "Original" : "UPnP IGD 端口映射（v1.69 新增，FR-02-41）",
+      "Mutated" : "UPnP IGD 端口映射（v1.69 新增，Fr-02-41）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|18|purpose: 'UPnP IGD 端口映射（v1.69 新增，FR-02-41）' -> 'UPnP IGD 端口映射（v1.69 新增，Fr-02-41）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m76",
+      "Path" : "$.scenarios[0].examples[18].range",
+      "Description" : "$.scenarios[0].examples[18].range: true / false；非法值拒绝启动 -> true x false；非法值拒绝启动",
+      "Original" : "true / false；非法值拒绝启动",
+      "Mutated" : "true x false；非法值拒绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|18|range: 'true / false；非法值拒绝启动' -> 'true x false；非法值拒绝启动'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m77",
+      "Path" : "$.scenarios[0].examples[19].default_line",
+      "Description" : "$.scenarios[0].examples[19].default_line: natpmp = false -> natpmp x false",
+      "Original" : "natpmp = false",
+      "Mutated" : "natpmp x false"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|19|default_line: 'natpmp = false' -> 'natpmp x false'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m78",
+      "Path" : "$.scenarios[0].examples[19].key",
+      "Description" : "$.scenarios[0].examples[19].key: natpmp -> naTpmp",
+      "Original" : "natpmp",
+      "Mutated" : "naTpmp"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|19|key: 'natpmp' -> 'naTpmp'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m79",
+      "Path" : "$.scenarios[0].examples[19].purpose",
+      "Description" : "$.scenarios[0].examples[19].purpose: NAT-PMP 端口映射（v1.69 新增，FR-02-41） -> NAT-PMP 端口映射（v1.6x 新增，FR-02-41）",
+      "Original" : "NAT-PMP 端口映射（v1.69 新增，FR-02-41）",
+      "Mutated" : "NAT-PMP 端口映射（v1.6x 新增，FR-02-41）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|19|purpose: 'NAT-PMP 端口映射（v1.69 新增，FR-02-41）' -> 'NAT-PMP 端口映射（v1.6x 新增，FR-02-41）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m80",
+      "Path" : "$.scenarios[0].examples[19].range",
+      "Description" : "$.scenarios[0].examples[19].range: true / false；非法值拒绝启动 -> True / false；非法值拒绝启动",
+      "Original" : "true / false；非法值拒绝启动",
+      "Mutated" : "True / false；非法值拒绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|19|range: 'true / false；非法值拒绝启动' -> 'True / false；非法值拒绝启动'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m81",
+      "Path" : "$.scenarios[0].examples[20].default_line",
+      "Description" : "$.scenarios[0].examples[20].default_line: bt_concurrency = 64 -> bt_concurrency = 6x",
+      "Original" : "bt_concurrency = 64",
+      "Mutated" : "bt_concurrency = 6x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|20|default_line: 'bt_concurrency = 64' -> 'bt_concurrency = 6x'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m82",
+      "Path" : "$.scenarios[0].examples[20].key",
+      "Description" : "$.scenarios[0].examples[20].key: bt_concurrency -> bt_conCurrency",
+      "Original" : "bt_concurrency",
+      "Mutated" : "bt_conCurrency"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|20|key: 'bt_concurrency' -> 'bt_conCurrency'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m83",
+      "Path" : "$.scenarios[0].examples[20].purpose",
+      "Description" : "$.scenarios[0].examples[20].purpose: BT 任务默认并发数（v1.68 同步：默认 20 → 64，六轮） -> BT 任务默认并发数（v1.68x同步：默认 20 → 64，六轮）",
+      "Original" : "BT 任务默认并发数（v1.68 同步：默认 20 → 64，六轮）",
+      "Mutated" : "BT 任务默认并发数（v1.68x同步：默认 20 → 64，六轮）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|20|purpose: 'BT 任务默认并发数（v1.68 同步：默认 20 → 64，六轮）' -> 'BT 任务默认并发数（v1.68x同步：默认 20 → 64，六轮）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m84",
+      "Path" : "$.scenarios[0].examples[20].range",
+      "Description" : "$.scenarios[0].examples[20].range: 1–64 的整数；0 或越界拒绝启动 -> 1–64 的整数；0 或越界x绝启动",
+      "Original" : "1–64 的整数；0 或越界拒绝启动",
+      "Mutated" : "1–64 的整数；0 或越界x绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|20|range: '1–64 的整数；0 或越界拒绝启动' -> '1–64 的整数；0 或越界x绝启动'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m85",
+      "Path" : "$.scenarios[0].examples[21].default_line",
+      "Description" : "$.scenarios[0].examples[21].default_line: peer_pipeline = 64 -> peer_pipeline = x4",
+      "Original" : "peer_pipeline = 64",
+      "Mutated" : "peer_pipeline = x4"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|21|default_line: 'peer_pipeline = 64' -> 'peer_pipeline = x4'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m86",
+      "Path" : "$.scenarios[0].examples[21].key",
+      "Description" : "$.scenarios[0].examples[21].key: peer_pipeline -> peer_pIpeline",
+      "Original" : "peer_pipeline",
+      "Mutated" : "peer_pIpeline"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|21|key: 'peer_pipeline' -> 'peer_pIpeline'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m87",
+      "Path" : "$.scenarios[0].examples[21].purpose",
+      "Description" : "$.scenarios[0].examples[21].purpose: 单 peer 在飞请求块数上限 -> 单 peer 在x请求块数上限",
+      "Original" : "单 peer 在飞请求块数上限",
+      "Mutated" : "单 peer 在x请求块数上限"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|21|purpose: '单 peer 在飞请求块数上限' -> '单 peer 在x请求块数上限'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m88",
+      "Path" : "$.scenarios[0].examples[21].range",
+      "Description" : "$.scenarios[0].examples[21].range: 正整数（≥1）；0 或非法值拒绝启动 -> 正整数（≥1）；0 或非法x拒绝启动",
+      "Original" : "正整数（≥1）；0 或非法值拒绝启动",
+      "Mutated" : "正整数（≥1）；0 或非法x拒绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|21|range: '正整数（≥1）；0 或非法值拒绝启动' -> '正整数（≥1）；0 或非法x拒绝启动'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m89",
+      "Path" : "$.scenarios[0].examples[22].default_line",
+      "Description" : "$.scenarios[0].examples[22].default_line: upload_slots = 4 -> uPload_slots = 4",
+      "Original" : "upload_slots = 4",
+      "Mutated" : "uPload_slots = 4"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|22|default_line: 'upload_slots = 4' -> 'uPload_slots = 4'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m90",
+      "Path" : "$.scenarios[0].examples[22].key",
+      "Description" : "$.scenarios[0].examples[22].key: upload_slots -> uPload_slots",
+      "Original" : "upload_slots",
+      "Mutated" : "uPload_slots"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|22|key: 'upload_slots' -> 'uPload_slots'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m91",
+      "Path" : "$.scenarios[0].examples[22].purpose",
+      "Description" : "$.scenarios[0].examples[22].purpose: 同时获得上传槽位的 peer 数 -> 同时获得上传槽位x peer 数",
+      "Original" : "同时获得上传槽位的 peer 数",
+      "Mutated" : "同时获得上传槽位x peer 数"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|22|purpose: '同时获得上传槽位的 peer 数' -> '同时获得上传槽位x peer 数'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m92",
+      "Path" : "$.scenarios[0].examples[22].range",
+      "Description" : "$.scenarios[0].examples[22].range: 正整数（≥1）；0 或非法值拒绝启动 -> 正整数（≥1）；0 或非法值x绝启动",
+      "Original" : "正整数（≥1）；0 或非法值拒绝启动",
+      "Mutated" : "正整数（≥1）；0 或非法值x绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|22|range: '正整数（≥1）；0 或非法值拒绝启动' -> '正整数（≥1）；0 或非法值x绝启动'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m93",
+      "Path" : "$.scenarios[0].examples[23].default_line",
+      "Description" : "$.scenarios[0].examples[23].default_line: upload_read_concurrency = 128 -> upload_read_concurreNcy = 128",
+      "Original" : "upload_read_concurrency = 128",
+      "Mutated" : "upload_read_concurreNcy = 128"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|23|default_line: 'upload_read_concurrency = 128' -> 'upload_read_concurreNcy = 128'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m94",
+      "Path" : "$.scenarios[0].examples[23].key",
+      "Description" : "$.scenarios[0].examples[23].key: upload_read_concurrency -> upload_read_concurrencY",
+      "Original" : "upload_read_concurrency",
+      "Mutated" : "upload_read_concurrencY"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|23|key: 'upload_read_concurrency' -> 'upload_read_concurrencY'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m95",
+      "Path" : "$.scenarios[0].examples[23].purpose",
+      "Description" : "$.scenarios[0].examples[23].purpose: 上传读盘并发上限 -> 上传读盘并发上x",
+      "Original" : "上传读盘并发上限",
+      "Mutated" : "上传读盘并发上x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|23|purpose: '上传读盘并发上限' -> '上传读盘并发上x'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m96",
+      "Path" : "$.scenarios[0].examples[23].range",
+      "Description" : "$.scenarios[0].examples[23].range: 正整数（≥1）；0 或非法值拒绝启动 -> 正整数（≥1）；0 或非法值拒绝启x",
+      "Original" : "正整数（≥1）；0 或非法值拒绝启动",
+      "Mutated" : "正整数（≥1）；0 或非法值拒绝启x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|23|range: '正整数（≥1）；0 或非法值拒绝启动' -> '正整数（≥1）；0 或非法值拒绝启x'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m97",
+      "Path" : "$.scenarios[0].examples[24].default_line",
+      "Description" : "$.scenarios[0].examples[24].default_line: idle_eviction_secs = 60 -> idle_evictIon_secs = 60",
+      "Original" : "idle_eviction_secs = 60",
+      "Mutated" : "idle_evictIon_secs = 60"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|24|default_line: 'idle_eviction_secs = 60' -> 'idle_evictIon_secs = 60'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m98",
+      "Path" : "$.scenarios[0].examples[24].key",
+      "Description" : "$.scenarios[0].examples[24].key: idle_eviction_secs -> idle_evictiOn_secs",
+      "Original" : "idle_eviction_secs",
+      "Mutated" : "idle_evictiOn_secs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|24|key: 'idle_eviction_secs' -> 'idle_evictiOn_secs'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m99",
+      "Path" : "$.scenarios[0].examples[24].purpose",
+      "Description" : "$.scenarios[0].examples[24].purpose: 空闲连接置换阈值（秒） -> x闲连接置换阈值（秒）",
+      "Original" : "空闲连接置换阈值（秒）",
+      "Mutated" : "x闲连接置换阈值（秒）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|24|purpose: '空闲连接置换阈值（秒）' -> 'x闲连接置换阈值（秒）'\n",
+    "Error" : "",
+    "Duration" : 22
+  }, {
+    "Mutation" : {
+      "ID" : "m100",
+      "Path" : "$.scenarios[0].examples[24].range",
+      "Description" : "$.scenarios[0].examples[24].range: 正整数（≥1）；0 或非法值拒绝启动 -> 正整数（≥1）；0 或非法值x绝启动",
+      "Original" : "正整数（≥1）；0 或非法值拒绝启动",
+      "Mutated" : "正整数（≥1）；0 或非法值x绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|24|range: '正整数（≥1）；0 或非法值拒绝启动' -> '正整数（≥1）；0 或非法值x绝启动'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m101",
+      "Path" : "$.scenarios[0].examples[25].default_line",
+      "Description" : "$.scenarios[0].examples[25].default_line: connect_timeout_secs = 3 -> cOnnect_timeout_secs = 3",
+      "Original" : "connect_timeout_secs = 3",
+      "Mutated" : "cOnnect_timeout_secs = 3"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|25|default_line: 'connect_timeout_secs = 3' -> 'cOnnect_timeout_secs = 3'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m102",
+      "Path" : "$.scenarios[0].examples[25].key",
+      "Description" : "$.scenarios[0].examples[25].key: connect_timeout_secs -> connect_timeOut_secs",
+      "Original" : "connect_timeout_secs",
+      "Mutated" : "connect_timeOut_secs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|25|key: 'connect_timeout_secs' -> 'connect_timeOut_secs'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m103",
+      "Path" : "$.scenarios[0].examples[25].purpose",
+      "Description" : "$.scenarios[0].examples[25].purpose: 出连 TCP 拨号超时（秒） -> 出连 TCP 拨号x时（秒）",
+      "Original" : "出连 TCP 拨号超时（秒）",
+      "Mutated" : "出连 TCP 拨号x时（秒）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|25|purpose: '出连 TCP 拨号超时（秒）' -> '出连 TCP 拨号x时（秒）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m104",
+      "Path" : "$.scenarios[0].examples[25].range",
+      "Description" : "$.scenarios[0].examples[25].range: 正整数（≥1）；0 或非法值拒绝启动 -> 正整数（≥1）；0x或非法值拒绝启动",
+      "Original" : "正整数（≥1）；0 或非法值拒绝启动",
+      "Mutated" : "正整数（≥1）；0x或非法值拒绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|25|range: '正整数（≥1）；0 或非法值拒绝启动' -> '正整数（≥1）；0x或非法值拒绝启动'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m105",
+      "Path" : "$.scenarios[0].examples[26].default_line",
+      "Description" : "$.scenarios[0].examples[26].default_line: handshake_timeout_secs = 10 -> handshake_timeoUt_secs = 10",
+      "Original" : "handshake_timeout_secs = 10",
+      "Mutated" : "handshake_timeoUt_secs = 10"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|26|default_line: 'handshake_timeout_secs = 10' -> 'handshake_timeoUt_secs = 10'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m106",
+      "Path" : "$.scenarios[0].examples[26].key",
+      "Description" : "$.scenarios[0].examples[26].key: handshake_timeout_secs -> handshake_timeout_Secs",
+      "Original" : "handshake_timeout_secs",
+      "Mutated" : "handshake_timeout_Secs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|26|key: 'handshake_timeout_secs' -> 'handshake_timeout_Secs'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m107",
+      "Path" : "$.scenarios[0].examples[26].purpose",
+      "Description" : "$.scenarios[0].examples[26].purpose: peer 握手超时（秒） -> peer 握手超x（秒）",
+      "Original" : "peer 握手超时（秒）",
+      "Mutated" : "peer 握手超x（秒）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|26|purpose: 'peer 握手超时（秒）' -> 'peer 握手超x（秒）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m108",
+      "Path" : "$.scenarios[0].examples[26].range",
+      "Description" : "$.scenarios[0].examples[26].range: 正整数（≥1）；0 或非法值拒绝启动 -> 正整数（x1）；0 或非法值拒绝启动",
+      "Original" : "正整数（≥1）；0 或非法值拒绝启动",
+      "Mutated" : "正整数（x1）；0 或非法值拒绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|26|range: '正整数（≥1）；0 或非法值拒绝启动' -> '正整数（x1）；0 或非法值拒绝启动'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m109",
+      "Path" : "$.scenarios[0].examples[27].default_line",
+      "Description" : "$.scenarios[0].examples[27].default_line: request_timeout_secs = 20 -> request_timeout_secs = 2x",
+      "Original" : "request_timeout_secs = 20",
+      "Mutated" : "request_timeout_secs = 2x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|27|default_line: 'request_timeout_secs = 20' -> 'request_timeout_secs = 2x'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m110",
+      "Path" : "$.scenarios[0].examples[27].key",
+      "Description" : "$.scenarios[0].examples[27].key: request_timeout_secs -> request_timeout_sEcs",
+      "Original" : "request_timeout_secs",
+      "Mutated" : "request_timeout_sEcs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|27|key: 'request_timeout_secs' -> 'request_timeout_sEcs'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m111",
+      "Path" : "$.scenarios[0].examples[27].purpose",
+      "Description" : "$.scenarios[0].examples[27].purpose: 在飞块请求超时（秒） -> 在飞块请求超x（秒）",
+      "Original" : "在飞块请求超时（秒）",
+      "Mutated" : "在飞块请求超x（秒）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|27|purpose: '在飞块请求超时（秒）' -> '在飞块请求超x（秒）'\n",
+    "Error" : "",
+    "Duration" : 29
+  }, {
+    "Mutation" : {
+      "ID" : "m112",
+      "Path" : "$.scenarios[0].examples[27].range",
+      "Description" : "$.scenarios[0].examples[27].range: 正整数（≥1）；0 或非法值拒绝启动 -> 正整数（≥1）；0 或非法x拒绝启动",
+      "Original" : "正整数（≥1）；0 或非法值拒绝启动",
+      "Mutated" : "正整数（≥1）；0 或非法x拒绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|27|range: '正整数（≥1）；0 或非法值拒绝启动' -> '正整数（≥1）；0 或非法x拒绝启动'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m113",
+      "Path" : "$.scenarios[0].examples[28].default_line",
+      "Description" : "$.scenarios[0].examples[28].default_line: requests_per_piece = 64 -> reqUests_per_piece = 64",
+      "Original" : "requests_per_piece = 64",
+      "Mutated" : "reqUests_per_piece = 64"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|28|default_line: 'requests_per_piece = 64' -> 'reqUests_per_piece = 64'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m114",
+      "Path" : "$.scenarios[0].examples[28].key",
+      "Description" : "$.scenarios[0].examples[28].key: requests_per_piece -> requests_peR_piece",
+      "Original" : "requests_per_piece",
+      "Mutated" : "requests_peR_piece"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|28|key: 'requests_per_piece' -> 'requests_peR_piece'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m115",
+      "Path" : "$.scenarios[0].examples[28].purpose",
+      "Description" : "$.scenarios[0].examples[28].purpose: 单次 refill 对单 piece 的申领块上限（v1.68 同步：默认 4 → 64 整片优先申领，十一轮） -> 单次 refill 对单 piece 的x领块上限（v1.68 同步：默认 4 → 64 整片优先申领，十一轮）",
+      "Original" : "单次 refill 对单 piece 的申领块上限（v1.68 同步：默认 4 → 64 整片优先申领，十一轮）",
+      "Mutated" : "单次 refill 对单 piece 的x领块上限（v1.68 同步：默认 4 → 64 整片优先申领，十一轮）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|28|purpose: '单次 refill 对单 piece 的申领块上限（v1.68 同步：默认 4 → 64 整片优先申领，十一轮）' -> '单次 refill 对单 piece 的x领块上限（v1.68 同步：默认 4 → 64 整片优先申领，十一轮）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m116",
+      "Path" : "$.scenarios[0].examples[28].range",
+      "Description" : "$.scenarios[0].examples[28].range: 正整数（≥1）；0 或非法值拒绝启动 -> 正整数（≥1）；0 或非法值x绝启动",
+      "Original" : "正整数（≥1）；0 或非法值拒绝启动",
+      "Mutated" : "正整数（≥1）；0 或非法值x绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|28|range: '正整数（≥1）；0 或非法值拒绝启动' -> '正整数（≥1）；0 或非法值x绝启动'\n",
+    "Error" : "",
+    "Duration" : 22
+  }, {
+    "Mutation" : {
+      "ID" : "m117",
+      "Path" : "$.scenarios[0].examples[29].default_line",
+      "Description" : "$.scenarios[0].examples[29].default_line: rechoke_interval_secs = 10 -> rechoke_intervAl_secs = 10",
+      "Original" : "rechoke_interval_secs = 10",
+      "Mutated" : "rechoke_intervAl_secs = 10"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|29|default_line: 'rechoke_interval_secs = 10' -> 'rechoke_intervAl_secs = 10'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m118",
+      "Path" : "$.scenarios[0].examples[29].key",
+      "Description" : "$.scenarios[0].examples[29].key: rechoke_interval_secs -> rechoke_interVal_secs",
+      "Original" : "rechoke_interval_secs",
+      "Mutated" : "rechoke_interVal_secs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|29|key: 'rechoke_interval_secs' -> 'rechoke_interVal_secs'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m119",
+      "Path" : "$.scenarios[0].examples[29].purpose",
+      "Description" : "$.scenarios[0].examples[29].purpose: 上传 choker 重排周期（秒） -> 上传 choker 重排周期（x）",
+      "Original" : "上传 choker 重排周期（秒）",
+      "Mutated" : "上传 choker 重排周期（x）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|29|purpose: '上传 choker 重排周期（秒）' -> '上传 choker 重排周期（x）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m120",
+      "Path" : "$.scenarios[0].examples[29].range",
+      "Description" : "$.scenarios[0].examples[29].range: 正整数（≥1）；0 或非法值拒绝启动 -> 正整数（≥1）；0 或非法值拒绝启x",
+      "Original" : "正整数（≥1）；0 或非法值拒绝启动",
+      "Mutated" : "正整数（≥1）；0 或非法值拒绝启x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|29|range: '正整数（≥1）；0 或非法值拒绝启动' -> '正整数（≥1）；0 或非法值拒绝启x'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m121",
+      "Path" : "$.scenarios[0].examples[30].default_line",
+      "Description" : "$.scenarios[0].examples[30].default_line: optimistic_interval_secs = 30 -> optimistic_inTerval_secs = 30",
+      "Original" : "optimistic_interval_secs = 30",
+      "Mutated" : "optimistic_inTerval_secs = 30"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|30|default_line: 'optimistic_interval_secs = 30' -> 'optimistic_inTerval_secs = 30'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m122",
+      "Path" : "$.scenarios[0].examples[30].key",
+      "Description" : "$.scenarios[0].examples[30].key: optimistic_interval_secs -> optimisTic_interval_secs",
+      "Original" : "optimistic_interval_secs",
+      "Mutated" : "optimisTic_interval_secs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|30|key: 'optimistic_interval_secs' -> 'optimisTic_interval_secs'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m123",
+      "Path" : "$.scenarios[0].examples[30].purpose",
+      "Description" : "$.scenarios[0].examples[30].purpose: 乐观 unchoke 轮换周期（秒） -> 乐观 unchoke 轮换周期（秒x",
+      "Original" : "乐观 unchoke 轮换周期（秒）",
+      "Mutated" : "乐观 unchoke 轮换周期（秒x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|30|purpose: '乐观 unchoke 轮换周期（秒）' -> '乐观 unchoke 轮换周期（秒x'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m124",
+      "Path" : "$.scenarios[0].examples[30].range",
+      "Description" : "$.scenarios[0].examples[30].range: 正整数（≥1）；0 或非法值拒绝启动 -> 正x数（≥1）；0 或非法值拒绝启动",
+      "Original" : "正整数（≥1）；0 或非法值拒绝启动",
+      "Mutated" : "正x数（≥1）；0 或非法值拒绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|30|range: '正整数（≥1）；0 或非法值拒绝启动' -> '正x数（≥1）；0 或非法值拒绝启动'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m125",
+      "Path" : "$.scenarios[0].examples[31].default_line",
+      "Description" : "$.scenarios[0].examples[31].default_line: progress_emit_min_interval_ms = 250 -> progress_emit_min_interval_ms = x50",
+      "Original" : "progress_emit_min_interval_ms = 250",
+      "Mutated" : "progress_emit_min_interval_ms = x50"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|31|default_line: 'progress_emit_min_interval_ms = 250' -> 'progress_emit_min_interval_ms = x50'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m126",
+      "Path" : "$.scenarios[0].examples[31].key",
+      "Description" : "$.scenarios[0].examples[31].key: progress_emit_min_interval_ms -> progress_emit_min_Interval_ms",
+      "Original" : "progress_emit_min_interval_ms",
+      "Mutated" : "progress_emit_min_Interval_ms"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|31|key: 'progress_emit_min_interval_ms' -> 'progress_emit_min_Interval_ms'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m127",
+      "Path" : "$.scenarios[0].examples[31].purpose",
+      "Description" : "$.scenarios[0].examples[31].purpose: 进度事件最小发送间隔（毫秒） -> 进度事件最小发送间x（毫秒）",
+      "Original" : "进度事件最小发送间隔（毫秒）",
+      "Mutated" : "进度事件最小发送间x（毫秒）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|31|purpose: '进度事件最小发送间隔（毫秒）' -> '进度事件最小发送间x（毫秒）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m128",
+      "Path" : "$.scenarios[0].examples[31].range",
+      "Description" : "$.scenarios[0].examples[31].range: 正整数（≥1）；0 或非法值拒绝启动 -> 正整数（x1）；0 或非法值拒绝启动",
+      "Original" : "正整数（≥1）；0 或非法值拒绝启动",
+      "Mutated" : "正整数（x1）；0 或非法值拒绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|31|range: '正整数（≥1）；0 或非法值拒绝启动' -> '正整数（x1）；0 或非法值拒绝启动'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m129",
+      "Path" : "$.scenarios[0].examples[32].default_line",
+      "Description" : "$.scenarios[0].examples[32].default_line: tracker_numwant = 200 -> tracker_numwant = 20x",
+      "Original" : "tracker_numwant = 200",
+      "Mutated" : "tracker_numwant = 20x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|32|default_line: 'tracker_numwant = 200' -> 'tracker_numwant = 20x'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m130",
+      "Path" : "$.scenarios[0].examples[32].key",
+      "Description" : "$.scenarios[0].examples[32].key: tracker_numwant -> tracker_nUmwant",
+      "Original" : "tracker_numwant",
+      "Mutated" : "tracker_nUmwant"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|32|key: 'tracker_numwant' -> 'tracker_nUmwant'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m131",
+      "Path" : "$.scenarios[0].examples[32].purpose",
+      "Description" : "$.scenarios[0].examples[32].purpose: announce 请求的 peer 数上限 -> announce 请求的 peer 数上x",
+      "Original" : "announce 请求的 peer 数上限",
+      "Mutated" : "announce 请求的 peer 数上x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|32|purpose: 'announce 请求的 peer 数上限' -> 'announce 请求的 peer 数上x'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m132",
+      "Path" : "$.scenarios[0].examples[32].range",
+      "Description" : "$.scenarios[0].examples[32].range: 正整数（≥1）；0 或非法值拒绝启动 -> 正整数（≥1）x0 或非法值拒绝启动",
+      "Original" : "正整数（≥1）；0 或非法值拒绝启动",
+      "Mutated" : "正整数（≥1）x0 或非法值拒绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|32|range: '正整数（≥1）；0 或非法值拒绝启动' -> '正整数（≥1）x0 或非法值拒绝启动'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m133",
+      "Path" : "$.scenarios[0].examples[33].default_line",
+      "Description" : "$.scenarios[0].examples[33].default_line: peer_retry_base_secs = 5 -> pEer_retry_base_secs = 5",
+      "Original" : "peer_retry_base_secs = 5",
+      "Mutated" : "pEer_retry_base_secs = 5"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|33|default_line: 'peer_retry_base_secs = 5' -> 'pEer_retry_base_secs = 5'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m134",
+      "Path" : "$.scenarios[0].examples[33].key",
+      "Description" : "$.scenarios[0].examples[33].key: peer_retry_base_secs -> peer_retry_bAse_secs",
+      "Original" : "peer_retry_base_secs",
+      "Mutated" : "peer_retry_bAse_secs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|33|key: 'peer_retry_base_secs' -> 'peer_retry_bAse_secs'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m135",
+      "Path" : "$.scenarios[0].examples[33].purpose",
+      "Description" : "$.scenarios[0].examples[33].purpose: peer 连接失败重试退避起始（秒） -> peer 连接失败重试x避起始（秒）",
+      "Original" : "peer 连接失败重试退避起始（秒）",
+      "Mutated" : "peer 连接失败重试x避起始（秒）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|33|purpose: 'peer 连接失败重试退避起始（秒）' -> 'peer 连接失败重试x避起始（秒）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m136",
+      "Path" : "$.scenarios[0].examples[33].range",
+      "Description" : "$.scenarios[0].examples[33].range: 正整数（≥1）；0 或非法值拒绝启动 -> 正整数（≥1x；0 或非法值拒绝启动",
+      "Original" : "正整数（≥1）；0 或非法值拒绝启动",
+      "Mutated" : "正整数（≥1x；0 或非法值拒绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|33|range: '正整数（≥1）；0 或非法值拒绝启动' -> '正整数（≥1x；0 或非法值拒绝启动'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m137",
+      "Path" : "$.scenarios[0].examples[34].default_line",
+      "Description" : "$.scenarios[0].examples[34].default_line: peer_retry_cap_secs = 120 -> peer_retry_cap_secsx= 120",
+      "Original" : "peer_retry_cap_secs = 120",
+      "Mutated" : "peer_retry_cap_secsx= 120"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|34|default_line: 'peer_retry_cap_secs = 120' -> 'peer_retry_cap_secsx= 120'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m138",
+      "Path" : "$.scenarios[0].examples[34].key",
+      "Description" : "$.scenarios[0].examples[34].key: peer_retry_cap_secs -> peer_rEtry_cap_secs",
+      "Original" : "peer_retry_cap_secs",
+      "Mutated" : "peer_rEtry_cap_secs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|34|key: 'peer_retry_cap_secs' -> 'peer_rEtry_cap_secs'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m139",
+      "Path" : "$.scenarios[0].examples[34].purpose",
+      "Description" : "$.scenarios[0].examples[34].purpose: peer 连接失败重试退避封顶（秒） -> peer 连接失败重试x避封顶（秒）",
+      "Original" : "peer 连接失败重试退避封顶（秒）",
+      "Mutated" : "peer 连接失败重试x避封顶（秒）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|34|purpose: 'peer 连接失败重试退避封顶（秒）' -> 'peer 连接失败重试x避封顶（秒）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m140",
+      "Path" : "$.scenarios[0].examples[34].range",
+      "Description" : "$.scenarios[0].examples[34].range: 正整数（≥1）；0 或非法值拒绝启动 -> 正x数（≥1）；0 或非法值拒绝启动",
+      "Original" : "正整数（≥1）；0 或非法值拒绝启动",
+      "Mutated" : "正x数（≥1）；0 或非法值拒绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|34|range: '正整数（≥1）；0 或非法值拒绝启动' -> '正x数（≥1）；0 或非法值拒绝启动'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m141",
+      "Path" : "$.scenarios[0].examples[35].default_line",
+      "Description" : "$.scenarios[0].examples[35].default_line: tracker_backoff_start_secs = 8 -> trackEr_backoff_start_secs = 8",
+      "Original" : "tracker_backoff_start_secs = 8",
+      "Mutated" : "trackEr_backoff_start_secs = 8"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|35|default_line: 'tracker_backoff_start_secs = 8' -> 'trackEr_backoff_start_secs = 8'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m142",
+      "Path" : "$.scenarios[0].examples[35].key",
+      "Description" : "$.scenarios[0].examples[35].key: tracker_backoff_start_secs -> tracker_bacKoff_start_secs",
+      "Original" : "tracker_backoff_start_secs",
+      "Mutated" : "tracker_bacKoff_start_secs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|35|key: 'tracker_backoff_start_secs' -> 'tracker_bacKoff_start_secs'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m143",
+      "Path" : "$.scenarios[0].examples[35].purpose",
+      "Description" : "$.scenarios[0].examples[35].purpose: tracker 失败退避起始（秒） -> tracker 失败退避x始（秒）",
+      "Original" : "tracker 失败退避起始（秒）",
+      "Mutated" : "tracker 失败退避x始（秒）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|35|purpose: 'tracker 失败退避起始（秒）' -> 'tracker 失败退避x始（秒）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m144",
+      "Path" : "$.scenarios[0].examples[35].range",
+      "Description" : "$.scenarios[0].examples[35].range: 正整数（≥1）；0 或非法值拒绝启动 -> 正整数（≥1）；x 或非法值拒绝启动",
+      "Original" : "正整数（≥1）；0 或非法值拒绝启动",
+      "Mutated" : "正整数（≥1）；x 或非法值拒绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|35|range: '正整数（≥1）；0 或非法值拒绝启动' -> '正整数（≥1）；x 或非法值拒绝启动'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m145",
+      "Path" : "$.scenarios[0].examples[36].default_line",
+      "Description" : "$.scenarios[0].examples[36].default_line: tracker_backoff_cap_secs = 60 -> tracker_backoff_cap_secS = 60",
+      "Original" : "tracker_backoff_cap_secs = 60",
+      "Mutated" : "tracker_backoff_cap_secS = 60"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|36|default_line: 'tracker_backoff_cap_secs = 60' -> 'tracker_backoff_cap_secS = 60'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m146",
+      "Path" : "$.scenarios[0].examples[36].key",
+      "Description" : "$.scenarios[0].examples[36].key: tracker_backoff_cap_secs -> tracker_backoff_caP_secs",
+      "Original" : "tracker_backoff_cap_secs",
+      "Mutated" : "tracker_backoff_caP_secs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|36|key: 'tracker_backoff_cap_secs' -> 'tracker_backoff_caP_secs'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m147",
+      "Path" : "$.scenarios[0].examples[36].purpose",
+      "Description" : "$.scenarios[0].examples[36].purpose: tracker 失败退避封顶（秒） -> trackEr 失败退避封顶（秒）",
+      "Original" : "tracker 失败退避封顶（秒）",
+      "Mutated" : "trackEr 失败退避封顶（秒）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|36|purpose: 'tracker 失败退避封顶（秒）' -> 'trackEr 失败退避封顶（秒）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m148",
+      "Path" : "$.scenarios[0].examples[36].range",
+      "Description" : "$.scenarios[0].examples[36].range: 正整数（≥1）；0 或非法值拒绝启动 -> 正整数（≥1）x0 或非法值拒绝启动",
+      "Original" : "正整数（≥1）；0 或非法值拒绝启动",
+      "Mutated" : "正整数（≥1）x0 或非法值拒绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|36|range: '正整数（≥1）；0 或非法值拒绝启动' -> '正整数（≥1）x0 或非法值拒绝启动'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m149",
+      "Path" : "$.scenarios[0].examples[37].default_line",
+      "Description" : "$.scenarios[0].examples[37].default_line: udp_base_timeout_secs = 15 -> Udp_base_timeout_secs = 15",
+      "Original" : "udp_base_timeout_secs = 15",
+      "Mutated" : "Udp_base_timeout_secs = 15"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|37|default_line: 'udp_base_timeout_secs = 15' -> 'Udp_base_timeout_secs = 15'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m150",
+      "Path" : "$.scenarios[0].examples[37].key",
+      "Description" : "$.scenarios[0].examples[37].key: udp_base_timeout_secs -> Udp_base_timeout_secs",
+      "Original" : "udp_base_timeout_secs",
+      "Mutated" : "Udp_base_timeout_secs"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|37|key: 'udp_base_timeout_secs' -> 'Udp_base_timeout_secs'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m151",
+      "Path" : "$.scenarios[0].examples[37].purpose",
+      "Description" : "$.scenarios[0].examples[37].purpose: UDP tracker 单轮超时起始（秒） -> UDP tracker 单轮超时起x（秒）",
+      "Original" : "UDP tracker 单轮超时起始（秒）",
+      "Mutated" : "UDP tracker 单轮超时起x（秒）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|37|purpose: 'UDP tracker 单轮超时起始（秒）' -> 'UDP tracker 单轮超时起x（秒）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m152",
+      "Path" : "$.scenarios[0].examples[37].range",
+      "Description" : "$.scenarios[0].examples[37].range: 正整数（≥1）；0 或非法值拒绝启动 -> 正整数（x1）；0 或非法值拒绝启动",
+      "Original" : "正整数（≥1）；0 或非法值拒绝启动",
+      "Mutated" : "正整数（x1）；0 或非法值拒绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|37|range: '正整数（≥1）；0 或非法值拒绝启动' -> '正整数（x1）；0 或非法值拒绝启动'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m153",
+      "Path" : "$.scenarios[0].examples[38].default_line",
+      "Description" : "$.scenarios[0].examples[38].default_line: udp_retries = 3 -> udp_rEtries = 3",
+      "Original" : "udp_retries = 3",
+      "Mutated" : "udp_rEtries = 3"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|38|default_line: 'udp_retries = 3' -> 'udp_rEtries = 3'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m154",
+      "Path" : "$.scenarios[0].examples[38].key",
+      "Description" : "$.scenarios[0].examples[38].key: udp_retries -> uDp_retries",
+      "Original" : "udp_retries",
+      "Mutated" : "uDp_retries"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|38|key: 'udp_retries' -> 'uDp_retries'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m155",
+      "Path" : "$.scenarios[0].examples[38].purpose",
+      "Description" : "$.scenarios[0].examples[38].purpose: UDP tracker 超时重试次数 -> UDP Tracker 超时重试次数",
+      "Original" : "UDP tracker 超时重试次数",
+      "Mutated" : "UDP Tracker 超时重试次数"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|38|purpose: 'UDP tracker 超时重试次数' -> 'UDP Tracker 超时重试次数'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m156",
+      "Path" : "$.scenarios[0].examples[38].range",
+      "Description" : "$.scenarios[0].examples[38].range: 正整数（≥1）；0 或非法值拒绝启动 -> 正整数（≥x）；0 或非法值拒绝启动",
+      "Original" : "正整数（≥1）；0 或非法值拒绝启动",
+      "Mutated" : "正整数（≥x）；0 或非法值拒绝启动"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|38|range: '正整数（≥1）；0 或非法值拒绝启动' -> '正整数（≥x）；0 或非法值拒绝启动'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m157",
+      "Path" : "$.scenarios[0].examples[39].default_line",
+      "Description" : "$.scenarios[0].examples[39].default_line: default_seed_duration_m = 30 -> default_seeD_duration_m = 30",
+      "Original" : "default_seed_duration_m = 30",
+      "Mutated" : "default_seeD_duration_m = 30"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|39|default_line: 'default_seed_duration_m = 30' -> 'default_seeD_duration_m = 30'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m158",
+      "Path" : "$.scenarios[0].examples[39].key",
+      "Description" : "$.scenarios[0].examples[39].key: default_seed_duration_m -> default_seed_Duration_m",
+      "Original" : "default_seed_duration_m",
+      "Mutated" : "default_seed_Duration_m"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|39|key: 'default_seed_duration_m' -> 'default_seed_Duration_m'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m159",
+      "Path" : "$.scenarios[0].examples[39].purpose",
+      "Description" : "$.scenarios[0].examples[39].purpose: 默认做种时长（分钟；[bt.seed_exit_rule] 任一键配置时失效） -> 默认做种时长（分钟；[bt.seedxexit_rule] 任一键配置时失效）",
+      "Original" : "默认做种时长（分钟；[bt.seed_exit_rule] 任一键配置时失效）",
+      "Mutated" : "默认做种时长（分钟；[bt.seedxexit_rule] 任一键配置时失效）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|39|purpose: '默认做种时长（分钟；[bt.seed_exit_rule] 任一键配置时失效）' -> '默认做种时长（分钟；[bt.seedxexit_rule] 任一键配置时失效）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m160",
+      "Path" : "$.scenarios[0].examples[39].range",
+      "Description" : "$.scenarios[0].examples[39].range: 正整数（≥1）；0/负/非整数拒绝启动；未配置默认 30（v1.17，FR-02-40） -> 正x数（≥1）；0/负/非整数拒绝启动；未配置默认 30（v1.17，FR-02-40）",
+      "Original" : "正整数（≥1）；0/负/非整数拒绝启动；未配置默认 30（v1.17，FR-02-40）",
+      "Mutated" : "正x数（≥1）；0/负/非整数拒绝启动；未配置默认 30（v1.17，FR-02-40）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|39|range: '正整数（≥1）；0/负/非整数拒绝启动；未配置默认 30（v1.17，FR-02-40）' -> '正x数（≥1）；0/负/非整数拒绝启动；未配置默认 30（v1.17，FR-02-40）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m161",
+      "Path" : "$.scenarios[0].examples[40].default_line",
+      "Description" : "$.scenarios[0].examples[40].default_line: # [bt.seed_exit_rule] + 三注释键 -> # [bt.seed_exit_rule] + 三x释键",
+      "Original" : "# [bt.seed_exit_rule] + 三注释键",
+      "Mutated" : "# [bt.seed_exit_rule] + 三x释键"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|40|default_line: '# [bt.seed_exit_rule] + 三注释键' -> '# [bt.seed_exit_rule] + 三x释键'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m162",
+      "Path" : "$.scenarios[0].examples[40].key",
+      "Description" : "$.scenarios[0].examples[40].key: [bt.seed_exit_rule]（注释块） -> [bt.seed_exit_ruLe]（注释块）",
+      "Original" : "[bt.seed_exit_rule]（注释块）",
+      "Mutated" : "[bt.seed_exit_ruLe]（注释块）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|40|key: '[bt.seed_exit_rule]（注释块）' -> '[bt.seed_exit_ruLe]（注释块）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m163",
+      "Path" : "$.scenarios[0].examples[40].purpose",
+      "Description" : "$.scenarios[0].examples[40].purpose: 做种退出条件（全部已配置条件 AND 满足 → 停止做种；未配置项不参与） -> 做种退出条件（全部已配置条件 AND 满足 → 停止做种；未配置项不x与）",
+      "Original" : "做种退出条件（全部已配置条件 AND 满足 → 停止做种；未配置项不参与）",
+      "Mutated" : "做种退出条件（全部已配置条件 AND 满足 → 停止做种；未配置项不x与）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|40|purpose: '做种退出条件（全部已配置条件 AND 满足 → 停止做种；未配置项不参与）' -> '做种退出条件（全部已配置条件 AND 满足 → 停止做种；未配置项不x与）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m164",
+      "Path" : "$.scenarios[0].examples[40].range",
+      "Description" : "$.scenarios[0].examples[40].range: share_ratio_gt = 正浮点（保留 1 位小数，1.5 = 150%——v1.18/D79① 细化）；seeders_count_gt / seed_duration_m = 正整数（按实际连接种子数 x1 / 累计做种时长计）；任一键配置 → default_seed_duration_m 失效；0/负/非整数拒绝启动（v1.17，FR-02-40） -> share_ratio_gt = 正浮点（保留 1 位小数，1.5 = 150%——v1.18/D79① 细化）；seeders_count_gt / seed_duRation_m = 正整数（按实际连接种子数 x1 / 累计做种时长计）；任一键配置 → default_seed_duration_m 失效；0/负/非整数拒绝启动（v1.17，FR-02-40）",
+      "Original" : "share_ratio_gt = 正浮点（保留 1 位小数，1.5 = 150%——v1.18/D79① 细化）；seeders_count_gt / seed_duration_m = 正整数（按实际连接种子数 x1 / 累计做种时长计）；任一键配置 → default_seed_duration_m 失效；0/负/非整数拒绝启动（v1.17，FR-02-40）",
+      "Mutated" : "share_ratio_gt = 正浮点（保留 1 位小数，1.5 = 150%——v1.18/D79① 细化）；seeders_count_gt / seed_duRation_m = 正整数（按实际连接种子数 x1 / 累计做种时长计）；任一键配置 → default_seed_duration_m 失效；0/负/非整数拒绝启动（v1.17，FR-02-40）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|40|range: 'share_ratio_gt = 正浮点（保留 1 位小数，1.5 = 150%——v1.18/D79① 细化）；seeders_count_gt / seed_duration_m = 正整数（按实际连接种子数 x1 / 累计做种时长计）；任一键配置 → default_seed_duration_m 失效；0/负/非整数拒绝启动（v1.17，FR-02-40）' -> 'share_ratio_gt = 正浮点（保留 1 位小数，1.5 = 150%——v1.18/D79① 细化）；seeders_count_gt / seed_duRation_m = 正整数（按实际连接种子数 x1 / 累计做种时长计）；任一键配置 → default_seed_duration_m 失效；0/负/非整数拒绝启动（v1.17，FR-02-40）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m165",
+      "Path" : "$.scenarios[0].examples[41].default_line",
+      "Description" : "$.scenarios[0].examples[41].default_line: listen_port = 0 -> listen_port x 0",
+      "Original" : "listen_port = 0",
+      "Mutated" : "listen_port x 0"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|41|default_line: 'listen_port = 0' -> 'listen_port x 0'\n",
+    "Error" : "",
+    "Duration" : 22
+  }, {
+    "Mutation" : {
+      "ID" : "m166",
+      "Path" : "$.scenarios[0].examples[41].key",
+      "Description" : "$.scenarios[0].examples[41].key: listen_port -> listen_Port",
+      "Original" : "listen_port",
+      "Mutated" : "listen_Port"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|41|key: 'listen_port' -> 'listen_Port'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m167",
+      "Path" : "$.scenarios[0].examples[41].purpose",
+      "Description" : "$.scenarios[0].examples[41].purpose: BT 监听端口（0 = 随机绑定） -> BT 监听端x（0 = 随机绑定）",
+      "Original" : "BT 监听端口（0 = 随机绑定）",
+      "Mutated" : "BT 监听端x（0 = 随机绑定）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|41|purpose: 'BT 监听端口（0 = 随机绑定）' -> 'BT 监听端x（0 = 随机绑定）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m168",
+      "Path" : "$.scenarios[0].examples[41].range",
+      "Description" : "$.scenarios[0].examples[41].range: 0 = 随机；1–65535 = 指定（占用回退随机+警告）；负/非法回退随机 -> 0 = 随机；1x65535 = 指定（占用回退随机+警告）；负/非法回退随机",
+      "Original" : "0 = 随机；1–65535 = 指定（占用回退随机+警告）；负/非法回退随机",
+      "Mutated" : "0 = 随机；1x65535 = 指定（占用回退随机+警告）；负/非法回退随机"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|41|range: '0 = 随机；1–65535 = 指定（占用回退随机+警告）；负/非法回退随机' -> '0 = 随机；1x65535 = 指定（占用回退随机+警告）；负/非法回退随机'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m169",
+      "Path" : "$.scenarios[0].examples[42].default_line",
+      "Description" : "$.scenarios[0].examples[42].default_line: use_dht = true -> use_dht = True",
+      "Original" : "use_dht = true",
+      "Mutated" : "use_dht = True"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|42|default_line: 'use_dht = true' -> 'use_dht = True'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m170",
+      "Path" : "$.scenarios[0].examples[42].key",
+      "Description" : "$.scenarios[0].examples[42].key: use_dht -> use_dhT",
+      "Original" : "use_dht",
+      "Mutated" : "use_dhT"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|42|key: 'use_dht' -> 'use_dhT'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m171",
+      "Path" : "$.scenarios[0].examples[42].purpose",
+      "Description" : "$.scenarios[0].examples[42].purpose: 是否使用 DHT 网络（期号 03 新增，FR-03-11/D131） -> 是否使用 DHT 网x（期号 03 新增，FR-03-11/D131）",
+      "Original" : "是否使用 DHT 网络（期号 03 新增，FR-03-11/D131）",
+      "Mutated" : "是否使用 DHT 网x（期号 03 新增，FR-03-11/D131）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|42|purpose: '是否使用 DHT 网络（期号 03 新增，FR-03-11/D131）' -> '是否使用 DHT 网x（期号 03 新增，FR-03-11/D131）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m172",
+      "Path" : "$.scenarios[0].examples[42].range",
+      "Description" : "$.scenarios[0].examples[42].range: true / false；非法值拒绝启动；false = 零 KRPC 流量 -> true / False；非法值拒绝启动；false = 零 KRPC 流量",
+      "Original" : "true / false；非法值拒绝启动；false = 零 KRPC 流量",
+      "Mutated" : "true / False；非法值拒绝启动；false = 零 KRPC 流量"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|42|range: 'true / false；非法值拒绝启动；false = 零 KRPC 流量' -> 'true / False；非法值拒绝启动；false = 零 KRPC 流量'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m173",
+      "Path" : "$.scenarios[0].examples[43].default_line",
+      "Description" : "$.scenarios[0].examples[43].default_line: use_pex = true -> use_pex = True",
+      "Original" : "use_pex = true",
+      "Mutated" : "use_pex = True"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|43|default_line: 'use_pex = true' -> 'use_pex = True'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m174",
+      "Path" : "$.scenarios[0].examples[43].key",
+      "Description" : "$.scenarios[0].examples[43].key: use_pex -> usexpex",
+      "Original" : "use_pex",
+      "Mutated" : "usexpex"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|43|key: 'use_pex' -> 'usexpex'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m175",
+      "Path" : "$.scenarios[0].examples[43].purpose",
+      "Description" : "$.scenarios[0].examples[43].purpose: 是否使用 PeX（期号 03 新增） -> 是否使用 PeX（期号 03 新增x",
+      "Original" : "是否使用 PeX（期号 03 新增）",
+      "Mutated" : "是否使用 PeX（期号 03 新增x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|43|purpose: '是否使用 PeX（期号 03 新增）' -> '是否使用 PeX（期号 03 新增x'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m176",
+      "Path" : "$.scenarios[0].examples[43].range",
+      "Description" : "$.scenarios[0].examples[43].range: true / false；非法值拒绝启动；false = 握手不上报 ut_pex -> true / faLse；非法值拒绝启动；false = 握手不上报 ut_pex",
+      "Original" : "true / false；非法值拒绝启动；false = 握手不上报 ut_pex",
+      "Mutated" : "true / faLse；非法值拒绝启动；false = 握手不上报 ut_pex"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|43|range: 'true / false；非法值拒绝启动；false = 握手不上报 ut_pex' -> 'true / faLse；非法值拒绝启动；false = 握手不上报 ut_pex'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m177",
+      "Path" : "$.scenarios[0].examples[44].default_line",
+      "Description" : "$.scenarios[0].examples[44].default_line: use_lsd = true -> use_lsd = tRue",
+      "Original" : "use_lsd = true",
+      "Mutated" : "use_lsd = tRue"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|44|default_line: 'use_lsd = true' -> 'use_lsd = tRue'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m178",
+      "Path" : "$.scenarios[0].examples[44].key",
+      "Description" : "$.scenarios[0].examples[44].key: use_lsd -> use_lsD",
+      "Original" : "use_lsd",
+      "Mutated" : "use_lsD"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|44|key: 'use_lsd' -> 'use_lsD'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m179",
+      "Path" : "$.scenarios[0].examples[44].purpose",
+      "Description" : "$.scenarios[0].examples[44].purpose: 是否使用 LSD（期号 03 新增） -> x否使用 LSD（期号 03 新增）",
+      "Original" : "是否使用 LSD（期号 03 新增）",
+      "Mutated" : "x否使用 LSD（期号 03 新增）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|44|purpose: '是否使用 LSD（期号 03 新增）' -> 'x否使用 LSD（期号 03 新增）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m180",
+      "Path" : "$.scenarios[0].examples[44].range",
+      "Description" : "$.scenarios[0].examples[44].range: true / false；非法值拒绝启动；false = 不加入多播组 -> true / false；非法值拒绝启动；false = 不加入x播组",
+      "Original" : "true / false；非法值拒绝启动；false = 不加入多播组",
+      "Mutated" : "true / false；非法值拒绝启动；false = 不加入x播组"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|44|range: 'true / false；非法值拒绝启动；false = 不加入多播组' -> 'true / false；非法值拒绝启动；false = 不加入x播组'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m181",
+      "Path" : "$.scenarios[0].examples[45].default_line",
+      "Description" : "$.scenarios[0].examples[45].default_line: dht_entries = [\"dht.libtorrent.org:25401\", \"dht.transmissionbt.com:6881\", \"router.bt.ouinet.work:6881\"] -> dht_entries = [\"dht.libtorrent.org:25401\", \"dht.transmissionbtxcom:6881\", \"router.bt.ouinet.work:6881\"]",
+      "Original" : "dht_entries = [\"dht.libtorrent.org:25401\", \"dht.transmissionbt.com:6881\", \"router.bt.ouinet.work:6881\"]",
+      "Mutated" : "dht_entries = [\"dht.libtorrent.org:25401\", \"dht.transmissionbtxcom:6881\", \"router.bt.ouinet.work:6881\"]"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|45|default_line: 'dht_entries = [\"dht.libtorrent.org:25401\", \"dht.transmissionbt.com:6881\", \"router.bt.ouinet.work:6881\"]' -> 'dht_entries = [\"dht.libtorrent.org:25401\", \"dht.transmissionbtxcom:6881\", \"router.bt.ouinet.work:6881\"]'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m182",
+      "Path" : "$.scenarios[0].examples[45].key",
+      "Description" : "$.scenarios[0].examples[45].key: dht_entries -> dht_eNtries",
+      "Original" : "dht_entries",
+      "Mutated" : "dht_eNtries"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|45|key: 'dht_entries' -> 'dht_eNtries'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m183",
+      "Path" : "$.scenarios[0].examples[45].purpose",
+      "Description" : "$.scenarios[0].examples[45].purpose: DHT 引导节点（期号 03 新增；v1.68 同步：默认改 qBt 5.3.1 三节点，六轮） -> DHT 引导节点（期号 03 新增；v1.68 同x：默认改 qBt 5.3.1 三节点，六轮）",
+      "Original" : "DHT 引导节点（期号 03 新增；v1.68 同步：默认改 qBt 5.3.1 三节点，六轮）",
+      "Mutated" : "DHT 引导节点（期号 03 新增；v1.68 同x：默认改 qBt 5.3.1 三节点，六轮）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|45|purpose: 'DHT 引导节点（期号 03 新增；v1.68 同步：默认改 qBt 5.3.1 三节点，六轮）' -> 'DHT 引导节点（期号 03 新增；v1.68 同x：默认改 qBt 5.3.1 三节点，六轮）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m184",
+      "Path" : "$.scenarios[0].examples[45].range",
+      "Description" : "$.scenarios[0].examples[45].range: 元素 = host:port（port 1–65535）；非字符串/空 host/无端口/端口越界/重复拒绝启动；空数组 = 仅监听被动接入 -> 元素 = host:port（port 1–65535）；非字符串/空 host/无端口/端口越界/重复拒绝启动；空x组 = 仅监听被动接入",
+      "Original" : "元素 = host:port（port 1–65535）；非字符串/空 host/无端口/端口越界/重复拒绝启动；空数组 = 仅监听被动接入",
+      "Mutated" : "元素 = host:port（port 1–65535）；非字符串/空 host/无端口/端口越界/重复拒绝启动；空x组 = 仅监听被动接入"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-config-template|0|45|range: '元素 = host:port（port 1–65535）；非字符串/空 host/无端口/端口越界/重复拒绝启动；空数组 = 仅监听被动接入' -> '元素 = host:port（port 1–65535）；非字符串/空 host/无端口/端口越界/重复拒绝启动；空x组 = 仅监听被动接入'\n",
+    "Error" : "",
+    "Duration" : 20
+  } ]
+}

@@ -1,0 +1,237 @@
+{
+  "name" : "01-retry-backoff 失败分类 · 重试计数与退避",
+  "scenarios" : [ {
+    "name" : "01-retry-backoff-01 失败原因分类展示",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 使任务 \"<file>\" 以 \"<fault>\" 方式失败",
+      "parameters" : [ "file", "fault" ]
+    }, {
+      "keyword" : "When",
+      "text" : "任务转「已失败」"
+    }, {
+      "keyword" : "Then",
+      "text" : "详情失败原因行与 toast 显示 \"<reason>\"",
+      "parameters" : [ "reason" ]
+    } ],
+    "examples" : [ {
+      "file" : "neterr.bin",
+      "fault" : "连接被拒绝",
+      "reason" : "连接失败"
+    }, {
+      "file" : "neterr.bin",
+      "fault" : "连接超时",
+      "reason" : "连接超时"
+    }, {
+      "file" : "neterr.bin",
+      "fault" : "连接被重置",
+      "reason" : "传输中断"
+    }, {
+      "file" : "http404.bin",
+      "fault" : "返回 404",
+      "reason" : "HTTP 404"
+    }, {
+      "file" : "http503.bin",
+      "fault" : "返回 503",
+      "reason" : "HTTP 503"
+    }, {
+      "file" : "diskful.bin",
+      "fault" : "保存目录无写入权限",
+      "reason" : "无法创建目标文件"
+    } ]
+  }, {
+    "name" : "01-retry-backoff-02 有下载进展的失败计数重置为 1",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 对文件 \"<file>\" 每轮传输一段即持续断连至原地重试耗尽（累计 6 次连接尝试均失败方升级任务级失败，v1.51/FR-05-04）：首次任务级失败前已传输一段（有进展）、自动重试后再传输一段再次耗尽",
+      "parameters" : [ "file" ]
+    }, {
+      "keyword" : "When",
+      "text" : "任务经历第二次失败"
+    }, {
+      "keyword" : "Then",
+      "text" : "列表行显示重试计数 \"1/<max_retries>\"（有进展故重置）",
+      "parameters" : [ "max_retries" ]
+    } ],
+    "examples" : [ {
+      "file" : "flappy1.bin",
+      "max_retries" : "5"
+    } ]
+  }, {
+    "name" : "01-retry-backoff-03 无进展失败计数累加至达上限",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 对文件 \"<file>\" 的连接一律立即失败（每次尝试均无进展）",
+      "parameters" : [ "file" ]
+    }, {
+      "keyword" : "When",
+      "text" : "任务连续自动重试"
+    }, {
+      "keyword" : "Then",
+      "text" : "列表行计数依次累加（2/5、3/5、4/5、5/5）"
+    }, {
+      "keyword" : "And",
+      "text" : "达到 5/5 后停止自动重试、释放槽位且列表行显示「已达上限」"
+    }, {
+      "keyword" : "And",
+      "text" : "按 R 可重新排队（计数重置为 1）"
+    } ],
+    "examples" : [ {
+      "file" : "deadport.bin"
+    } ]
+  }, {
+    "name" : "01-retry-backoff-04 指数退避 8s 到 16s 到 32s 到 60s 封顶",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 对文件 \"<file>\" 持续产生无进展失败",
+      "parameters" : [ "file" ]
+    }, {
+      "keyword" : "When",
+      "text" : "自动重试连续发生"
+    }, {
+      "keyword" : "Then",
+      "text" : "列表行倒计时依次显示 <seq> 秒并在 60 封顶",
+      "parameters" : [ "seq" ]
+    }, {
+      "keyword" : "And",
+      "text" : "每次倒计时结束自动重试（回等待中→断点续传）"
+    } ],
+    "examples" : [ {
+      "file" : "backoff1.bin",
+      "seq" : "8, 16, 32, 60, 60"
+    } ]
+  }, {
+    "name" : "01-retry-backoff-05 Retry-After 存在时优先采用（含超过 60s）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 以 503 与响应头 \"Retry-After: <retry_after>\" 应答文件 \"<file>\"",
+      "parameters" : [ "retry_after", "file" ]
+    }, {
+      "keyword" : "When",
+      "text" : "任务失败进入自动重试"
+    }, {
+      "keyword" : "Then",
+      "text" : "列表行倒计时显示 <retry_after> 秒（优先于指数退避）",
+      "parameters" : [ "retry_after" ]
+    } ],
+    "examples" : [ {
+      "file" : "polite503.bin",
+      "retry_after" : "10"
+    }, {
+      "file" : "polite503.bin",
+      "retry_after" : "60"
+    }, {
+      "file" : "polite503.bin",
+      "retry_after" : "90"
+    } ]
+  }, {
+    "name" : "01-retry-backoff-06 Retry-After 超过 60s 时仍采用其值",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 以 503 与响应头 \"Retry-After: <retry_after>\" 应答文件 \"<file>\"",
+      "parameters" : [ "retry_after", "file" ]
+    }, {
+      "keyword" : "When",
+      "text" : "任务失败进入自动重试"
+    }, {
+      "keyword" : "Then",
+      "text" : "列表行倒计时显示 <retry_after> 秒（不回退指数退避）",
+      "parameters" : [ "retry_after" ]
+    } ],
+    "examples" : [ {
+      "file" : "distant503.bin",
+      "retry_after" : "120"
+    } ]
+  }, {
+    "name" : "01-retry-backoff-07 语义性 4xx 停等不自动重试",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 对文件 \"<file>\" 返回 <status>",
+      "parameters" : [ "file", "status" ]
+    }, {
+      "keyword" : "When",
+      "text" : "任务失败"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务转「已失败」且列表行显示「不自动重试」"
+    }, {
+      "keyword" : "And",
+      "text" : "失败原因显示 \"HTTP <status>\" 且任务不占槽位、无自动重试倒计时",
+      "parameters" : [ "status" ]
+    }, {
+      "keyword" : "And",
+      "text" : "按 R 可手动重试"
+    } ],
+    "examples" : [ {
+      "file" : "forbidden.bin",
+      "status" : "403"
+    }, {
+      "file" : "missing.bin",
+      "status" : "404"
+    } ]
+  }, {
+    "name" : "01-retry-backoff-08 408/429/5xx 与网络错误按退避自动重试",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 使任务以 \"<fault>\" 失败",
+      "parameters" : [ "fault" ]
+    }, {
+      "keyword" : "When",
+      "text" : "任务失败且未达重试上限"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务按指数退避自动重试（列表行显示倒计时）且继续占用槽位"
+    } ],
+    "examples" : [ {
+      "fault" : "返回 408"
+    }, {
+      "fault" : "返回 429"
+    }, {
+      "fault" : "返回 500"
+    }, {
+      "fault" : "连接被重置"
+    } ]
+  }, {
+    "name" : "01-retry-backoff-09 磁盘空间预检不足停等",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "保存目录为受限小容量目录（如 64 MB tmpfs）且待下载文件 \"<file>\" 为 100 MB（剩余需下载量大于可用空间）",
+      "parameters" : [ "file" ]
+    }, {
+      "keyword" : "When",
+      "text" : "任务获得槽位并开始预检"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务转「已失败」且失败原因显示「磁盘空间不足」"
+    }, {
+      "keyword" : "And",
+      "text" : "不自动重试、释放槽位且按 R 可手动重试"
+    } ],
+    "examples" : [ {
+      "file" : "big-100m.bin"
+    } ]
+  }, {
+    "name" : "01-retry-backoff-10 auto_retry=false 时失败一律停等",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件设 [http] 表 auto_retry = false"
+    }, {
+      "keyword" : "When",
+      "text" : "任务以网络错误（或 408/429/5xx）失败"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务转「已失败」且列表行显示「不自动重试」、无倒计时"
+    }, {
+      "keyword" : "And",
+      "text" : "按 R 可手动重试（重试后再次失败仍停等）"
+    } ],
+    "examples" : [ ]
+  } ],
+  "background" : [ {
+    "keyword" : "Given",
+    "text" : "ezr 以干净环境启动（独立 HOME，无历史注册表与配置文件）"
+  }, {
+    "keyword" : "And",
+    "text" : "本地 fixture 服务器已启动且根目录含测试文件"
+  } ]
+}

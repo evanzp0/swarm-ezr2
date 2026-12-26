@@ -1,0 +1,4 @@
+ INFO Iteration excludes 8 previously caught or unviable mutants
+Found 1 mutant to test
+TIMEOUT  src/engine/supervisor/download/worker.rs:437:31: replace += with -= in receive in 26s build + 200s test
+1 mutant tested in 4m: 1 timeouts

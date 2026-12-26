@@ -1,0 +1,2 @@
+src/engine/supervisor/download/stop.rs:28:9: replace StopTok::stopped -> bool with true
+src/engine/supervisor/download/stop.rs:28:9: replace StopTok::stopped -> bool with false

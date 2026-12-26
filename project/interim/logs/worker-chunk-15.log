@@ -1,0 +1,7 @@
+ INFO Iteration excludes 20 previously caught or unviable mutants
+Found 65 mutants to test
+TIMEOUT  src/engine/supervisor/download/worker.rs:266:9: delete match arm 206 in request in 26s build + 150s test
+TIMEOUT  src/engine/supervisor/download/worker.rs:284:9: delete match arm 200 in request in 20s build + 150s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

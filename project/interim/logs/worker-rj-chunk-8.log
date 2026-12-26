@@ -1,0 +1,7 @@
+ INFO Iteration excludes 3 previously caught or unviable mutants
+Found 13 mutants to test
+TIMEOUT  src/engine/supervisor/download/worker.rs:254:48: replace && with || in request in 26s build + 200s test
+TIMEOUT  src/engine/supervisor/download/worker.rs:254:28: replace && with || in request in 19s build + 200s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

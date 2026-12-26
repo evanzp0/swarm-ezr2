@@ -1,0 +1,549 @@
+{
+  "summary" : {
+    "Total" : 45,
+    "Killed" : 45,
+    "Survived" : 0,
+    "Errors" : 0
+  },
+  "results" : [ {
+    "Mutation" : {
+      "ID" : "m1",
+      "Path" : "$.scenarios[0].examples[0].input",
+      "Description" : "$.scenarios[0].examples[0].input: magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-amd64.iso -> magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dnxubuntu-24.04.2-desktop-amd64.iso",
+      "Original" : "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-amd64.iso",
+      "Mutated" : "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dnxubuntu-24.04.2-desktop-amd64.iso"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|0|input: 'magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-amd64.iso' -> 'magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dnxubuntu-24.04.2-desktop-amd64.iso'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m2",
+      "Path" : "$.scenarios[0].examples[0].outcome",
+      "Description" : "$.scenarios[0].examples[0].outcome: 打开「获取元数据」（磁力臂） -> 打开x获取元数据」（磁力臂）",
+      "Original" : "打开「获取元数据」（磁力臂）",
+      "Mutated" : "打开x获取元数据」（磁力臂）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|0|outcome: '打开「获取元数据」（磁力臂）' -> '打开x获取元数据」（磁力臂）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m3",
+      "Path" : "$.scenarios[0].examples[0].prefill",
+      "Description" : "$.scenarios[0].examples[0].prefill: magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-amd64.iso -> magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-Amd64.iso",
+      "Original" : "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-amd64.iso",
+      "Mutated" : "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-Amd64.iso"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|0|prefill: 'magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-amd64.iso' -> 'magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-Amd64.iso'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m4",
+      "Path" : "$.scenarios[0].examples[1].input",
+      "Description" : "$.scenarios[0].examples[1].input: 08ADA5A7A6183AAE1E09D831DF6748D566095A10 -> 08ADA5a7A6183AAE1E09D831DF6748D566095A10",
+      "Original" : "08ADA5A7A6183AAE1E09D831DF6748D566095A10",
+      "Mutated" : "08ADA5a7A6183AAE1E09D831DF6748D566095A10"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|1|input: '08ADA5A7A6183AAE1E09D831DF6748D566095A10' -> '08ADA5a7A6183AAE1E09D831DF6748D566095A10'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m5",
+      "Path" : "$.scenarios[0].examples[1].outcome",
+      "Description" : "$.scenarios[0].examples[1].outcome: 打开「获取元数据」（补头臂） -> 打开「x取元数据」（补头臂）",
+      "Original" : "打开「获取元数据」（补头臂）",
+      "Mutated" : "打开「x取元数据」（补头臂）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|1|outcome: '打开「获取元数据」（补头臂）' -> '打开「x取元数据」（补头臂）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m6",
+      "Path" : "$.scenarios[0].examples[1].prefill",
+      "Description" : "$.scenarios[0].examples[1].prefill: magnet:?xt=urn:btih:08ADA5A7A6183AAE1E09D831DF6748D566095A10 -> magnet:?xt=urn:btih:08ADA5A7A6183AAE1E09D831DF6748D56609xA10",
+      "Original" : "magnet:?xt=urn:btih:08ADA5A7A6183AAE1E09D831DF6748D566095A10",
+      "Mutated" : "magnet:?xt=urn:btih:08ADA5A7A6183AAE1E09D831DF6748D56609xA10"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|1|prefill: 'magnet:?xt=urn:btih:08ADA5A7A6183AAE1E09D831DF6748D566095A10' -> 'magnet:?xt=urn:btih:08ADA5A7A6183AAE1E09D831DF6748D56609xA10'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m7",
+      "Path" : "$.scenarios[0].examples[2].input",
+      "Description" : "$.scenarios[0].examples[2].input: magnet:?xt=urn:btmh:12200e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1b2c3d4e5f60718293a4b5c6d7e8f90&dn=v2.iso -> magnet:?xt=urn:btmh:12200e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1bxc3d4e5f60718293a4b5c6d7e8f90&dn=v2.iso",
+      "Original" : "magnet:?xt=urn:btmh:12200e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1b2c3d4e5f60718293a4b5c6d7e8f90&dn=v2.iso",
+      "Mutated" : "magnet:?xt=urn:btmh:12200e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1bxc3d4e5f60718293a4b5c6d7e8f90&dn=v2.iso"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|2|input: 'magnet:?xt=urn:btmh:12200e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1b2c3d4e5f60718293a4b5c6d7e8f90&dn=v2.iso' -> 'magnet:?xt=urn:btmh:12200e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1bxc3d4e5f60718293a4b5c6d7e8f90&dn=v2.iso'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m8",
+      "Path" : "$.scenarios[0].examples[2].outcome",
+      "Description" : "$.scenarios[0].examples[2].outcome: 打开「获取元数据」（btmh 磁力臂，v1.3） -> 打开「获取元数据」（btmh 磁力臂，vx.3）",
+      "Original" : "打开「获取元数据」（btmh 磁力臂，v1.3）",
+      "Mutated" : "打开「获取元数据」（btmh 磁力臂，vx.3）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|2|outcome: '打开「获取元数据」（btmh 磁力臂，v1.3）' -> '打开「获取元数据」（btmh 磁力臂，vx.3）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m9",
+      "Path" : "$.scenarios[0].examples[2].prefill",
+      "Description" : "$.scenarios[0].examples[2].prefill: magnet:?xt=urn:btmh:12200e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1b2c3d4e5f60718293a4b5c6d7e8f90&dn=v2.iso -> magnet:?xt=urn:btmh:12200e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1b2c3d4e5f60718293a4b5c6d7E8f90&dn=v2.iso",
+      "Original" : "magnet:?xt=urn:btmh:12200e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1b2c3d4e5f60718293a4b5c6d7e8f90&dn=v2.iso",
+      "Mutated" : "magnet:?xt=urn:btmh:12200e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1b2c3d4e5f60718293a4b5c6d7E8f90&dn=v2.iso"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|2|prefill: 'magnet:?xt=urn:btmh:12200e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1b2c3d4e5f60718293a4b5c6d7e8f90&dn=v2.iso' -> 'magnet:?xt=urn:btmh:12200e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1b2c3d4e5f60718293a4b5c6d7E8f90&dn=v2.iso'\n",
+    "Error" : "",
+    "Duration" : 22
+  }, {
+    "Mutation" : {
+      "ID" : "m10",
+      "Path" : "$.scenarios[0].examples[3].input",
+      "Description" : "$.scenarios[0].examples[3].input: 0E8F3B8BA7A26A2ED3B0E0E8E0E5E8E0A1B2C3D4E5F60718293A4B5C6D7E8F90 -> 0E8F3B8BA7A26A2ED3B0E0E8E0E5E8E0A1B2C3D4E5F60718293A4B5C6D7E8F9x",
+      "Original" : "0E8F3B8BA7A26A2ED3B0E0E8E0E5E8E0A1B2C3D4E5F60718293A4B5C6D7E8F90",
+      "Mutated" : "0E8F3B8BA7A26A2ED3B0E0E8E0E5E8E0A1B2C3D4E5F60718293A4B5C6D7E8F9x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|3|input: '0E8F3B8BA7A26A2ED3B0E0E8E0E5E8E0A1B2C3D4E5F60718293A4B5C6D7E8F90' -> '0E8F3B8BA7A26A2ED3B0E0E8E0E5E8E0A1B2C3D4E5F60718293A4B5C6D7E8F9x'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m11",
+      "Path" : "$.scenarios[0].examples[3].outcome",
+      "Description" : "$.scenarios[0].examples[3].outcome: 「错误」窗口 消息 `暂不支持该类型的链接` -> 「错误」窗口x消息 `暂不支持该类型的链接`",
+      "Original" : "「错误」窗口 消息 `暂不支持该类型的链接`",
+      "Mutated" : "「错误」窗口x消息 `暂不支持该类型的链接`"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|3|outcome: '「错误」窗口 消息 `暂不支持该类型的链接`' -> '「错误」窗口x消息 `暂不支持该类型的链接`'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m12",
+      "Path" : "$.scenarios[0].examples[3].prefill",
+      "Description" : "$.scenarios[0].examples[3].prefill: （无——裸 64hex 不进磁力臂，v1.3） -> （无——裸x64hex 不进磁力臂，v1.3）",
+      "Original" : "（无——裸 64hex 不进磁力臂，v1.3）",
+      "Mutated" : "（无——裸x64hex 不进磁力臂，v1.3）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|3|prefill: '（无——裸 64hex 不进磁力臂，v1.3）' -> '（无——裸x64hex 不进磁力臂，v1.3）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m13",
+      "Path" : "$.scenarios[0].examples[4].input",
+      "Description" : "$.scenarios[0].examples[4].input: magnet:?xt=urn:btmh:12200e8f（btmh 不足 64 hex） -> magnet:?xt=urn:btmh:12200e8fxbtmh 不足 64 hex）",
+      "Original" : "magnet:?xt=urn:btmh:12200e8f（btmh 不足 64 hex）",
+      "Mutated" : "magnet:?xt=urn:btmh:12200e8fxbtmh 不足 64 hex）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|4|input: 'magnet:?xt=urn:btmh:12200e8f（btmh 不足 64 hex）' -> 'magnet:?xt=urn:btmh:12200e8fxbtmh 不足 64 hex）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m14",
+      "Path" : "$.scenarios[0].examples[4].outcome",
+      "Description" : "$.scenarios[0].examples[4].outcome: 「错误」窗口 消息 `无效的磁力链` -> 「错误」窗口 消息 `无效的磁x链`",
+      "Original" : "「错误」窗口 消息 `无效的磁力链`",
+      "Mutated" : "「错误」窗口 消息 `无效的磁x链`"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|4|outcome: '「错误」窗口 消息 `无效的磁力链`' -> '「错误」窗口 消息 `无效的磁x链`'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m15",
+      "Path" : "$.scenarios[0].examples[4].prefill",
+      "Description" : "$.scenarios[0].examples[4].prefill: （无——错误臂不开元数据窗口） -> （无——错误臂不x元数据窗口）",
+      "Original" : "（无——错误臂不开元数据窗口）",
+      "Mutated" : "（无——错误臂不x元数据窗口）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|4|prefill: '（无——错误臂不开元数据窗口）' -> '（无——错误臂不x元数据窗口）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m16",
+      "Path" : "$.scenarios[0].examples[5].input",
+      "Description" : "$.scenarios[0].examples[5].input: magnet:?xt=urn:btmh:22000e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1b2c3d4e5f60718293a4b5c6d7e8f90 -> magnet:?xt=urn:btmh:22000e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1bxc3d4e5f60718293a4b5c6d7e8f90",
+      "Original" : "magnet:?xt=urn:btmh:22000e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1b2c3d4e5f60718293a4b5c6d7e8f90",
+      "Mutated" : "magnet:?xt=urn:btmh:22000e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1bxc3d4e5f60718293a4b5c6d7e8f90"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|5|input: 'magnet:?xt=urn:btmh:22000e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1b2c3d4e5f60718293a4b5c6d7e8f90' -> 'magnet:?xt=urn:btmh:22000e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1bxc3d4e5f60718293a4b5c6d7e8f90'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m17",
+      "Path" : "$.scenarios[0].examples[5].outcome",
+      "Description" : "$.scenarios[0].examples[5].outcome: 「错误」窗口 消息 `无效的磁力链` -> 「错误」窗口x消息 `无效的磁力链`",
+      "Original" : "「错误」窗口 消息 `无效的磁力链`",
+      "Mutated" : "「错误」窗口x消息 `无效的磁力链`"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|5|outcome: '「错误」窗口 消息 `无效的磁力链`' -> '「错误」窗口x消息 `无效的磁力链`'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m18",
+      "Path" : "$.scenarios[0].examples[5].prefill",
+      "Description" : "$.scenarios[0].examples[5].prefill: （无——multihash 前缀非 1220） -> （无——multihash 前缀x 1220）",
+      "Original" : "（无——multihash 前缀非 1220）",
+      "Mutated" : "（无——multihash 前缀x 1220）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|5|prefill: '（无——multihash 前缀非 1220）' -> '（无——multihash 前缀x 1220）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m19",
+      "Path" : "$.scenarios[0].examples[6].input",
+      "Description" : "$.scenarios[0].examples[6].input: magnet:?dn=ubuntu.iso（无 xt） -> magnet:?dn=ubuntu.iSo（无 xt）",
+      "Original" : "magnet:?dn=ubuntu.iso（无 xt）",
+      "Mutated" : "magnet:?dn=ubuntu.iSo（无 xt）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|6|input: 'magnet:?dn=ubuntu.iso（无 xt）' -> 'magnet:?dn=ubuntu.iSo（无 xt）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m20",
+      "Path" : "$.scenarios[0].examples[6].outcome",
+      "Description" : "$.scenarios[0].examples[6].outcome: 「错误」窗口 消息 `无效的磁力链` -> 「错误」窗口 消息 `无效的磁x链`",
+      "Original" : "「错误」窗口 消息 `无效的磁力链`",
+      "Mutated" : "「错误」窗口 消息 `无效的磁x链`"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|6|outcome: '「错误」窗口 消息 `无效的磁力链`' -> '「错误」窗口 消息 `无效的磁x链`'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m21",
+      "Path" : "$.scenarios[0].examples[6].prefill",
+      "Description" : "$.scenarios[0].examples[6].prefill: （无——错误臂不开元数据窗口） -> （无——错误臂x开元数据窗口）",
+      "Original" : "（无——错误臂不开元数据窗口）",
+      "Mutated" : "（无——错误臂x开元数据窗口）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|6|prefill: '（无——错误臂不开元数据窗口）' -> '（无——错误臂x开元数据窗口）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m22",
+      "Path" : "$.scenarios[0].examples[7].input",
+      "Description" : "$.scenarios[0].examples[7].input: magnet:?xt=urn:sha1:0123456789012345678901234567890123456789 -> magnet:?xt=uRn:sha1:0123456789012345678901234567890123456789",
+      "Original" : "magnet:?xt=urn:sha1:0123456789012345678901234567890123456789",
+      "Mutated" : "magnet:?xt=uRn:sha1:0123456789012345678901234567890123456789"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|7|input: 'magnet:?xt=urn:sha1:0123456789012345678901234567890123456789' -> 'magnet:?xt=uRn:sha1:0123456789012345678901234567890123456789'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m23",
+      "Path" : "$.scenarios[0].examples[7].outcome",
+      "Description" : "$.scenarios[0].examples[7].outcome: 「错误」窗口 消息 `无效的磁力链` -> 「错误」x口 消息 `无效的磁力链`",
+      "Original" : "「错误」窗口 消息 `无效的磁力链`",
+      "Mutated" : "「错误」x口 消息 `无效的磁力链`"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|7|outcome: '「错误」窗口 消息 `无效的磁力链`' -> '「错误」x口 消息 `无效的磁力链`'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m24",
+      "Path" : "$.scenarios[0].examples[7].prefill",
+      "Description" : "$.scenarios[0].examples[7].prefill: （无——xt 非 urn:btih） -> （无——xt 非 urn:bTih）",
+      "Original" : "（无——xt 非 urn:btih）",
+      "Mutated" : "（无——xt 非 urn:bTih）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|7|prefill: '（无——xt 非 urn:btih）' -> '（无——xt 非 urn:bTih）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m25",
+      "Path" : "$.scenarios[0].examples[8].input",
+      "Description" : "$.scenarios[0].examples[8].input: magnet:?xt=urn:btih:zzzz（infohash 非 40 hex） -> magnet:?xt=urn:btih:zzzz（infohash 非 x0 hex）",
+      "Original" : "magnet:?xt=urn:btih:zzzz（infohash 非 40 hex）",
+      "Mutated" : "magnet:?xt=urn:btih:zzzz（infohash 非 x0 hex）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|8|input: 'magnet:?xt=urn:btih:zzzz（infohash 非 40 hex）' -> 'magnet:?xt=urn:btih:zzzz（infohash 非 x0 hex）'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m26",
+      "Path" : "$.scenarios[0].examples[8].outcome",
+      "Description" : "$.scenarios[0].examples[8].outcome: 「错误」窗口 消息 `无效的磁力链` -> 「错误」窗口 x息 `无效的磁力链`",
+      "Original" : "「错误」窗口 消息 `无效的磁力链`",
+      "Mutated" : "「错误」窗口 x息 `无效的磁力链`"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|8|outcome: '「错误」窗口 消息 `无效的磁力链`' -> '「错误」窗口 x息 `无效的磁力链`'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m27",
+      "Path" : "$.scenarios[0].examples[8].prefill",
+      "Description" : "$.scenarios[0].examples[8].prefill: （无——错误臂不开元数据窗口） -> （无——x误臂不开元数据窗口）",
+      "Original" : "（无——错误臂不开元数据窗口）",
+      "Mutated" : "（无——x误臂不开元数据窗口）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|8|prefill: '（无——错误臂不开元数据窗口）' -> '（无——x误臂不开元数据窗口）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m28",
+      "Path" : "$.scenarios[0].examples[9].input",
+      "Description" : "$.scenarios[0].examples[9].input: ftp://fixture.local/a.bin -> ftp://fixtuRe.local/a.bin",
+      "Original" : "ftp://fixture.local/a.bin",
+      "Mutated" : "ftp://fixtuRe.local/a.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|9|input: 'ftp://fixture.local/a.bin' -> 'ftp://fixtuRe.local/a.bin'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m29",
+      "Path" : "$.scenarios[0].examples[9].outcome",
+      "Description" : "$.scenarios[0].examples[9].outcome: 「错误」窗口 消息 `暂不支持该类型的链接` -> 「错x」窗口 消息 `暂不支持该类型的链接`",
+      "Original" : "「错误」窗口 消息 `暂不支持该类型的链接`",
+      "Mutated" : "「错x」窗口 消息 `暂不支持该类型的链接`"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|9|outcome: '「错误」窗口 消息 `暂不支持该类型的链接`' -> '「错x」窗口 消息 `暂不支持该类型的链接`'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m30",
+      "Path" : "$.scenarios[0].examples[9].prefill",
+      "Description" : "$.scenarios[0].examples[9].prefill: （无——既有臂不变） -> （无——既有臂不x）",
+      "Original" : "（无——既有臂不变）",
+      "Mutated" : "（无——既有臂不x）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|0|9|prefill: '（无——既有臂不变）' -> '（无——既有臂不x）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m31",
+      "Path" : "$.scenarios[1].examples[0].infohash",
+      "Description" : "$.scenarios[1].examples[0].infohash: 08ada5a7a6183aae1e09d831df6748d566095a10 -> 08ada5a7a6183aae1e09d8x1df6748d566095a10",
+      "Original" : "08ada5a7a6183aae1e09d831df6748d566095a10",
+      "Mutated" : "08ada5a7a6183aae1e09d8x1df6748d566095a10"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|1|0|infohash: '08ada5a7a6183aae1e09d831df6748d566095a10' -> '08ada5a7a6183aae1e09d8x1df6748d566095a10'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m32",
+      "Path" : "$.scenarios[2].examples[0].magnet",
+      "Description" : "$.scenarios[2].examples[0].magnet: magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-amd64.iso -> magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24x04.2-desktop-amd64.iso",
+      "Original" : "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-amd64.iso",
+      "Mutated" : "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24x04.2-desktop-amd64.iso"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|2|0|magnet: 'magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-amd64.iso' -> 'magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24x04.2-desktop-amd64.iso'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m33",
+      "Path" : "$.scenarios[2].examples[1].magnet",
+      "Description" : "$.scenarios[2].examples[1].magnet: magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&tr=http%3A%2F%2Ftracker.example%2Fann -> magnetx?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&tr=http%3A%2F%2Ftracker.example%2Fann",
+      "Original" : "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&tr=http%3A%2F%2Ftracker.example%2Fann",
+      "Mutated" : "magnetx?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&tr=http%3A%2F%2Ftracker.example%2Fann"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|2|1|magnet: 'magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&tr=http%3A%2F%2Ftracker.example%2Fann' -> 'magnetx?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&tr=http%3A%2F%2Ftracker.example%2Fann'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m34",
+      "Path" : "$.scenarios[3].examples[0].infohash",
+      "Description" : "$.scenarios[3].examples[0].infohash: 08ada5a7a6183aae1e09d831df6748d566095a10 -> 08ada5a7a618xaae1e09d831df6748d566095a10",
+      "Original" : "08ada5a7a6183aae1e09d831df6748d566095a10",
+      "Mutated" : "08ada5a7a618xaae1e09d831df6748d566095a10"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|3|0|infohash: '08ada5a7a6183aae1e09d831df6748d566095a10' -> '08ada5a7a618xaae1e09d831df6748d566095a10'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m35",
+      "Path" : "$.scenarios[4].examples[0].n",
+      "Description" : "$.scenarios[4].examples[0].n: 4 -> 10",
+      "Original" : "4",
+      "Mutated" : "10"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|4|0|n: '4' -> '10'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m36",
+      "Path" : "$.scenarios[4].examples[0].total",
+      "Description" : "$.scenarios[4].examples[0].total: 65536 -> 65535",
+      "Original" : "65536",
+      "Mutated" : "65535"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|4|0|total: '65536' -> '65535'\n",
+    "Error" : "",
+    "Duration" : 21
+  }, {
+    "Mutation" : {
+      "ID" : "m37",
+      "Path" : "$.scenarios[5].examples[0].interactions",
+      "Description" : "$.scenarios[5].examples[0].interactions: M 修改（文件树已就绪）/ T trackers / B 断开 / P pieces（真实四态）/ 空格暂停恢复 / Ctrl+R 热加载共存 -> M 修改（文件树已就绪）/ T trackers / Bx断开 / P pieces（真实四态）/ 空格暂停恢复 / Ctrl+R 热加载共存",
+      "Original" : "M 修改（文件树已就绪）/ T trackers / B 断开 / P pieces（真实四态）/ 空格暂停恢复 / Ctrl+R 热加载共存",
+      "Mutated" : "M 修改（文件树已就绪）/ T trackers / Bx断开 / P pieces（真实四态）/ 空格暂停恢复 / Ctrl+R 热加载共存"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|5|0|interactions: 'M 修改（文件树已就绪）/ T trackers / B 断开 / P pieces（真实四态）/ 空格暂停恢复 / Ctrl+R 热加载共存' -> 'M 修改（文件树已就绪）/ T trackers / Bx断开 / P pieces（真实四态）/ 空格暂停恢复 / Ctrl+R 热加载共存'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m38",
+      "Path" : "$.scenarios[5].examples[0].stage",
+      "Description" : "$.scenarios[5].examples[0].stage: 下载中 -> 下载x",
+      "Original" : "下载中",
+      "Mutated" : "下载x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|5|0|stage: '下载中' -> '下载x'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m39",
+      "Path" : "$.scenarios[5].examples[1].interactions",
+      "Description" : "$.scenarios[5].examples[1].interactions: 做种统计行/SR/LT 既有形态 / seed_exit_rule 适用 / D 删除含文件删除臂 -> 做种统计行/SR/LT 既有形态 / seedxexit_rule 适用 / D 删除含文件删除臂",
+      "Original" : "做种统计行/SR/LT 既有形态 / seed_exit_rule 适用 / D 删除含文件删除臂",
+      "Mutated" : "做种统计行/SR/LT 既有形态 / seedxexit_rule 适用 / D 删除含文件删除臂"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|5|1|interactions: '做种统计行/SR/LT 既有形态 / seed_exit_rule 适用 / D 删除含文件删除臂' -> '做种统计行/SR/LT 既有形态 / seedxexit_rule 适用 / D 删除含文件删除臂'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m40",
+      "Path" : "$.scenarios[5].examples[1].stage",
+      "Description" : "$.scenarios[5].examples[1].stage: 做种中 -> x种中",
+      "Original" : "做种中",
+      "Mutated" : "x种中"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|5|1|stage: '做种中' -> 'x种中'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m41",
+      "Path" : "$.scenarios[6].examples[0].demo_magnet",
+      "Description" : "$.scenarios[6].examples[0].demo_magnet: magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-amd64.iso -> magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-amd6x.iso",
+      "Original" : "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-amd64.iso",
+      "Mutated" : "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-amd6x.iso"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|6|0|demo_magnet: 'magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-amd64.iso' -> 'magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-amd6x.iso'\n",
+    "Error" : "",
+    "Duration" : 28
+  }, {
+    "Mutation" : {
+      "ID" : "m42",
+      "Path" : "$.scenarios[7].examples[0].btmh_input",
+      "Description" : "$.scenarios[7].examples[0].btmh_input: magnet:?xt=urn:btmh:12200e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1b2c3d4e5f60718293a4b5c6d7e8f90&dn=v2.iso -> magnet:?xt=urn:btmh:12200e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1b2c3d4e5f60718293a4b5c6d7e8f90&dn=v2xiso",
+      "Original" : "magnet:?xt=urn:btmh:12200e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1b2c3d4e5f60718293a4b5c6d7e8f90&dn=v2.iso",
+      "Mutated" : "magnet:?xt=urn:btmh:12200e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1b2c3d4e5f60718293a4b5c6d7e8f90&dn=v2xiso"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|7|0|btmh_input: 'magnet:?xt=urn:btmh:12200e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1b2c3d4e5f60718293a4b5c6d7e8f90&dn=v2.iso' -> 'magnet:?xt=urn:btmh:12200e8f3b8ba7a26a2ed3b0e0e8e0e5e8e0a1b2c3d4e5f60718293a4b5c6d7e8f90&dn=v2xiso'\n",
+    "Error" : "",
+    "Duration" : 24
+  }, {
+    "Mutation" : {
+      "ID" : "m43",
+      "Path" : "$.scenarios[7].examples[0].btmh_outcome",
+      "Description" : "$.scenarios[7].examples[0].btmh_outcome: 打开「获取元数据」（btmh 磁力臂） -> 打x「获取元数据」（btmh 磁力臂）",
+      "Original" : "打开「获取元数据」（btmh 磁力臂）",
+      "Mutated" : "打x「获取元数据」（btmh 磁力臂）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|7|0|btmh_outcome: '打开「获取元数据」（btmh 磁力臂）' -> '打x「获取元数据」（btmh 磁力臂）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m44",
+      "Path" : "$.scenarios[7].examples[1].btmh_input",
+      "Description" : "$.scenarios[7].examples[1].btmh_input: magnet:?xt=urn:btmh:12200e8f（不足 64 hex） -> magnet:?xt=urn:btmh:12200E8f（不足 64 hex）",
+      "Original" : "magnet:?xt=urn:btmh:12200e8f（不足 64 hex）",
+      "Mutated" : "magnet:?xt=urn:btmh:12200E8f（不足 64 hex）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|7|1|btmh_input: 'magnet:?xt=urn:btmh:12200e8f（不足 64 hex）' -> 'magnet:?xt=urn:btmh:12200E8f（不足 64 hex）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m45",
+      "Path" : "$.scenarios[7].examples[1].btmh_outcome",
+      "Description" : "$.scenarios[7].examples[1].btmh_outcome: 「错误」窗口 消息 `无效的磁力链` -> 「错误」窗口 消息x`无效的磁力链`",
+      "Original" : "「错误」窗口 消息 `无效的磁力链`",
+      "Mutated" : "「错误」窗口 消息x`无效的磁力链`"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 17-magnet-task|7|1|btmh_outcome: '「错误」窗口 消息 `无效的磁力链`' -> '「错误」窗口 消息x`无效的磁力链`'\n",
+    "Error" : "",
+    "Duration" : 20
+  } ]
+}

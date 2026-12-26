@@ -374,4 +374,35 @@ mod tests {
     fn remove_missing_is_ok() {
         assert!(Sidecar::remove("/nonexistent/x.ezr").is_ok());
     }
+
+    #[test]
+    fn mut_sidecar_stamp_reflects_validators_and_size() {
+        let st = sample().stamp();
+        assert_eq!(
+            st.etag.as_deref(),
+            Some("\"abc123\""),
+            "stamp.etag 来自 validators（Default 替换 mutant 必杀）"
+        );
+        assert_eq!(
+            st.last_modified.as_deref(),
+            Some("Mon, 09 Feb 2026 00:00:00 GMT"),
+            "stamp.last_modified 来自 validators"
+        );
+        assert_eq!(st.size, Some(10_000_000), "stamp.size 来自 sidecar.size");
+    }
+
+    #[test]
+    fn mut_sidecar_remove_deletes_file_then_tolerates_missing() {
+        let sc = sample();
+        let dir = tmp_dir();
+        let p = format!("{dir}/f.bin.ezr");
+        sc.save(&p).unwrap();
+        Sidecar::remove(&p).unwrap();
+        assert!(
+            !Path::new(&p).exists(),
+            "remove 后盘上文件必须消失（Ok(()) 体替换 mutant 必杀）"
+        );
+        Sidecar::remove(&p).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

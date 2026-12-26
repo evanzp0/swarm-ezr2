@@ -1,0 +1,471 @@
+{
+  "name" : "12-reload-config 配置热加载（Ctrl+R）",
+  "scenarios" : [ {
+    "name" : "12-reload-config-01 Ctrl+R 全局可达且成功热加载即时生效",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "ezr 以独立 EZR_HOME 启动且 config.toml 预置 [common] download_slots = <slots_before> 与一条命名代理 p1（http 127.0.0.1:18081）",
+      "parameters" : [ "slots_before" ]
+    }, {
+      "keyword" : "And",
+      "text" : "添加 fixture 文件任务并开始下载"
+    }, {
+      "keyword" : "When",
+      "text" : "修改 $EZR_HOME/config.toml 将 download_slots 改为 <slots_after> 并按 Ctrl+R",
+      "parameters" : [ "slots_after" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"✓ 配置已重新加载\""
+    }, {
+      "keyword" : "And",
+      "text" : "队列栏显示 0/<slots_after>（download_slots 即时生效，无需重启）",
+      "parameters" : [ "slots_after" ]
+    }, {
+      "keyword" : "And",
+      "text" : "运行中任务不中断（进度持续推进）"
+    }, {
+      "keyword" : "When",
+      "text" : "依次在 添加对话框打开时、帮助窗口打开时、命令窗口打开时 各改写 download_slots 为递异值并按 Ctrl+R"
+    }, {
+      "keyword" : "Then",
+      "text" : "各浮层内 Ctrl+R 均触发热加载（toast \"✓ 配置已重新加载\"、队列栏槽位数逐次变化）"
+    }, {
+      "keyword" : "And",
+      "text" : "浮层不因热加载关闭（对话框/帮助/命令窗口保持打开，Esc 原语义不变）"
+    } ],
+    "examples" : [ {
+      "slots_before" : "5",
+      "slots_after" : "3"
+    } ]
+  }, {
+    "name" : "12-reload-config-02 A 类全局限速热切运行中任务即时重定目标",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "ezr 以独立 EZR_HOME 启动且 config.toml 预置 [common] global_max_download_speed = <limit_before>",
+      "parameters" : [ "limit_before" ]
+    }, {
+      "keyword" : "And",
+      "text" : "fixture 提供慢速文件（限速下速度可观察）"
+    }, {
+      "keyword" : "And",
+      "text" : "添加该文件任务并开始下载"
+    }, {
+      "keyword" : "When",
+      "text" : "修改 config.toml 将 global_max_download_speed 改为 <limit_after> 并按 Ctrl+R",
+      "parameters" : [ "limit_after" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"✓ 配置已重新加载\""
+    }, {
+      "keyword" : "And",
+      "text" : "运行中任务的下载速度立即按 <limit_after> 重定目标（限速粒度内速度显示随之变化）",
+      "parameters" : [ "limit_after" ]
+    }, {
+      "keyword" : "And",
+      "text" : "任务不中断（进度持续推进、并发连接保持、无失败无重试）"
+    } ],
+    "examples" : [ {
+      "limit_before" : "0",
+      "limit_after" : "512 KiB/s"
+    } ]
+  }, {
+    "name" : "12-reload-config-03 A 类 download_slots 热调不抢占不补位",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "ezr 以独立 EZR_HOME 启动且 config.toml 预置 [common] download_slots = 1"
+    }, {
+      "keyword" : "And",
+      "text" : "fixture 提供三个慢速文件"
+    }, {
+      "keyword" : "And",
+      "text" : "添加三个任务（第 1 个下载中，其余等待中，队列栏 0/1）"
+    }, {
+      "keyword" : "When",
+      "text" : "修改 config.toml 将 download_slots 改为 3 并按 Ctrl+R"
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"✓ 配置已重新加载\""
+    }, {
+      "keyword" : "And",
+      "text" : "等待中任务立即按列表顺序依次拿到槽位启动（队列栏 0/3）"
+    }, {
+      "keyword" : "When",
+      "text" : "修改 config.toml 将 download_slots 改为 1 并按 Ctrl+R"
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 再次显示 \"✓ 配置已重新加载\""
+    }, {
+      "keyword" : "And",
+      "text" : "运行中的 3 个任务均不被抢占（继续下载，队列栏仍 0/3）"
+    }, {
+      "keyword" : "And",
+      "text" : "任一任务结束后空出的槽位不再补位（等待中任务不自动启动，allocate 只授予不回收）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "12-reload-config-04 A 类 auto_retry 热切下次失败判定生效",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "ezr 以独立 EZR_HOME 启动且 config.toml 预置 [http] auto_retry = <auto_retry_before>",
+      "parameters" : [ "auto_retry_before" ]
+    }, {
+      "keyword" : "And",
+      "text" : "fixture 对文件 \"<file>\" 在传输约 30% 时模拟断连（可重试形态失败，可重复触发）",
+      "parameters" : [ "file" ]
+    }, {
+      "keyword" : "And",
+      "text" : "添加该文件任务并开始下载"
+    }, {
+      "keyword" : "Then",
+      "text" : "首次失败判定按 <auto_retry_before> 语义呈现（true = 自动重试倒计时进入重试；false = 直接已失败且无自动重试倒计时）",
+      "parameters" : [ "auto_retry_before" ]
+    }, {
+      "keyword" : "When",
+      "text" : "修改 config.toml 将 auto_retry 改为 <auto_retry_after> 并按 Ctrl+R",
+      "parameters" : [ "auto_retry_after" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"✓ 配置已重新加载\""
+    }, {
+      "keyword" : "And",
+      "text" : "下一次失败判定采用新值（再次触发同形失败时按 <auto_retry_after> 语义呈现）",
+      "parameters" : [ "auto_retry_after" ]
+    } ],
+    "examples" : [ {
+      "auto_retry_before" : "true",
+      "auto_retry_after" : "false"
+    }, {
+      "auto_retry_before" : "false",
+      "auto_retry_after" : "true"
+    } ]
+  }, {
+    "name" : "12-reload-config-05 A 类代理端点变更运行任务热切存量连接不打断",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "ezr 以独立 EZR_HOME 启动且 config.toml 含命名代理 p1（http <proxy_before>）",
+      "parameters" : [ "proxy_before" ]
+    }, {
+      "keyword" : "And",
+      "text" : "代理 fixture 记录每次连接的来源端点（直连 / p1 旧端点 / p1 新端点）"
+    }, {
+      "keyword" : "And",
+      "text" : "添加 HTTP 任务（代理 = p1）并开始下载"
+    }, {
+      "keyword" : "When",
+      "text" : "修改 config.toml 将 p1 的 ip/port 改为 <proxy_after> 并按 Ctrl+R",
+      "parameters" : [ "proxy_after" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"✓ 配置已重新加载\"（代理端点变化仍发切换命令，N 段不再呈现，v1.57/D81②⑤）"
+    }, {
+      "keyword" : "And",
+      "text" : "存量连接不打断（当前块跑完、进度不回退、无失败）"
+    }, {
+      "keyword" : "And",
+      "text" : "后续新发起的连接经 <proxy_after>（fixture 代理日志出现新端点来源）",
+      "parameters" : [ "proxy_after" ]
+    }, {
+      "keyword" : "And",
+      "text" : "任务最终下载完成且文件字节完整"
+    } ],
+    "examples" : [ {
+      "proxy_before" : "127.0.0.1:18081",
+      "proxy_after" : "127.0.0.1:18082"
+    } ]
+  }, {
+    "name" : "12-reload-config-06 命名代理删除引用任务落库转直连与添加修改下拉重建",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "ezr 以独立 EZR_HOME 启动且 config.toml 含命名代理 p1 与 p2（各指向独立代理 fixture 端点）"
+    }, {
+      "keyword" : "And",
+      "text" : "代理 fixture 记录每次连接的来源端点"
+    }, {
+      "keyword" : "And",
+      "text" : "添加两个 HTTP 任务分别引用 p1 与 p2 并开始下载"
+    }, {
+      "keyword" : "When",
+      "text" : "修改 config.toml 删除 p1（保留 p2）并按 Ctrl+R"
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"✓ 配置已重新加载\"（引用消失不追加专属提示段，统一固定文案 toast，D82②/v1.57）"
+    }, {
+      "keyword" : "And",
+      "text" : "引用 p1 的任务按直连继续下载（fixture 直连来源记录出现该任务的新连接，不中断不失败）"
+    }, {
+      "keyword" : "And",
+      "text" : "引用 p2 的任务不变（无切换命令、速度继续、代理日志无新端点）"
+    }, {
+      "keyword" : "And",
+      "text" : "添加对话框代理下拉选项重建为 直连 + p2（p1 不再出现）"
+    }, {
+      "keyword" : "And",
+      "text" : "打开引用 p1 任务的修改对话框：代理下拉预填 直连 且选项 = 直连 + p2（p1 不被重新注入，D82①）"
+    }, {
+      "keyword" : "And",
+      "text" : "重启 ezr 后引用 p1 任务的代理仍为 直连（任务级代理选择已随注册表落库，旧名不复活）"
+    }, {
+      "keyword" : "When",
+      "text" : "重加 p1 到 config.toml（同 type/ip/port）并按 Ctrl+R"
+    }, {
+      "keyword" : "Then",
+      "text" : "p1 重新出现在添加与修改对话框代理下拉（池条目恢复正常）"
+    }, {
+      "keyword" : "And",
+      "text" : "引用 p1 的任务保持直连不复挂（其选择已落库直连，不随重加自动迁移）"
+    }, {
+      "keyword" : "And",
+      "text" : "再次按 Ctrl+R toast 仍仅 \"✓ 配置已重新加载\"（任何配置项改动均不追加可选段，v1.57/D81②）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "12-reload-config-07 B 类快照键仅影响后续新任务",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "ezr 以独立 EZR_HOME 启动且 config.toml 预置 [http] min_split_kib = 256、http_concurrency = 4、max_retries = 5"
+    }, {
+      "keyword" : "And",
+      "text" : "添加 HTTP 任务 a 并开始下载"
+    }, {
+      "keyword" : "When",
+      "text" : "修改 config.toml 将 min_split_kib 改为 512、http_concurrency 改为 8、max_retries 改为 9 并按 Ctrl+R"
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"✓ 配置已重新加载\""
+    }, {
+      "keyword" : "And",
+      "text" : "运行中任务 a 的切分粒度/并发/重试上限维持添加时烘焙值（分段行为与并发面板连接数不变）"
+    }, {
+      "keyword" : "When",
+      "text" : "添加新 HTTP 任务 b（同 fixture 文件族）并开始下载"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务 b 按新值烘焙（切分粒度 512 KiB、并发 8、重试上限 9）"
+    }, {
+      "keyword" : "And",
+      "text" : "添加对话框并发字段预填 8（http_concurrency 新默认进入对话框预填）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "12-reload-config-08 C 类键需重启生效且监听端口维持启动绑定",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "ezr 以独立 EZR_HOME 启动且 config.toml 预置 [bt] upload_read_concurrency = 128 与 [bt] listen_port = <port>",
+      "parameters" : [ "port" ]
+    }, {
+      "keyword" : "And",
+      "text" : "BT fixture（tracker + seeder）已启动"
+    }, {
+      "keyword" : "And",
+      "text" : "添加 BT 任务 t1 并开始下载（tracker fixture 记录 announce 来源端口 = <port>）",
+      "parameters" : [ "port" ]
+    }, {
+      "keyword" : "When",
+      "text" : "修改 config.toml 将 upload_read_concurrency 改为 256（listen_port 不变）并按 Ctrl+R"
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"✓ 配置已重新加载\"（C 类变化不再追加重启提示段，v1.57/D81③）"
+    }, {
+      "keyword" : "And",
+      "text" : "运行中任务 t1 传输行为无异常（上传读盘并发维持启动值、进度持续推进）"
+    }, {
+      "keyword" : "When",
+      "text" : "修改 config.toml 将 listen_port 改为 <port2> 并按 Ctrl+R",
+      "parameters" : [ "port2" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"✓ 配置已重新加载\"（本次仅 listen_port 变化，重启提示段不再呈现，v1.57/D81③）"
+    }, {
+      "keyword" : "And",
+      "text" : "BT 监听端口仍为 <port>（新添加 BT 任务的 tracker announce 来源端口 = <port>，listen_port 引擎启动绑定一次）",
+      "parameters" : [ "port", "port" ]
+    }, {
+      "keyword" : "When",
+      "text" : "config.toml 未再改动再次按 Ctrl+R"
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"✓ 配置已重新加载\"（无任何可选段——任何配置项改动统一固定文案，v1.57/D81②）"
+    } ],
+    "examples" : [ {
+      "port" : "51444",
+      "port2" : "51555"
+    } ]
+  }, {
+    "name" : "12-reload-config-09 任一键非法整体拒绝旧配置原样保留",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "ezr 以独立 EZR_HOME 启动且 config.toml 预置 [common] download_slots = 5、global_max_download_speed = 1 MiB/s"
+    }, {
+      "keyword" : "And",
+      "text" : "添加慢速 fixture 文件任务并开始下载（限速 1 MiB/s 生效中）"
+    }, {
+      "keyword" : "When",
+      "text" : "修改 config.toml 写入非法值（[common] download_slots = \"abc\"）并按 Ctrl+R"
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"⚠ 配置热加载失败：…\"（含 try_load 逐键报错文案「键 common.download_slots」语义，单行显示无换行）"
+    }, {
+      "keyword" : "And",
+      "text" : "旧配置原样保留（队列栏仍 0/5、运行中任务限速仍 1 MiB/s、无半新半旧状态）"
+    }, {
+      "keyword" : "And",
+      "text" : "任务不中断（进度持续推进）"
+    }, {
+      "keyword" : "When",
+      "text" : "修改 config.toml 同时写入一个合法新值与一个非法值（global_max_download_speed = 2 MiB/s 与 download_slots = \"abc\"）并按 Ctrl+R"
+    }, {
+      "keyword" : "Then",
+      "text" : "整体拒绝（toast 同上报错，合法键 global_max_download_speed 也不生效，仍 1 MiB/s）"
+    }, {
+      "keyword" : "When",
+      "text" : "修正全部非法值后按 Ctrl+R"
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"✓ 配置已重新加载\"（全部合法后热加载成功，新值生效）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "12-reload-config-10 CLI max-speed 覆盖热加载后保持",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "ezr 以 --max-speed <cli_limit> 启动且 config.toml 预置 [common] global_max_download_speed = <file_limit>（与 <cli_limit> 不同值）",
+      "parameters" : [ "cli_limit", "file_limit", "cli_limit" ]
+    }, {
+      "keyword" : "And",
+      "text" : "fixture 提供慢速文件"
+    }, {
+      "keyword" : "And",
+      "text" : "添加该文件任务并开始下载（速度受 <cli_limit> 限制）",
+      "parameters" : [ "cli_limit" ]
+    }, {
+      "keyword" : "When",
+      "text" : "修改 config.toml 将 global_max_download_speed 改为 <limit_after> 并按 Ctrl+R",
+      "parameters" : [ "limit_after" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"✓ 配置已重新加载\""
+    }, {
+      "keyword" : "And",
+      "text" : "生效全局限速仍为 <cli_limit>（CLI 覆盖贯穿热加载重应用，不被文件值冲掉）",
+      "parameters" : [ "cli_limit" ]
+    }, {
+      "keyword" : "And",
+      "text" : "运行中任务速度与头部仪表按 <cli_limit> 呈现",
+      "parameters" : [ "cli_limit" ]
+    } ],
+    "examples" : [ {
+      "cli_limit" : "256 KiB/s",
+      "file_limit" : "1 MiB/s",
+      "limit_after" : "2 MiB/s"
+    } ]
+  }, {
+    "name" : "12-reload-config-11 配置文件被删除热加载回默认配置",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "ezr 以独立 EZR_HOME 启动且 config.toml 预置 [common] download_slots = 2 与一条命名代理 p1"
+    }, {
+      "keyword" : "And",
+      "text" : "队列栏显示 0/2"
+    }, {
+      "keyword" : "When",
+      "text" : "删除 $EZR_HOME/config.toml 并按 Ctrl+R"
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"✓ 配置已重新加载\""
+    }, {
+      "keyword" : "And",
+      "text" : "默认配置整体生效（队列栏 0/5——download_slots 回默认 5、全局限速回默认不限速）"
+    }, {
+      "keyword" : "And",
+      "text" : "$EZR_HOME/config.toml 未被重新生成（模板生成属启动逻辑 FR-01-85，热加载不重生成）"
+    }, {
+      "keyword" : "And",
+      "text" : "添加对话框代理下拉仅剩 直连（命名代理池随默认配置清空）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "12-reload-config-12 无主目录环境热加载提示无配置文件",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "以 HOME、USERPROFILE 与 EZR_HOME 全部未设置的环境启动 ezr（实例锁回退 <系统临时目录>/ezr.lock，FR-01-72 v1.4 注记；配置按默认加载）"
+    }, {
+      "keyword" : "And",
+      "text" : "应用正常进入主界面（任务列表可正常操作）"
+    }, {
+      "keyword" : "When",
+      "text" : "按 Ctrl+R"
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"无配置文件\""
+    }, {
+      "keyword" : "And",
+      "text" : "应用不退出、配置保持默认（任务列表可继续操作）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "12-reload-config-13 帮助窗口全局节 Ctrl+R 条目",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "ezr 以独立 EZR_HOME 启动"
+    }, {
+      "keyword" : "When",
+      "text" : "按 H 打开帮助窗口"
+    }, {
+      "keyword" : "Then",
+      "text" : "【全局】组含条目 \"Ctrl+R 重新加载配置文件（热加载，无需重启）\""
+    }, {
+      "keyword" : "And",
+      "text" : "帮助窗口可滚动容纳新增条目（窗口尺寸不变，内容行数增加走滚动）"
+    }, {
+      "keyword" : "And",
+      "text" : "帮助内按 Ctrl+R 仍触发热加载且帮助窗口不关闭（全局可达，场景 01 同口径）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "12-reload-config-14 命名代理改名引用任务落库转直连且新名入池不迁移引用",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "ezr 以独立 EZR_HOME 启动且 config.toml 含命名代理 p1 与 p2（各指向独立代理 fixture 端点）"
+    }, {
+      "keyword" : "And",
+      "text" : "代理 fixture 记录每次连接的来源端点"
+    }, {
+      "keyword" : "And",
+      "text" : "添加两个 HTTP 任务分别引用 p1 与 p2 并开始下载"
+    }, {
+      "keyword" : "When",
+      "text" : "修改 config.toml 将 p1 改名为 p1x（type/ip/port/认证不变）并按 Ctrl+R"
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"✓ 配置已重新加载\"（旧名消失不追加专属提示段，统一固定文案 toast，D82②③/v1.57）"
+    }, {
+      "keyword" : "And",
+      "text" : "引用 p1 的任务按直连继续下载（fixture 直连来源记录出现该任务的新连接，不中断不失败）"
+    }, {
+      "keyword" : "And",
+      "text" : "引用 p2 的任务不变（无切换命令、速度继续、代理日志无新端点）"
+    }, {
+      "keyword" : "And",
+      "text" : "添加对话框代理下拉选项重建为 直连 + p1x + p2（旧名 p1 不再出现，新名 p1x 按配置顺序出现）"
+    }, {
+      "keyword" : "And",
+      "text" : "引用 p1 任务的修改对话框代理预填 直连 且选项 = 直连 + p1x + p2（无旧名，D82①）"
+    }, {
+      "keyword" : "When",
+      "text" : "在引用 p1 任务的修改对话框保持打开时改写 config.toml 将 p1x 改名回 p1 并按 Ctrl+R"
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"✓ 配置已重新加载\"（无任务引用 p1x，不追加任何可选段）"
+    }, {
+      "keyword" : "And",
+      "text" : "修改对话框不关闭且代理下拉选项即时重建为 直连 + p1 + p2（浮层内同步，场景 01 同口径）"
+    }, {
+      "keyword" : "And",
+      "text" : "受影响任务代理预填仍为 直连（不自动复挂回 p1，引用不自动迁移，D82③）"
+    }, {
+      "keyword" : "And",
+      "text" : "关闭浮层后重启 ezr：该任务代理仍为 直连（落库持久化，旧名不复活）"
+    } ],
+    "examples" : [ ]
+  } ]
+}

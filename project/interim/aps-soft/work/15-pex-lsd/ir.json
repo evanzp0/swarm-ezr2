@@ -1,0 +1,203 @@
+{
+  "name" : "15-pex-lsd PeX 与本地发现（BEP 11/14）",
+  "scenarios" : [ {
+    "name" : "15-pex-lsd-01 ut_pex 发送面",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "config [bt] use_pex = true"
+    }, {
+      "keyword" : "And",
+      "text" : "BT 任务运行中（下载中或做种中）且活跃连接含 <conn_state>",
+      "parameters" : [ "conn_state" ]
+    }, {
+      "keyword" : "When",
+      "text" : "fixture 对端与本端完成双向扩展握手"
+    }, {
+      "keyword" : "Then",
+      "text" : "握手 m 字典含 ut_pex（本地 ext id，FR-03-09 注册面）"
+    }, {
+      "keyword" : "And",
+      "text" : "双向握手完成后本端发送首条全量 ut_pex：added = 当前任务其他活跃连接紧凑列表（≤50，超出丢弃；**转口资格过滤**——出连取已验证拨号口、入连取扩展握手 p 声明的监听口，未声明者不转发）、added.f 逐 peer **构建时计算（0x02 seed | 0x04 uTP | 0x08 holepunch，v1.2）**、不含 fixture 对端自身"
+    }, {
+      "keyword" : "And",
+      "text" : "此后连接集变化合并为增量：每分钟至多 1 条（BEP 11 批处理节拍）、added cap ≤100（v1.2）、dropped = 旧集差分、无变化不发"
+    }, {
+      "keyword" : "And",
+      "text" : "对端断开（B 断开/淘汰/对端下线）进入下一条增量消息的 dropped（6B 紧凑）"
+    }, {
+      "keyword" : "And",
+      "text" : "IPv6 连接条目进 added6/added6.f/dropped6（对称字段，仅有 IPv6 条目时携带）"
+    }, {
+      "keyword" : "And",
+      "text" : "uTP 连接的 added.f 字节含 0x04、对端 m 声明 ut_holepunch 的连接含 0x08（旗标联动，phase-04 FR-04-01 前置）"
+    } ],
+    "examples" : [ {
+      "conn_state" : "2 个其他活跃连接（1 seed 1 leech）"
+    }, {
+      "conn_state" : "无其他活跃连接（首条 added 空串）"
+    } ]
+  }, {
+    "name" : "15-pex-lsd-02 ut_pex 接收面",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "config [bt] use_pex = true 且 BT 任务运行中"
+    }, {
+      "keyword" : "When",
+      "text" : "fixture 对端发送 ut_pex <case>",
+      "parameters" : [ "case" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "本端行为 = <expect>",
+      "parameters" : [ "expect" ]
+    }, {
+      "keyword" : "And",
+      "text" : "PEX 新候选入池后立即补拨（做种态同口径，十轮 BugB qBt 外拨对齐）"
+    } ],
+    "examples" : [ {
+      "case" : "added = 2 个可达紧凑 peer（6B）",
+      "expect" : "2 条候选入池（来源 = PeX）、建立连接并参与下载；并发 panel 旗标含 X"
+    }, {
+      "case" : "added.f 对应字节 0x02",
+      "expect" : "候选预标 seed（连接后计入 x1 口径）"
+    }, {
+      "case" : "dropped = 已断开候选紧凑串",
+      "expect" : "该候选从候选池移除（不重复拨号）"
+    }, {
+      "case" : "added6 = IPv6 紧凑 peer（18B）",
+      "expect" : "IPv6 候选入池（地址族 IPv6）"
+    }, {
+      "case" : "added 含本端自身地址",
+      "expect" : "不拨号自连（候选去重）"
+    }, {
+      "case" : "added 混入 1 条结构非法条目（长度非 6/18 倍数）",
+      "expect" : "非法段忽略（宽容解析 D127④）、合法段照常入池、连接不断"
+    }, {
+      "case" : "同一 peer 既经 tracker 又经 ut_pex 报告",
+      "expect" : "单一候选（去重），连接来源集合 = {tracker, PeX}（旗标 X 与计数两行同计）"
+    }, {
+      "case" : "added.f 对应字节 0x04（uTP）",
+      "expect" : "候选记录 supports_utp——出站对该候选先试 uTP（phase-04 FR-04-01/D151）"
+    }, {
+      "case" : "added.f 对应字节 0x08（holepunch）",
+      "expect" : "候选记录 supports_holepunch——出站失败可触发 rendezvous 引入者择优"
+    }, {
+      "case" : "added 条目落在本地网段且对端地址非本地（is_local 守卫）",
+      "expect" : "本地网段条目忽略（不拨号），非本地条目照常入池、连接不断（v1.2）"
+    }, {
+      "case" : "dropped 指向当前仍连接中的 peer",
+      "expect" : "候选不移除（仅移除仍未连接者，v1.2）"
+    }, {
+      "case" : "60s 内向本端发送第 10 条 ut_pex（洪泛环）",
+      "expect" : "连接断开（too_frequent_pex 同源，v1.2）"
+    }, {
+      "case" : "单条 ut_pex 载荷 >500KB",
+      "expect" : "连接断开（v1.2）"
+    } ]
+  }, {
+    "name" : "15-pex-lsd-03 PeX 旗标与私有豁免",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务元数据 <privacy>",
+      "parameters" : [ "privacy" ]
+    }, {
+      "keyword" : "When",
+      "text" : "任务运行并建立 PeX 来源连接"
+    }, {
+      "keyword" : "Then",
+      "text" : "并发 panel 该连接旗标列 <flags>（qBt 图例序连写，见 09-bt-engine-18）",
+      "parameters" : [ "flags" ]
+    }, {
+      "keyword" : "And",
+      "text" : "private=1 任务：扩展握手 m 字典不含 ut_pex、本端零 ut_pex 发送、对端 ut_pex 消息忽略、ut_pex 候选不入池（D127⑥）"
+    } ],
+    "examples" : [ {
+      "privacy" : "private=0",
+      "flags" : "X"
+    }, {
+      "privacy" : "private=1",
+      "flags" : "无 X"
+    } ]
+  }, {
+    "name" : "15-pex-lsd-04 LSD 宣告与应答",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "config [bt] use_lsd = true 且任务状态 <state>（infohash = <infohash>）",
+      "parameters" : [ "state", "infohash" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "本端向多播组 239.192.152.143:6771 发送 `BT-SEARCH * HTTP/1.1`（Host 行 + Port 行 + Infohash: <40 位大写 hex> + 空行收尾）"
+    }, {
+      "keyword" : "And",
+      "text" : "节拍 = 任务启动立即一轮 + 每 5 分钟重宣告；任务暂停/删除后停止宣告"
+    }, {
+      "keyword" : "And",
+      "text" : "任务数 > 5 时单包 Infohash 行 ≤5 分包轮发（D128②）"
+    }, {
+      "keyword" : "When",
+      "text" : "多播组内 fixture 成员发送 BT-SEARCH（Infohash = <infohash>）",
+      "parameters" : [ "infohash" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "本端立即单播回 `BT-MSG * HTTP/1.1`（Port + Infohash）且该（源 ip:port, infohash）入任务候选池（来源 = LSD）"
+    }, {
+      "keyword" : "And",
+      "text" : "60s 内同一来源同一 infohash 重复宣告不重复入候选（去重窗口）"
+    }, {
+      "keyword" : "And",
+      "text" : "fixture 成员回 BT-MSG 时本端解析 Port/Infohash 入候选池并建连（旗标含 L）"
+    }, {
+      "keyword" : "When",
+      "text" : "任务元数据 private=1"
+    }, {
+      "keyword" : "Then",
+      "text" : "不宣告、不应答、LSD 候选不入池（私有豁免）"
+    } ],
+    "examples" : [ {
+      "state" : "下载中",
+      "infohash" : "08ada5a7a6183aae1e09d831df6748d566095a10"
+    }, {
+      "state" : "做种中",
+      "infohash" : "08ada5a7a6183aae1e09d831df6748d566095a10"
+    } ]
+  }, {
+    "name" : "15-pex-lsd-05 use_pex/use_lsd 关闭面",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "config [bt] <key> = false（其余开关独立）",
+      "parameters" : [ "key" ]
+    }, {
+      "keyword" : "When",
+      "text" : "ezr 启动并运行 BT 任务（含磁力任务）"
+    }, {
+      "keyword" : "Then",
+      "text" : "<closed_expect>",
+      "parameters" : [ "closed_expect" ]
+    }, {
+      "keyword" : "And",
+      "text" : "trackers 窗口对应 sticky 行状态 = `停用`（见 18-trackers-discovery-02）"
+    }, {
+      "keyword" : "And",
+      "text" : "重载 config 翻转该键 = C 类需重启语义（新进程生效，运行中不热切换，D81③）"
+    } ],
+    "examples" : [ {
+      "key" : "use_pex",
+      "closed_expect" : "扩展握手 m 不含 ut_pex、零 ut_pex 收发、PeX 候选不入池"
+    }, {
+      "key" : "use_lsd",
+      "closed_expect" : "不加入多播组、零 BT-SEARCH/BT-MSG 流量、LSD 候选不入池"
+    } ]
+  } ],
+  "background" : [ {
+    "keyword" : "Given",
+    "text" : "ezr 以干净环境启动（独立 HOME）"
+  }, {
+    "keyword" : "And",
+    "text" : "本地 BT fixture 就绪（tracker + seeder peer + .torrent，同 09-bt-engine-qa 四件套）"
+  }, {
+    "keyword" : "And",
+    "text" : "本地 ut_pex fixture 对端与 LSD 多播组成员就绪"
+  }, {
+    "keyword" : "And",
+    "text" : "终端尺寸 120×44"
+  } ]
+}

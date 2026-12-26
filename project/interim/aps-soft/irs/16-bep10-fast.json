@@ -1,0 +1,217 @@
+{
+  "name" : "16-bep10-fast BEP 10 完整扩展框架与 Fast Extension",
+  "scenarios" : [ {
+    "name" : "16-bep10-fast-01 扩展握手完整框架",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "fixture 对端与本端建立 BT 连接（reserved byte5 & 0x10 双方置位）"
+    }, {
+      "keyword" : "Then",
+      "text" : "本端 extended handshake（ext id 0）载荷 = m（{ut_metadata:1, ut_pex:2, ut_holepunch:4}，use_pex 裁剪 ut_pex 项，v1.2）+ p（listen_port 实际值）+ v = `ezr 2.0` + reqq = 5 + metadata_size（有元数据时）（D129）"
+    }, {
+      "keyword" : "And",
+      "text" : "yourip 与 e 字段不出现在本端握手（裁剪，D129）"
+    }, {
+      "keyword" : "And",
+      "text" : "本端按对端握手 m 字典逐项登记 per-peer 映射（对端 ut_metadata/ut_pex id 与本端无关）"
+    }, {
+      "keyword" : "And",
+      "text" : "对端握手 m 含未知扩展名（如 ut_foo）→ 忽略该名（连接与既有映射不受影响）"
+    }, {
+      "keyword" : "When",
+      "text" : "对端重发 extended handshake（m 增加新扩展 / ut_pex id 置 0）"
+    }, {
+      "keyword" : "Then",
+      "text" : "映射增量更新（新 id 覆盖旧 id；id 置 0 = 该扩展停用，此后不再向对端发该消息）"
+    } ],
+    "examples" : [ {
+      "infohash" : "08ada5a7a6183aae1e09d831df6748d566095a10"
+    } ]
+  }, {
+    "name" : "16-bep10-fast-02 未知扩展消息忽略",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 对端与本端连接（扩展握手已完成）"
+    }, {
+      "keyword" : "When",
+      "text" : "对端发送 EXTENDED 消息 <case>",
+      "parameters" : [ "case" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "本端 <expect>",
+      "parameters" : [ "expect" ]
+    } ],
+    "examples" : [ {
+      "case" : "ext id = 99（本端 m 未声明）",
+      "expect" : "忽略消息、连接保持、无回包"
+    }, {
+      "case" : "ext id = 对端 m 中的 ut_foo 自报名",
+      "expect" : "忽略消息、连接保持"
+    }, {
+      "case" : "ext id = 0 的二次握手含未知字段",
+      "expect" : "未知字段忽略、已知字段照常更新"
+    } ]
+  }, {
+    "name" : "16-bep10-fast-03 Fast 协商与消息编解码",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "本端与对端握手 reserved <local_bit><remote_bit>",
+      "parameters" : [ "local_bit", "remote_bit" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "fast 扩展 <fast_state>",
+      "parameters" : [ "fast_state" ]
+    }, {
+      "keyword" : "And",
+      "text" : "fast 启用时五消息编解码对账：<codec_expect>",
+      "parameters" : [ "codec_expect" ]
+    } ],
+    "examples" : [ {
+      "local_bit" : "置位",
+      "remote_bit" : "置位",
+      "fast_state" : "启用（双方协商成立）",
+      "codec_expect" : "Suggest Piece(0x0D)/Have All(0x0E)/Have None(0x0F)/Reject Request(0x10)/Allowed Fast(0x11) 收发编解码 round-trip 正确、载荷字段逐字节对账"
+    }, {
+      "local_bit" : "置位",
+      "remote_bit" : "不置位",
+      "fast_state" : "关闭（仅本端支持）",
+      "codec_expect" : "本端零 fast 五消息发送；bitfield/request/piece 既有语义不变"
+    }, {
+      "local_bit" : "不置位",
+      "remote_bit" : "置位",
+      "fast_state" : "关闭（仅对端支持）",
+      "codec_expect" : "对端 fast 消息按未知消息忽略（既有口径）、本端按普通 peer wire 交互"
+    } ]
+  }, {
+    "name" : "16-bep10-fast-04 choke/reject 与 request 必应答",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 对端与本端连接（fast 双端启用）、任务下载中（本端对对端发过 request <inflight> 个）",
+      "parameters" : [ "inflight" ]
+    }, {
+      "keyword" : "When",
+      "text" : "对端发送 choke（本端被 choke）"
+    }, {
+      "keyword" : "Then",
+      "text" : "本端不外发任何 Reject Request（被 choke 一侧零 reject 外发——BEP-6/lt on_choke 方向锚 D173；v1.3 修订：原「对每个在飞 request 逐个收到 Reject Request」口径退役）"
+    }, {
+      "keyword" : "And",
+      "text" : "本端在飞 request 本地忘却（不再悬挂等待；迟到到达的块宽容吸收），连接保持"
+    }, {
+      "keyword" : "When",
+      "text" : "对端发送 unchoke"
+    }, {
+      "keyword" : "Then",
+      "text" : "本端立即恢复 request（调度恢复、piece 数据恢复到达；v1.3 修订：原「对端发送 choke 且本端随即对同一 piece 再次 request→piece 或 reject 其一」臂退役——被 choke 期间本端不外发新 request）"
+    }, {
+      "keyword" : "When",
+      "text" : "本端发送 choke"
+    }, {
+      "keyword" : "Then",
+      "text" : "本端外发 Choke 且不对对端在飞 request 外发 Reject（本端下载在途不受影响，迟到块宽容吸收——choke 服务面与下载在途无关 D173；choker 侧入站待决 reject 义务面为 BEP-6 MUST，ezr spawn-and-forget 无入站待决队列结构缺席登记未来可选，D173 受限口径①）"
+    }, {
+      "keyword" : "When",
+      "text" : "本端 cancel 一个在飞 request 后对端仍回 piece"
+    }, {
+      "keyword" : "Then",
+      "text" : "piece 数据照常入账或丢弃（cancel 竞态容忍，不判违规不断连）"
+    }, {
+      "keyword" : "When",
+      "text" : "对端发送本端从未 request 的 piece（fast 对端间）"
+    }, {
+      "keyword" : "Then",
+      "text" : "宽容吸收：覆盖在飞组装的 piece 入组装组、非覆盖块忽略（冗余面），连接保持；持续坏块走连续坏块封禁通道（不因单帧未请求 piece 断连——BEP-6 原文 MUST close 不采纳，lt unwanted_block_alert 信息性同源，D130⑤ v1.9 修订；v1.3 修订：原「连接断开（BEP 6 强制；并发 panel 连接移除、候选按退避重拨口径）」退役）"
+    }, {
+      "keyword" : "When",
+      "text" : "对端 reject 一个本端从未发出的 request"
+    }, {
+      "keyword" : "Then",
+      "text" : "忽略 + 警告（宽容裁定 D130④ 维持——v1.2 补证（源码测试级）：lt RC_1_2 test_fast_extension.cpp reject_fast/reject_suggest REJECT 交换后连接存活 + request_dropped_alert 信息性语义；cpp 行级锚点配额受限未采得，宽容裁定（忽略 + 警告）维持，判据面不变；连接不断）"
+    } ],
+    "examples" : [ {
+      "inflight" : "3"
+    } ]
+  }, {
+    "name" : "16-bep10-fast-05 allowed fast 与 HAVE_ALL/HAVE_NONE",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 对端为 IPv4 且 fast 双端启用（任务 piece 数 = <sz>）",
+      "parameters" : [ "sz" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "本端按 BEP 6 算法计算对端 allowed fast 集（k=10：x = 0xFFFFFF00 & ip 拼接 infohash SHA-1 迭代、每轮 5 个 4 字节取模 sz 去重）并主动发送 Allowed Fast（≤10 条、去重）"
+    }, {
+      "keyword" : "And",
+      "text" : "fixture 对端被本端 choke 时仍可对本端 allowed fast piece 发 request 且获得 piece（不被 reject）"
+    }, {
+      "keyword" : "And",
+      "text" : "本端被对端 choke 时对对端宣告的 allowed fast piece 发 request 不被 reject（BEP-6 原文「even if you're choked」语义 + lt 锚：被 choke 时仅从 allowed fast 集拣选——request_blocks.cpp fast_mask，choked∧集非空仍 request——torrent.cpp L5298；v1.3 立项注：ezr issue_requests 现被 peer_choking 短路、该判据面暂不可达，判据保留，issue_requests 门控改造（被 choke 时以 allowed fast 集为拣选掩码）立项归操作者届时显式启动的 coder 专项轮——runner 未覆盖面沿 qa/16 v1.2 立项注口径）"
+    }, {
+      "keyword" : "When",
+      "text" : "对端 IPv6 地址（算法未定义 IPv6）"
+    }, {
+      "keyword" : "Then",
+      "text" : "本端不为该对端发送 allowed fast（其余 fast 消息不受影响）"
+    }, {
+      "keyword" : "When",
+      "text" : "对端恰全有（seeder）握手后首态消息"
+    }, {
+      "keyword" : "Then",
+      "text" : "本端收到 Have All（替代 bitfield）且等同全量 bitfield 语义（调度可立即请求）"
+    }, {
+      "keyword" : "When",
+      "text" : "对端恰全无（新任务零进度）握手后首态消息"
+    }, {
+      "keyword" : "Then",
+      "text" : "本端收到 Have None 且等同空 bitfield 语义（不调度请求）"
+    }, {
+      "keyword" : "And",
+      "text" : "非恰全有/恰全无对端首态消息仍为 bitfield（Have All/None 仅两极形态，D130⑦）"
+    } ],
+    "examples" : [ {
+      "sz" : "40"
+    } ]
+  }, {
+    "name" : "16-bep10-fast-06 BEP 52 hash 消息族",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 对端与本端连接（扩展握手已完成）且任务为 v2 或 hybrid（piece layers 可用）"
+    }, {
+      "keyword" : "When",
+      "text" : "本端对缺失层发起 hash request（root = <root>、base = <base>、index、length、proof）",
+      "parameters" : [ "root", "base" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "消息 id = 0x15 且载荷头 48 字节（root 32B + base/index/length/proof 各 u32，大端）"
+    }, {
+      "keyword" : "And",
+      "text" : "fixture 对端回 hashes（id = 0x16）：48B 头 + 32B×n 层哈希 → 本端解析并喂 merkle 校验链（层就绪后对应 piece 可校验可下载）"
+    }, {
+      "keyword" : "When",
+      "text" : "fixture 对端回 hash reject（id = 0x17，同 48B 头——层缺/坏 base）"
+    }, {
+      "keyword" : "Then",
+      "text" : "本端记录该 (root, 连接) refused（note_refused）并转其他候选重拨（连接不断、不崩溃）"
+    }, {
+      "keyword" : "And",
+      "text" : "非 v2/hybrid 任务（纯 v1）零 hash 消息收发"
+    } ],
+    "examples" : [ {
+      "root" : "525f4a8dccaf8da4b3b4e2b6f5f5c3a1b2e3f4a5b6c7d8e9f0a1b2c3d4e5f607",
+      "base" : "0"
+    } ]
+  } ],
+  "background" : [ {
+    "keyword" : "Given",
+    "text" : "ezr 以干净环境启动（独立 HOME）"
+  }, {
+    "keyword" : "And",
+    "text" : "本地 BT fixture 就绪（tracker + seeder peer + .torrent，同 09-bt-engine-qa 四件套）"
+  }, {
+    "keyword" : "And",
+    "text" : "本地可编程扩展对端 fixture 就绪（reserved 位/消息序列可控）"
+  }, {
+    "keyword" : "And",
+    "text" : "终端尺寸 120×44"
+  } ]
+}

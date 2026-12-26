@@ -1,0 +1,289 @@
+{
+  "name" : "06-cmd-window 命令窗口（A 键新入口）",
+  "scenarios" : [ {
+    "name" : "06-cmd-window-01 命令窗口打开与布局关闭",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "按 A 打开命令窗口"
+    }, {
+      "keyword" : "Then",
+      "text" : "出现 78×16 圆角模态浮层居中显示、标题 \" 请输入命令或链接 \"（旧标题「命令窗口」退役不出现）"
+    }, {
+      "keyword" : "And",
+      "text" : "内部大多行文本框宽 72（x = 内框 + 2）高 11（边框 2 + 9 可视行）、无小标题、空缓冲无任何占位提示"
+    }, {
+      "keyword" : "And",
+      "text" : "文本框下方紧随水平居中的 \"[ 确定 ]\" 按钮（按钮行 = 内框底 − 2，文本框与按钮间无空行）、底部留 1 行 padding"
+    }, {
+      "keyword" : "And",
+      "text" : "顶边框行右端有 [✗] 关闭按钮（悬停红加亮）"
+    }, {
+      "keyword" : "When",
+      "text" : "按 Esc 关闭后再按页脚 chip \"A 命令\" 打开"
+    }, {
+      "keyword" : "Then",
+      "text" : "命令窗口再次打开且缓冲已清空（关闭即清，位置不跨次记忆）"
+    }, {
+      "keyword" : "When",
+      "text" : "文本框内输入字符后把焦点 Tab 到按钮，再按 q"
+    }, {
+      "keyword" : "Then",
+      "text" : "命令窗口关闭（q/Q 仅按钮焦点下关窗；文本框焦点内 q 为普通字符）"
+    }, {
+      "keyword" : "When",
+      "text" : "点击 [✗] 原地松开"
+    }, {
+      "keyword" : "Then",
+      "text" : "命令窗口关闭"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "06-cmd-window-02 Enter 确认分流",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "按 A 打开命令窗口并输入 \"<input>\"",
+      "parameters" : [ "input" ]
+    }, {
+      "keyword" : "And",
+      "text" : "按 Enter 确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "命令窗口关闭且按输入类型分流 \"<dialog>\"",
+      "parameters" : [ "dialog" ]
+    }, {
+      "keyword" : "And",
+      "text" : "对应对话框的来源字段预填 \"<input>\"（HTTP(S) = URL 字段并发自动回填 4；BT = 种子字段并发预填 20）",
+      "parameters" : [ "input" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 A 打开命令窗口并逐行输入首行 \"<first>\" 与另外 <extra_lines> 行非空内容后按 Enter",
+      "parameters" : [ "first", "extra_lines" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "命令窗口关闭并 toast \"⚠ 仅处理第一行输入，其余 <extra_lines> 行已忽略\"",
+      "parameters" : [ "extra_lines" ]
+    }, {
+      "keyword" : "And",
+      "text" : "对应对话框预填种子来源 \"<first>\"",
+      "parameters" : [ "first" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 A 打开命令窗口且不输入任何内容后按 Enter"
+    }, {
+      "keyword" : "Then",
+      "text" : "命令窗口关闭且无对话框打开、无任务创建（空输入确认 = 仅关窗）"
+    } ],
+    "examples" : [ {
+      "input" : "http://fixture.local/files/big-one.bin",
+      "dialog" : "添加任务：HTTP(S)",
+      "first" : "http://fixture.local/files/big-one.bin",
+      "extra_lines" : "0"
+    }, {
+      "input" : "/tmp/qatorrents/ubuntu-24.04.2-desktop-amd64.torrent",
+      "dialog" : "添加任务：BT",
+      "first" : "/tmp/qatorrents/ubuntu-24.04.2-desktop-amd64.torrent",
+      "extra_lines" : "0"
+    }, {
+      "input" : "/tmp/qatorrents/padded.torrent",
+      "dialog" : "添加任务：BT",
+      "first" : "/tmp/qatorrents/padded.torrent",
+      "extra_lines" : "2"
+    } ]
+  }, {
+    "name" : "06-cmd-window-03 换行与行数上限",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "按 A 打开命令窗口"
+    }, {
+      "keyword" : "And",
+      "text" : "按 Shift+Enter 后继续输入（kitty 协议终端）"
+    }, {
+      "keyword" : "Then",
+      "text" : "文本框内在光标处换行（光标后内容移到新行）且确认前共 2 个逻辑行"
+    }, {
+      "keyword" : "When",
+      "text" : "按 Alt+Enter 后继续输入（任何终端降级键位）"
+    }, {
+      "keyword" : "Then",
+      "text" : "文本框内再次换行（Alt+Enter 与 Shift+Enter 同效）"
+    }, {
+      "keyword" : "And",
+      "text" : "单行输入 400 字符不设上限、按显示宽 word wrap 折行展示（空格优先断行、超长 token 硬断行）"
+    }, {
+      "keyword" : "When",
+      "text" : "连续换行至第 65 行"
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"⚠ 命令窗口最多 64 行\"（行数上限 64）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "06-cmd-window-04 Ctrl+Enter / Ctrl+J / [确定] 按钮确认与焦点循环",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "按 A 打开命令窗口并输入本地种子路径"
+    }, {
+      "keyword" : "And",
+      "text" : "按 Ctrl+J 确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "命令窗口关闭并打开 \"添加任务：BT\"（Ctrl+J = 确认，任何终端；Ctrl+Enter kitty 上报同效）"
+    }, {
+      "keyword" : "When",
+      "text" : "按 A 重新打开、输入 http URL 后按 Tab"
+    }, {
+      "keyword" : "Then",
+      "text" : "焦点切换到 [确定] 按钮（反色高亮）"
+    }, {
+      "keyword" : "When",
+      "text" : "按钮焦点下按 Enter"
+    }, {
+      "keyword" : "Then",
+      "text" : "命令窗口关闭并打开 \"添加任务：HTTP(S)\"（按钮焦点下 Enter = 确认，与 [确定] click 同分支）"
+    }, {
+      "keyword" : "And",
+      "text" : "再按 Tab 焦点切回文本框且光标到行尾"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "06-cmd-window-05 Shift+Tab 本地路径补全",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "按 A 打开命令窗口并输入 \"<typed>\"",
+      "parameters" : [ "typed" ]
+    }, {
+      "keyword" : "And",
+      "text" : "按 Shift+Tab"
+    }, {
+      "keyword" : "Then",
+      "text" : "文本框内容补全为 \"<completed>\" 且 toast 为 \"<toast>\"（readline 式：光标前 whitespace 分隔 token，仅对像本地路径的 token 生效）",
+      "parameters" : [ "completed", "toast" ]
+    } ],
+    "examples" : [ {
+      "typed" : "/tmp/qato",
+      "completed" : "/tmp/qatorrents/",
+      "toast" : "补全目录：/tmp/qatorrents/"
+    }, {
+      "typed" : "/tmp/qatorrents/ub",
+      "completed" : "/tmp/qatorrents/ubuntu-24.04.2-desktop-amd64.torrent",
+      "toast" : "（无 toast——唯一文件候选直接补全）"
+    }, {
+      "typed" : "~/down",
+      "completed" : "~/downloads/",
+      "toast" : "补全目录：~/downloads/"
+    }, {
+      "typed" : "/tmp/zzz无匹配前缀",
+      "completed" : "/tmp/zzz无匹配前缀",
+      "toast" : "无匹配：/tmp/zzz无匹配前缀"
+    }, {
+      "typed" : "https://example.com/ann",
+      "completed" : "https://example.com/ann",
+      "toast" : "（无 toast——非 path token 不响应）"
+    } ]
+  }, {
+    "name" : "06-cmd-window-06 多行编辑与鼠标",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "按 A 打开命令窗口并粘贴含换行的多行文本（bracketed paste）"
+    }, {
+      "keyword" : "Then",
+      "text" : "粘贴文本按 \\n 自动分行入编辑器（段内控制字符剔除）"
+    }, {
+      "keyword" : "When",
+      "text" : "在多行缓冲中按 ↑ / ↓"
+    }, {
+      "keyword" : "Then",
+      "text" : "光标在相邻可视行间移动（含 word wrap 分段行）且列保持——目标行当前列有字符停该列、无字符落行尾"
+    }, {
+      "keyword" : "When",
+      "text" : "光标置于某行第一个字符处按 Backspace（该行与上一行合并为一行；bug21 修订轮）"
+    }, {
+      "keyword" : "Then",
+      "text" : "合并后光标落在接缝处 = 合并前上一行长度处（原「合并行行尾」口径退役；multiline 编辑器原语，添加/修改 BT 对话框 trackers 框同口径，07-add-bt-03）"
+    }, {
+      "keyword" : "When",
+      "text" : "点击文本框内某字符格"
+    }, {
+      "keyword" : "Then",
+      "text" : "文本框聚焦且光标落在点击处（窄字符格点其前；宽字左半格在前、右半格在后；点行尾空白 = 到段尾）"
+    }, {
+      "keyword" : "And",
+      "text" : "滚轮悬停文本区 = 滚动可视行视口、滚动条在文本框右边框上（滑块拖拽 / 箭头连发 / 轨道翻页可用）"
+    }, {
+      "keyword" : "And",
+      "text" : "按住窗口空白处拖拽 = 移动窗口、点击窗口外部 = 无任何操作"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "06-cmd-window-07 入口分流与文案",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "启动后按 A"
+    }, {
+      "keyword" : "Then",
+      "text" : "打开的是命令窗口而非「添加任务：HTTP(S)」对话框（A 直接开 HTTP 添加框路径退役）"
+    }, {
+      "keyword" : "And",
+      "text" : "页脚命令 chips 显示 \"A 命令 · D 删除 · M 修改 · Q 退出 · H 帮助\""
+    }, {
+      "keyword" : "And",
+      "text" : "任务列表空态（此页签下没有任务时）显示 \"（此页签下没有任务，按 A 打开命令窗口添加任务）\""
+    }, {
+      "keyword" : "And",
+      "text" : "帮助窗口（H）包含【命令窗口（A）】组（10 条目）与【BT 对话框（添加/修改：BT）】组（10 条目）"
+    }, {
+      "keyword" : "And",
+      "text" : "帮助【命令窗口（A）】「输入内容」条目 = \"http(s) URL / 本地 .torrent 路径 / 磁力链接（含 40 位 infohash）\"（期号 03 反转：D59 去磁力文案退役，FR-03-01⑦）"
+    }, {
+      "keyword" : "And",
+      "text" : "帮助窗口加宽基线终态（CW-07/D168，操作者 20261221 钦定并经同窗更长行裁决收口）：帮助窗 86×24——「输入内容」条目值全文案（64 显示列）屏幕渲染完整可见，单行不截断不省略（原 70×24 单行裁剪过渡态退役；runner 过渡态锚已随 coder 20261221 实现轮切换全文判据）；更长条目（BT 组「鼠标滚轮」键+值 118 显示列）在 86 列窗内截断维持 = 终态（操作者 20261221 裁「否」：「全条目单行全文可见」不立为新基线——全文可见需窗宽 ≥132 列，超终端建议宽 120 列、80 列终端不可用）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "06-cmd-window-08 错误窗口（非法输入与解析失败）",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "按 A 打开命令窗口并输入 \"<input>\" 后按 Enter（或 [确定] 按钮 / Ctrl+Enter）",
+      "parameters" : [ "input" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "命令窗口先关闭且无任何添加对话框打开、无任务创建"
+    }, {
+      "keyword" : "And",
+      "text" : "出现 66×7 圆角模态浮层居中显示、标题 \" 错误 \"、顶边框行右端 [✗]"
+    }, {
+      "keyword" : "And",
+      "text" : "消息行居左显示红色文字 \"<message>\"",
+      "parameters" : [ "message" ]
+    }, {
+      "keyword" : "And",
+      "text" : "\"[ 确定 ]\" 按钮水平居中（按钮行 = 内框 y+3）"
+    }, {
+      "keyword" : "When",
+      "text" : "按 Esc（或 Enter / q / 点 [确定] / 点 [✗]）"
+    }, {
+      "keyword" : "Then",
+      "text" : "错误窗口关闭且无残留（点击窗口外部无操作；可拖拽、位置关闭即清）"
+    } ],
+    "examples" : [ {
+      "input" : "ftp://fixture.local/files/big-one.bin",
+      "message" : "暂不支持该类型的链接"
+    }, {
+      "input" : "随手一行普通文本",
+      "message" : "暂不支持该类型的链接"
+    }, {
+      "input" : "/tmp/qatorrents/missing.torrent",
+      "message" : "无法读取种子文件"
+    }, {
+      "input" : "/tmp/qatorrents/corrupt.torrent",
+      "message" : "无法读取种子文件"
+    } ]
+  } ],
+  "background" : [ {
+    "keyword" : "Given",
+    "text" : "ezr 以干净环境启动（独立 HOME，无历史注册表与配置文件）"
+  }, {
+    "keyword" : "And",
+    "text" : "终端尺寸 120×44（使命令窗口 78×16 完整居中显示）"
+  } ]
+}

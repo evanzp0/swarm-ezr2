@@ -1,0 +1,7 @@
+ INFO Iteration excludes 16 previously caught or unviable mutants
+Found 75 mutants to test
+TIMEOUT  src/engine/supervisor/download/worker.rs:199:45: replace - with / in receive_all in 20s build + 150s test
+TIMEOUT  src/engine/supervisor/download/worker.rs:214:5: replace ep_reroute with () in 19s build + 150s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

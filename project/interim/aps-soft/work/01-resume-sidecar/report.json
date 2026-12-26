@@ -1,0 +1,227 @@
+{
+  "summary" : {
+    "Total" : 18,
+    "Killed" : 18,
+    "Survived" : 0,
+    "Errors" : 0,
+    "SkippedScenarios" : 9,
+    "SkippedMutations" : 22
+  },
+  "results" : [ {
+    "Mutation" : {
+      "ID" : "m1",
+      "Path" : "$.scenarios[0].examples[0].file",
+      "Description" : "$.scenarios[0].examples[0].file: eight-m.bin -> eight-mxbin",
+      "Original" : "eight-m.bin",
+      "Mutated" : "eight-mxbin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-resume-sidecar|0|0|file: 'eight-m.bin' -> 'eight-mxbin'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m5",
+      "Path" : "$.scenarios[2].examples[0].file_size",
+      "Description" : "$.scenarios[2].examples[0].file_size: 8 MB -> 8 mB",
+      "Original" : "8 MB",
+      "Mutated" : "8 mB"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-resume-sidecar|2|0|file_size: '8 MB' -> '8 mB'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m6",
+      "Path" : "$.scenarios[2].examples[0].progress",
+      "Description" : "$.scenarios[2].examples[0].progress: 40% -> 40x",
+      "Original" : "40%",
+      "Mutated" : "40x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-resume-sidecar|2|0|progress: '40%' -> '40x'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m7",
+      "Path" : "$.scenarios[3].examples[0].file",
+      "Description" : "$.scenarios[3].examples[0].file: eight-m.bin -> eight-M.bin",
+      "Original" : "eight-m.bin",
+      "Mutated" : "eight-M.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-resume-sidecar|3|0|file: 'eight-m.bin' -> 'eight-M.bin'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m8",
+      "Path" : "$.scenarios[3].examples[0].progress",
+      "Description" : "$.scenarios[3].examples[0].progress: 50% -> 5x%",
+      "Original" : "50%",
+      "Mutated" : "5x%"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-resume-sidecar|3|0|progress: '50%' -> '5x%'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m9",
+      "Path" : "$.scenarios[4].examples[0].progress",
+      "Description" : "$.scenarios[4].examples[0].progress: 30% -> 30x",
+      "Original" : "30%",
+      "Mutated" : "30x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-resume-sidecar|4|0|progress: '30%' -> '30x'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m11",
+      "Path" : "$.scenarios[6].examples[0].behavior",
+      "Description" : "$.scenarios[6].examples[0].behavior: 一致性失效：出现「服务器内容已更新，已从头重新下载」toast、转「等待中」重新排队不计失败、获得槽位后从头下载（原 sidecar 作废） -> 一致性失效：出现「服务x内容已更新，已从头重新下载」toast、转「等待中」重新排队不计失败、获得槽位后从头下载（原 sidecar 作废）",
+      "Original" : "一致性失效：出现「服务器内容已更新，已从头重新下载」toast、转「等待中」重新排队不计失败、获得槽位后从头下载（原 sidecar 作废）",
+      "Mutated" : "一致性失效：出现「服务x内容已更新，已从头重新下载」toast、转「等待中」重新排队不计失败、获得槽位后从头下载（原 sidecar 作废）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-resume-sidecar|6|0|behavior: '一致性失效：出现「服务器内容已更新，已从头重新下载」toast、转「等待中」重新排队不计失败、获得槽位后从头下载（原 sidecar 作废）' -> '一致性失效：出现「服务x内容已更新，已从头重新下载」toast、转「等待中」重新排队不计失败、获得槽位后从头下载（原 sidecar 作废）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m12",
+      "Path" : "$.scenarios[6].examples[0].invariant",
+      "Description" : "$.scenarios[6].examples[0].invariant: Last-Modified -> Last-MoDified",
+      "Original" : "Last-Modified",
+      "Mutated" : "Last-MoDified"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-resume-sidecar|6|0|invariant: 'Last-Modified' -> 'Last-MoDified'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m13",
+      "Path" : "$.scenarios[6].examples[0].progress",
+      "Description" : "$.scenarios[6].examples[0].progress: 30% -> x0%",
+      "Original" : "30%",
+      "Mutated" : "x0%"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-resume-sidecar|6|0|progress: '30%' -> 'x0%'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m14",
+      "Path" : "$.scenarios[6].examples[1].behavior",
+      "Description" : "$.scenarios[6].examples[1].behavior: 一致性失效：同 Last-Modified 臂（从头重下） -> 一致性失效：同 Last-ModifiEd 臂（从头重下）",
+      "Original" : "一致性失效：同 Last-Modified 臂（从头重下）",
+      "Mutated" : "一致性失效：同 Last-ModifiEd 臂（从头重下）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-resume-sidecar|6|1|behavior: '一致性失效：同 Last-Modified 臂（从头重下）' -> '一致性失效：同 Last-ModifiEd 臂（从头重下）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m15",
+      "Path" : "$.scenarios[6].examples[1].invariant",
+      "Description" : "$.scenarios[6].examples[1].invariant: 文件大小 -> 文件x小",
+      "Original" : "文件大小",
+      "Mutated" : "文件x小"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-resume-sidecar|6|1|invariant: '文件大小' -> '文件x小'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m16",
+      "Path" : "$.scenarios[6].examples[1].progress",
+      "Description" : "$.scenarios[6].examples[1].progress: 30% -> x0%",
+      "Original" : "30%",
+      "Mutated" : "x0%"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-resume-sidecar|6|1|progress: '30%' -> 'x0%'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m17",
+      "Path" : "$.scenarios[6].examples[2].behavior",
+      "Description" : "$.scenarios[6].examples[2].behavior: 不失效（per-node ETag：同长同 Last-Modified、ETag 异 → 丢弃 ETag 按日期继续续传） -> 不失效（per-node ETag：同长同 Last-Modified、ETagx异 → 丢弃 ETag 按日期继续续传）",
+      "Original" : "不失效（per-node ETag：同长同 Last-Modified、ETag 异 → 丢弃 ETag 按日期继续续传）",
+      "Mutated" : "不失效（per-node ETag：同长同 Last-Modified、ETagx异 → 丢弃 ETag 按日期继续续传）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-resume-sidecar|6|2|behavior: '不失效（per-node ETag：同长同 Last-Modified、ETag 异 → 丢弃 ETag 按日期继续续传）' -> '不失效（per-node ETag：同长同 Last-Modified、ETagx异 → 丢弃 ETag 按日期继续续传）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m18",
+      "Path" : "$.scenarios[6].examples[2].invariant",
+      "Description" : "$.scenarios[6].examples[2].invariant: ETag -> eTag",
+      "Original" : "ETag",
+      "Mutated" : "eTag"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-resume-sidecar|6|2|invariant: 'ETag' -> 'eTag'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m19",
+      "Path" : "$.scenarios[6].examples[2].progress",
+      "Description" : "$.scenarios[6].examples[2].progress: 30% -> 3x%",
+      "Original" : "30%",
+      "Mutated" : "3x%"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-resume-sidecar|6|2|progress: '30%' -> '3x%'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m20",
+      "Path" : "$.scenarios[6].examples[3].behavior",
+      "Description" : "$.scenarios[6].examples[3].behavior: 不失效（长度一致 + 64 B 覆叠校验兑底继续续传；覆叠不符才失效从头） -> 不失效（长度一致 + 64 Bx覆叠校验兑底继续续传；覆叠不符才失效从头）",
+      "Original" : "不失效（长度一致 + 64 B 覆叠校验兑底继续续传；覆叠不符才失效从头）",
+      "Mutated" : "不失效（长度一致 + 64 Bx覆叠校验兑底继续续传；覆叠不符才失效从头）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-resume-sidecar|6|3|behavior: '不失效（长度一致 + 64 B 覆叠校验兑底继续续传；覆叠不符才失效从头）' -> '不失效（长度一致 + 64 Bx覆叠校验兑底继续续传；覆叠不符才失效从头）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m21",
+      "Path" : "$.scenarios[6].examples[3].invariant",
+      "Description" : "$.scenarios[6].examples[3].invariant: 全部一致性头（服务器不再返回） -> 全部一致性头（服x器不再返回）",
+      "Original" : "全部一致性头（服务器不再返回）",
+      "Mutated" : "全部一致性头（服x器不再返回）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-resume-sidecar|6|3|invariant: '全部一致性头（服务器不再返回）' -> '全部一致性头（服x器不再返回）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m22",
+      "Path" : "$.scenarios[6].examples[3].progress",
+      "Description" : "$.scenarios[6].examples[3].progress: 30% -> x0%",
+      "Original" : "30%",
+      "Mutated" : "x0%"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-resume-sidecar|6|3|progress: '30%' -> 'x0%'\n",
+    "Error" : "",
+    "Duration" : 19
+  } ]
+}

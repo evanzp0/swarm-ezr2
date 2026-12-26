@@ -1,0 +1,317 @@
+{
+  "name" : "01-slots-queue 状态机 · 下载槽位与排队调度",
+  "scenarios" : [ {
+    "name" : "01-slots-queue-01 六态状态机与页签口径",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务先后经历等待中、下载中、已暂停、校验中、已失败、已完成各状态"
+    }, {
+      "keyword" : "Then",
+      "text" : "全程未出现「连接中」状态（下载中任务从等待中直接开始）"
+    }, {
+      "keyword" : "And",
+      "text" : "「正在下载」页签含等待/下载/暂停/校验/失败任务"
+    }, {
+      "keyword" : "And",
+      "text" : "「已完成」页签仅含已完成任务"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-slots-queue-02 下载中与待自动重试失败任务占用槽位",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "已有 <active> 个任务处于下载中",
+      "parameters" : [ "active" ]
+    }, {
+      "keyword" : "And",
+      "text" : "其中 1 个因网络错误失败且处于自动重试倒计时中"
+    }, {
+      "keyword" : "When",
+      "text" : "查看任务队列栏"
+    }, {
+      "keyword" : "Then",
+      "text" : "下载槽位显示 <active>/<active>（失败倒计时任务仍占槽）",
+      "parameters" : [ "active", "active" ]
+    }, {
+      "keyword" : "And",
+      "text" : "新添加任务处于等待中排队"
+    } ],
+    "examples" : [ {
+      "active" : "3"
+    } ]
+  }, {
+    "name" : "01-slots-queue-03 校验中占槽不释放",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "提供正确校验值的任务 \"<file>\" 即将下载完成且槽位配置为 <slots>",
+      "parameters" : [ "file", "slots" ]
+    }, {
+      "keyword" : "And",
+      "text" : "此时另有 <others> 个任务在下载中且等待队列非空",
+      "parameters" : [ "others" ]
+    }, {
+      "keyword" : "When",
+      "text" : "该任务下载完成转入「校验中」"
+    }, {
+      "keyword" : "Then",
+      "text" : "下载槽位仍显示满载（校验中不释放槽位）"
+    }, {
+      "keyword" : "And",
+      "text" : "等待任务未获递补"
+    }, {
+      "keyword" : "When",
+      "text" : "校验成功转入「已完成」"
+    }, {
+      "keyword" : "Then",
+      "text" : "槽位释放且队首等待任务开始下载"
+    } ],
+    "examples" : [ {
+      "file" : "verify1.bin",
+      "slots" : "3",
+      "others" : "2"
+    } ]
+  }, {
+    "name" : "01-slots-queue-04 达上限与停等失败释放槽位",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "槽位配置为 <slots> 且全部被下载中任务占用、等待队列非空",
+      "parameters" : [ "slots" ]
+    }, {
+      "keyword" : "When",
+      "text" : "其中 1 个任务连续无进展失败达重试上限（或转入不自动重试停等）"
+    }, {
+      "keyword" : "Then",
+      "text" : "该任务释放槽位且队首等待任务立即递补开始下载"
+    } ],
+    "examples" : [ {
+      "slots" : "2"
+    } ]
+  }, {
+    "name" : "01-slots-queue-05 七任务五槽位排队与递补",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "依次添加 <total> 个下载任务（槽位 <slots>）",
+      "parameters" : [ "total", "slots" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "前 <slots> 个任务获得槽位开始下载",
+      "parameters" : [ "slots" ]
+    }, {
+      "keyword" : "And",
+      "text" : "第 6、7 个任务显示「排队第 1 位」「排队第 2 位 · 等待空闲下载槽位」"
+    }, {
+      "keyword" : "And",
+      "text" : "下载槽位显示 <slots>/<slots>",
+      "parameters" : [ "slots", "slots" ]
+    }, {
+      "keyword" : "When",
+      "text" : "暂停队首下载任务"
+    }, {
+      "keyword" : "Then",
+      "text" : "队首等待任务（原第 6 个）递补开始下载"
+    } ],
+    "examples" : [ {
+      "total" : "7",
+      "slots" : "5"
+    } ]
+  }, {
+    "name" : "01-slots-queue-06 U/J 调整排队优先级",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "槽位满载且等待队列含任务 T1（队首）、T2"
+    }, {
+      "keyword" : "When",
+      "text" : "选中 T1 按 J 下移一位"
+    }, {
+      "keyword" : "Then",
+      "text" : "T2 变为队首显示「排队第 1 位」"
+    }, {
+      "keyword" : "When",
+      "text" : "空出槽位"
+    }, {
+      "keyword" : "Then",
+      "text" : "T2 先于 T1 获得槽位开始下载"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-slots-queue-07 排队行与下载槽位计数显示",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "槽位 <slots> 全部占用且存在等待任务",
+      "parameters" : [ "slots" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "等待任务行显示「排队第 N 位 · 等待空闲下载槽位」"
+    }, {
+      "keyword" : "And",
+      "text" : "任务队列栏右侧显示「下载槽位 n/<slots>」且满载时为黄色加粗",
+      "parameters" : [ "slots" ]
+    }, {
+      "keyword" : "And",
+      "text" : "未满载时显示实际占用数且为常规样式"
+    } ],
+    "examples" : [ {
+      "slots" : "5"
+    } ]
+  }, {
+    "name" : "01-slots-queue-08 Space 暂停下载保存断点并释放槽位",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务 \"<file>\" 处于下载中且进度 ≥ <progress>",
+      "parameters" : [ "file", "progress" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 Space"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务转「已暂停」且断点已保存（sidecar 存在）"
+    }, {
+      "keyword" : "And",
+      "text" : "槽位释放且队首等待任务递补"
+    } ],
+    "examples" : [ {
+      "file" : "pause1.bin",
+      "progress" : "20%"
+    } ]
+  }, {
+    "name" : "01-slots-queue-09 Space 继续一律重新排队（v1.21 修订，有空槽也不直开）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务 \"<file>\" 处于已暂停（存在空闲下载槽位）",
+      "parameters" : [ "file" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 Space"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务转入等待中排队（不直接转「下载中」，直开路径已废除）"
+    }, {
+      "keyword" : "And",
+      "text" : "获得槽位后从断点续传（进度不回退）"
+    } ],
+    "examples" : [ {
+      "file" : "pause1.bin"
+    } ]
+  }, {
+    "name" : "01-slots-queue-10 Space 继续遇满槽进入等待队列（v1.21 修订：满槽提示语退役）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务处于已暂停且下载槽位已满载"
+    }, {
+      "keyword" : "When",
+      "text" : "按 Space"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务转入等待中并显示排队位次（不再出现「无空闲下载槽位（n/n）」toast）"
+    } ],
+    "examples" : [ {
+      "slots" : "5"
+    } ]
+  }, {
+    "name" : "01-slots-queue-11 Space 暂停等待中任务退出队列",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务处于等待中且显示排队位次（已获槽位或排队中）"
+    }, {
+      "keyword" : "When",
+      "text" : "按 Space"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务转「已暂停」且退出等待队列（不再显示排队行）"
+    }, {
+      "keyword" : "And",
+      "text" : "已获槽位（如有）被释放并递补给队首等待任务"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-slots-queue-12 R 手动重试失败任务计数重置并续传",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务 \"<file>\" 因网络错误失败且重试计数为 <count>",
+      "parameters" : [ "file", "count" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 R"
+    }, {
+      "keyword" : "Then",
+      "text" : "重试计数重置为 1 且任务回到等待中排队"
+    }, {
+      "keyword" : "And",
+      "text" : "获得槽位后从断点续传"
+    } ],
+    "examples" : [ {
+      "file" : "retry1.bin",
+      "count" : "3"
+    } ]
+  }, {
+    "name" : "01-slots-queue-13 R 对已达上限与停等任务重新排队",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "存在显示「已达上限」的任务与显示「不自动重试」停等的任务各一"
+    }, {
+      "keyword" : "When",
+      "text" : "分别按 R"
+    }, {
+      "keyword" : "Then",
+      "text" : "两个任务均重新回到等待中排队"
+    }, {
+      "keyword" : "And",
+      "text" : "获得槽位后从断点续传（不停留在失败态）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-slots-queue-14 Space 暂停失败任务挂起自动重试（v1.6/FR-01-92；v1.21 合并口径入 Paused；v1.22 展示统一；v1.23 数据统一）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务 \"<file>\" 处于失败态且倒计时进行中（自动重试待发）",
+      "parameters" : [ "file" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按空格"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务转为「已暂停」（独立状态与挂起标记均已退役，v1.23 起数据同普通暂停）：自动重试倒计时清除，不再到点重发"
+    }, {
+      "keyword" : "And",
+      "text" : "展示与普通「已暂停」完全一致（v1.22 操作者直判）：徽标「已暂停」白色、统计行走中性行（无重试计数/「不再自动重试」红字）、详情无「失败」行（v1.34/FR-01-80 字段名精简前口径为「失败原因」行）"
+    }, {
+      "keyword" : "And",
+      "text" : "数据与普通「已暂停」完全一致（v1.23 操作者直判）：error 重置为 null、retries 重置为 1（注册表快照同口径，不再持久化挂起标记）"
+    }, {
+      "keyword" : "And",
+      "text" : "任务不占用下载槽位，重启后仍保持「已暂停」（迟到失败事件对该态整体忽略，不转态不写回错误信息）"
+    } ],
+    "examples" : [ {
+      "file" : "retry1.bin"
+    } ]
+  }, {
+    "name" : "01-slots-queue-15 Space 恢复已暂停失败任务重新排队（v1.6/FR-01-92；v1.19 R 收窄；v1.23 数据统一后恢复路径与普通暂停无差别）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务 \"<file>\" 处于「已暂停」（失败挂起而来，01-slots-queue-14 之后；展示与数据均同普通已暂停）",
+      "parameters" : [ "file" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按空格"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务重新排队（requeue 公共重置；error/retries 已随挂起重置；断点续传口径同 01-slots-queue-12；恢复 toast 走续传双臂同普通暂停）"
+    }, {
+      "keyword" : "And",
+      "text" : "获得槽位后从断点续传"
+    } ],
+    "examples" : [ {
+      "file" : "retry1.bin"
+    } ]
+  } ],
+  "background" : [ {
+    "keyword" : "Given",
+    "text" : "ezr 以干净环境启动（独立 HOME，无历史注册表与配置文件）"
+  }, {
+    "keyword" : "And",
+    "text" : "本地 fixture 服务器已启动且根目录含测试文件"
+  }, {
+    "keyword" : "And",
+    "text" : "配置下载槽位数为默认 5"
+  } ]
+}

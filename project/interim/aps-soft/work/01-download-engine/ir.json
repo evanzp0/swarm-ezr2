@@ -1,0 +1,353 @@
+{
+  "name" : "01-download-engine HTTP 下载内核（探测 · 分块 · 重定向 · HTTPS · 速度）",
+  "scenarios" : [ {
+    "name" : "01-download-engine-01 探测结果与详情如实显示（支持断点续传）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 文件 \"<file>\" 大小 <size> 且支持 Range 请求",
+      "parameters" : [ "file", "size" ]
+    }, {
+      "keyword" : "When",
+      "text" : "添加该文件的下载任务"
+    }, {
+      "keyword" : "And",
+      "text" : "任务获得空闲槽位开始下载"
+    }, {
+      "keyword" : "Then",
+      "text" : "详情显示大小 <size>、类型 \"<scheme>\" 且断点续传为「支持断点续传」",
+      "parameters" : [ "size", "scheme" ]
+    } ],
+    "examples" : [ {
+      "file" : "five-m.bin",
+      "size" : "5.0 MB",
+      "scheme" : "HTTP"
+    } ]
+  }, {
+    "name" : "01-download-engine-02 无 Content-Length 降级单并发",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 提供不返回 Content-Length 的下载项 \"<file>\"",
+      "parameters" : [ "file" ]
+    }, {
+      "keyword" : "When",
+      "text" : "添加该下载项并等待开始"
+    }, {
+      "keyword" : "Then",
+      "text" : "详情显示「不支持断点续传」且分块明细仅 1 个活跃连接"
+    }, {
+      "keyword" : "And",
+      "text" : "下载最终完成且文件字节完整"
+    } ],
+    "examples" : [ {
+      "file" : "streamy.bin"
+    } ]
+  }, {
+    "name" : "01-download-engine-03 服务器不响应 Range 降级且暂停后从头下载",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 对文件 \"<file>\" 不响应 Range 请求（忽略 Range 头返回 200 全量）",
+      "parameters" : [ "file" ]
+    }, {
+      "keyword" : "When",
+      "text" : "添加该文件并开始下载至进度 ≥ <progress>",
+      "parameters" : [ "progress" ]
+    }, {
+      "keyword" : "And",
+      "text" : "按 Space 暂停任务"
+    }, {
+      "keyword" : "And",
+      "text" : "按 Space 继续任务"
+    }, {
+      "keyword" : "Then",
+      "text" : "fixture 收到的新请求为从头全量下载（无 Range 断点）"
+    }, {
+      "keyword" : "And",
+      "text" : "详情显示「不支持断点续传」"
+    }, {
+      "keyword" : "And",
+      "text" : "下载最终完成且文件字节完整"
+    } ],
+    "examples" : [ {
+      "file" : "three-m.bin",
+      "progress" : "30%"
+    } ]
+  }, {
+    "name" : "01-download-engine-04 详情分块行动态分段口径（多文件轮巡）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 文件 \"two-half-m.bin\"、\"one-m.bin\"、\"half-m.bin\"、\"ten-m.bin\" 可控限速 20 KB/s"
+    }, {
+      "keyword" : "When",
+      "text" : "依次添加四文件下载任务并轮巡任务详情"
+    }, {
+      "keyword" : "Then",
+      "text" : "每个任务详情分块行均显示动态分段口径（`<已下载>/<总字节> · 动态分段`，D83）且无块计数展示（块概念退役，D97①）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-download-engine-05 动态分段多连接领块与完成行口径",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 文件 \"twelve-m.bin\" 与 \"three-m.bin\" 可控限速 800 KB/s"
+    }, {
+      "keyword" : "When",
+      "text" : "分别以并发 4 与并发 8 添加下载并等待完成"
+    }, {
+      "keyword" : "Then",
+      "text" : "完成分块行 = `12.0 MB/12.0 MB · 动态分段` 与 `3.0 MB/3.0 MB · 动态分段`（D83）"
+    }, {
+      "keyword" : "And",
+      "text" : "fixture 请求日志中 twelve-m.bin 出现 ≥ 2 个不同起始的封闭区间 Range（动态领块，FR-05-06）且两文件字节完整"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-download-engine-06 无连接级明细与动态分段完成行",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 文件 \"two-m.bin\" 可控限速 300 KB/s"
+    }, {
+      "keyword" : "When",
+      "text" : "以并发 4 添加下载"
+    }, {
+      "keyword" : "Then",
+      "text" : "全程无「并发分块明细」面板与「待命」状态（FR-01-81 修订二，连接级明细整体移除）"
+    }, {
+      "keyword" : "And",
+      "text" : "完成分块行 = `2.0 MB/2.0 MB · 动态分段`（D83）且文件字节完整"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-download-engine-07 暂停续传与已提交字节零重复写入",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 文件 \"eight-m.bin\" 可控限速 900 KB/s"
+    }, {
+      "keyword" : "When",
+      "text" : "默认配置下载至行内百分比 ≥ 40% 后按 Space 暂停，再按 Space 继续"
+    }, {
+      "keyword" : "Then",
+      "text" : "续传请求起点 = 首个未提交字节 − 64（覆叠容差，D97⑤）且已提交区间零重复写入"
+    }, {
+      "keyword" : "And",
+      "text" : "最终完成且文件字节完整"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-download-engine-08 重定向跟随完成下载（原始 URL 唯一权威，各连接独立跟跳转）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 提供从 \"<origin_url>\" 重定向（<redirects> 次）至 \"<landing_url>\" 的下载链",
+      "parameters" : [ "origin_url", "redirects", "landing_url" ]
+    }, {
+      "keyword" : "When",
+      "text" : "添加 origin URL 的下载任务并等待开始"
+    }, {
+      "keyword" : "Then",
+      "text" : "下载经重定向最终完成且文件字节完整"
+    }, {
+      "keyword" : "And",
+      "text" : "详情 URL 显示原始 URL \"<origin_url>\"（任务级唯一权威；跳转落点不进任务详情、不持久化，v1.28/FR-01-14）",
+      "parameters" : [ "origin_url" ]
+    }, {
+      "keyword" : "And",
+      "text" : "fixture 记录的每个分块请求均以原始 URL 为起点独立跟随重定向（非共享探测落点）"
+    } ],
+    "examples" : [ {
+      "origin_url" : "http://fixture.local/r/jump/a.bin",
+      "redirects" : "2",
+      "landing_url" : "http://fixture.local/files/a.bin"
+    } ]
+  }, {
+    "name" : "01-download-engine-09 重定向超过 20 次停等（v1.3：上限 10 → 20，D97③）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 提供重定向链长度 <chain_length> 的下载项",
+      "parameters" : [ "chain_length" ]
+    }, {
+      "keyword" : "When",
+      "text" : "添加该下载项并等待开始"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务转「已失败」且失败原因显示「重定向次数超限」"
+    }, {
+      "keyword" : "And",
+      "text" : "列表行显示「不自动重试」且任务不占用下载槽位"
+    } ],
+    "examples" : [ {
+      "chain_length" : "21"
+    } ]
+  }, {
+    "name" : "01-download-engine-10 重定向目标非 http(s) 停等",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 提供重定向至 \"<target>\" 的下载项",
+      "parameters" : [ "target" ]
+    }, {
+      "keyword" : "When",
+      "text" : "添加该下载项并等待开始"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务转「已失败」且失败原因显示「不支持的重定向协议」"
+    }, {
+      "keyword" : "And",
+      "text" : "列表行显示「不自动重试」且任务不占用下载槽位"
+    } ],
+    "examples" : [ {
+      "target" : "ftp://fixture.local/f"
+    } ]
+  }, {
+    "name" : "01-download-engine-11 HTTPS 证书错误按任务失败处理",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 以自签名证书提供 \"<https_url>\"（未加入系统信任）",
+      "parameters" : [ "https_url" ]
+    }, {
+      "keyword" : "When",
+      "text" : "添加该下载任务并等待开始"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务转「已失败」且失败原因显示 TLS 证书错误"
+    }, {
+      "keyword" : "And",
+      "text" : "不存在跳过证书校验的开关或提示"
+    } ],
+    "examples" : [ {
+      "https_url" : "https://fixture.local/files/a.bin"
+    } ]
+  }, {
+    "name" : "01-download-engine-12 HTTPS 正常下载成功",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 以受系统信任的证书提供 \"<https_url>\"",
+      "parameters" : [ "https_url" ]
+    }, {
+      "keyword" : "When",
+      "text" : "添加该下载任务并等待开始"
+    }, {
+      "keyword" : "Then",
+      "text" : "下载完成且文件字节完整且详情类型显示 \"HTTPS\""
+    } ],
+    "examples" : [ {
+      "https_url" : "https://fixture.local/files/tls.bin"
+    } ]
+  }, {
+    "name" : "01-download-engine-13 分块请求禁用内容压缩",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 可记录各请求的 Accept-Encoding 头"
+    }, {
+      "keyword" : "When",
+      "text" : "以默认配置下载支持 Range 的文件 <file>",
+      "parameters" : [ "file" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "fixture 记录的全部分块下载请求头 Accept-Encoding 为 \"identity\""
+    } ],
+    "examples" : [ {
+      "file" : "five-m.bin"
+    } ]
+  }, {
+    "name" : "01-download-engine-14 速度按 1 秒滑动窗口驱动显示",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "下载任务处于「下载中」"
+    }, {
+      "keyword" : "Then",
+      "text" : "列表行速度、头部全局 ↓ 速度与头部内嵌单色面积流量图随下载持续每秒更新且数值来自真实传输（v1.30 术语校准：Sparkline 面板已由 FR-01-95 流量图取代）"
+    }, {
+      "keyword" : "And",
+      "text" : "下载完成后列表与详情速度归零或显示完成态"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-download-engine-15 等待下载槽位的任务不预取文件大小",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "下载槽位已被其他任务占满"
+    }, {
+      "keyword" : "When",
+      "text" : "添加 fixture 文件 \"<file>\" 的下载任务",
+      "parameters" : [ "file" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "任务处于「等待中」且等待行不显示尺寸（尺寸未知不显示、无预取，以 fixture 请求日志为准）"
+    }, {
+      "keyword" : "When",
+      "text" : "该任务获得空闲槽位开始下载"
+    }, {
+      "keyword" : "Then",
+      "text" : "详情显示大小 <display_size>（探测完成后显示）",
+      "parameters" : [ "display_size" ]
+    } ],
+    "examples" : [ {
+      "file" : "five-m.bin",
+      "display_size" : "5.0 MB"
+    } ]
+  }, {
+    "name" : "01-download-engine-16 默认配置下载 100 MB 文件端到端（AC-1）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 文件 \"big-100m.bin\" 大小 100 MB（稀疏构造）且支持 Range 请求"
+    }, {
+      "keyword" : "And",
+      "text" : "源文件的正确 SHA-256 摘要已预置为伴随文件 \"big-100m.bin.sha256\""
+    }, {
+      "keyword" : "When",
+      "text" : "以默认配置（动态分段调度 · 默认并发 8，v1.51/FR-05-05）添加并下载该文件"
+    }, {
+      "keyword" : "Then",
+      "text" : "详情分块行显示动态分段口径（随 <已下载>/<总字节> 推进，v1.51/D83）且实际并发不超过 8（无连接级明细——并发分块明细表已随 FR-01-81 v1.34 修订二移除，活跃连接经并发连接面板观察）"
+    }, {
+      "keyword" : "And",
+      "text" : "分段交付为多连接乱序形态"
+    }, {
+      "keyword" : "And",
+      "text" : "完成后任务转「已完成」且显示「SHA-256 校验成功」（源与目标校验值一致）"
+    }, {
+      "keyword" : "And",
+      "text" : "目标文件字节数为 104857600"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-download-engine-17 请求携带任务级 Cookie 头（v1.66 新增，FR-01-120/D114）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture 服务器记录全部经手请求的 Cookie 头（请求日志）"
+    }, {
+      "keyword" : "And",
+      "text" : "添加任务时 Cookies 填 \"<cookie>\"（添加对话框 Cookies 盒两行输入 \"<cookie_line1>\" + ALT+ENTER + \"<cookie_line2>\"，FR-01-120/D114）并确认开始下载（多块文件，多连接分段）",
+      "parameters" : [ "cookie", "cookie_line1", "cookie_line2" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "该任务的探测请求（首次完整 GET，FR-01-120：探测即请求面之一）请求头包含 \"Cookie: <joined>\"",
+      "parameters" : [ "joined" ]
+    }, {
+      "keyword" : "And",
+      "text" : "该任务的全部分段数据请求（Range GET，含 FR-05-04 原地重试与端点改道后的重请求）请求头均包含 \"Cookie: <joined>\"",
+      "parameters" : [ "joined" ]
+    }, {
+      "keyword" : "And",
+      "text" : "下载正常完成且文件正确（Cookie 携带不影响既有引擎语义）"
+    }, {
+      "keyword" : "When",
+      "text" : "另添加 Cookies 留空的任务 \"<url_empty>\" 并下载至完成",
+      "parameters" : [ "url_empty" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "该任务的全部请求均不包含 Cookie 头（空值不发头，D114 空值臂）"
+    } ],
+    "examples" : [ {
+      "cookie_line1" : "sid=abc",
+      "cookie_line2" : "theme=dark",
+      "joined" : "sid=abc; theme=dark",
+      "url_empty" : "http://fixture.local/files/no-ck.bin"
+    } ]
+  } ],
+  "background" : [ {
+    "keyword" : "Given",
+    "text" : "ezr 以干净环境启动（独立 HOME，无历史注册表与配置文件）"
+  }, {
+    "keyword" : "And",
+    "text" : "本地 fixture 服务器已启动且根目录含测试文件"
+  } ]
+}

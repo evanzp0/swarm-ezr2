@@ -1,0 +1,1 @@
+src/model/consistency.rs:25:5: replace check -> Consistency with Default::default()

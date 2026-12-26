@@ -1,0 +1,275 @@
+{
+  "summary" : {
+    "Total" : 22,
+    "Killed" : 22,
+    "Survived" : 0,
+    "Errors" : 0,
+    "SkippedScenarios" : 4,
+    "SkippedMutations" : 14
+  },
+  "results" : [ {
+    "Mutation" : {
+      "ID" : "m1",
+      "Path" : "$.scenarios[0].examples[0].bsize",
+      "Description" : "$.scenarios[0].examples[0].bsize: 1.00 MiB -> 1x00 MiB",
+      "Original" : "1.00 MiB",
+      "Mutated" : "1x00 MiB"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 05-ui-pieces|0|0|bsize: '1.00 MiB' -> '1x00 MiB'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m2",
+      "Path" : "$.scenarios[0].examples[0].conns",
+      "Description" : "$.scenarios[0].examples[0].conns: 4 -> -4",
+      "Original" : "4",
+      "Mutated" : "-4"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 05-ui-pieces|0|0|conns: '4' -> '-4'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m3",
+      "Path" : "$.scenarios[0].examples[0].file",
+      "Description" : "$.scenarios[0].examples[0].file: piece-dl8.bin -> piece-dl8.Bin",
+      "Original" : "piece-dl8.bin",
+      "Mutated" : "piece-dl8.Bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 05-ui-pieces|0|0|file: 'piece-dl8.bin' -> 'piece-dl8.Bin'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m4",
+      "Path" : "$.scenarios[0].examples[0].h",
+      "Description" : "$.scenarios[0].examples[0].h: 20 -> 23",
+      "Original" : "20",
+      "Mutated" : "23"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 05-ui-pieces|0|0|h: '20' -> '23'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m5",
+      "Path" : "$.scenarios[0].examples[0].protocol",
+      "Description" : "$.scenarios[0].examples[0].protocol: HTTP -> HtTP",
+      "Original" : "HTTP",
+      "Mutated" : "HtTP"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 05-ui-pieces|0|0|protocol: 'HTTP' -> 'HtTP'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m6",
+      "Path" : "$.scenarios[0].examples[0].small_cols",
+      "Description" : "$.scenarios[0].examples[0].small_cols: 56 -> 61",
+      "Original" : "56",
+      "Mutated" : "61"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 05-ui-pieces|0|0|small_cols: '56' -> '61'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m7",
+      "Path" : "$.scenarios[0].examples[0].small_rows",
+      "Description" : "$.scenarios[0].examples[0].small_rows: 16 -> 23",
+      "Original" : "16",
+      "Mutated" : "23"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 05-ui-pieces|0|0|small_rows: '16' -> '23'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m8",
+      "Path" : "$.scenarios[0].examples[0].w",
+      "Description" : "$.scenarios[0].examples[0].w: 68 -> 63",
+      "Original" : "68",
+      "Mutated" : "63"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 05-ui-pieces|0|0|w: '68' -> '63'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m9",
+      "Path" : "$.scenarios[1].examples[0].conns",
+      "Description" : "$.scenarios[1].examples[0].conns: 4 -> 5",
+      "Original" : "4",
+      "Mutated" : "5"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 05-ui-pieces|1|0|conns: '4' -> '5'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m10",
+      "Path" : "$.scenarios[1].examples[0].done",
+      "Description" : "$.scenarios[1].examples[0].done: 5 -> 14",
+      "Original" : "5",
+      "Mutated" : "14"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 05-ui-pieces|1|0|done: '5' -> '14'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m11",
+      "Path" : "$.scenarios[1].examples[0].file",
+      "Description" : "$.scenarios[1].examples[0].file: piece-pause.bin -> piece-pause.biN",
+      "Original" : "piece-pause.bin",
+      "Mutated" : "piece-pause.biN"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 05-ui-pieces|1|0|file: 'piece-pause.bin' -> 'piece-pause.biN'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m12",
+      "Path" : "$.scenarios[1].examples[0].partial",
+      "Description" : "$.scenarios[1].examples[0].partial: 2 -> 8",
+      "Original" : "2",
+      "Mutated" : "8"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 05-ui-pieces|1|0|partial: '2' -> '8'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m13",
+      "Path" : "$.scenarios[1].examples[0].state",
+      "Description" : "$.scenarios[1].examples[0].state: 已暂停 -> 已x停",
+      "Original" : "已暂停",
+      "Mutated" : "已x停"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 05-ui-pieces|1|0|state: '已暂停' -> '已x停'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m14",
+      "Path" : "$.scenarios[1].examples[1].conns",
+      "Description" : "$.scenarios[1].examples[1].conns: 4 -> 1",
+      "Original" : "4",
+      "Mutated" : "1"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 05-ui-pieces|1|1|conns: '4' -> '1'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m15",
+      "Path" : "$.scenarios[1].examples[1].done",
+      "Description" : "$.scenarios[1].examples[1].done: 12 -> 9",
+      "Original" : "12",
+      "Mutated" : "9"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 05-ui-pieces|1|1|done: '12' -> '9'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m16",
+      "Path" : "$.scenarios[1].examples[1].file",
+      "Description" : "$.scenarios[1].examples[1].file: piece-done.bin -> piece-donE.bin",
+      "Original" : "piece-done.bin",
+      "Mutated" : "piece-donE.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 05-ui-pieces|1|1|file: 'piece-done.bin' -> 'piece-donE.bin'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m17",
+      "Path" : "$.scenarios[1].examples[1].partial",
+      "Description" : "$.scenarios[1].examples[1].partial: 0 -> -4",
+      "Original" : "0",
+      "Mutated" : "-4"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 05-ui-pieces|1|1|partial: '0' -> '-4'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m18",
+      "Path" : "$.scenarios[1].examples[1].state",
+      "Description" : "$.scenarios[1].examples[1].state: 已完成 -> 已完x",
+      "Original" : "已完成",
+      "Mutated" : "已完x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 05-ui-pieces|1|1|state: '已完成' -> '已完x'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m19",
+      "Path" : "$.scenarios[2].examples[0].active",
+      "Description" : "$.scenarios[2].examples[0].active: 4 -> 8",
+      "Original" : "4",
+      "Mutated" : "8"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 05-ui-pieces|2|0|active: '4' -> '8'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m20",
+      "Path" : "$.scenarios[2].examples[0].conns",
+      "Description" : "$.scenarios[2].examples[0].conns: 4 -> -2",
+      "Original" : "4",
+      "Mutated" : "-2"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 05-ui-pieces|2|0|conns: '4' -> '-2'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m21",
+      "Path" : "$.scenarios[2].examples[0].done",
+      "Description" : "$.scenarios[2].examples[0].done: 3 -> 1",
+      "Original" : "3",
+      "Mutated" : "1"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 05-ui-pieces|2|0|done: '3' -> '1'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m22",
+      "Path" : "$.scenarios[2].examples[0].file",
+      "Description" : "$.scenarios[2].examples[0].file: piece-act.bin -> pIece-act.bin",
+      "Original" : "piece-act.bin",
+      "Mutated" : "pIece-act.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 05-ui-pieces|2|0|file: 'piece-act.bin' -> 'pIece-act.bin'\n",
+    "Error" : "",
+    "Duration" : 19
+  } ]
+}

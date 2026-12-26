@@ -369,4 +369,28 @@ mod tests {
         );
         app.shutdown().await;
     }
+
+    #[tokio::test]
+    async fn mut_help_first_content_line_sits_two_rows_below_title() {
+        let mut app = testfx::make_app_in("ezr-help", "rowoff");
+        let term = render_help(&mut app, 120, 40);
+        let rows = testfx::row_strings(&term);
+        let norm: Vec<String> = rows.iter().map(|r| r.replace(' ', "")).collect();
+        let sec_row = norm
+            .iter()
+            .position(|r| r.contains("【全局】"))
+            .expect("首内容行【全局】在屏内");
+        let win = sec_row.saturating_sub(4);
+        let title_row = norm[win..sec_row]
+            .iter()
+            .position(|r| r.contains("帮助"))
+            .expect("标题行位于首内容行上方 4 行窗内")
+            + win;
+        assert_eq!(
+            title_row,
+            sec_row - 2,
+            "首内容行必须在标题 border 下 2 行（content.y = inner.y + 1；+→* 间距 1 必杀、+→- 越界必杀）"
+        );
+        app.shutdown().await;
+    }
 }

@@ -1,0 +1,6 @@
+ INFO Iteration excludes 40 previously caught or unviable mutants
+Found 3 mutants to test
+MISSED   src/engine/supervisor/download/worker.rs:466:34: replace && with || in receive in 25s build + 97s test
+MISSED   src/engine/supervisor/download/worker.rs:466:45: replace >= with < in receive in 20s build + 97s test
+MISSED   src/engine/supervisor/download/worker.rs:466:54: delete ! in receive in 20s build + 97s test
+3 mutants tested in 6m: 3 missed

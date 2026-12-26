@@ -1,0 +1,561 @@
+{
+  "summary" : {
+    "Total" : 46,
+    "Killed" : 46,
+    "Survived" : 0,
+    "Errors" : 0
+  },
+  "results" : [ {
+    "Mutation" : {
+      "ID" : "m1",
+      "Path" : "$.scenarios[0].examples[0].boot_state",
+      "Description" : "$.scenarios[0].examples[0].boot_state: UDP 监听 listen_port 就绪 -> UDP 监听 listeN_port 就绪",
+      "Original" : "UDP 监听 listen_port 就绪",
+      "Mutated" : "UDP 监听 listeN_port 就绪"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|0|0|boot_state: 'UDP 监听 listen_port 就绪' -> 'UDP 监听 listeN_port 就绪'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m2",
+      "Path" : "$.scenarios[0].examples[0].enabled",
+      "Description" : "$.scenarios[0].examples[0].enabled: true -> false",
+      "Original" : "true",
+      "Mutated" : "false"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|0|0|enabled: 'true' -> 'false'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m3",
+      "Path" : "$.scenarios[0].examples[0].entries",
+      "Description" : "$.scenarios[0].examples[0].entries: [\"127.0.0.1:<dht_port>\"] -> [\"12x.0.0.1:<dht_port>\"]",
+      "Original" : "[\"127.0.0.1:<dht_port>\"]",
+      "Mutated" : "[\"12x.0.0.1:<dht_port>\"]"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|0|0|entries: '[\"127.0.0.1:<dht_port>\"]' -> '[\"12x.0.0.1:<dht_port>\"]'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m4",
+      "Path" : "$.scenarios[0].examples[0].probe_expect",
+      "Description" : "$.scenarios[0].examples[0].probe_expect: 每条目一帧引导查询 find_node（y=q q=find_node a.target=本端 node id） -> 每条目一帧引导查询 find_node（yxq q=find_node a.target=本端 node id）",
+      "Original" : "每条目一帧引导查询 find_node（y=q q=find_node a.target=本端 node id）",
+      "Mutated" : "每条目一帧引导查询 find_node（yxq q=find_node a.target=本端 node id）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|0|0|probe_expect: '每条目一帧引导查询 find_node（y=q q=find_node a.target=本端 node id）' -> '每条目一帧引导查询 find_node（yxq q=find_node a.target=本端 node id）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m5",
+      "Path" : "$.scenarios[0].examples[0].resolve_fail_expect",
+      "Description" : "$.scenarios[0].examples[0].resolve_fail_expect: （无——条目可达） -> x无——条目可达）",
+      "Original" : "（无——条目可达）",
+      "Mutated" : "x无——条目可达）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|0|0|resolve_fail_expect: '（无——条目可达）' -> 'x无——条目可达）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m6",
+      "Path" : "$.scenarios[0].examples[0].table_state",
+      "Description" : "$.scenarios[0].examples[0].table_state: fixture 节点入表 -> fixture 节点x表",
+      "Original" : "fixture 节点入表",
+      "Mutated" : "fixture 节点x表"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|0|0|table_state: 'fixture 节点入表' -> 'fixture 节点x表'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m7",
+      "Path" : "$.scenarios[0].examples[1].boot_state",
+      "Description" : "$.scenarios[0].examples[1].boot_state: UDP 监听就绪且无主动引导 -> UDp 监听就绪且无主动引导",
+      "Original" : "UDP 监听就绪且无主动引导",
+      "Mutated" : "UDp 监听就绪且无主动引导"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|0|1|boot_state: 'UDP 监听就绪且无主动引导' -> 'UDp 监听就绪且无主动引导'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m8",
+      "Path" : "$.scenarios[0].examples[1].enabled",
+      "Description" : "$.scenarios[0].examples[1].enabled: true -> false",
+      "Original" : "true",
+      "Mutated" : "false"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|0|1|enabled: 'true' -> 'false'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m9",
+      "Path" : "$.scenarios[0].examples[1].entries",
+      "Description" : "$.scenarios[0].examples[1].entries: [] -> x]",
+      "Original" : "[]",
+      "Mutated" : "x]"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|0|1|entries: '[]' -> 'x]'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m10",
+      "Path" : "$.scenarios[0].examples[1].probe_expect",
+      "Description" : "$.scenarios[0].examples[1].probe_expect: 零出站查询 -> 零出站查x",
+      "Original" : "零出站查询",
+      "Mutated" : "零出站查x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|0|1|probe_expect: '零出站查询' -> '零出站查x'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m11",
+      "Path" : "$.scenarios[0].examples[1].resolve_fail_expect",
+      "Description" : "$.scenarios[0].examples[1].resolve_fail_expect: （无——无条目） -> x无——无条目）",
+      "Original" : "（无——无条目）",
+      "Mutated" : "x无——无条目）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|0|1|resolve_fail_expect: '（无——无条目）' -> 'x无——无条目）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m12",
+      "Path" : "$.scenarios[0].examples[1].table_state",
+      "Description" : "$.scenarios[0].examples[1].table_state: 空（仅被动接入） -> 空（仅x动接入）",
+      "Original" : "空（仅被动接入）",
+      "Mutated" : "空（仅x动接入）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|0|1|table_state: '空（仅被动接入）' -> '空（仅x动接入）'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m13",
+      "Path" : "$.scenarios[0].examples[2].boot_state",
+      "Description" : "$.scenarios[0].examples[2].boot_state: UDP 监听就绪 -> UDP 监听x绪",
+      "Original" : "UDP 监听就绪",
+      "Mutated" : "UDP 监听x绪"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|0|2|boot_state: 'UDP 监听就绪' -> 'UDP 监听x绪'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m14",
+      "Path" : "$.scenarios[0].examples[2].enabled",
+      "Description" : "$.scenarios[0].examples[2].enabled: true -> false",
+      "Original" : "true",
+      "Mutated" : "false"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|0|2|enabled: 'true' -> 'false'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m15",
+      "Path" : "$.scenarios[0].examples[2].entries",
+      "Description" : "$.scenarios[0].examples[2].entries: [\"dead.invalid.host:6881\", \"127.0.0.1:<dht_port>\"] -> [\"dead.invalid.hoSt:6881\", \"127.0.0.1:<dht_port>\"]",
+      "Original" : "[\"dead.invalid.host:6881\", \"127.0.0.1:<dht_port>\"]",
+      "Mutated" : "[\"dead.invalid.hoSt:6881\", \"127.0.0.1:<dht_port>\"]"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|0|2|entries: '[\"dead.invalid.host:6881\", \"127.0.0.1:<dht_port>\"]' -> '[\"dead.invalid.hoSt:6881\", \"127.0.0.1:<dht_port>\"]'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m16",
+      "Path" : "$.scenarios[0].examples[2].probe_expect",
+      "Description" : "$.scenarios[0].examples[2].probe_expect: 可达条目引导查询 find_node；坏域名条目零帧 -> 可达条目引导查x find_node；坏域名条目零帧",
+      "Original" : "可达条目引导查询 find_node；坏域名条目零帧",
+      "Mutated" : "可达条目引导查x find_node；坏域名条目零帧"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|0|2|probe_expect: '可达条目引导查询 find_node；坏域名条目零帧' -> '可达条目引导查x find_node；坏域名条目零帧'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m17",
+      "Path" : "$.scenarios[0].examples[2].resolve_fail_expect",
+      "Description" : "$.scenarios[0].examples[2].resolve_fail_expect: 启动警告含坏域名 -> 启动警告含坏x名",
+      "Original" : "启动警告含坏域名",
+      "Mutated" : "启动警告含坏x名"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|0|2|resolve_fail_expect: '启动警告含坏域名' -> '启动警告含坏x名'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m18",
+      "Path" : "$.scenarios[0].examples[2].table_state",
+      "Description" : "$.scenarios[0].examples[2].table_state: 仅可达节点入表 -> 仅可x节点入表",
+      "Original" : "仅可达节点入表",
+      "Mutated" : "仅可x节点入表"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|0|2|table_state: '仅可达节点入表' -> '仅可x节点入表'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m19",
+      "Path" : "$.scenarios[0].examples[3].boot_state",
+      "Description" : "$.scenarios[0].examples[3].boot_state: DHT 模块不启动、零 KRPC 流量 -> DHT x块不启动、零 KRPC 流量",
+      "Original" : "DHT 模块不启动、零 KRPC 流量",
+      "Mutated" : "DHT x块不启动、零 KRPC 流量"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|0|3|boot_state: 'DHT 模块不启动、零 KRPC 流量' -> 'DHT x块不启动、零 KRPC 流量'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m20",
+      "Path" : "$.scenarios[0].examples[3].enabled",
+      "Description" : "$.scenarios[0].examples[3].enabled: false -> true",
+      "Original" : "false",
+      "Mutated" : "true"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|0|3|enabled: 'false' -> 'true'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m21",
+      "Path" : "$.scenarios[0].examples[3].entries",
+      "Description" : "$.scenarios[0].examples[3].entries: [\"127.0.0.1:<dht_port>\"] -> [\"127.0x0.1:<dht_port>\"]",
+      "Original" : "[\"127.0.0.1:<dht_port>\"]",
+      "Mutated" : "[\"127.0x0.1:<dht_port>\"]"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|0|3|entries: '[\"127.0.0.1:<dht_port>\"]' -> '[\"127.0x0.1:<dht_port>\"]'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m22",
+      "Path" : "$.scenarios[0].examples[3].probe_expect",
+      "Description" : "$.scenarios[0].examples[3].probe_expect: 零出站查询 -> 零出站x询",
+      "Original" : "零出站查询",
+      "Mutated" : "零出站x询"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|0|3|probe_expect: '零出站查询' -> '零出站x询'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m23",
+      "Path" : "$.scenarios[0].examples[3].resolve_fail_expect",
+      "Description" : "$.scenarios[0].examples[3].resolve_fail_expect: （无——不解析不探测） -> x无——不解析不探测）",
+      "Original" : "（无——不解析不探测）",
+      "Mutated" : "x无——不解析不探测）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|0|3|resolve_fail_expect: '（无——不解析不探测）' -> 'x无——不解析不探测）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m24",
+      "Path" : "$.scenarios[0].examples[3].table_state",
+      "Description" : "$.scenarios[0].examples[3].table_state: 空 -> x",
+      "Original" : "空",
+      "Mutated" : "x"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|0|3|table_state: '空' -> 'x'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m25",
+      "Path" : "$.scenarios[1].examples[0].expect",
+      "Description" : "$.scenarios[1].examples[0].expect: 回 y=r 含本端 id（20B），fixture 入路由表 -> 回 y=r 含本端 id（20B），fiXture 入路由表",
+      "Original" : "回 y=r 含本端 id（20B），fixture 入路由表",
+      "Mutated" : "回 y=r 含本端 id（20B），fiXture 入路由表"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|1|0|expect: '回 y=r 含本端 id（20B），fixture 入路由表' -> '回 y=r 含本端 id（20B），fiXture 入路由表'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m26",
+      "Path" : "$.scenarios[1].examples[0].rpc_case",
+      "Description" : "$.scenarios[1].examples[0].rpc_case: 收到 ping 查询（y=q q=ping a.id=20B） -> 收到 ping 查询（y=q qxping a.id=20B）",
+      "Original" : "收到 ping 查询（y=q q=ping a.id=20B）",
+      "Mutated" : "收到 ping 查询（y=q qxping a.id=20B）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|1|0|rpc_case: '收到 ping 查询（y=q q=ping a.id=20B）' -> '收到 ping 查询（y=q qxping a.id=20B）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m27",
+      "Path" : "$.scenarios[1].examples[1].expect",
+      "Description" : "$.scenarios[1].examples[1].expect: 回 y=r 含 id 与 nodes（26B 紧凑节点串接；空表 nodes 空） -> 回 y=r 含 id 与 nodes（x6B 紧凑节点串接；空表 nodes 空）",
+      "Original" : "回 y=r 含 id 与 nodes（26B 紧凑节点串接；空表 nodes 空）",
+      "Mutated" : "回 y=r 含 id 与 nodes（x6B 紧凑节点串接；空表 nodes 空）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|1|1|expect: '回 y=r 含 id 与 nodes（26B 紧凑节点串接；空表 nodes 空）' -> '回 y=r 含 id 与 nodes（x6B 紧凑节点串接；空表 nodes 空）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m28",
+      "Path" : "$.scenarios[1].examples[1].rpc_case",
+      "Description" : "$.scenarios[1].examples[1].rpc_case: 收到 find_node 查询 -> 收到 find_nodE 查询",
+      "Original" : "收到 find_node 查询",
+      "Mutated" : "收到 find_nodE 查询"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|1|1|rpc_case: '收到 find_node 查询' -> '收到 find_nodE 查询'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m29",
+      "Path" : "$.scenarios[1].examples[2].expect",
+      "Description" : "$.scenarios[1].examples[2].expect: 有 peer 时回 values（6B 紧凑 peer 列表）+ token；无 peer 回 nodes + token -> 有 peer 时回 values（6B 紧凑 peer 列表）+ tokenx无 peer 回 nodes + token",
+      "Original" : "有 peer 时回 values（6B 紧凑 peer 列表）+ token；无 peer 回 nodes + token",
+      "Mutated" : "有 peer 时回 values（6B 紧凑 peer 列表）+ tokenx无 peer 回 nodes + token"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|1|2|expect: '有 peer 时回 values（6B 紧凑 peer 列表）+ token；无 peer 回 nodes + token' -> '有 peer 时回 values（6B 紧凑 peer 列表）+ tokenx无 peer 回 nodes + token'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m30",
+      "Path" : "$.scenarios[1].examples[2].rpc_case",
+      "Description" : "$.scenarios[1].examples[2].rpc_case: 收到 get_peers 查询（info_hash=任务 btih） -> 收到 get_peers 查询（info_hasH=任务 btih）",
+      "Original" : "收到 get_peers 查询（info_hash=任务 btih）",
+      "Mutated" : "收到 get_peers 查询（info_hasH=任务 btih）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|1|2|rpc_case: '收到 get_peers 查询（info_hash=任务 btih）' -> '收到 get_peers 查询（info_hasH=任务 btih）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m31",
+      "Path" : "$.scenarios[1].examples[3].expect",
+      "Description" : "$.scenarios[1].examples[3].expect: 回 y=r；token 校验失败回错误 [203, …]（Protocol Error 计失败） -> 回 y=r；Token 校验失败回错误 [203, …]（Protocol Error 计失败）",
+      "Original" : "回 y=r；token 校验失败回错误 [203, …]（Protocol Error 计失败）",
+      "Mutated" : "回 y=r；Token 校验失败回错误 [203, …]（Protocol Error 计失败）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|1|3|expect: '回 y=r；token 校验失败回错误 [203, …]（Protocol Error 计失败）' -> '回 y=r；Token 校验失败回错误 [203, …]（Protocol Error 计失败）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m32",
+      "Path" : "$.scenarios[1].examples[3].rpc_case",
+      "Description" : "$.scenarios[1].examples[3].rpc_case: 收到 announce_peer（合法 token，port/implied_port=1） -> 收到 announce_peer（合法 token，port/impLied_port=1）",
+      "Original" : "收到 announce_peer（合法 token，port/implied_port=1）",
+      "Mutated" : "收到 announce_peer（合法 token，port/impLied_port=1）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|1|3|rpc_case: '收到 announce_peer（合法 token，port/implied_port=1）' -> '收到 announce_peer（合法 token，port/impLied_port=1）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m33",
+      "Path" : "$.scenarios[1].examples[4].expect",
+      "Description" : "$.scenarios[1].examples[4].expect: 回错误 [204, \"Method Unknown\"]，连接不清表（D125⑧） -> 回错误 [204, \"Method Unknown\"]，连接x清表（D125⑧）",
+      "Original" : "回错误 [204, \"Method Unknown\"]，连接不清表（D125⑧）",
+      "Mutated" : "回错误 [204, \"Method Unknown\"]，连接x清表（D125⑧）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|1|4|expect: '回错误 [204, \"Method Unknown\"]，连接不清表（D125⑧）' -> '回错误 [204, \"Method Unknown\"]，连接x清表（D125⑧）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m34",
+      "Path" : "$.scenarios[1].examples[4].rpc_case",
+      "Description" : "$.scenarios[1].examples[4].rpc_case: 收到未知查询（q=\"bogus_method\"） -> 收到未知x询（q=\"bogus_method\"）",
+      "Original" : "收到未知查询（q=\"bogus_method\"）",
+      "Mutated" : "收到未知x询（q=\"bogus_method\"）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|1|4|rpc_case: '收到未知查询（q=\"bogus_method\"）' -> '收到未知x询（q=\"bogus_method\"）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m35",
+      "Path" : "$.scenarios[1].examples[5].expect",
+      "Description" : "$.scenarios[1].examples[5].expect: 短超时一次：放开并发槽位续等迟到响应（事务保留）；15s 无响应该节点计一次失败、不重发（D125④，lt rpc_manager 同构） -> 短超时一次：放开并发槽位续等迟到响应（事务保留）；15s 无响x该节点计一次失败、不重发（D125④，lt rpc_manager 同构）",
+      "Original" : "短超时一次：放开并发槽位续等迟到响应（事务保留）；15s 无响应该节点计一次失败、不重发（D125④，lt rpc_manager 同构）",
+      "Mutated" : "短超时一次：放开并发槽位续等迟到响应（事务保留）；15s 无响x该节点计一次失败、不重发（D125④，lt rpc_manager 同构）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|1|5|expect: '短超时一次：放开并发槽位续等迟到响应（事务保留）；15s 无响应该节点计一次失败、不重发（D125④，lt rpc_manager 同构）' -> '短超时一次：放开并发槽位续等迟到响应（事务保留）；15s 无响x该节点计一次失败、不重发（D125④，lt rpc_manager 同构）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m36",
+      "Path" : "$.scenarios[1].examples[5].rpc_case",
+      "Description" : "$.scenarios[1].examples[5].rpc_case: 发送 ping 后 1s 无响应 -> 发送 ping 后 1sx无响应",
+      "Original" : "发送 ping 后 1s 无响应",
+      "Mutated" : "发送 ping 后 1sx无响应"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|1|5|rpc_case: '发送 ping 后 1s 无响应' -> '发送 ping 后 1sx无响应'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m37",
+      "Path" : "$.scenarios[1].examples[6].expect",
+      "Description" : "$.scenarios[1].examples[6].expect: 整包丢弃（> 64 KiB 防放大，D125⑨），无响应无崩溃 -> 整包丢弃（> 64 KiB 防放大，d125⑨），无响应无崩溃",
+      "Original" : "整包丢弃（> 64 KiB 防放大，D125⑨），无响应无崩溃",
+      "Mutated" : "整包丢弃（> 64 KiB 防放大，d125⑨），无响应无崩溃"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|1|6|expect: '整包丢弃（> 64 KiB 防放大，D125⑨），无响应无崩溃' -> '整包丢弃（> 64 KiB 防放大，d125⑨），无响应无崩溃'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m38",
+      "Path" : "$.scenarios[1].examples[6].rpc_case",
+      "Description" : "$.scenarios[1].examples[6].rpc_case: 入站 UDP 载荷 65 KiB（超上限） -> 入站 UDP 载荷x65 KiB（超上限）",
+      "Original" : "入站 UDP 载荷 65 KiB（超上限）",
+      "Mutated" : "入站 UDP 载荷x65 KiB（超上限）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|1|6|rpc_case: '入站 UDP 载荷 65 KiB（超上限）' -> '入站 UDP 载荷x65 KiB（超上限）'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m39",
+      "Path" : "$.scenarios[1].examples[7].expect",
+      "Description" : "$.scenarios[1].examples[7].expect: 静默丢弃，无响应无崩溃 -> 静默丢弃，无响应x崩溃",
+      "Original" : "静默丢弃，无响应无崩溃",
+      "Mutated" : "静默丢弃，无响应x崩溃"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|1|7|expect: '静默丢弃，无响应无崩溃' -> '静默丢弃，无响应x崩溃'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m40",
+      "Path" : "$.scenarios[1].examples[7].rpc_case",
+      "Description" : "$.scenarios[1].examples[7].rpc_case: 入站载荷非 bencode -> 入站载荷非 bEncode",
+      "Original" : "入站载荷非 bencode",
+      "Mutated" : "入站载荷非 bEncode"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|1|7|rpc_case: '入站载荷非 bencode' -> '入站载荷非 bEncode'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m41",
+      "Path" : "$.scenarios[2].examples[0].infohash",
+      "Description" : "$.scenarios[2].examples[0].infohash: 08ada5a7a6183aae1e09d831df6748d566095a10 -> 08ada5a7a6183aae1e09d831df6x48d566095a10",
+      "Original" : "08ada5a7a6183aae1e09d831df6748d566095a10",
+      "Mutated" : "08ada5a7a6183aae1e09d831df6x48d566095a10"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|2|0|infohash: '08ada5a7a6183aae1e09d831df6748d566095a10' -> '08ada5a7a6183aae1e09d831df6x48d566095a10'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m42",
+      "Path" : "$.scenarios[2].examples[0].peers_in_dht",
+      "Description" : "$.scenarios[2].examples[0].peers_in_dht: 1 -> -4",
+      "Original" : "1",
+      "Mutated" : "-4"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|2|0|peers_in_dht: '1' -> '-4'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m43",
+      "Path" : "$.scenarios[3].examples[0].global_limit",
+      "Description" : "$.scenarios[3].examples[0].global_limit: 64 KiB/s -> 6x KiB/s",
+      "Original" : "64 KiB/s",
+      "Mutated" : "6x KiB/s"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|3|0|global_limit: '64 KiB/s' -> '6x KiB/s'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m44",
+      "Path" : "$.scenarios[4].examples[0].infohash",
+      "Description" : "$.scenarios[4].examples[0].infohash: 08ada5a7a6183aae1e09d831df6748d566095a10 -> 08ada5a7a6183aae1E09d831df6748d566095a10",
+      "Original" : "08ada5a7a6183aae1e09d831df6748d566095a10",
+      "Mutated" : "08ada5a7a6183aae1E09d831df6748d566095a10"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|4|0|infohash: '08ada5a7a6183aae1e09d831df6748d566095a10' -> '08ada5a7a6183aae1E09d831df6748d566095a10'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m45",
+      "Path" : "$.scenarios[5].examples[0].infohash",
+      "Description" : "$.scenarios[5].examples[0].infohash: 08ada5a7a6183aae1e09d831df6748d566095a10 -> 08ada5a7a6x83aae1e09d831df6748d566095a10",
+      "Original" : "08ada5a7a6183aae1e09d831df6748d566095a10",
+      "Mutated" : "08ada5a7a6x83aae1e09d831df6748d566095a10"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|5|0|infohash: '08ada5a7a6183aae1e09d831df6748d566095a10' -> '08ada5a7a6x83aae1e09d831df6748d566095a10'\n",
+    "Error" : "",
+    "Duration" : 19
+  }, {
+    "Mutation" : {
+      "ID" : "m46",
+      "Path" : "$.scenarios[6].examples[0].reload_effect",
+      "Description" : "$.scenarios[6].examples[0].reload_effect: C 类需重启语义：false→true 后新进程生效；运行中进程不热启 DHT（D81③ C 类口径） -> C x需重启语义：false→true 后新进程生效；运行中进程不热启 DHT（D81③ C 类口径）",
+      "Original" : "C 类需重启语义：false→true 后新进程生效；运行中进程不热启 DHT（D81③ C 类口径）",
+      "Mutated" : "C x需重启语义：false→true 后新进程生效；运行中进程不热启 DHT（D81③ C 类口径）"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 14-dht|6|0|reload_effect: 'C 类需重启语义：false→true 后新进程生效；运行中进程不热启 DHT（D81③ C 类口径）' -> 'C x需重启语义：false→true 后新进程生效；运行中进程不热启 DHT（D81③ C 类口径）'\n",
+    "Error" : "",
+    "Duration" : 19
+  } ]
+}

@@ -1,0 +1,98 @@
+{
+  "summary" : {
+    "Total" : 2,
+    "Killed" : 2,
+    "Survived" : 0,
+    "Errors" : 0,
+    "FilteredEquivalents" : 6,
+    "SkippedScenarios" : 8,
+    "SkippedMutations" : 32
+  },
+  "results" : [ {
+    "Mutation" : {
+      "ID" : "m19",
+      "Path" : "$.scenarios[1].examples[0].file",
+      "Description" : "$.scenarios[1].examples[0].file: flappy1.bin -> flaPpy1.bin",
+      "Original" : "flappy1.bin",
+      "Mutated" : "flaPpy1.bin"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-retry-backoff|1|0|file: 'flappy1.bin' -> 'flaPpy1.bin'\n",
+    "Error" : "",
+    "Duration" : 20
+  }, {
+    "Mutation" : {
+      "ID" : "m20",
+      "Path" : "$.scenarios[1].examples[0].max_retries",
+      "Description" : "$.scenarios[1].examples[0].max_retries: 5 -> 3",
+      "Original" : "5",
+      "Mutated" : "3"
+    },
+    "Status" : "killed",
+    "Output" : "out-of-domain cell 01-retry-backoff|1|0|max_retries: '5' -> '3'\n",
+    "Error" : "",
+    "Duration" : 19
+  } ],
+  "filtered" : [ {
+    "ID" : "m25",
+    "Path" : "$.scenarios[4].examples[0].retry_after",
+    "Mutated" : "14",
+    "Invalidation" : "产品对 Retry-After 引入校验边界，或规格新增区分性断言（如倒计时节奏采样）",
+    "Original" : "10",
+    "Description" : "$.scenarios[4].examples[0].retry_after: 10 -> 14",
+    "Class" : "input-mirror",
+    "scenario" : 4,
+    "Justification" : "输入镜像：fixture 发突变头值、产品按其倒计时，断言与显示同源自洽；指数退避表 8/16/32/60 为固定锚但 Retry-After 优先级语义对任意值均成立"
+  }, {
+    "ID" : "m27",
+    "Path" : "$.scenarios[4].examples[1].retry_after",
+    "Mutated" : "68",
+    "Invalidation" : "产品对 Retry-After 引入校验边界，或规格新增区分性断言（如倒计时节奏采样）",
+    "Original" : "60",
+    "Description" : "$.scenarios[4].examples[1].retry_after: 60 -> 68",
+    "Class" : "input-mirror",
+    "scenario" : 4,
+    "Justification" : "输入镜像：fixture 发突变头值、产品按其倒计时，断言与显示同源自洽；指数退避表 8/16/32/60 为固定锚但 Retry-After 优先级语义对任意值均成立"
+  }, {
+    "ID" : "m29",
+    "Path" : "$.scenarios[4].examples[2].retry_after",
+    "Mutated" : "99",
+    "Invalidation" : "产品对 Retry-After 引入校验边界，或规格新增区分性断言（如倒计时节奏采样）",
+    "Original" : "90",
+    "Description" : "$.scenarios[4].examples[2].retry_after: 90 -> 99",
+    "Class" : "input-mirror",
+    "scenario" : 4,
+    "Justification" : "输入镜像：fixture 发突变头值、产品按其倒计时，断言与显示同源自洽；指数退避表 8/16/32/60 为固定锚但 Retry-After 优先级语义对任意值均成立"
+  }, {
+    "ID" : "m31",
+    "Path" : "$.scenarios[5].examples[0].retry_after",
+    "Mutated" : "112",
+    "Invalidation" : "产品对 Retry-After 引入校验边界，或规格新增区分性断言（如倒计时节奏采样）",
+    "Original" : "120",
+    "Description" : "$.scenarios[5].examples[0].retry_after: 120 -> 112",
+    "Class" : "input-mirror",
+    "scenario" : 5,
+    "Justification" : "输入镜像：fixture 发突变头值、产品按其倒计时，断言与显示同源自洽；指数退避表 8/16/32/60 为固定锚但 Retry-After 优先级语义对任意值均成立"
+  }, {
+    "ID" : "m33",
+    "Path" : "$.scenarios[6].examples[0].status",
+    "Mutated" : "399",
+    "Invalidation" : "分类表按状态码逐值区分（如 401 单列认证失效臂）",
+    "Original" : "403",
+    "Description" : "$.scenarios[6].examples[0].status: 403 -> 399",
+    "Class" : "classification-mirror",
+    "scenario" : 6,
+    "Justification" : "分类镜像：突变值落在同类语义臂（399/401 与 403/404 同为「语义性停等」），产品分类表按类生效"
+  }, {
+    "ID" : "m35",
+    "Path" : "$.scenarios[6].examples[1].status",
+    "Mutated" : "401",
+    "Invalidation" : "分类表按状态码逐值区分（如 401 单列认证失效臂）",
+    "Original" : "404",
+    "Description" : "$.scenarios[6].examples[1].status: 404 -> 401",
+    "Class" : "classification-mirror",
+    "scenario" : 6,
+    "Justification" : "分类镜像：突变值落在同类语义臂（399/401 与 403/404 同为「语义性停等」），产品分类表按类生效"
+  } ],
+  "filter-hash" : "4c27edfa2594dc8d2f00432118d1f2b4a058de24d22cd0f1515aaaea4e689bb2"
+}

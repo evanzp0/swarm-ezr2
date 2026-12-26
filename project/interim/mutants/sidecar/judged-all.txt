@@ -1,0 +1,9 @@
+src/model/sidecar.rs:105:9: replace Sidecar::save -> std::io::Result<()> with Ok(())
+src/model/sidecar.rs:110:9: replace Sidecar::load -> Option<Sidecar> with None
+src/model/sidecar.rs:110:9: replace Sidecar::load -> Option<Sidecar> with Some(Default::default())
+src/model/sidecar.rs:112:23: replace != with == in Sidecar::load
+src/model/sidecar.rs:119:9: replace Sidecar::remove -> std::io::Result<()> with Ok(())
+src/model/sidecar.rs:42:9: replace <impl From<&Checksum> for ChecksumCompat>::from -> Self with Default::default()
+src/model/sidecar.rs:53:9: replace <impl TryFrom<&ChecksumCompat> for Checksum>::try_from -> Result<Self, ()> with Ok(Default::default())
+src/model/sidecar.rs:80:9: replace Sidecar::build -> Sidecar with Default::default()
+src/model/sidecar.rs:97:9: replace Sidecar::stamp -> ServerStamp with Default::default()

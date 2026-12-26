@@ -63,3 +63,8 @@ tfk3（16 候选全判）：7 等价（本档）+ 7 previously_caught（155:14 `
   **失效条件**：该分支赋值不再是恒等直赋（改为 clamp/带副作用的刷新），或 bt_cursor/bt_scroll 类型获得不变式语义。
 - **337:13 delete match arm `ModifyBt`（Dialog::bt_list_focus）——等价类「通配臂显式值恒等兜底」**：被删臂返回值 0 与 `_` 兜底臂返回值 0 恒等，删除后该输入落兜底返回同值。
   **失效条件**：`ModifyBt` 臂值与兜底值分化（改臂值或改兜底），或新增对臂序敏感的消费方（反射/穷举 match 覆盖检查）。
+
+## popups.rs / pieces.rs scroll_by 比较符（hardender 20261226-2，宽面 caught + 单点 MISSED）
+
+- **popups.rs 5:18 `<` → `<=`（App::trackers_scroll_by）与 pieces.rs 39:18 `<` → `<=`（App::pieces_scroll_by）——等价类「边界空转」**：两函数同构 `if delta < 0 { saturating_sub } else { saturating_add }`。突变体仅改道 `delta == 0`：突变侧 `saturating_sub(0)` 与原侧 `saturating_add(0)` 对 usize scroll 均为恒等空转（无副作用、无钳制差），`delta<0` 与 `delta>0` 两域分支选择不变 → 一切 i32 输入行为恒同。变异实账：popups 宽面复判 6 caught + 且仅此一点 MISSED、pieces 宽面复判 10 caught + 且仅此一点 MISSED，单点干净探针 MISSED 稳定。
+  **失效条件**：任一分支体不再是 0 值恒等空转（引入 clamp/副作用/日志），或 delta 语义扩展（0 值获得区分意义，如触发刷新）。

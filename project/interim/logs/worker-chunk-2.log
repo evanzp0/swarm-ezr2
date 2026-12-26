@@ -1,0 +1,8 @@
+ INFO Iteration excludes 1 previously caught or unviable mutants
+Found 111 mutants to test
+TIMEOUT  src/engine/supervisor/download/worker.rs:25:5: replace request_end -> Option<u64> with Some(0) in 26s build + 150s test
+TIMEOUT  src/engine/supervisor/download/worker.rs:25:5: replace request_end -> Option<u64> with Some(1) in 19s build + 150s test
+TIMEOUT  src/engine/supervisor/download/worker.rs:26:15: replace + with - in request_end in 19s build + 150s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

@@ -1,0 +1,364 @@
+{
+  "name" : "05-ui-pieces P 键 pieces 分块弹窗（FR-01-106，对齐 ezr-demo 重构版 §6.5）",
+  "scenarios" : [ {
+    "name" : "05-ui-pieces-01 P 键打开分块弹窗与窗口形态",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "下载中的任务 \"<file>\"（并发 <conns>，fixture 慢速门控维持观察窗）被选中",
+      "parameters" : [ "file", "conns" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 P"
+    }, {
+      "keyword" : "Then",
+      "text" : "弹窗打开且为固定 <w>×<h> 圆角边框浮层、在终端内居中（v1.35：68×20——呼吸行 + 加宽 + 高度收缩，FR-01-106 v1.35；v1.34 的 64×21 口径由本修订取代）",
+      "parameters" : [ "w", "h" ]
+    }, {
+      "keyword" : "And",
+      "text" : "弹窗标题为「分块状态」且加粗青色"
+    }, {
+      "keyword" : "And",
+      "text" : "弹窗内容自上而下八段：顶 padding 行 / 任务名行（超宽截尾白色加粗）/ 元信息行 / 网格上方空行（呼吸行）/ 分块网格 / 网格下方空行（呼吸行）/ 四色图例行 / 底 padding 行（v1.35：网格上下各空 1 行——分块图与文本行视觉分离；v1.34/FR-01-115 S2：名称/元信息/图例行与网格左右各 2 列维持；v1.30 图例行替代原快捷键提示行口径维持）"
+    }, {
+      "keyword" : "And",
+      "text" : "元信息行 = \" <protocol> · 块大小 <bsize> · {x}/{y} 块 · 并发 <conns> \"（块大小 = fmt(min_split) 二进制标签，v1.67 现行示例 1.00 MiB（v1.66 时的 12 KiB 随默认改判退役，D105②）——HTTP 与 BT 同构呈现（D104）；{x}/{y} = 已完成分块数/总块数 ⌈total/分块⌉，与网格同源（v1.68/D107 口径钉死：x = 逐块字节覆盖判定的 🟩 计数同源，含末块零头收口——完成态 x = y）；详情面板「分块」行 = 字节对 · 动态分段（D83），不同面不同口径）",
+      "parameters" : [ "protocol", "bsize", "conns" ]
+    }, {
+      "keyword" : "And",
+      "text" : "网格分块 = min_split（B 类快照烘焙值，D104）：分块边界与调度段边界重合（D101 切分对齐——显示网格无碎边），网格为段快照纯派生视图（D102）"
+    }, {
+      "keyword" : "And",
+      "text" : "图例行为 \"🟩 已下载   🟦 正在下载   🟨 部分下载   ⬜ 未下载\"（色块字符与网格同源，v1.30）"
+    }, {
+      "keyword" : "And",
+      "text" : "弹窗下方主界面仍完整渲染（浮层覆盖、打开/关闭/拖拽帧由增量 diff 直接绘制不清屏、无宽字符残影无整屏闪烁——v1.31/FR-01-106⑧ 浮层翻转零清屏）"
+    }, {
+      "keyword" : "When",
+      "text" : "按 Esc 关闭后将终端尺寸调整为 <small_cols>×<small_rows> 再按 P",
+      "parameters" : [ "small_cols", "small_rows" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "弹窗尺寸钳制到终端内且网格行数随内框收缩、八段内容完整不溢出"
+    } ],
+    "examples" : [ {
+      "file" : "piece-dl8.bin",
+      "conns" : "4",
+      "w" : "68",
+      "h" : "20",
+      "protocol" : "HTTP",
+      "bsize" : "1.00 MiB",
+      "small_cols" : "56",
+      "small_rows" : "16"
+    } ]
+  }, {
+    "name" : "05-ui-pieces-02 四态色块与元信息行口径（非下载中）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "状态为 \"<state>\" 的任务 \"<file>\"（并发 <conns>）被选中且整块已落盘 <done> 块、另有 <partial> 个部分块与 0 个在传块",
+      "parameters" : [ "state", "file", "conns", "done", "partial" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 P 观察分块网格"
+    }, {
+      "keyword" : "Then",
+      "text" : "网格每块为一个宽 2 列的色块字符且同状态连续块合并为单段"
+    }, {
+      "keyword" : "And",
+      "text" : "🟩 = 整块均已落盘（块字节序排列；含校验中/后期处理/已完成态的全量落盘块）"
+    }, {
+      "keyword" : "And",
+      "text" : "网格内不出现 🟦（任务非「下载中」，D103 状态门）"
+    }, {
+      "keyword" : "And",
+      "text" : "有落盘字节未满且无在传的块显示 🟨（暂停/等待态下沉冻结）"
+    }, {
+      "keyword" : "And",
+      "text" : "无落盘字节且无在传的块显示 ⬜"
+    }, {
+      "keyword" : "And",
+      "text" : "底部图例行恒显示四色说明（🟩🟦🟨⬜，v1.30：图例行随窗口形态恒在，与状态无关）"
+    } ],
+    "examples" : [ {
+      "state" : "已暂停",
+      "file" : "piece-pause.bin",
+      "conns" : "4",
+      "done" : "5",
+      "partial" : "2"
+    }, {
+      "state" : "已完成",
+      "file" : "piece-done.bin",
+      "conns" : "4",
+      "done" : "12",
+      "partial" : "0"
+    } ]
+  }, {
+    "name" : "05-ui-pieces-03 下载中任务的 🟦 在传块与 🟦 优先（v1.66/D103：网格 = min_split 固定分块；v1.68/D106：🟦 计数约束）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "下载中的任务 \"<file>\"（并发 <conns>，整块已落盘 <done> 块、<active> 块在传、另有部分块）被选中",
+      "parameters" : [ "file", "conns", "done", "active" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 P 观察分块网格"
+    }, {
+      "keyword" : "Then",
+      "text" : "在传块（块内含认领在传字节）显示 🟦 且块内字节多少不影响（有在传字节即算）"
+    }, {
+      "keyword" : "And",
+      "text" : "整块已落盘块显示 🟩、有落盘字节无在传块显示 🟨、无字节无在传块显示 ⬜"
+    }, {
+      "keyword" : "And",
+      "text" : "同一块既有落盘前缀又在传时只显示 🟦（🟦 优先于 🟨）"
+    }, {
+      "keyword" : "And",
+      "text" : "🟦 块数 = 持有在传认领的活动连接数且 ≤ 并发 <conns>（v1.68/D106 在传窗口：「在传」= 已认领在写——claim 写前认领非整段预占，每活动连接至多点亮其写前沿所在显示块；未领段（认领未发生）、已收口段（cursor = 段尾）与连接中（Connecting）无在传不亮 🟦；示例行 active = conns = <active> 逐连接点亮，demo 认领窗口 = 前沿块内、cursor 逐帧推进）",
+      "parameters" : [ "conns", "active" ]
+    }, {
+      "keyword" : "And",
+      "text" : "网格为纯读侧派生（D102）：观察期间 fixture 连接数与请求计数不变（打开/刷新窗口不触发任何新连接或 Range 请求）"
+    }, {
+      "keyword" : "When",
+      "text" : "按空格暂停该任务后再按 P 观察网格"
+    }, {
+      "keyword" : "Then",
+      "text" : "网格内不再出现 🟦（原在传块按落盘字节转 🟨、无字节转 ⬜，🟩 不动）"
+    }, {
+      "keyword" : "When",
+      "text" : "停止 ezr 进程（kill -9）后重启、选中该任务并等待续传恢复（Probed 后）再按 P 观察网格"
+    }, {
+      "keyword" : "Then",
+      "text" : "网格按 sidecar 段游标恢复显示（D103）：🟩/🟨/⬜ 与重启前各块状态一致（已落盘字节不减），获槽续传后新认领块再现 🟦"
+    } ],
+    "examples" : [ {
+      "file" : "piece-act.bin",
+      "conns" : "4",
+      "done" : "3",
+      "active" : "4"
+    } ]
+  }, {
+    "name" : "05-ui-pieces-04 打开定位下载前沿与滚动",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "下载中的任务 \"<file>\"（约 <pct>% 进度、总块数超过一屏）被选中",
+      "parameters" : [ "file", "pct" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 P"
+    }, {
+      "keyword" : "Then",
+      "text" : "打开首帧定位到下载前沿：第一块未完成块所在行滚动至网格垂直居中（上方 🟩、前沿行含 🟦/🟨、下方 ⬜）"
+    }, {
+      "keyword" : "And",
+      "text" : "每块占 2 列且网格左 2 列起（S2/FR-01-115）：每行 31 块、一屏最多 341 块（网格 11 行，v1.35/FR-01-106——视口 62 列整除无余列；v1.34 的 29 块/行·406 块·网格 14 行随 68×20 改版退役）"
+    }, {
+      "keyword" : "And",
+      "text" : "块数超一屏时弹窗右缘（右边框列）出现通用滚动条：↑ 顶部箭头（暗灰、紧贴角）/ │ 单线轨道（与边框同字形）/ ║ 双线滑块（恒聚焦绿加粗，在单线轨道上滑动）/ ↓ 底部箭头（暗灰），滑块位置与滚动偏移一致（v1.32/FR-01-109，原 ▲│█▼ 退役）"
+    }, {
+      "keyword" : "When",
+      "text" : "连续观察 <secs> 秒下载推进",
+      "parameters" : [ "secs" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "网格滚动位置不变（打开后不自动跟随下载前沿）"
+    }, {
+      "keyword" : "When",
+      "text" : "按 ↓ ×<rows> 再按 PgDn 再按 End",
+      "parameters" : [ "rows" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "网格逐行下滚后按页下滚（每页 <page> 行）再跳至末页且滚动上限按实际总行数钳制",
+      "parameters" : [ "page" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 Home"
+    }, {
+      "keyword" : "Then",
+      "text" : "网格回到首行"
+    }, {
+      "keyword" : "When",
+      "text" : "按 PgUp"
+    }, {
+      "keyword" : "Then",
+      "text" : "网格按页上滚（每页 <page> 行）",
+      "parameters" : [ "page" ]
+    }, {
+      "keyword" : "When",
+      "text" : "鼠标左键按住 ↓ 箭头不放"
+    }, {
+      "keyword" : "Then",
+      "text" : "立即步进 1 行后按住连发（0.4s 起振、0.12s 周期，松开即停）且按压高亮前景换滑块同款绿加粗、松开后 400ms 余辉（v1.32/FR-01-109）"
+    }, {
+      "keyword" : "When",
+      "text" : "鼠标左键单击轨道下半段"
+    }, {
+      "keyword" : "Then",
+      "text" : "网格朝点击方向整页滚动（可按住连发，v1.32）"
+    }, {
+      "keyword" : "When",
+      "text" : "鼠标左键按住滑块拖拽到轨道中部后松开"
+    }, {
+      "keyword" : "Then",
+      "text" : "网格视口按比例跟随滑块移动（拖拽滚网格，不移窗口——m3 修复，v1.32）"
+    } ],
+    "examples" : [ {
+      "file" : "piece-big.bin",
+      "pct" : "50",
+      "secs" : "6",
+      "rows" : "3",
+      "page" : "8"
+    } ]
+  }, {
+    "name" : "05-ui-pieces-05 弹窗模态与关闭",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "下载中的任务 \"<file>\"（并发 <conns>）被选中",
+      "parameters" : [ "file", "conns" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 P 打开弹窗"
+    }, {
+      "keyword" : "And",
+      "text" : "依次按 Space、R、A、D、M、C、Tab、G、U、J（P/Esc/Q 与弹窗滚动键除外）"
+    }, {
+      "keyword" : "Then",
+      "text" : "全部按键被弹窗消费为主界面无动作：任务不暂停/不重试/不增删、无对话框打开、页签不切换、右栏不收起、任务列表选择不动"
+    }, {
+      "keyword" : "When",
+      "text" : "按 q"
+    }, {
+      "keyword" : "Then",
+      "text" : "弹窗关闭且应用未退出（主界面恢复完整渲染；q/Q 先关窗不退出，v1.30 语义不变）"
+    }, {
+      "keyword" : "When",
+      "text" : "再按 P 重新打开后点击顶边框行右端 [✗]"
+    }, {
+      "keyword" : "Then",
+      "text" : "弹窗关闭且应用未退出（v1.34/FR-01-114：[✗] 关闭通道——按下 ✗ 高亮、原地松开关闭、拖出取消，细则见 01-tui-display-27）"
+    }, {
+      "keyword" : "When",
+      "text" : "再按 P 重新打开后按 Q"
+    }, {
+      "keyword" : "Then",
+      "text" : "弹窗关闭且应用未退出"
+    }, {
+      "keyword" : "When",
+      "text" : "再按 P 重新打开后按 Esc"
+    }, {
+      "keyword" : "Then",
+      "text" : "弹窗关闭且应用未退出"
+    }, {
+      "keyword" : "When",
+      "text" : "再按 P 打开弹窗后按 Ctrl+C"
+    }, {
+      "keyword" : "Then",
+      "text" : "应用退出且终端恢复正常（哨兵复原）"
+    }, {
+      "keyword" : "When",
+      "text" : "重启 ezr、选中下载中任务、按 Tab 聚焦并发面板后按 ↓，再选中下载中任务按 B"
+    }, {
+      "keyword" : "Then",
+      "text" : "↑↓ 明细选择与 B 断开在弹窗未打开时行为不变（v1.30 修订：原 Ctrl+↑↓/Ctrl+B 回归口径随 FR-01-97 v1.30 改键）"
+    } ],
+    "examples" : [ {
+      "file" : "piece-dl8.bin",
+      "conns" : "4"
+    } ]
+  }, {
+    "name" : "05-ui-pieces-06 功能门槛拒绝臂",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "无任何任务时按 P"
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"未选中任务，无法查看分块\" 且弹窗不打开"
+    }, {
+      "keyword" : "When",
+      "text" : "等待中未探测的任务 \"<ufile>\"（列表行不显示尺寸——尺寸未知不显示（v1.49 锚点对齐），probed = false 且 total = 0 大小未知态，D35/v1.31 收窄口径）被选中后按 P",
+      "parameters" : [ "ufile" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"任务尚未探测，暂无分块信息\" 且弹窗不打开"
+    }, {
+      "keyword" : "And",
+      "text" : "恢复重探窗口（有断点任务获槽后 Probed 事件未至，total 已知）按 P 不落入本臂——落入正常三臂可开窗（v1.31 未探测臂收窄：!probed && total == 0，FR-01-106①；窗口过窄由产品单测承载，端到端不驱动）"
+    }, {
+      "keyword" : "When",
+      "text" : "不支持断点续传的任务 \"<nfile>\"（服务器无 Range 支持，详情类型行「不支持断点续传」）被选中后按 P",
+      "parameters" : [ "nfile" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"该任务不支持分块下载（服务器不支持断点续传），无 pieces 信息\" 且弹窗不打开"
+    }, {
+      "keyword" : "When",
+      "text" : "探测完成的空内容任务 \"<efile>\"（total = 0）被选中后按 P",
+      "parameters" : [ "efile" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"任务内容为空，无分块信息\" 且弹窗不打开"
+    }, {
+      "keyword" : "And",
+      "text" : "以上各拒绝臂按 P 后主界面均无弹窗浮层出现"
+    } ],
+    "examples" : [ {
+      "ufile" : "piece-unprob.bin",
+      "nfile" : "piece-norange.bin",
+      "efile" : "piece-empty.bin"
+    } ]
+  }, {
+    "name" : "05-ui-pieces-07 鼠标滚轮/拖拽/点击外部",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "下载中的任务 \"<file>\"（总块数超过一屏）被选中",
+      "parameters" : [ "file" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 P 打开弹窗后指针悬停在弹窗内滚动滚轮向下 <notches> 次",
+      "parameters" : [ "notches" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "分块网格向下滚动 <notches>×2 行且任务列表不滚动",
+      "parameters" : [ "notches" ]
+    }, {
+      "keyword" : "When",
+      "text" : "左键按住弹窗内空白处（滚动条以外）拖动 <dx>,<dy> 后松开",
+      "parameters" : [ "dx", "dy" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "弹窗随指针移动且新位置始终钳制在终端内"
+    }, {
+      "keyword" : "And",
+      "text" : "按住滚动条滑块拖拽 = 滚动网格而非移动窗口（滚动条命中优先于窗口拖拽，v1.32/FR-01-109 m3 修复）"
+    }, {
+      "keyword" : "When",
+      "text" : "按 P 关闭后再按 P 重新打开"
+    }, {
+      "keyword" : "Then",
+      "text" : "弹窗重新在终端内居中（上次拖拽位置不保留——pieces 关闭即清位置，与帮助窗口跨次记忆不同，v1.30）"
+    }, {
+      "keyword" : "And",
+      "text" : "弹窗开关/拖拽/位置变化帧由增量 diff 直接绘制且不清屏、无整屏闪烁（v1.31/FR-01-106⑧：浮层翻转零清屏，边界半格宽字符由 clip_wide_at_edges 缓冲区级清扫）"
+    }, {
+      "keyword" : "When",
+      "text" : "左键点击弹窗外部（任务列表区域）"
+    }, {
+      "keyword" : "Then",
+      "text" : "无任何操作（v1.32 修订：模态统一口径——不关闭、不穿透任务列表；关闭通道 = P/Esc/q/Q，原「点击外部关闭」退役）"
+    } ],
+    "examples" : [ {
+      "file" : "piece-big.bin",
+      "notches" : "3",
+      "dx" : "10",
+      "dy" : "4"
+    } ]
+  } ],
+  "background" : [ {
+    "keyword" : "Given",
+    "text" : "ezr 以干净环境启动（独立 HOME，无历史注册表与配置文件）"
+  }, {
+    "keyword" : "And",
+    "text" : "本地 fixture 服务器已启动且根目录含测试文件"
+  }, {
+    "keyword" : "And",
+    "text" : "终端尺寸为 120×34"
+  } ]
+}

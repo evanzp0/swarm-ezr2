@@ -1,0 +1,155 @@
+{
+  "name" : "18-trackers-discovery trackers 窗口发现三行与旗标扩充",
+  "scenarios" : [ {
+    "name" : "18-trackers-discovery-01 sticky 三行形态",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "选中 BT 任务（tracker 池 = <n> 条）按 t 打开 trackers 窗口",
+      "parameters" : [ "n" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "列表头部三行依次为 `** [DHT] **` / `** [PeX] **` / `** [LSD] **`（qBt 同源字面，顺序固定）"
+    }, {
+      "keyword" : "And",
+      "text" : "三行灰显（DIM 色）、# 列留空、URL 列载三行字面、状态/Peers/Seeds/消息列按各自口径载值"
+    }, {
+      "keyword" : "And",
+      "text" : "真实 tracker 行序号仍从 1 起计数（三行不占序号）"
+    }, {
+      "keyword" : "And",
+      "text" : "三行之间不画分隔线；第三行与第一条真实 tracker 行之间画一条 ─ 分隔线（灰显组整体性，D132③）"
+    }, {
+      "keyword" : "And",
+      "text" : "其余明细行分隔线纪律不变（相邻 tracker 行之间画线、首条 tracker 前不画、末条后不画）"
+    }, {
+      "keyword" : "And",
+      "text" : "三行参与滚动显示行计数（随列表滚动移动，无钉住——qBt 列表模型同构）"
+    }, {
+      "keyword" : "And",
+      "text" : "窗口其余形态不变（94×22、列结构、URL 44 列换行、滚动条、鼠标、关闭通道）"
+    } ],
+    "examples" : [ {
+      "n" : "3"
+    } ]
+  }, {
+    "name" : "18-trackers-discovery-02 sticky 状态三态与消息",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "config [bt] 开关组合 <switches> 且任务元数据 <privacy>",
+      "parameters" : [ "switches", "privacy" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 t 打开 trackers 窗口"
+    }, {
+      "keyword" : "Then",
+      "text" : "三行状态列 = <status_expect>、消息列 = <msg_expect>、Peers/Seeds 列 = <count_expect>",
+      "parameters" : [ "status_expect", "msg_expect", "count_expect" ]
+    } ],
+    "examples" : [ {
+      "switches" : "use_dht/pex/lsd 全 true",
+      "privacy" : "private=0",
+      "status_expect" : "三行全 `工作中`（GREEN）",
+      "msg_expect" : "空",
+      "count_expect" : "实时计数（无连接 = 0）"
+    }, {
+      "switches" : "use_dht=true 其余 false",
+      "privacy" : "private=0",
+      "status_expect" : "[DHT] `工作中`；[PeX]/[LSD] `停用`（DIM2）",
+      "msg_expect" : "空",
+      "count_expect" : "[DHT] 实时计数；停用两行 = 0"
+    }, {
+      "switches" : "三开关全 false",
+      "privacy" : "private=0",
+      "status_expect" : "三行全 `停用`（DIM2）",
+      "msg_expect" : "空",
+      "count_expect" : "三行全 0"
+    }, {
+      "switches" : "任意组合",
+      "privacy" : "private=1",
+      "status_expect" : "三行全 `不适用`（DIM2）",
+      "msg_expect" : "三行全 `私有种子`",
+      "count_expect" : "三行全 0（私有豁免无来源连接）"
+    }, {
+      "switches" : "任意组合（任务未运行）",
+      "privacy" : "private=0",
+      "status_expect" : "按 config 组合显示（进程级不随任务状态变化）",
+      "msg_expect" : "空",
+      "count_expect" : "0（无连接）"
+    } ]
+  }, {
+    "name" : "18-trackers-discovery-03 来源连接计数",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "任务运行中且活跃连接含来源组合 <sources>（fixture 可构造：tracker-only / DHT / PeX / LSD / 多源同侯）",
+      "parameters" : [ "sources" ]
+    }, {
+      "keyword" : "When",
+      "text" : "按 t 打开 trackers 窗口"
+    }, {
+      "keyword" : "Then",
+      "text" : "`** [DHT] **` 行 Peers/Seeds = 经 DHT 发现并连接的 leecher 数/种子数（y1/x1 族口径，isConnecting 跳过、isSeed 分流——qBt populate 计数逻辑同款）"
+    }, {
+      "keyword" : "And",
+      "text" : "`** [PeX] **` / `** [LSD] **` 行同构计数（各按来源集合）"
+    }, {
+      "keyword" : "And",
+      "text" : "同一连接多来源命中时在所属来源行各计 1（连接来源集合；tracker-only 连接不计入三行）"
+    }, {
+      "keyword" : "And",
+      "text" : "三行计数与并发 panel 旗标列（X/H/L 旗标计数）逐源对账恒等（FR-03-12⑤/D133）"
+    }, {
+      "keyword" : "And",
+      "text" : "计数随连接实时刷新（连接建立/断开即变，无 — 占位——停用/无连接 = 0）"
+    } ],
+    "examples" : [ {
+      "sources" : "tracker-only ×1"
+    }, {
+      "sources" : "DHT ×2（1 seed 1 leech）"
+    }, {
+      "sources" : "PeX ×1 + DHT ×1 同 peer"
+    }, {
+      "sources" : "LSD ×1"
+    } ]
+  }, {
+    "name" : "18-trackers-discovery-04 ezr-demo 同构",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "ezr-demo 以演示环境启动"
+    }, {
+      "keyword" : "When",
+      "text" : "打开 demo trackers 弹窗（T）"
+    }, {
+      "keyword" : "Then",
+      "text" : "demo 列表头部同构三行 `** [DHT] ** / ** [PeX] ** / ** [LSD] **`（灰显、# 留空、行间无分隔线、组末一条分隔线）"
+    }, {
+      "keyword" : "And",
+      "text" : "demo 三行演示假数据（全 `工作中` + Peers/Seeds 演示计数 4/12、2/8、1/3——结构真实口径 + 演示数值，FR-03-14①）"
+    }, {
+      "keyword" : "And",
+      "text" : "demo 并发 panel BT 行演示旗标含 X/H/L 连写形态（至少一条 `DH` 或 `XH` 多源样例，FR-03-14②）"
+    }, {
+      "keyword" : "And",
+      "text" : "demo 帮助【并发连接】组标志缩写 8 条目（含 X/H/L 三条）、【trackers 弹窗（T）】组含 sticky 三行说明条目（FR-03-14③）"
+    }, {
+      "keyword" : "And",
+      "text" : "《ezr-demo UI界面及交互设计规范》同步更新（trackers 窗口章节 + 旗标章节 + 帮助行数，FR-03-14④）"
+    }, {
+      "keyword" : "And",
+      "text" : "demo 守卫单测同步（三行断言 + 旗标断言，FR-03-14⑤）"
+    } ],
+    "examples" : [ ]
+  } ],
+  "background" : [ {
+    "keyword" : "Given",
+    "text" : "ezr 以干净环境启动（独立 HOME）"
+  }, {
+    "keyword" : "And",
+    "text" : "本地 BT fixture 就绪（tracker + seeder peer + .torrent，同 09-bt-engine-qa 四件套）"
+  }, {
+    "keyword" : "And",
+    "text" : "本地 mini DHT fixture / ut_pex 对端 / LSD 多播组成员就绪（各自可喂来源候选）"
+  }, {
+    "keyword" : "And",
+    "text" : "终端尺寸 120×44"
+  } ]
+}

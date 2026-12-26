@@ -1,0 +1,239 @@
+{
+  "name" : "14-dht DHT 网络发现（BEP 5/32/51）",
+  "scenarios" : [ {
+    "name" : "14-dht-01 DHT 启动与引导",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "ezr 启动（config [bt] use_dht=<enabled>、dht_entries=<entries>）",
+      "parameters" : [ "enabled", "entries" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "DHT 模块 <boot_state>",
+      "parameters" : [ "boot_state" ]
+    }, {
+      "keyword" : "And",
+      "text" : "fixture 收到引导查询 <probe_expect>",
+      "parameters" : [ "probe_expect" ]
+    }, {
+      "keyword" : "And",
+      "text" : "路由表在引导响应后 <table_state>",
+      "parameters" : [ "table_state" ]
+    }, {
+      "keyword" : "And",
+      "text" : "域名解析失败的条目跳过并出现启动警告 <resolve_fail_expect>",
+      "parameters" : [ "resolve_fail_expect" ]
+    }, {
+      "keyword" : "And",
+      "text" : "重启进程后 node id 更换、同一进程内稳定（会话级随机，D125②）"
+    } ],
+    "examples" : [ {
+      "enabled" : "true",
+      "entries" : "[\"127.0.0.1:<dht_port>\"]",
+      "boot_state" : "UDP 监听 listen_port 就绪",
+      "probe_expect" : "每条目一帧引导查询 find_node（y=q q=find_node a.target=本端 node id）",
+      "table_state" : "fixture 节点入表",
+      "resolve_fail_expect" : "（无——条目可达）"
+    }, {
+      "enabled" : "true",
+      "entries" : "[]",
+      "boot_state" : "UDP 监听就绪且无主动引导",
+      "probe_expect" : "零出站查询",
+      "table_state" : "空（仅被动接入）",
+      "resolve_fail_expect" : "（无——无条目）"
+    }, {
+      "enabled" : "true",
+      "entries" : "[\"dead.invalid.host:6881\", \"127.0.0.1:<dht_port>\"]",
+      "boot_state" : "UDP 监听就绪",
+      "probe_expect" : "可达条目引导查询 find_node；坏域名条目零帧",
+      "table_state" : "仅可达节点入表",
+      "resolve_fail_expect" : "启动警告含坏域名"
+    }, {
+      "enabled" : "false",
+      "entries" : "[\"127.0.0.1:<dht_port>\"]",
+      "boot_state" : "DHT 模块不启动、零 KRPC 流量",
+      "probe_expect" : "零出站查询",
+      "table_state" : "空",
+      "resolve_fail_expect" : "（无——不解析不探测）"
+    } ]
+  }, {
+    "name" : "14-dht-02 KRPC 协议面",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "fixture 以合法 KRPC 与 ezr DHT 端口交互 <rpc_case>",
+      "parameters" : [ "rpc_case" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "ezr 的协议行为为 <expect>",
+      "parameters" : [ "expect" ]
+    } ],
+    "examples" : [ {
+      "rpc_case" : "收到 ping 查询（y=q q=ping a.id=20B）",
+      "expect" : "回 y=r 含本端 id（20B），fixture 入路由表"
+    }, {
+      "rpc_case" : "收到 find_node 查询",
+      "expect" : "回 y=r 含 id 与 nodes（26B 紧凑节点串接；空表 nodes 空）"
+    }, {
+      "rpc_case" : "收到 get_peers 查询（info_hash=任务 btih）",
+      "expect" : "有 peer 时回 values（6B 紧凑 peer 列表）+ token；无 peer 回 nodes + token"
+    }, {
+      "rpc_case" : "收到 announce_peer（合法 token，port/implied_port=1）",
+      "expect" : "回 y=r；token 校验失败回错误 [203, …]（Protocol Error 计失败）"
+    }, {
+      "rpc_case" : "收到未知查询（q=\"bogus_method\"）",
+      "expect" : "回错误 [204, \"Method Unknown\"]，连接不清表（D125⑧）"
+    }, {
+      "rpc_case" : "发送 ping 后 1s 无响应",
+      "expect" : "短超时一次：放开并发槽位续等迟到响应（事务保留）；15s 无响应该节点计一次失败、不重发（D125④，lt rpc_manager 同构）"
+    }, {
+      "rpc_case" : "入站 UDP 载荷 65 KiB（超上限）",
+      "expect" : "整包丢弃（> 64 KiB 防放大，D125⑨），无响应无崩溃"
+    }, {
+      "rpc_case" : "入站载荷非 bencode",
+      "expect" : "静默丢弃，无响应无崩溃"
+    } ]
+  }, {
+    "name" : "14-dht-03 get_peers 迭代查找与任务 peers 获取",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "fixture DHT 网络含 <peers_in_dht> 个持有 <infohash> 的 peer（values 可达）",
+      "parameters" : [ "peers_in_dht", "infohash" ]
+    }, {
+      "keyword" : "And",
+      "text" : "一个本地 BT 任务（.torrent 来源，infohash = <infohash>）处于下载中",
+      "parameters" : [ "infohash" ]
+    }, {
+      "keyword" : "When",
+      "text" : "任务启动（DHT get_peers 迭代查找：并发 α=5、无新节点收敛）"
+    }, {
+      "keyword" : "Then",
+      "text" : "迭代查询命中 fixture values → 紧凑 peer 解析入任务候选池（来源 = DHT）"
+    }, {
+      "keyword" : "And",
+      "text" : "候选 peer 建立连接并参与下载（并发 panel 可见；旗标列含 H，见 09-bt-engine-18）"
+    }, {
+      "keyword" : "And",
+      "text" : "查找期间对响应节点回执 token 缓存，收敛后向可达最近节点 announce_peer（port = listen_port，implied_port=0）"
+    }, {
+      "keyword" : "And",
+      "text" : "fixture 收到本端 announce_peer 且 token 合法"
+    }, {
+      "keyword" : "And",
+      "text" : "任务存活期间每 15 分钟重宣告一轮（D125⑥ v1.2 补证修订：lt dht_announce_interval 900s 默认）；任务暂停/完成/删除后不再宣告"
+    }, {
+      "keyword" : "And",
+      "text" : "下载完成（fixture seeder 数据全部到位）产物字节与元数据一致"
+    } ],
+    "examples" : [ {
+      "peers_in_dht" : "1",
+      "infohash" : "08ada5a7a6183aae1e09d831df6748d566095a10"
+    } ]
+  }, {
+    "name" : "14-dht-04 DHT 流量与任务限速分离",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "全局限速 global_max_download_speed = <global_limit> 且任务级限速生效（速率贴住设定值）",
+      "parameters" : [ "global_limit" ]
+    }, {
+      "keyword" : "When",
+      "text" : "DHT 模块同时进行引导/查找/宣告（UDP KRPC 流量活跃）"
+    }, {
+      "keyword" : "Then",
+      "text" : "DHT 的 UDP 流量不计入任务级/全局限速配额（任务下载速率不受 DHT 抖动钳制）"
+    }, {
+      "keyword" : "And",
+      "text" : "任务数据面（TCP peer 连接）速率仍贴住设定值（限速口径 FR-02-28/29 不变）"
+    } ],
+    "examples" : [ {
+      "global_limit" : "64 KiB/s"
+    } ]
+  }, {
+    "name" : "14-dht-05 BEP 32 IPv6 DHT",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "ezr 启动（双栈环境：IPv4 + IPv6 均可用）"
+    }, {
+      "keyword" : "Then",
+      "text" : "DHT IPv4 与 IPv6 两个 UDP socket 分别绑定 listen_port（双栈复用端口号；v6 socket IPV6_V6ONLY 显式置位，v1.1）"
+    }, {
+      "keyword" : "And",
+      "text" : "fixture IPv6 DHT 节点响应 get_peers 携带 nodes6（20+18B 紧凑）与 values6（18B）时均被解析"
+    }, {
+      "keyword" : "And",
+      "text" : "values6 的 IPv6 peer 入任务候选池（来源 = DHT，地址族 IPv6；连接面沿既有 IPv6 连接口径）"
+    }, {
+      "keyword" : "And",
+      "text" : "对 IPv6 节点的 find_node/get_peers/announce_peer 经 IPv6 socket 发送（字段对称；出站经共享 UDP gate 的 v6 relay 通道，族路由 v1.1）"
+    }, {
+      "keyword" : "And",
+      "text" : "出站与 uTP 共享同一隧道决策点：无 socks5 代理直发（None）、关联进行中丢弃（Pending）、隧道活跃经 socks5 UDP 帧化透传（Active，phase-04 FR-04-04/05）"
+    }, {
+      "keyword" : "When",
+      "text" : "ezr 启动（单栈环境：无 IPv6 路由）"
+    }, {
+      "keyword" : "Then",
+      "text" : "IPv6 臂静默省略（能力探测失败即不启用，无启动警告、IPv4 面不受影响）"
+    } ],
+    "examples" : [ {
+      "infohash" : "08ada5a7a6183aae1e09d831df6748d566095a10"
+    } ]
+  }, {
+    "name" : "14-dht-06 BEP 51 sample_infohashes",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "ezr 运行（DHT 启用、路由表非空）"
+    }, {
+      "keyword" : "Then",
+      "text" : "全局每 15 分钟对路由表最近节点发起 sample_infohashes 查询（{id, target}）"
+    }, {
+      "keyword" : "And",
+      "text" : "fixture 响应 {id, nodes, interval, num, samples} 被解析：nodes 并入路由表、samples 记录"
+    }, {
+      "keyword" : "And",
+      "text" : "样本 infohash 不自动创建任务、不自动发起 get_peers（仅节点发现扩展，D125⑫）"
+    }, {
+      "keyword" : "And",
+      "text" : "fixture 响应 interval > 全局节拍时对该节点按 interval 让步（更长间隔重采样）"
+    }, {
+      "keyword" : "And",
+      "text" : "停止面：use_dht=false 或进程退出即停采样"
+    } ],
+    "examples" : [ {
+      "infohash" : "08ada5a7a6183aae1e09d831df6748d566095a10"
+    } ]
+  }, {
+    "name" : "14-dht-07 use_dht=false 关闭面",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "config [bt] use_dht = false（use_pex/use_lsd 各自独立）"
+    }, {
+      "keyword" : "When",
+      "text" : "ezr 启动并添加 BT 任务（含磁力任务）"
+    }, {
+      "keyword" : "Then",
+      "text" : "零 KRPC 流量（fixture 全程零入站查询）、零 announce_peer"
+    }, {
+      "keyword" : "And",
+      "text" : "任务 peers 获取仅 tracker/PeX/LSD 通道（各随其开关）"
+    }, {
+      "keyword" : "And",
+      "text" : "trackers 窗口 `** [DHT] **` 行状态 = `停用`（见 18-trackers-discovery-02）"
+    }, {
+      "keyword" : "And",
+      "text" : "重载 config（Ctrl+R）use_dht 翻转 <reload_effect>",
+      "parameters" : [ "reload_effect" ]
+    } ],
+    "examples" : [ {
+      "reload_effect" : "C 类需重启语义：false→true 后新进程生效；运行中进程不热启 DHT（D81③ C 类口径）"
+    } ]
+  } ],
+  "background" : [ {
+    "keyword" : "Given",
+    "text" : "ezr 以干净环境启动（独立 HOME，无历史注册表与配置文件）"
+  }, {
+    "keyword" : "And",
+    "text" : "本地 mini DHT fixture 节点已就绪（UDP KRPC 响应器，记录全部入站查询）"
+  }, {
+    "keyword" : "And",
+    "text" : "终端尺寸 120×44"
+  } ]
+}

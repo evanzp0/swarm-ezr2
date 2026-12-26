@@ -1,0 +1,467 @@
+{
+  "name" : "07-add-bt 添加任务：BT 对话框",
+  "scenarios" : [ {
+    "name" : "07-add-bt-01 对话框布局与预填",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "经命令窗口输入 \"<source>\" 并确认打开「添加任务：BT」对话框",
+      "parameters" : [ "source" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "出现 78×29 圆角模态浮层居中显示、标题 \" 添加任务：BT \"、顶边框行右端 [✗]（v1.38/FR-02-29：78×26 → 78×28 新增限速两字段；v1.51/FR-02-39：78×28 → 78×29 新增「按顺序下载」复选项行）"
+    }, {
+      "keyword" : "And",
+      "text" : "布局自上而下 = 顶 padding 1 行 / 种子 / 保存到 / 文件列表框（高 9 = 边框 2 + 7 可视行）/ 并发 / 下载限速 / 上传限速 / 代理 / 按顺序下载 / trackers 输入框（高 7 = 边框 2 + 5 可视行）/ 按钮前空行 / 按钮行 / 底 padding"
+    }, {
+      "keyword" : "And",
+      "text" : "种子行预填 \"<source>\"（可编辑，300 字符上限）、保存到预填默认下载目录、并发预填 = [bt] 表 bt_concurrency 配置值（v1.35 三大表重构：缺省回退代码常量 20；越界钳制 1–64）、下载限速预填 = config task_max_download_speed 解析值（整数 B/s）、上传限速预填 = config task_max_upload_speed 解析值（v1.38/FR-02-29；限速两字段无占位提示，v1.39）、代理预填默认项（D48：配置 download_dir 缺省链，非 demo 的 /srv/downloads）",
+      "parameters" : [ "source" ]
+    }, {
+      "keyword" : "And",
+      "text" : "文件列表框标题 \" 选择下载文件 \"、右上角 \"[全选]\" \"[全不选]\" 按钮、右下角统计 \"已选 <sel_files> 个文件，共 <sel_size>\"",
+      "parameters" : [ "sel_files", "sel_size" ]
+    }, {
+      "keyword" : "And",
+      "text" : "文件树按 \"<source>\" 元数据生成（目录默认收拢 ▸、默认全选——D49）、复选框列 [x] 绿色",
+      "parameters" : [ "source" ]
+    }, {
+      "keyword" : "And",
+      "text" : "trackers 输入框标题 \" trackers \"、空缓冲占位提示 \"可输入多行 traker，使用 ALT+ENTER 换行\"（DIM）"
+    }, {
+      "keyword" : "And",
+      "text" : "http(s)/www 形态 URL 行渲染层反终端自动链接（VS15 U+FE0E 零宽注入 + 相邻 span ±1 微差色交替——打断终端 hover 自动下划线识别；udp 行不注入；仅影响显示，不改缓冲内容与光标/点击映射、列宽与滚动计算；bug20 追轮，与 trackers 弹窗 URL 列同口径）"
+    }, {
+      "keyword" : "And",
+      "text" : "「按顺序下载」复选项行 = 标签 \"按顺序下载\" + 复选框 ☐（默认不勾选）/ ☑（勾选；v1.51/FR-02-39，qBittorrent 'Download in sequential order' 同源）"
+    }, {
+      "keyword" : "And",
+      "text" : "按钮行 = \"[ 立即下载 ]  [ 仅添加 ]  [ 取消 ]\"、初始焦点在种子行（焦点表 0–11：种子/保存到/文件列表/并发/下载限速/上传限速/代理/按顺序下载/trackers/立即下载/仅添加/取消——v1.51 焦点环扩展：trackers 7→8、按钮 8/9/10→9/10/11）"
+    } ],
+    "examples" : [ {
+      "source" : "/tmp/qatorrents/ubuntu-24.04.2-desktop-amd64.torrent",
+      "sel_files" : "8",
+      "sel_size" : "6.21 GB"
+    } ]
+  }, {
+    "name" : "07-add-bt-02 文件树交互",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "打开「添加任务：BT」对话框（多文件种子、树含目录）"
+    }, {
+      "keyword" : "And",
+      "text" : "在文件列表焦点按 ↓ / ↑"
+    }, {
+      "keyword" : "Then",
+      "text" : "光标在可见行间移动（收拢目录跳过子树）、光标行 SEL_BG 整行背景、视口按需跟随"
+    }, {
+      "keyword" : "And",
+      "text" : "BEP 47 padding 文件（attrs \"p\" 或 `.pad/` 路径段，phase-04 FR-04-08/D159）整行排除不入树（树无该行、勾选统计不含、pad 恒未选——files_in_metainfo_order 对 pad 强制 selected=false）"
+    }, {
+      "keyword" : "And",
+      "text" : "对目录行按 → 展开显示子行（▾）、按 ← 收拢（光标钳制界内）"
+    }, {
+      "keyword" : "When",
+      "text" : "对文件行按 Space"
+    }, {
+      "keyword" : "Then",
+      "text" : "该文件勾选翻转（[x] 绿 ⇄ [ ] 暗）、祖先目录三态自底向上重算（[x] 全选 / [-] 黄部分 / [ ] 全不选）"
+    }, {
+      "keyword" : "And",
+      "text" : "右下角统计实时联动 \"已选 <k> 个文件，共 <z>\"（目录不计数；收拢目录下已选文件同样计入）",
+      "parameters" : [ "k", "z" ]
+    }, {
+      "keyword" : "When",
+      "text" : "点击目录行复选框列"
+    }, {
+      "keyword" : "Then",
+      "text" : "整目录 全选 ⇄ 全不选（部分 → 全选）"
+    }, {
+      "keyword" : "When",
+      "text" : "点击目录行复选框以外区域"
+    }, {
+      "keyword" : "Then",
+      "text" : "目录展开/收拢切换（光标定位该行）"
+    }, {
+      "keyword" : "And",
+      "text" : "列表焦点下按 A / N / I = 全选 / 全不选 / 反选；点击 \"[全选]\" / \"[全不选]\" 按钮对全树生效（悬停黄色加亮无下划线）"
+    }, {
+      "keyword" : "And",
+      "text" : "可见行 > 7 时垂直滚动条绘制在列表框右边框上（滚轮悬停列表框滚动；滚动后视口停留不回弹）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "07-add-bt-03 trackers 多行输入框",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "打开「添加任务：BT」对话框并把焦点切到 trackers 输入框"
+    }, {
+      "keyword" : "Then",
+      "text" : "标题 \" trackers \"、5 可视行、逻辑行 1:1 渲染不做 word wrap"
+    }, {
+      "keyword" : "And",
+      "text" : "空缓冲显示占位提示 \"可输入多行 traker，使用 ALT+ENTER 换行\"、输入任意内容后消失"
+    }, {
+      "keyword" : "When",
+      "text" : "输入 \"<tracker1>\" 后按 Alt+Enter 再输入 \"<tracker2>\"（kitty 协议终端 Shift+Enter 同效）",
+      "parameters" : [ "tracker1", "tracker2" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "trackers 内为 2 个逻辑行（框内换行、不触发确认）"
+    }, {
+      "keyword" : "When",
+      "text" : "输入超过 5 行或单行超宽"
+    }, {
+      "keyword" : "Then",
+      "text" : "溢出行由垂直滚动条（右边框）承接、超宽行内由水平滚动条（下边框，箭头步长 2 列）承接、内容未超宽时自动隐藏"
+    }, {
+      "keyword" : "When",
+      "text" : "连续换行至第 65 行"
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"⚠ trackers 最多 64 行\""
+    }, {
+      "keyword" : "And",
+      "text" : "trackers 焦点下按 Enter = 确认（与 [ 立即下载 ] click 同义）；↑↓ = 上/下逻辑行（列保持）、←→ 行内移动、Home/End 首/末行；粘贴多行自动分行"
+    } ],
+    "examples" : [ {
+      "tracker1" : "udp://tracker.fixture.local:6969/announce",
+      "tracker2" : "https://tracker.fixture.local/announce"
+    } ]
+  }, {
+    "name" : "07-add-bt-04 确认校验链",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "清空种子行后按 Enter 确认"
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"⚠ 请输入种子文件路径\"（D59 文案去磁力）、焦点回种子行、对话框未关闭"
+    }, {
+      "keyword" : "When",
+      "text" : "种子行有效但取消全部文件勾选（或树无选中文件）后按 Enter"
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"⚠ 请至少选择一个要下载的文件（空格勾选）\"、焦点回文件列表、对话框未关闭"
+    }, {
+      "keyword" : "When",
+      "text" : "先添加 \"<source>\" 任务成功，再经命令窗口以同来源（保存目录同或异）再次打开对话框并确认",
+      "parameters" : [ "source" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "弹出「错误」窗口（D56 几何/交互口径）且消息为 **\"该链接的任务已存在\"**（v1.42/bug27：判重谓词由「同来源 + 同保存目录」改判「同来源」——任务按 URL 唯一、与保存目录无关，归一后路径比对；v1.41/bug25：原 toast \"⚠ 任务已存在\" 承载退役；错误窗口弹出时添加对话框保持打开，关闭错误窗口后回到对话框可修正或取消；不出现 \"暂不支持该类型的链接\" 文案——D53 文案仅属命令窗口分流臂③，与重复任务判定互斥）、列表数量不变"
+    }, {
+      "keyword" : "When",
+      "text" : "种子行编辑为不存在的路径 \"<bad_path>\" 后按 Enter",
+      "parameters" : [ "bad_path" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "toast 显示 \"⚠ 无法读取种子文件\"、对话框未关闭（D55：确认前按当前值重解析）"
+    } ],
+    "examples" : [ {
+      "source" : "/tmp/qatorrents/ubuntu-24.04.2-desktop-amd64.torrent",
+      "bad_path" : "/tmp/qatorrents/missing.torrent"
+    } ]
+  }, {
+    "name" : "07-add-bt-05 .torrent 确认成功创建任务",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "打开「添加任务：BT」对话框（种子 = \"<source>\"、勾选 <selected> 个文件）后按 Enter 确认",
+      "parameters" : [ "source", "selected" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "对话框关闭、任务列表新增任务 \"<name>\"（重名同目录自动 \".1\" 后缀递增）、状态「等待中」或「下载中」",
+      "parameters" : [ "name" ]
+    }, {
+      "keyword" : "And",
+      "text" : "toast 逐字显示 \"✓ 已添加任务 #<id>: <name>（BT，已选 <selected>/<total> 文件）\"",
+      "parameters" : [ "id", "name", "selected", "total" ]
+    }, {
+      "keyword" : "And",
+      "text" : "任务 total = 选中文件大小合计（**BEP 47 pad 文件不计入**——真实文件字节，v1.56/phase-04 FR-04-08）、协议徽标 \"[BT]\"（黄色）、详情类型行 = \"BT · 支持断点续传\"、详情无校验字段"
+    }, {
+      "keyword" : "And",
+      "text" : "保存到按归一口径落盘为绝对路径（v1.36/D62：~ 展开用户主目录、相对路径按创建时工作目录转绝对、末尾 / 去除；预填层不改写）"
+    }, {
+      "keyword" : "And",
+      "text" : "任务 url = 种子来源归一后绝对路径（v1.37/D63：详情「URL」字段与注册表来源为绝对路径，~ 展开与相对转绝对同保存到口径）"
+    }, {
+      "keyword" : "And",
+      "text" : "保存目录下按元数据路径结构重建目录结构（多文件）；磁盘随下载推进只落盘选中文件（FR-02-19）"
+    } ],
+    "examples" : [ {
+      "source" : "/tmp/qatorrents/ubuntu-24.04.2-desktop-amd64.torrent",
+      "selected" : "8",
+      "total" : "9",
+      "name" : "ubuntu-24.04.2-desktop-amd64"
+    }, {
+      "source" : "/tmp/qatorrents/big-file.torrent",
+      "selected" : "1",
+      "total" : "1",
+      "name" : "big-file.bin"
+    } ]
+  }, {
+    "name" : "07-add-bt-06 仅添加",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "打开「添加任务：BT」对话框（种子有效、选中 <selected> 个文件）后点击 \"[ 仅添加 ]\"",
+      "parameters" : [ "selected" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "任务创建且状态「已暂停」、不占下载槽位（下载槽位计数不含该任务）、无下载发生"
+    }, {
+      "keyword" : "And",
+      "text" : "toast 逐字显示 \"⏸ 已添加任务 #<id>: <name>（BT，<selected>/<total> 文件，已暂停，按空格开始）\"",
+      "parameters" : [ "id", "name", "selected", "total" ]
+    }, {
+      "keyword" : "And",
+      "text" : "对该任务按空格后转为「等待中/下载中」并开始下载（重新排队口径同 FR-01-33 v1.21）"
+    } ],
+    "examples" : [ {
+      "selected" : "8"
+    } ]
+  }, {
+    "name" : "07-add-bt-07 磁力确认对话框（元数据就绪后；期号 03 v1.1 修订，FR-03-02/D122/D134）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "「添加任务：BT」对话框已由元数据就绪打开（本轮磁力 <magnet>，SHA-1 对账 btih 已通过）",
+      "parameters" : [ "magnet" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "种子行预填 <magnet> 且只读（编辑锁——文件树/校验态绑定该 btih，D122①/D134③）",
+      "parameters" : [ "magnet" ]
+    }, {
+      "keyword" : "And",
+      "text" : "文件树按元数据 info 字典生成真实树（目录收拢 ▸、默认全选 D49，与 .torrent 来源全同构；原占位行退役）"
+    }, {
+      "keyword" : "And",
+      "text" : "trackers 输入框预填 = 磁力 tr 参数逐行（URL 解码，可编辑）"
+    }, {
+      "keyword" : "And",
+      "text" : ".torrent 路径来源对话框手改种子行为磁力形态不可达（磁力对话框种子行只读；路径臂手输磁力 → toast `⚠ 请输入种子文件路径`，D134③）"
+    }, {
+      "keyword" : "When",
+      "text" : "确认（立即下载 / 仅添加）"
+    }, {
+      "keyword" : "Then",
+      "text" : "「至少选一」校验照常（磁力豁免退役）且确认链照常执行（并发/限速/代理/保存到校验不变）"
+    }, {
+      "keyword" : "And",
+      "text" : "任务创建为磁力任务（btih 小写归一落库；toast = `✓ 已添加任务 #<id>: <name>（BT，已选 <k>/<n> 文件）`，name = 元数据 info.name，重名 .1 递增；仅添加 toast 同 .torrent 口径，D122③）",
+      "parameters" : [ "id", "name", "k", "n" ]
+    }, {
+      "keyword" : "And",
+      "text" : "任务创建即元数据就绪态（文件全选下载推进，无元数据阶段——详 features/17-magnet-task.feature 场景 03/04，本场景锁对话框层）"
+    }, {
+      "keyword" : "When",
+      "text" : "取消（[ 取消 ] / [✗] / Esc）"
+    }, {
+      "keyword" : "Then",
+      "text" : "元数据丢弃、无任务创建、返回主界面（D122④）"
+    }, {
+      "keyword" : "And",
+      "text" : "磁力判重：btih（小写）命中注册表任一既有任务（BT/磁力）→ 「错误」窗口 `该链接的任务已存在`（D121⑥）"
+    } ],
+    "examples" : [ {
+      "magnet" : "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=ubuntu-24.04.2-desktop-amd64.iso"
+    }, {
+      "magnet" : "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&tr=http%3A%2F%2Ftracker.example%2Fann"
+    } ]
+  }, {
+    "name" : "07-add-bt-08 小终端自适应收缩",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "终端高度不足时打开「添加任务：BT」对话框"
+    }, {
+      "keyword" : "Then",
+      "text" : "对话框钳制到终端尺寸、文件列表框按剩余高度收缩且不低于 1 可视行（trackers/字段行保留）"
+    }, {
+      "keyword" : "And",
+      "text" : "内框宽 < 30 或高度低于最低需求时仅渲染边框与标题、不留残影"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "07-add-bt-09 种子来源路径归一（v1.37 新增，D63）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "预置种子文件 <torrent_name> 位于 <base_dir>",
+      "parameters" : [ "torrent_name", "base_dir" ]
+    }, {
+      "keyword" : "When",
+      "text" : "经命令窗口输入 \"<input>\" 打开「添加任务：BT」对话框并确认创建",
+      "parameters" : [ "input" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "任务创建成功且任务 url = \"<expected_url>\"（详情「URL」字段与注册表来源一致）",
+      "parameters" : [ "expected_url" ]
+    }, {
+      "keyword" : "And",
+      "text" : "对话框种子行预填保持原样输入（预填层不改写，所见即所输）"
+    }, {
+      "keyword" : "And",
+      "text" : "以同来源再次创建同一任务时判重命中（**v1.42/bug27：同来源即命中——与保存目录无关**；v1.41/bug25：弹出「错误」窗口消息「该链接的任务已存在」——原 toast 「⚠ 任务已存在」承载退役；判重用归一后路径比对口径不变）"
+    } ],
+    "examples" : [ {
+      "torrent_name" : "multi-file.torrent",
+      "base_dir" : "/tmp/qatorrents",
+      "input" : "/tmp/qatorrents/multi-file.torrent",
+      "expected_url" : "/tmp/qatorrents/multi-file.torrent"
+    }, {
+      "torrent_name" : "multi-file.torrent",
+      "base_dir" : "/tmp/qatorrents",
+      "input" : "~/qatorrents/multi-file.torrent",
+      "expected_url" : "<home>/qatorrents/multi-file.torrent"
+    }, {
+      "torrent_name" : "multi-file.torrent",
+      "base_dir" : "/tmp/qatorrents",
+      "input" : "qatorrents/multi-file.torrent",
+      "expected_url" : "<cwd>/qatorrents/multi-file.torrent"
+    }, {
+      "torrent_name" : "multi-file.torrent",
+      "base_dir" : "/tmp/qatorrents",
+      "input" : "./qatorrents/multi-file.torrent",
+      "expected_url" : "<cwd>/qatorrents/multi-file.torrent"
+    } ]
+  }, {
+    "name" : "07-add-bt-10 限速两字段预填 config 任务级默认值且随任务创建落库（v1.39，FR-02-29；v1.40：预填 fmt 规范化 + 裸数字 B/s）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件 [common] 表 task_max_download_speed = \"<cfg_down>\"、task_max_upload_speed = \"<cfg_up>\"",
+      "parameters" : [ "cfg_down", "cfg_up" ]
+    }, {
+      "keyword" : "When",
+      "text" : "经命令窗口打开「添加任务：BT」对话框"
+    }, {
+      "keyword" : "Then",
+      "text" : "下载限速字段预填 \"<down_prefill>\"、上传限速字段预填 \"<up_prefill>\"（config 解析后 fmt 规范化显示：KiB/MiB/GiB 整倍数带对应单位、非 1024 整倍数显裸 N B/s、0 显 0，v1.40；插在并发与代理之间；无占位提示，v1.39）",
+      "parameters" : [ "down_prefill", "up_prefill" ]
+    }, {
+      "keyword" : "And",
+      "text" : "在下载限速字段输入 \"<input>\"",
+      "parameters" : [ "input" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "字段即时规范化显示 \"<display>\"（二进制单位族；前导零剥离；退格不回写）",
+      "parameters" : [ "display" ]
+    }, {
+      "keyword" : "And",
+      "text" : "确认创建"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务任务级下载/上传限速落为 \"<result_down>\"/<up_raw>（注册表落盘；BT 引擎按任务级与全局 min 合成生效，01-throttle-proxy-12）",
+      "parameters" : [ "result_down", "up_raw" ]
+    }, {
+      "keyword" : "And",
+      "text" : "留空或非法输入确认时回退 config 默认（即预填值对应解析值，同 HTTP 添加对话框口径）"
+    } ],
+    "examples" : [ {
+      "cfg_down" : "2 MiB/s",
+      "cfg_up" : "1 MiB/s",
+      "down_prefill" : "2 MiB/s",
+      "up_prefill" : "1 MiB/s",
+      "input" : "2m",
+      "display" : "2 MiB/s",
+      "result_down" : "2097152",
+      "up_raw" : "1048576"
+    }, {
+      "cfg_down" : "512 KiB/s",
+      "cfg_up" : "0",
+      "down_prefill" : "500 KiB/s",
+      "up_prefill" : "0",
+      "input" : "留空",
+      "display" : "500 KiB/s",
+      "result_down" : "512000",
+      "up_raw" : "0"
+    }, {
+      "cfg_down" : "0",
+      "cfg_up" : "512 KiB/s",
+      "down_prefill" : "0",
+      "up_prefill" : "500 KiB/s",
+      "input" : "512",
+      "display" : "512",
+      "result_down" : "512",
+      "up_raw" : "512000"
+    }, {
+      "cfg_down" : "2 MB/s",
+      "cfg_up" : "0",
+      "down_prefill" : "0",
+      "up_prefill" : "0",
+      "input" : "abc",
+      "display" : "abc",
+      "result_down" : "0",
+      "up_raw" : "0"
+    } ]
+  }, {
+    "name" : "07-add-bt-11 trackers scheme 校验与留空 trackers（v1.9.1，FR-02-31；v1.43 反转：ws(s) 同权放行；v1.52：留空臂改产品实际行为，FR-02-21）",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "经命令窗口打开「添加任务：BT」对话框，trackers 输入 <input> 后确认",
+      "parameters" : [ "input" ]
+    }, {
+      "keyword" : "Then",
+      "text" : "含白名单外 scheme 行（http/https/ws/wss/udp 五种之外，大小写不敏感，如 ftp://）时整单拒绝：toast \"⚠ 不支持的 tracker 协议（仅 http(s)/ws(s)/udp）：<url 截尾>\"、焦点回 trackers、对话框保持打开、任务不创建（<url 截尾> = 首 44 显示字符硬截尾、无省略号后缀；旧文案「仅 http/https/udp」退役）"
+    }, {
+      "keyword" : "And",
+      "text" : "输入含 ws:// 或 wss:// 行确认时同权放行（v1.43 反转，原 wss/ws 拒绝臂退役）：该行与 http(s)/udp 行一并入库，任务 tracker 池、T 弹窗、修改面板预填均含该行（scheme 大小写不敏感——WS://、Ws:// 与 ws:// 等价）"
+    }, {
+      "keyword" : "And",
+      "text" : "trackers 留空确认时任务创建成功：tracker 池无默认注入（v1.52 修订为产品实际行为——原「按种子元数据口径预置 4 条默认 tracker（http/https/udp）入库」为 ezr-demo 演示口径、产品未实现，退役；操作者规格分歧①裁决）：池 = 三来源（config trackers/种子 announce-list/手输）合并去重（FR-02-21），留空时池内容 = 种子元数据自带 announce，T 弹窗与修改面板预填与实际池一致非空（v1.9.1 回归口径不变：预填与池内容一致）"
+    } ],
+    "examples" : [ {
+      "input" : "ftp://tracker.example/ann"
+    }, {
+      "input" : "wss://tracker.example/ws"
+    }, {
+      "input" : "WS://tracker.example/ws"
+    }, {
+      "input" : "（留空）"
+    } ]
+  }, {
+    "name" : "07-add-bt-12 按顺序下载复选项（v1.51 新增，FR-02-39/D76）",
+    "steps" : [ {
+      "keyword" : "When",
+      "text" : "打开「添加任务：BT」对话框"
+    }, {
+      "keyword" : "Then",
+      "text" : "「按顺序下载」复选项初始为 ☐ 未勾选（默认不勾选，FR-02-39）"
+    }, {
+      "keyword" : "When",
+      "text" : "Tab 焦点环切至按顺序下载复选项（或 ↑↓ 移动焦点至此；或点击复选项行）"
+    }, {
+      "keyword" : "Then",
+      "text" : "复选项获得焦点高亮（标签亮色，同字段族口径）"
+    }, {
+      "keyword" : "When",
+      "text" : "按 Space（或 Enter，或点击复选框）"
+    }, {
+      "keyword" : "Then",
+      "text" : "复选框翻转 ☐ ⇄ ☑、对话框不关闭不确认"
+    }, {
+      "keyword" : "When",
+      "text" : "勾选 ☑ 后按 Enter 确认（或点 [ 立即下载 ]）"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务创建且「按顺序下载」随任务落库（任务元数据持久化；09-bt-engine-24 引擎语义生效）"
+    }, {
+      "keyword" : "And",
+      "text" : "重启 ezr 后该任务保持按顺序下载（恢复链路读取任务元数据，FR-02-22 机制）"
+    }, {
+      "keyword" : "When",
+      "text" : "未勾选（☐）直接确认创建任务"
+    }, {
+      "keyword" : "Then",
+      "text" : "任务创建且「按顺序下载」= 不启用（与既有任务一致；既有任务无该字段默认不勾选）"
+    } ],
+    "examples" : [ {
+      "sequential_default" : "false"
+    } ]
+  } ],
+  "background" : [ {
+    "keyword" : "Given",
+    "text" : "ezr 以干净环境启动（独立 HOME，无历史注册表与配置文件）"
+  }, {
+    "keyword" : "And",
+    "text" : "本地 BT fixture 已就绪（HTTP/UDP tracker + seeder peer + 预置 .torrent 文件目录 /tmp/qatorrents）"
+  }, {
+    "keyword" : "And",
+    "text" : "终端尺寸 120×44"
+  } ]
+}

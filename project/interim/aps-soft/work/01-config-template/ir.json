@@ -1,0 +1,345 @@
+{
+  "name" : "01-config-template 配置模板自动生成",
+  "scenarios" : [ {
+    "name" : "01-config-template-01 首次运行生成全注释默认模板",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "不存在配置文件 <config_path>",
+      "parameters" : [ "config_path" ]
+    }, {
+      "keyword" : "When",
+      "text" : "启动 ezr 并正常使用"
+    }, {
+      "keyword" : "Then",
+      "text" : "配置文件 <config_path> 已生成",
+      "parameters" : [ "config_path" ]
+    }, {
+      "keyword" : "And",
+      "text" : "3 个表声明行（[common]/[http]/[bt]）与 41 个键值行为活跃 TOML（v1.13 取消注释：无 # 前缀；v1.14：36 → 40 键；v1.17：seed_duration_secs → default_seed_duration_m 键数不变；v1.51：40 → 42 键，新增 scheduler/min_split_kib；v1.63/族A：42 → 41 键，scheduler 键随 blocks 引擎退役移除，D91；v1.65：41 → 37 键，block_size_http/throttle_burst_secs/throttle_sleep_ms/dns_race_grace_ms 四键随 MDM 完全移植退役移除，D97①；期号 03：37 → 41 键，[bt] 表新增 use_dht/use_pex/use_lsd/dht_entries 四键，FR-03-11/D131；v1.69：41 → 45 键，[bt] 表新增 super_seeding/anonymous_mode/upnp/natpmp 四键，FR-02-41）且其余行（用途/取值范围注释、3 条分隔头注释、proxy 一句头注释、双示例块、[bt.seed_exit_rule] 做种退出条件子表注释块——含子表声明行整块 # 注释）保持 # 注释"
+    }, {
+      "keyword" : "And",
+      "text" : "生成的文件可解析且解析结果与文件缺失一致（示例值 = 代码常量默认逐键一致，全部默认值生效；活跃模板不改变默认行为）"
+    }, {
+      "keyword" : "And",
+      "text" : "模板内容与操作者钦定文本逐字节一致（钦定原文行集内嵌于本场景下方注释块：标题行、3 组「分隔头注释 + 空行 + 表声明行（活跃）」、37 键三行式（首行注释无键名前缀、键值行活跃；v1.51：40 → 42 键；v1.63/族A：42 → 41 键；v1.65：41 → 37 键，四退役键移除，D97①）、[[common.proxy]] 一句头注释 + 双示例块、空行位置与行序、EOF 单换行收尾全部一致，v1.13）"
+    }, {
+      "keyword" : "And",
+      "text" : "键 \"<key>\" 以注释形式给出默认值 \"<default_line>\"",
+      "parameters" : [ "key", "default_line" ]
+    }, {
+      "keyword" : "And",
+      "text" : "键 \"<key>\" 的注释说明含用途要点 \"<purpose>\" 与取值范围要点 \"<range>\"",
+      "parameters" : [ "key", "purpose", "range" ]
+    } ],
+    "examples" : [ {
+      "key" : "download_dir",
+      "default_line" : "download_dir = \"\"",
+      "purpose" : "默认保存目录",
+      "range" : "留空或缺失 = 用户主目录下的下载目录"
+    }, {
+      "key" : "download_slots",
+      "default_line" : "download_slots = 5",
+      "purpose" : "全局下载槽位数",
+      "range" : "正整数（≥1）；0 或非法值拒绝启动"
+    }, {
+      "key" : "global_max_download_speed",
+      "default_line" : "global_max_download_speed = 0",
+      "purpose" : "全局下载限速（全部任务合计）",
+      "range" : "≥0；支持 \"2 MiB/s\" / \"500 KiB/s\" / 整数 B/s"
+    }, {
+      "key" : "global_max_upload_speed",
+      "default_line" : "global_max_upload_speed = 0",
+      "purpose" : "全局上传限速（BT 上传合计）",
+      "range" : "≥0；支持 \"2 MiB/s\" / \"500 KiB/s\" / 整数 B/s"
+    }, {
+      "key" : "task_max_download_speed",
+      "default_line" : "task_max_download_speed = 0",
+      "purpose" : "新任务默认任务级下载限速",
+      "range" : "≥0；支持 \"2 MiB/s\" / \"500 KiB/s\" / 整数 B/s"
+    }, {
+      "key" : "task_max_upload_speed",
+      "default_line" : "task_max_upload_speed = 0",
+      "purpose" : "新任务默认任务级上传限速",
+      "range" : "≥0；支持 \"2 MiB/s\" / \"500 KiB/s\" / 整数 B/s"
+    }, {
+      "key" : "min_split_kib",
+      "default_line" : "min_split_kib = 1024",
+      "purpose" : "动态分段调度初始切分粒度下限（KiB，v1.51 新增；v1.65/D97②：默认 256 → 12 = MDM/IDM；v1.67/D105：默认 12 → 1024 = 1 MiB，操作者钦定）",
+      "range" : "正整数（≥1）；0 或非法值拒绝启动"
+    }, {
+      "key" : "http_concurrency",
+      "default_line" : "http_concurrency = 8",
+      "purpose" : "默认并发数（v1.51：默认 4 → 8）",
+      "range" : "1–128 的整数；0 或越界拒绝启动（v1.51：上限 64 → 128）"
+    }, {
+      "key" : "max_retries",
+      "default_line" : "max_retries = 5",
+      "purpose" : "自动重试上限次数",
+      "range" : "≥1 的整数；0 或非法值拒绝启动"
+    }, {
+      "key" : "auto_retry",
+      "default_line" : "auto_retry = true",
+      "purpose" : "失败后是否自动重试",
+      "range" : "true / false"
+    }, {
+      "key" : "backoff_initial",
+      "default_line" : "backoff_initial = 8.0",
+      "purpose" : "自动重试退避初始秒",
+      "range" : ">0 的有限数；非法值拒绝启动"
+    }, {
+      "key" : "backoff_cap",
+      "default_line" : "backoff_cap = 60.0",
+      "purpose" : "自动重试退避封顶秒",
+      "range" : ">0 的有限数；非法值拒绝启动"
+    }, {
+      "key" : "progress_tick_ms",
+      "default_line" : "progress_tick_ms = 100",
+      "purpose" : "HTTP 下载进度事件节拍（毫秒）",
+      "range" : "正整数（≥1）；0 或非法值拒绝启动"
+    }, {
+      "key" : "sidecar_flush_secs",
+      "default_line" : "sidecar_flush_secs = 2",
+      "purpose" : "断点 sidecar 落盘间隔（秒）",
+      "range" : "正整数（≥1）；0 或非法值拒绝启动"
+    }, {
+      "key" : "trackers",
+      "default_line" : "trackers = []",
+      "purpose" : "BT 任务默认 tracker 池（默认池来源之一，三来源合并）",
+      "range" : "字符串数组；元素限 http(s)/ws(s)/udp scheme（大小写不敏感）；未知 scheme 或重复项拒绝启动"
+    }, {
+      "key" : "peer_connection_protocol",
+      "default_line" : "peer_connection_protocol = [\"tcp\", \"webrtc\"]",
+      "purpose" : "BT peer 连接与数据传输的传输协议全局开关（v1.16 新增）",
+      "range" : "无序字符串数组；元素限 tcp/utp/webrtc（大小写不敏感、去重，1–3 项；v1.69 修订）；未知值或重复项拒绝启动"
+    }, {
+      "key" : "super_seeding",
+      "default_line" : "super_seeding = false",
+      "purpose" : "超级种子模式（v1.69 新增，FR-02-41）",
+      "range" : "true / false；非法值拒绝启动"
+    }, {
+      "key" : "anonymous_mode",
+      "default_line" : "anonymous_mode = false",
+      "purpose" : "匿名模式（v1.69 新增，FR-02-41）",
+      "range" : "true / false；非法值拒绝启动"
+    }, {
+      "key" : "upnp",
+      "default_line" : "upnp = false",
+      "purpose" : "UPnP IGD 端口映射（v1.69 新增，FR-02-41）",
+      "range" : "true / false；非法值拒绝启动"
+    }, {
+      "key" : "natpmp",
+      "default_line" : "natpmp = false",
+      "purpose" : "NAT-PMP 端口映射（v1.69 新增，FR-02-41）",
+      "range" : "true / false；非法值拒绝启动"
+    }, {
+      "key" : "bt_concurrency",
+      "default_line" : "bt_concurrency = 64",
+      "purpose" : "BT 任务默认并发数（v1.68 同步：默认 20 → 64，六轮）",
+      "range" : "1–64 的整数；0 或越界拒绝启动"
+    }, {
+      "key" : "peer_pipeline",
+      "default_line" : "peer_pipeline = 64",
+      "purpose" : "单 peer 在飞请求块数上限",
+      "range" : "正整数（≥1）；0 或非法值拒绝启动"
+    }, {
+      "key" : "upload_slots",
+      "default_line" : "upload_slots = 4",
+      "purpose" : "同时获得上传槽位的 peer 数",
+      "range" : "正整数（≥1）；0 或非法值拒绝启动"
+    }, {
+      "key" : "upload_read_concurrency",
+      "default_line" : "upload_read_concurrency = 128",
+      "purpose" : "上传读盘并发上限",
+      "range" : "正整数（≥1）；0 或非法值拒绝启动"
+    }, {
+      "key" : "idle_eviction_secs",
+      "default_line" : "idle_eviction_secs = 60",
+      "purpose" : "空闲连接置换阈值（秒）",
+      "range" : "正整数（≥1）；0 或非法值拒绝启动"
+    }, {
+      "key" : "connect_timeout_secs",
+      "default_line" : "connect_timeout_secs = 3",
+      "purpose" : "出连 TCP 拨号超时（秒）",
+      "range" : "正整数（≥1）；0 或非法值拒绝启动"
+    }, {
+      "key" : "handshake_timeout_secs",
+      "default_line" : "handshake_timeout_secs = 10",
+      "purpose" : "peer 握手超时（秒）",
+      "range" : "正整数（≥1）；0 或非法值拒绝启动"
+    }, {
+      "key" : "request_timeout_secs",
+      "default_line" : "request_timeout_secs = 20",
+      "purpose" : "在飞块请求超时（秒）",
+      "range" : "正整数（≥1）；0 或非法值拒绝启动"
+    }, {
+      "key" : "requests_per_piece",
+      "default_line" : "requests_per_piece = 64",
+      "purpose" : "单次 refill 对单 piece 的申领块上限（v1.68 同步：默认 4 → 64 整片优先申领，十一轮）",
+      "range" : "正整数（≥1）；0 或非法值拒绝启动"
+    }, {
+      "key" : "rechoke_interval_secs",
+      "default_line" : "rechoke_interval_secs = 10",
+      "purpose" : "上传 choker 重排周期（秒）",
+      "range" : "正整数（≥1）；0 或非法值拒绝启动"
+    }, {
+      "key" : "optimistic_interval_secs",
+      "default_line" : "optimistic_interval_secs = 30",
+      "purpose" : "乐观 unchoke 轮换周期（秒）",
+      "range" : "正整数（≥1）；0 或非法值拒绝启动"
+    }, {
+      "key" : "progress_emit_min_interval_ms",
+      "default_line" : "progress_emit_min_interval_ms = 250",
+      "purpose" : "进度事件最小发送间隔（毫秒）",
+      "range" : "正整数（≥1）；0 或非法值拒绝启动"
+    }, {
+      "key" : "tracker_numwant",
+      "default_line" : "tracker_numwant = 200",
+      "purpose" : "announce 请求的 peer 数上限",
+      "range" : "正整数（≥1）；0 或非法值拒绝启动"
+    }, {
+      "key" : "peer_retry_base_secs",
+      "default_line" : "peer_retry_base_secs = 5",
+      "purpose" : "peer 连接失败重试退避起始（秒）",
+      "range" : "正整数（≥1）；0 或非法值拒绝启动"
+    }, {
+      "key" : "peer_retry_cap_secs",
+      "default_line" : "peer_retry_cap_secs = 120",
+      "purpose" : "peer 连接失败重试退避封顶（秒）",
+      "range" : "正整数（≥1）；0 或非法值拒绝启动"
+    }, {
+      "key" : "tracker_backoff_start_secs",
+      "default_line" : "tracker_backoff_start_secs = 8",
+      "purpose" : "tracker 失败退避起始（秒）",
+      "range" : "正整数（≥1）；0 或非法值拒绝启动"
+    }, {
+      "key" : "tracker_backoff_cap_secs",
+      "default_line" : "tracker_backoff_cap_secs = 60",
+      "purpose" : "tracker 失败退避封顶（秒）",
+      "range" : "正整数（≥1）；0 或非法值拒绝启动"
+    }, {
+      "key" : "udp_base_timeout_secs",
+      "default_line" : "udp_base_timeout_secs = 15",
+      "purpose" : "UDP tracker 单轮超时起始（秒）",
+      "range" : "正整数（≥1）；0 或非法值拒绝启动"
+    }, {
+      "key" : "udp_retries",
+      "default_line" : "udp_retries = 3",
+      "purpose" : "UDP tracker 超时重试次数",
+      "range" : "正整数（≥1）；0 或非法值拒绝启动"
+    }, {
+      "key" : "default_seed_duration_m",
+      "default_line" : "default_seed_duration_m = 30",
+      "purpose" : "默认做种时长（分钟；[bt.seed_exit_rule] 任一键配置时失效）",
+      "range" : "正整数（≥1）；0/负/非整数拒绝启动；未配置默认 30（v1.17，FR-02-40）"
+    }, {
+      "key" : "[bt.seed_exit_rule]（注释块）",
+      "default_line" : "# [bt.seed_exit_rule] + 三注释键",
+      "purpose" : "做种退出条件（全部已配置条件 AND 满足 → 停止做种；未配置项不参与）",
+      "range" : "share_ratio_gt = 正浮点（保留 1 位小数，1.5 = 150%——v1.18/D79① 细化）；seeders_count_gt / seed_duration_m = 正整数（按实际连接种子数 x1 / 累计做种时长计）；任一键配置 → default_seed_duration_m 失效；0/负/非整数拒绝启动（v1.17，FR-02-40）"
+    }, {
+      "key" : "listen_port",
+      "default_line" : "listen_port = 0",
+      "purpose" : "BT 监听端口（0 = 随机绑定）",
+      "range" : "0 = 随机；1–65535 = 指定（占用回退随机+警告）；负/非法回退随机"
+    }, {
+      "key" : "use_dht",
+      "default_line" : "use_dht = true",
+      "purpose" : "是否使用 DHT 网络（期号 03 新增，FR-03-11/D131）",
+      "range" : "true / false；非法值拒绝启动；false = 零 KRPC 流量"
+    }, {
+      "key" : "use_pex",
+      "default_line" : "use_pex = true",
+      "purpose" : "是否使用 PeX（期号 03 新增）",
+      "range" : "true / false；非法值拒绝启动；false = 握手不上报 ut_pex"
+    }, {
+      "key" : "use_lsd",
+      "default_line" : "use_lsd = true",
+      "purpose" : "是否使用 LSD（期号 03 新增）",
+      "range" : "true / false；非法值拒绝启动；false = 不加入多播组"
+    }, {
+      "key" : "dht_entries",
+      "default_line" : "dht_entries = [\"dht.libtorrent.org:25401\", \"dht.transmissionbt.com:6881\", \"router.bt.ouinet.work:6881\"]",
+      "purpose" : "DHT 引导节点（期号 03 新增；v1.68 同步：默认改 qBt 5.3.1 三节点，六轮）",
+      "range" : "元素 = host:port（port 1–65535）；非字符串/空 host/无端口/端口越界/重复拒绝启动；空数组 = 仅监听被动接入"
+    } ]
+  }, {
+    "name" : "01-config-template-02 已有配置文件不重写不覆盖",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件已存在且设 [common] 表 download_slots = 2（合法生效值）"
+    }, {
+      "keyword" : "When",
+      "text" : "启动 ezr 并正常使用"
+    }, {
+      "keyword" : "Then",
+      "text" : "配置文件内容字节级不变（无重写、无模板追加、mtime 不因生成动作变化）"
+    }, {
+      "keyword" : "And",
+      "text" : "下载槽位按已设值 2 生效（操作者手工配置优先于模板）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-config-template-03 损坏配置文件拒绝启动并直接报错（v1.13 行为翻转，FR-01-71 v1.39/D63③）",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "配置文件已存在但内容为非法 TOML（\"not [valid toml ===\"）"
+    }, {
+      "keyword" : "When",
+      "text" : "启动 ezr"
+    }, {
+      "keyword" : "Then",
+      "text" : "ezr 拒绝启动（TUI 不进入、不生成任务界面）且进程以非零退出码退出"
+    }, {
+      "keyword" : "And",
+      "text" : "报错输出含配置文件路径与「解析失败」语义（含 TOML 解析错误位置或原因，路径按 FR-01-71 语义含 EZR_HOME 重定位）"
+    }, {
+      "keyword" : "And",
+      "text" : "配置文件内容字节级不变（损坏文件不被重写、不被模板覆盖）"
+    }, {
+      "keyword" : "When",
+      "text" : "将配置文件修复为合法 TOML 后再次启动 ezr"
+    }, {
+      "keyword" : "Then",
+      "text" : "启动成功并正常使用（同一文件路径，修复即恢复）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-config-template-04 生成失败静默跳过不阻塞启动",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "不存在配置文件且配置所在目录不可写"
+    }, {
+      "keyword" : "When",
+      "text" : "启动 ezr 并正常使用"
+    }, {
+      "keyword" : "Then",
+      "text" : "启动不报错、不崩溃（生成失败静默跳过，D17）"
+    }, {
+      "keyword" : "And",
+      "text" : "全部配置项按默认值生效（与文件缺失口径一致）"
+    } ],
+    "examples" : [ ]
+  }, {
+    "name" : "01-config-template-05 EZR_HOME 重定位协同生成",
+    "steps" : [ {
+      "keyword" : "Given",
+      "text" : "环境变量 EZR_HOME 指向独立目录 <ezr_home> 且其中不存在 config.toml",
+      "parameters" : [ "ezr_home" ]
+    }, {
+      "keyword" : "When",
+      "text" : "启动 ezr 并正常使用"
+    }, {
+      "keyword" : "Then",
+      "text" : "<ezr_home>/config.toml 已生成且为全注释默认模板（生成位置随 FR-01-71/D16 语义）",
+      "parameters" : [ "ezr_home" ]
+    }, {
+      "keyword" : "And",
+      "text" : "用户主目录 ~/.ezr/ 下未生成 config.toml（重定位生效时缺省位置不落盘）"
+    } ],
+    "examples" : [ ]
+  } ],
+  "background" : [ {
+    "keyword" : "Given",
+    "text" : "ezr 以独立 HOME 的干净环境启动"
+  } ]
+}

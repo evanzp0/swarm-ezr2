@@ -1,0 +1,7 @@
+ INFO Iteration excludes 14 previously caught or unviable mutants
+Found 82 mutants to test
+MISSED   src/engine/supervisor/download/worker.rs:164:29: replace > with >= in worker in 28s build + 90s test
+MISSED   src/engine/supervisor/download/worker.rs:165:75: replace > with < in worker in 19s build + 97s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

@@ -1,0 +1,8 @@
+ INFO Iteration excludes 23 previously caught or unviable mutants
+Found 58 mutants to test
+TIMEOUT  src/engine/supervisor/download/worker.rs:273:16: replace match guard copy_by_digest(hub, sent.as_ref(), &head, len) with true in request in 26s build + 150s test
+MISSED   src/engine/supervisor/download/worker.rs:273:16: replace match guard copy_by_digest(hub, sent.as_ref(), &head, len) with false in request in 20s build + 97s test
+TIMEOUT  src/engine/supervisor/download/worker.rs:276:16: replace match guard hub.ranges.load(Ordering::SeqCst) == fault::RANGES_YES with true in request in 20s build + 150s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

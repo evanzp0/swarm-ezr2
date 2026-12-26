@@ -1,0 +1,24 @@
+{
+  "summary" : {
+    "Total" : 0,
+    "Killed" : 0,
+    "Survived" : 0,
+    "Errors" : 0,
+    "FilteredEquivalents" : 1,
+    "SkippedScenarios" : 18,
+    "SkippedMutations" : 46
+  },
+  "results" : [ ],
+  "filtered" : [ {
+    "ID" : "m13",
+    "Path" : "$.scenarios[7].examples[0].port",
+    "Mutated" : "18767",
+    "Invalidation" : "规格钉死代理端口清单，或引入端口可用性断言",
+    "Original" : "18766",
+    "Description" : "$.scenarios[7].examples[0].port: 18766 -> 18767",
+    "Class" : "endpoint-mirror",
+    "scenario" : 7,
+    "Justification" : "端点镜像：handler 按突变值起桩实例并配置引用，日志链路自洽"
+  } ],
+  "filter-hash" : "4c27edfa2594dc8d2f00432118d1f2b4a058de24d22cd0f1515aaaea4e689bb2"
+}

@@ -1,0 +1,7 @@
+ INFO Iteration excludes 2 previously caught or unviable mutants
+Found 17 mutants to test
+TIMEOUT  src/engine/supervisor/download/worker.rs:196:5: replace receive_all -> Result<Option<u64>, Fault> with Ok(Some(0)) in 27s build + 200s test
+TIMEOUT  src/engine/supervisor/download/worker.rs:196:5: replace receive_all -> Result<Option<u64>, Fault> with Ok(Some(1)) in 21s build + 200s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

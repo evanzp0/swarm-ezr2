@@ -107,4 +107,45 @@ mod tests {
         );
         app.shutdown().await;
     }
+
+    #[tokio::test]
+    async fn mut_about_version_line_sits_three_rows_below_title() {
+        let mut app = testfx::make_app_in("ezr-about", "rowmid");
+        let term = render_about(&mut app, 120, 40);
+        let norm: Vec<String> = testfx::row_strings(&term)
+            .iter()
+            .map(|r| r.replace(' ', ""))
+            .collect();
+        let ver_row = norm
+            .iter()
+            .position(|r| r.contains("EZRDownloadv1.0.0"))
+            .expect("版本行在屏内");
+        let win = ver_row.saturating_sub(3);
+        let title_row = norm[win..ver_row]
+            .iter()
+            .position(|r| r.contains("About"))
+            .expect("About 标题行位于版本行上方 3 行窗内")
+            + win;
+        assert_eq!(
+            title_row,
+            ver_row - 3,
+            "版本行必须在标题 border 下 3 行（y = inner.y + height/2；/→% 间距 2 必杀）"
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn mut_about_zero_inner_height_guard_suppresses_render() {
+        let mut app = testfx::make_app_in("ezr-about", "zheight");
+        let term = render_about(&mut app, 24, 2);
+        let norm: Vec<String> = testfx::row_strings(&term)
+            .iter()
+            .map(|r| r.replace(' ', ""))
+            .collect();
+        assert!(
+            !norm.iter().any(|r| r.contains("EZRDownloadv1.0.0")),
+            "inner.height=0 时守卫必须拦截渲染（||→&& mutant 把版本行画上边框行必杀）: {norm:?}"
+        );
+        app.shutdown().await;
+    }
 }

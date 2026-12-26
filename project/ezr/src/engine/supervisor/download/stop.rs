@@ -54,3 +54,22 @@ pub(super) async fn cancellable<F: Future>(tok: &StopTok, fut: F) -> Result<F::O
         out = fut => Ok(out),
     }
 }
+
+#[cfg(test)]
+mod stop_tok_tests {
+    use super::*;
+
+    #[test]
+    fn mut_stop_tok_cancel_is_visible_via_stopped() {
+        let tok = StopTok::new();
+        assert!(
+            !tok.stopped(),
+            "新建 token 未取消态（stopped→true mutant 必杀）"
+        );
+        tok.cancel();
+        assert!(
+            tok.stopped(),
+            "cancel 后轮询态必须翻转（stopped→false 与 cancel 体替换 mutant 必杀）"
+        );
+    }
+}

@@ -1,0 +1,7 @@
+ INFO Iteration excludes 0 previously caught or unviable mutants
+Found 113 mutants to test
+ok       Unmutated baseline in 27s build + 97s test
+MISSED   src/engine/supervisor/download/worker.rs:25:5: replace request_end -> Option<u64> with None in 21s build + 97s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted
