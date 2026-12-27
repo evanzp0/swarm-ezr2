@@ -1,0 +1,13 @@
+^src/engine/supervisor/download/worker\.rs:25:5:\ replace\ request_end\ \->\ Option<u64>\ with\ None$
+^src/engine/supervisor/download/worker\.rs:363:27:\ replace\ >\ with\ >=\ in\ receive$
+^src/engine/supervisor/download/worker\.rs:416:39:\ replace\ \+\ with\ \*\ in\ receive$
+^src/engine/supervisor/download/worker\.rs:416:44:\ replace\ ==\ with\ !=\ in\ receive$
+^src/engine/supervisor/download/worker\.rs:416:55:\ replace\ \&\&\ with\ \|\|\ in\ receive$
+^src/engine/supervisor/download/worker\.rs:416:58:\ delete\ !\ in\ receive$
+^src/engine/supervisor/download/worker\.rs:428:22:\ replace\ <\ with\ <=\ in\ receive$
+^src/engine/supervisor/download/worker\.rs:428:22:\ replace\ <\ with\ ==\ in\ receive$
+^src/engine/supervisor/download/worker\.rs:466:34:\ replace\ \&\&\ with\ \|\|\ in\ receive$
+^src/engine/supervisor/download/worker\.rs:466:45:\ replace\ >=\ with\ <\ in\ receive$
+^src/engine/supervisor/download/worker\.rs:466:51:\ replace\ \&\&\ with\ \|\|\ in\ receive$
+^src/engine/supervisor/download/worker\.rs:466:54:\ delete\ !\ in\ receive$
+^src/engine/supervisor/download/worker\.rs:471:21:\ replace\ match\ guard\ ended\ with\ true\ in\ receive$

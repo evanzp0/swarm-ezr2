@@ -1293,4 +1293,848 @@ mod tests {
         );
         let _ = std::fs::remove_file(&hub.sc_path);
     }
+
+    use std::io::Write;
+
+    use super::super::tests::fill;
+
+    fn wk_hub(dir: &std::path::Path, size: u64, min_split: u64) -> Hub {
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(dir.join("f.bin"))
+            .expect("wk_hub 文件");
+        Hub {
+            id: 1,
+            url: "http://127.0.0.1:1/f.bin".into(),
+            name: "f.bin".into(),
+            host: Some("127.0.0.1".into()),
+            sc_path: dir.join("f.bin.ezr").to_string_lossy().into_owned(),
+            save_dir: dir.to_string_lossy().into_owned(),
+            size,
+            file: Arc::new(file),
+            direct: reqwest::Client::builder().no_proxy().build().unwrap(),
+            cookies: String::new(),
+            shared: Arc::new(super::super::super::EngineShared::for_test()),
+            planner: Mutex::new(Some(Planner::new(size, min_split))),
+            validators: Mutex::new(Validators::default()),
+            conns: Mutex::new(Vec::new()),
+            conn_span: Mutex::new(HashMap::new()),
+            conn_bytes: Mutex::new(HashMap::new()),
+            held: AtomicU64::new(0),
+            received: AtomicU64::new(0),
+            best_speed: AtomicU64::new(0),
+            link: Mutex::new(LinkMeter::default()),
+            disk_held: Mutex::new(None),
+            digest_learned: Notify::new(),
+            single_pos: AtomicU64::new(0),
+            ranges: AtomicU8::new(fault::RANGES_UNKNOWN),
+            advertised: false,
+            web_page_ok: false,
+            probe_etag: None,
+            probe_lm: None,
+            task_dl: Arc::new(Limiter::new(None)),
+            global_dl: Arc::new(Limiter::new(None)),
+            host_limits: Arc::new(HostLimits::default()),
+            ep: watch::channel(Arc::new(None)).1,
+            quota: watch::channel(4).1,
+            evt: mpsc::channel(64).0,
+            expected: None,
+            sidecar_task: crate::model::sidecar::SidecarTask {
+                id: 1,
+                added_at: 0,
+                save_dir: dir.to_string_lossy().into_owned(),
+                concurrency: 4,
+                protocol: crate::model::Protocol::Http,
+            },
+            content_type: None,
+            rerouted_at: Mutex::new(None),
+        }
+    }
+
+    fn wk_quota(hub: &mut Hub, n: usize) -> watch::Sender<usize> {
+        let (tx, rx) = watch::channel(n);
+        hub.quota = rx;
+        tx
+    }
+
+    fn wk_ep(hub: &mut Hub) -> watch::Sender<SharedEndpoint> {
+        let (tx, rx) = watch::channel(Arc::new(None) as SharedEndpoint);
+        hub.ep = rx;
+        tx
+    }
+
+    fn wk_seq_server(specs: &[&str], total: u64) -> String {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let seq_counter = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let specs: Vec<String> = specs.iter().map(|s| s.to_string()).collect();
+        std::thread::spawn(move || {
+            for conn in listener.incoming().flatten() {
+                let seq = seq_counter.fetch_add(1, Ordering::Relaxed) as usize;
+                let spec = specs[seq.min(specs.len() - 1)].clone();
+                std::thread::spawn(move || {
+                    let mut w = conn.try_clone().unwrap();
+                    let mut r = std::io::BufReader::new(conn);
+                    let Some(range) = crate::tests::support::read_mock_request(&mut r) else {
+                        return;
+                    };
+                    let (start, end) = match range
+                        .as_deref()
+                        .and_then(|v| v.strip_prefix("bytes="))
+                        .and_then(|rv| rv.split_once('-'))
+                    {
+                        Some((a, b)) => {
+                            let s = a.parse::<u64>().unwrap_or(0);
+                            let e = b.parse::<u64>().unwrap_or(total - 1).min(total - 1);
+                            (s, e)
+                        }
+                        _ => (0, total - 1),
+                    };
+                    match spec.as_str() {
+                        "429" => {
+                            let _ = write!(w, "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 0\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                        }
+                        "half" => {
+                            let half = start + (end - start + 1) / 2;
+                            let len = half - start;
+                            let _ = write!(w, "HTTP/1.1 206 Partial Content\r\nETag: \"mock-{total}\"\r\nLast-Modified: Mon, 09 Feb 2026 08:00:00 GMT\r\nContent-Length: {len}\r\nContent-Range: bytes {start}-{}/{total}\r\nConnection: close\r\n\r\n", half - 1);
+                            let mut sbuf = vec![0u8; 8192];
+                            let mut pos = start;
+                            while pos < half {
+                                let n = (half - pos).min(8192) as usize;
+                                fill(&mut sbuf[..n], pos);
+                                if w.write_all(&sbuf[..n]).is_err() {
+                                    break;
+                                }
+                                pos += n as u64;
+                            }
+                        }
+                        "paced" => {
+                            let len = end - start + 1;
+                            let _ = write!(w, "HTTP/1.1 206 Partial Content\r\nETag: \"mock-{total}\"\r\nLast-Modified: Mon, 09 Feb 2026 08:00:00 GMT\r\nContent-Length: {len}\r\nContent-Range: bytes {start}-{end}/{total}\r\nConnection: close\r\n\r\n");
+                            let mut sbuf = vec![0u8; 8192];
+                            let mut pos = start;
+                            while pos <= end {
+                                let n = (end + 1 - pos).min(8192) as usize;
+                                fill(&mut sbuf[..n], pos);
+                                if w.write_all(&sbuf[..n]).is_err() {
+                                    break;
+                                }
+                                pos += n as u64;
+                                std::thread::sleep(std::time::Duration::from_millis(50));
+                            }
+                        }
+                        "burstcrawl" => {
+                            let len = end - start + 1;
+                            let _ = write!(w, "HTTP/1.1 206 Partial Content\r\nETag: \"mock-{total}\"\r\nLast-Modified: Mon, 09 Feb 2026 08:00:00 GMT\r\nContent-Length: {len}\r\nContent-Range: bytes {start}-{end}/{total}\r\nConnection: close\r\n\r\n");
+                            let burst_end = (start + 1024 * 1024).min(end + 1);
+                            let mut sbuf = vec![0u8; 8192];
+                            let mut pos = start;
+                            while pos < burst_end {
+                                let n = (burst_end - pos).min(8192) as usize;
+                                fill(&mut sbuf[..n], pos);
+                                if w.write_all(&sbuf[..n]).is_err() {
+                                    break;
+                                }
+                                pos += n as u64;
+                            }
+                            while pos <= end {
+                                let n = (end + 1 - pos).min(1024) as usize;
+                                fill(&mut sbuf[..n], pos);
+                                if w.write_all(&sbuf[..n]).is_err() {
+                                    break;
+                                }
+                                pos += n as u64;
+                                std::thread::sleep(std::time::Duration::from_millis(1000));
+                            }
+                        }
+                        _ => {
+                            let len = end - start + 1;
+                            let _ = write!(w, "HTTP/1.1 206 Partial Content\r\nETag: \"mock-{total}\"\r\nLast-Modified: Mon, 09 Feb 2026 08:00:00 GMT\r\nContent-Length: {len}\r\nContent-Range: bytes {start}-{end}/{total}\r\nConnection: close\r\n\r\n");
+                            let mut sbuf = vec![0u8; 8192];
+                            let mut pos = start;
+                            while pos <= end {
+                                let n = (end + 1 - pos).min(8192) as usize;
+                                fill(&mut sbuf[..n], pos);
+                                if w.write_all(&sbuf[..n]).is_err() {
+                                    break;
+                                }
+                                pos += n as u64;
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        format!("http://{addr}/f.bin")
+    }
+
+    async fn wk_body(url: &str, from: u64, to: u64) -> Response {
+        reqwest::Client::builder()
+            .no_proxy()
+            .build()
+            .unwrap()
+            .get(url)
+            .header(reqwest::header::RANGE, format!("bytes={from}-{}", to - 1))
+            .send()
+            .await
+            .expect("wk_body 请求")
+    }
+
+    fn wk_save(planner: &Mutex<Option<Planner>>) -> Vec<planner::SavedSegment> {
+        planner
+            .lock()
+            .expect("planner 锁")
+            .as_ref()
+            .expect("planner")
+            .save()
+    }
+
+    #[tokio::test]
+    async fn wk44_worker_net_stop_alone_cancels() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wk44-ns");
+        let mut hub = wk_hub(&dir, 1024, 4096);
+        let _q = wk_quota(&mut hub, 4);
+        let _e = wk_ep(&mut hub);
+        hub.url = wk_seq_server(&["429"], 1024);
+        let net = StopTok::new();
+        let task = StopTok::new();
+        net.cancel();
+        let got = worker(Arc::new(hub), 1, None, net, task).await;
+        assert!(
+            matches!(got, Err(Fault::Cancelled)),
+            "仅 net_stop 取消也必须立即 Cancelled（41:32 ||→&& 判据）: {got:?}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wk44_worker_quota_below_exits_without_work() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wk44-qb");
+        let mut hub = wk_hub(&dir, 1024, 4096);
+        let _q = wk_quota(&mut hub, 1);
+        let _e = wk_ep(&mut hub);
+        hub.ranges.store(fault::RANGES_NO, Ordering::SeqCst);
+        let got = worker(Arc::new(hub), 2, None, StopTok::new(), StopTok::new()).await;
+        assert!(
+            matches!(got, Ok(())),
+            "id 超配额的空闲 worker 必须 Ok 退出（46:24 >→== 判据）: {got:?}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wk44_worker_quota_equal_keeps_working() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wk44-qe");
+        let total: u64 = 1024 * 1024;
+        let mut hub = wk_hub(&dir, total, 4096);
+        let _q = wk_quota(&mut hub, 2);
+        let _e = wk_ep(&mut hub);
+        hub.url = wk_seq_server(&["full"], total);
+        let id: WorkerId = 2;
+        let got = worker(Arc::new(hub), id, None, StopTok::new(), StopTok::new()).await;
+        assert!(
+            matches!(got, Ok(())),
+            "id == 配额边界必须继续干活（46:24 >→>= 判据）: {got:?}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wk44_worker_probe_body_misassigned_range_retries_fresh() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wk44-probe");
+        let mut hub = wk_hub(&dir, 1024, 4096);
+        let _q = wk_quota(&mut hub, 4);
+        let _e = wk_ep(&mut hub);
+        {
+            let mut p = hub.planner.lock().expect("planner 锁");
+            *p = Some(
+                Planner::resume(
+                    1024,
+                    4096,
+                    &[planner::SavedSegment {
+                        start: 0,
+                        cursor: 100,
+                        end: 1024,
+                    }],
+                )
+                .expect("resume"),
+            );
+        }
+        hub.with_planner(|p| {
+            p.assign(1, None);
+        });
+        let probe_url = wk_seq_server(&["full"], 1024);
+        let body = wk_body(&probe_url, 100, 1024).await;
+        let hits = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let fail_url = {
+            let hits = Arc::clone(&hits);
+            let addr = crate::tests::support::stub_serve(move |c, _head| {
+                use std::io::Write;
+                hits.fetch_add(1, Ordering::Relaxed);
+                let _ = c.write_all(b"HTTP/1.1 429 Too Many Requests\r\nRetry-After: 0\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            });
+            format!("http://{addr}/f.bin")
+        };
+        hub.url = fail_url;
+        let got = worker(
+            Arc::new(hub),
+            1,
+            Some((body, Arc::new(None))),
+            StopTok::new(),
+            StopTok::new(),
+        )
+        .await;
+        assert!(
+            got.is_err(),
+            "探测体错位段必须先报 BadRange 再重试: {got:?}"
+        );
+        assert_eq!(
+            hits.load(Ordering::Relaxed),
+            5,
+            "BadRange 计一次失败后恰好在 MAX_RETRIES 内退场（78:38 guard 判据）"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wk44_worker_noranges_make_single_or_holds() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wk44-nr");
+        let mut hub = wk_hub(&dir, 1024, 4096);
+        let _q = wk_quota(&mut hub, 4);
+        let _e = wk_ep(&mut hub);
+        {
+            let mut p = hub.planner.lock().expect("planner 锁");
+            *p = Some(
+                Planner::resume(
+                    1024,
+                    4096,
+                    &[
+                        planner::SavedSegment {
+                            start: 0,
+                            cursor: 0,
+                            end: 256,
+                        },
+                        planner::SavedSegment {
+                            start: 256,
+                            cursor: 300,
+                            end: 512,
+                        },
+                        planner::SavedSegment {
+                            start: 512,
+                            cursor: 512,
+                            end: 1024,
+                        },
+                    ],
+                )
+                .expect("resume"),
+            );
+        }
+        hub.with_planner(|p| {
+            p.assign(1, None);
+            p.assign(99, None);
+        });
+        hub.url = super::super::tests::mock_server(1024, vec![("norange".into(), String::new())]);
+        let got = worker(Arc::new(hub), 2, None, StopTok::new(), StopTok::new()).await;
+        assert!(
+            matches!(got, Ok(())),
+            "NoRanges 收口在 make_single(1)||holds(1) 成立时必须 Ok（124:65 判据）: {got:?}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wk44_worker_refused_cap_skip_never_learns_host_limit() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wk44-ref");
+        let mut hub = wk_hub(&dir, 1024, 4096);
+        let _q = wk_quota(&mut hub, 4);
+        let _e = wk_ep(&mut hub);
+        hub.url = wk_seq_server(&["429"], 1024);
+        let hub = Arc::new(hub);
+        let got = worker(hub.clone(), 1, None, StopTok::new(), StopTok::new()).await;
+        assert!(got.is_err(), "孤身 429 耗尽重试梯必须退场: {got:?}");
+        assert!(
+            hub.host_limits.learned().is_empty(),
+            "无他人协同时不得进入 refused 学习面（145:38 >→>= 判据）"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wk44_worker_max_retries_bound_is_exclusive() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wk44-mr");
+        let total: u64 = 1024 * 1024;
+        let mut hub = wk_hub(&dir, total, 4096);
+        let _q = wk_quota(&mut hub, 4);
+        let _e = wk_ep(&mut hub);
+        hub.url = wk_seq_server(&["429", "429", "429", "429", "429", "full"], total);
+        let got = worker(Arc::new(hub), 1, None, StopTok::new(), StopTok::new()).await;
+        assert!(
+            matches!(got, Ok(())),
+            "第 5 次失败恰在界内必须继续重试并完成（164:29 >→==/>→>= 判据）: {got:?}"
+        );
+        let data = std::fs::read(dir.join("f.bin")).unwrap();
+        let mut expect = vec![0u8; total as usize];
+        fill(&mut expect, 0);
+        assert_eq!(data, expect, "重试恢复后文件守恒");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wk44_worker_retry_progress_resets_counter() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wk44-pr");
+        let total: u64 = 1024 * 1024;
+        let mut hub = wk_hub(&dir, total, 4096);
+        let _q = wk_quota(&mut hub, 4);
+        let _e = wk_ep(&mut hub);
+        hub.url = wk_seq_server(&["429", "half", "429", "429", "429", "429", "full"], total);
+        let got = worker(Arc::new(hub), 1, None, StopTok::new(), StopTok::new()).await;
+        assert!(
+            matches!(got, Ok(())),
+            "失败间有落盘进展必须重置计数并在界内恢复（159:29 >→< 判据）: {got:?}"
+        );
+        let data = std::fs::read(dir.join("f.bin")).unwrap();
+        let mut expect = vec![0u8; total as usize];
+        fill(&mut expect, 0);
+        assert_eq!(data, expect, "进展重置后文件守恒");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wk44_worker_retire_reports_ok_when_others_active() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wk44-ret");
+        let mut hub = wk_hub(&dir, 1024, 4096);
+        let _q = wk_quota(&mut hub, 4);
+        let _e = wk_ep(&mut hub);
+        {
+            let mut p = hub.planner.lock().expect("planner 锁");
+            *p = Some(
+                Planner::resume(
+                    1024,
+                    4096,
+                    &[
+                        planner::SavedSegment {
+                            start: 0,
+                            cursor: 0,
+                            end: 256,
+                        },
+                        planner::SavedSegment {
+                            start: 256,
+                            cursor: 300,
+                            end: 512,
+                        },
+                        planner::SavedSegment {
+                            start: 512,
+                            cursor: 512,
+                            end: 1024,
+                        },
+                    ],
+                )
+                .expect("resume"),
+            );
+        }
+        hub.with_planner(|p| {
+            p.assign(1, None);
+        });
+        hub.url = wk_seq_server(&["429"], 1024);
+        let got = worker(Arc::new(hub), 2, None, StopTok::new(), StopTok::new()).await;
+        assert!(
+            matches!(got, Ok(())),
+            "他人仍在场时耗尽重试必须 Ok 收场（165:75 >→< 判据）: {got:?}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    async fn wk_request_canned(
+        hub: &mut Hub,
+        canned: &'static str,
+    ) -> Result<(Response, SharedEndpoint), Fault> {
+        let addr = crate::tests::support::stub_serve(move |c, _head| {
+            use std::io::Write;
+            let _ = c.write_all(canned.as_bytes());
+        });
+        hub.url = format!("http://{addr}/f.bin");
+        request(hub, 0, 100, &StopTok::new()).await
+    }
+
+    fn wk_hub_std() -> (Hub, std::path::PathBuf) {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wk44-req");
+        let hub = wk_hub(&dir, 100, 4096);
+        (hub, dir)
+    }
+
+    #[tokio::test]
+    async fn wk44_request_web_page_guard_requires_ok_flag() {
+        let (mut hub, dir) = wk_hub_std();
+        let canned = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 5\r\nConnection: close\r\n\r\n<html";
+        let got = wk_request_canned(&mut hub, canned).await;
+        assert!(
+            matches!(got, Err(Fault::GotWebPage)),
+            "非豁免面网页应答必须 GotWebPage（254:31 delete ! 判据）: {got:?}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wk44_request_unproven_copy_awaits_only_on_200() {
+        let (mut hub, dir) = wk_hub_std();
+        let _e = wk_ep(&mut hub);
+        hub.validators.lock().expect("validators 锁").etag = Some("\"e1\"".into());
+        let canned = "HTTP/1.1 206 Partial Content\r\nETag: \"e2\"\r\nContent-Length: 100\r\nContent-Range: bytes 0-99/100\r\nConnection: close\r\n\r\n";
+        let began = std::time::Instant::now();
+        let got = wk_request_canned(&mut hub, canned).await;
+        assert!(
+            got.is_ok(),
+            "206 且摘要未证实不得等待 digest 学习（257:24 ==→!= 判据）: {got:?}"
+        );
+        assert!(
+            began.elapsed() < std::time::Duration::from_secs(3),
+            "206 直判不得引入 DIGEST_WAIT 停等"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wk44_request_per_node_etag_routes_ranges_unavailable() {
+        let (mut hub, dir) = wk_hub_std();
+        let _e = wk_ep(&mut hub);
+        {
+            let mut v = hub.validators.lock().expect("validators 锁");
+            v.etag = Some("\"e1\"".into());
+            v.last_modified = Some("Mon, 09 Feb 2026 08:00:00 GMT".into());
+        }
+        let canned = "HTTP/1.1 200 OK\r\nETag: \"e2\"\r\nLast-Modified: Mon, 09 Feb 2026 08:00:00 GMT\r\nContent-Length: 100\r\nConnection: close\r\n\r\n";
+        let got = wk_request_canned(&mut hub, canned).await;
+        assert!(
+            matches!(got, Err(Fault::RangesUnavailable)),
+            "per-node etag 形态必须归 RangesUnavailable（270:16 判据）: {got:?}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wk44_request_copy_by_digest_routes_ranges_unavailable() {
+        let (mut hub, dir) = wk_hub_std();
+        let _e = wk_ep(&mut hub);
+        {
+            let mut v = hub.validators.lock().expect("validators 锁");
+            v.etag = Some("\"e1\"".into());
+            v.digests = vec!["x-oss-hash-crc64ecma=123".into()];
+        }
+        let canned = "HTTP/1.1 200 OK\r\nETag: \"e2\"\r\nx-oss-hash-crc64ecma: 123\r\nContent-Length: 100\r\nConnection: close\r\n\r\n";
+        let got = wk_request_canned(&mut hub, canned).await;
+        assert!(
+            matches!(got, Err(Fault::RangesUnavailable)),
+            "摘要齐备同值形态必须归 RangesUnavailable（273:16 判据）: {got:?}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wk44_request_ranges_yes_same_file_routes_ranges_unavailable() {
+        let (mut hub, dir) = wk_hub_std();
+        let _e = wk_ep(&mut hub);
+        hub.ranges.store(fault::RANGES_YES, Ordering::SeqCst);
+        hub.validators.lock().expect("validators 锁").etag = Some("\"e1\"".into());
+        let canned =
+            "HTTP/1.1 200 OK\r\nETag: \"e1\"\r\nContent-Length: 100\r\nConnection: close\r\n\r\n";
+        let got = wk_request_canned(&mut hub, canned).await;
+        assert!(
+            matches!(got, Err(Fault::RangesUnavailable)),
+            "ranges=YES + same_file 形态必须归 RangesUnavailable（276:16 判据）: {got:?}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wk44_request_other_version_routes_file_changed() {
+        let (mut hub, dir) = wk_hub_std();
+        let _e = wk_ep(&mut hub);
+        hub.validators.lock().expect("validators 锁").digests =
+            vec!["x-oss-hash-crc64ecma=123".into()];
+        let canned = "HTTP/1.1 200 OK\r\nx-oss-hash-crc64ecma: 999\r\nContent-Length: 100\r\nConnection: close\r\n\r\n";
+        let got = wk_request_canned(&mut hub, canned).await;
+        assert!(
+            matches!(got, Err(Fault::FileChanged)),
+            "他版本摘要形态必须归 FileChanged（283:16 判据）: {got:?}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wk44_request_content_range_total_mismatch_is_bad_range() {
+        let (mut hub, dir) = wk_hub_std();
+        let _e = wk_ep(&mut hub);
+        let canned = "HTTP/1.1 206 Partial Content\r\nContent-Length: 100\r\nContent-Range: bytes 0-99/50\r\nConnection: close\r\n\r\n";
+        let got = wk_request_canned(&mut hub, canned).await;
+        assert!(
+            matches!(got, Err(Fault::BadRange(_))),
+            "total 与任务尺寸不符必须 BadRange（295:30 ||→&& 判据）: {got:?}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    async fn wk_receive(
+        hub: &Hub,
+        body: Response,
+        from: u64,
+        to: u64,
+        whole: bool,
+    ) -> Result<Received, Fault> {
+        receive(
+            hub,
+            1,
+            body,
+            Arc::new(None),
+            from,
+            to,
+            0,
+            whole,
+            &StopTok::new(),
+            &StopTok::new(),
+        )
+        .await
+    }
+
+    fn wk_assign(planner: &Mutex<Option<Planner>>, saved: &[(u64, u64, u64)], who: &[WorkerId]) {
+        let mut p = planner.lock().expect("planner 锁");
+        *p = Some(
+            Planner::resume(
+                saved.last().expect("非空").2,
+                4096,
+                &saved
+                    .iter()
+                    .map(|&(s, c, e)| planner::SavedSegment {
+                        start: s,
+                        cursor: c,
+                        end: e,
+                    })
+                    .collect::<Vec<_>>(),
+            )
+            .expect("resume"),
+        );
+        for w in who {
+            p.as_mut().expect("planner 在位").assign(*w, None);
+        }
+    }
+
+    #[tokio::test]
+    async fn wk44_receive_claim_exact_fills_segment_without_absorb() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wk44-rx1");
+        let mut hub = wk_hub(&dir, 20, 4096);
+        let _q = wk_quota(&mut hub, 4);
+        let _e = wk_ep(&mut hub);
+        wk_assign(&hub.planner, &[(0, 0, 10), (10, 10, 20)], &[1]);
+        let url = wk_seq_server(&["full"], 20);
+        let body = wk_body(&url, 0, 10).await;
+        let got = wk_receive(&hub, body, 0, 10, false).await;
+        assert!(
+            matches!(got, Ok(Received::Complete(10))),
+            "恰满段不得吞并邻段（409:52 &&→|| 判据）"
+        );
+        assert_eq!(wk_save(&hub.planner).len(), 2, "段边界必须保持");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wk44_receive_whole_absorbs_adjacent_while_reading() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wk44-rx2");
+        let mut hub = wk_hub(&dir, 20, 4096);
+        let _q = wk_quota(&mut hub, 4);
+        let _e = wk_ep(&mut hub);
+        wk_assign(&hub.planner, &[(0, 0, 10), (10, 10, 20)], &[1]);
+        let url = wk_seq_server(&["full"], 20);
+        let body = wk_body(&url, 0, 20).await;
+        let got = wk_receive(&hub, body, 0, 10, true).await;
+        assert!(
+            matches!(got, Ok(Received::Complete(20))),
+            "整文件面且 ranges≠YES 必须边读边吞并邻段（404:79 !=→== 判据）"
+        );
+        assert_eq!(wk_save(&hub.planner).len(), 1, "吞并后合为一段");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wk44_receive_noranges_single_keeps_segments_split() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wk44-rx3");
+        let mut hub = wk_hub(&dir, 20, 4096);
+        let _q = wk_quota(&mut hub, 4);
+        let _e = wk_ep(&mut hub);
+        wk_assign(&hub.planner, &[(0, 0, 10), (10, 10, 20)], &[1]);
+        let url = wk_seq_server(&["full"], 20);
+        let body = wk_body(&url, 0, 20).await;
+        let got = wk_receive(&hub, body, 0, 10, false).await;
+        assert!(
+            matches!(got, Ok(Received::Complete(10))),
+            "分段面不得吞并邻段（404:42 &&→|| 判据）"
+        );
+        assert_eq!(wk_save(&hub.planner).len(), 2, "段边界必须保持");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wk44_receive_absorb_accumulates_claimed_bytes() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wk44-rx4");
+        let mut hub = wk_hub(&dir, 20, 4096);
+        let _q = wk_quota(&mut hub, 4);
+        let _e = wk_ep(&mut hub);
+        wk_assign(&hub.planner, &[(0, 0, 10), (10, 10, 20)], &[1]);
+        let url = wk_seq_server(&["full"], 20);
+        let body = wk_body(&url, 0, 15).await;
+        let got = wk_receive(&hub, body, 0, 20, true).await;
+        assert!(
+            matches!(got, Err(Fault::ShortBody)),
+            "体短于吞并面必须 ShortBody（411:52 +=→-= 判据）"
+        );
+        let data = std::fs::read(dir.join("f.bin")).unwrap();
+        let mut expect = vec![0u8; 20];
+        fill(&mut expect[..15], 0);
+        assert_eq!(&data[..15], &expect[..15], "累计领取量必须全额落盘");
+        assert!(data[15..].iter().all(|&b| b == 0), "未领取区不得写盘");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wk44_receive_refund_returns_unclaimed_capacity() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wk44-rx5");
+        let mut hub = wk_hub(&dir, 15, 4096);
+        let _q = wk_quota(&mut hub, 4);
+        let _e = wk_ep(&mut hub);
+        wk_assign(&hub.planner, &[(0, 0, 15)], &[1]);
+        let url = wk_seq_server(&["full"], 20);
+        let body = wk_body(&url, 0, 20).await;
+        let got = wk_receive(&hub, body, 0, 15, false).await;
+        assert!(
+            matches!(got, Ok(Received::Complete(15))),
+            "超量体按段界收口（428:22 判据）"
+        );
+        assert_eq!(hub.task_dl.taken(), 15, "未领取差量必须按 want-n 退款");
+        assert_eq!(hub.global_dl.taken(), 15, "全局限速面同步退款");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wk44_receive_absorb_boundary_spares_next_next() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wk44-rx6");
+        let mut hub = wk_hub(&dir, 30, 4096);
+        let _q = wk_quota(&mut hub, 4);
+        let _e = wk_ep(&mut hub);
+        wk_assign(
+            &hub.planner,
+            &[(0, 0, 10), (10, 10, 20), (20, 20, 30)],
+            &[1],
+        );
+        let url = wk_seq_server(&["full"], 30);
+        let body = wk_body(&url, 0, 10).await;
+        let got = wk_receive(&hub, body, 0, 30, true).await;
+        assert!(
+            matches!(got, Err(Fault::ShortBody)),
+            "恰满段只吞并紧邻段（409:45 <→<=/== 判据）"
+        );
+        let save = wk_save(&hub.planner);
+        assert_eq!(save.len(), 2, "隔段不得被吸收: {save:?}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wk44_receive_first_paid_chunk_reports_working_hosts() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wk44-rx7");
+        let mut hub = wk_hub(&dir, 512, 4096);
+        let _q = wk_quota(&mut hub, 4);
+        let _e = wk_ep(&mut hub);
+        wk_assign(&hub.planner, &[(0, 0, 256), (256, 300, 512)], &[1, 99]);
+        hub.with_planner(|p| {
+            p.claim(99, 300, 1);
+        });
+        hub.host_limits.refused("127.0.0.1", 1);
+        hub.host_limits.refused("127.0.0.1", 1);
+        let url = wk_seq_server(&["full"], 512);
+        let body = wk_body(&url, 0, 10).await;
+        let got = wk_receive(&hub, body, 0, 256, false).await;
+        assert!(matches!(got, Err(Fault::ShortBody)), "体短于段界收口");
+        assert_eq!(
+            hub.host_limits.cap("127.0.0.1"),
+            Some(2),
+            "首付费块必须按 receiving_workers 上报在岗数（431:44 >→==/>→< 判据）"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wk44_receive_receiving_workers_tracked_for_caps() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wk44-rx8");
+        let mut hub0 = wk_hub(&dir, 512, 4096);
+        let _q = wk_quota(&mut hub0, 4);
+        let _e = wk_ep(&mut hub0);
+        wk_assign(&hub0.planner, &[(0, 0, 256), (256, 300, 512)], &[1, 99]);
+        hub0.host_limits.refused("127.0.0.1", 1);
+        hub0.host_limits.refused("127.0.0.1", 1);
+        let url = wk_seq_server(&["paced"], 512);
+        let body = wk_body(&url, 0, 80).await;
+        let hub = Arc::new(hub0);
+        {
+            let hub = Arc::clone(&hub);
+            tokio::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+                hub.with_planner(|p| {
+                    p.claim(99, 300, 1);
+                });
+            });
+        }
+        let got = wk_receive(&hub, body, 0, 256, false).await;
+        assert!(matches!(got, Err(Fault::ShortBody)), "体短收口");
+        assert_eq!(
+            hub.host_limits.cap("127.0.0.1"),
+            Some(1),
+            "在岗数上报只许发生在首付费块（431:34/39/44>= 判据）"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wk44_receive_pace_meter_feeds_best_speed() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wk44-rx9");
+        let total: u64 = 300 * 1024;
+        let mut hub = wk_hub(&dir, total, 4096);
+        let _q = wk_quota(&mut hub, 4);
+        let _e = wk_ep(&mut hub);
+        wk_assign(&hub.planner, &[(0, 0, total)], &[1]);
+        let url = wk_seq_server(&["paced"], total);
+        let body = wk_body(&url, 0, total).await;
+        let got = wk_receive(&hub, body, 0, total, false).await;
+        assert!(
+            matches!(got, Ok(Received::Complete(_))),
+            "足量体应完整收口（437:31 +=→*= 判据）"
+        );
+        assert!(
+            hub.best_speed.load(Ordering::Relaxed) > 0,
+            "pace.received 累计必须喂出 best_speed 锚"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wk44_receive_shed_window_detects_slow_tail() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wk44-rx10");
+        let total: u64 = 2 * 1024 * 1024;
+        let mut hub = wk_hub(&dir, total, 4096);
+        let _q = wk_quota(&mut hub, 4);
+        let _e = wk_ep(&mut hub);
+        wk_assign(&hub.planner, &[(0, 0, total)], &[1]);
+        let url = wk_seq_server(&["burstcrawl"], total);
+        let body = wk_body(&url, 0, total).await;
+        let got = wk_receive(&hub, body, 0, total, false).await;
+        assert!(
+            matches!(got, Err(Fault::SlowConnection)),
+            "慢尾必须在检查窗内剔除（439:38 >=→< 判据）"
+        );
+        assert!(
+            hub.best_speed.load(Ordering::Relaxed) > 0,
+            "剔除前必须已建立 best_speed 锚"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

@@ -68,3 +68,21 @@ tfk3（16 候选全判）：7 等价（本档）+ 7 previously_caught（155:14 `
 
 - **popups.rs 5:18 `<` → `<=`（App::trackers_scroll_by）与 pieces.rs 39:18 `<` → `<=`（App::pieces_scroll_by）——等价类「边界空转」**：两函数同构 `if delta < 0 { saturating_sub } else { saturating_add }`。突变体仅改道 `delta == 0`：突变侧 `saturating_sub(0)` 与原侧 `saturating_add(0)` 对 usize scroll 均为恒等空转（无副作用、无钳制差），`delta<0` 与 `delta>0` 两域分支选择不变 → 一切 i32 输入行为恒同。变异实账：popups 宽面复判 6 caught + 且仅此一点 MISSED、pieces 宽面复判 10 caught + 且仅此一点 MISSED，单点干净探针 MISSED 稳定。
   **失效条件**：任一分支体不再是 0 值恒等空转（引入 clamp/副作用/日志），或 delta 语义扩展（0 值获得区分意义，如触发刷新）。
+
+## worker.rs 44 点收口中的 13 点等价登记（hardender 20261227）
+
+按点位穷举代码路径证明：所有分歧窗口经 finish/commit/Granted(0)/循环重读机制收敛到同终态。失效条件随条目登记。
+
+1. **25:5 `request_end → None`**：worker 两个调用点 `from + room(id, from)`，room=seg.end-from 恒等 → 返回值恒 == a.to（give()/split 分支 to 均为 seg.end）→ `unwrap_or(a.to)` 兜底与 None 等值。失效条件：room 语义改为有界预留（返回 < end-at）或 request_end 出现第三调用点。
+2. **363:27 `verify > 0 → >=`**：u64 下仅 verify==0 分歧 → 块内 k=min(0,chunk)=0、read_at(file, from, 0) 返回 Ok(空)、`disk[..] != chunk[..0]` 恒 false、chunk.slice(0..) 不变 → 纯无操作。失效条件：read_at 空长语义变化（返回 Err）或 k 计算下界非零。
+3. **416:39 `at + n → at * n`**：分歧窗口仅 at*n<at+n（at=0 或 n≤1）或 at*n≥end>at+n；窗口内 mutant 的 full=false 路径经下一 chunk 的 Granted(0)/Ended→finish→commit 收敛同终态（错误体被 Some(end) 吞并）。失效条件：claim 位置对位规则或 finish 提交语义变化。
+4. **416:44 `room == Some(0) → !=`**：full 翻转后 full=true 提前路径 commit(pos==end) Some 与 full=false 循环路径收敛；room≠0 时 mutant 提前 finish(pos≠end)→None→ended=false→循环重读体→同终态。失效条件：同 3。
+5. **416:55 `&& → ||`**：room==0 ∧ kr∧absorb 真时 real full=false 继续读 / mutant full=true finish；后者 commit 未达端 → 循环重读后续 chunk → 均在体尽/错处同收敛。失效条件：同 3。
+6. **416:58 `delete !`**：kr∧absorb 真时 real=false/mutant=true（同 5 收敛）；假时 real=true/mutant=false（mutant 循环一次后同 Complete）。失效条件：同 3。
+7. **428:22 `< → <=`**：n==want 时 refund(0)——Limiter::refund CAS saturating_sub(0)+bucket +=0 纯无操作。失效条件：refund 0 值语义变化（如计数面）。
+8. **428:22 `< → ==`**：同 7。
+9. **466:34 `&& → ||`**：complete=Some(end) 蕴含 out.pos==to（step/finish→commit Some ⟺ cursor==end==to）；err.is_some 臂 body.chunk() 再读已错体被 `let _ =` 丢弃；ended 臂读死体返 None——全部无观测。失效条件：drain 结果被消费或连接复用语义纳入单元判据。
+10. **466:45 `>= → <`**：pos==to 恒真 → mutant 跳过 drain——drain 仅影响 hyper 连接复用，单元面无观测。失效条件：同 9。
+11. **466:51 `&& → ||`**：同 9。
+12. **466:54 `delete !`**：ended 臂 drain 已 EOF 体 → Ok(None) 即时返回。失效条件：同 9。
+13. **471:21 `guard ended → true`**：complete=None ∧ ended=false 不可达——full=true 蕴含 at+n==end → finish commit Some；Err/None 臂 ended 恒真。mutant 从不可达态提前 Err(ShortBody)。失效条件：finish 引入不冲队列的早退（返回 None 且 ended=false）。

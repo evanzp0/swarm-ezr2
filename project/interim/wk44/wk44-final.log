@@ -1,0 +1,33 @@
+    Finished `test` profile [unoptimized] target(s) in 0.12s
+     Running unittests src/main.rs (target/debug/build/ezr/5e3c7b07ec272330/out/ezr-5e3c7b07ec272330)
+
+running 26 tests
+test engine::supervisor::download::tests::wk44_receive_absorb_boundary_spares_next_next ... ok
+test engine::supervisor::download::tests::wk44_receive_absorb_accumulates_claimed_bytes ... ok
+test engine::supervisor::download::tests::wk44_receive_claim_exact_fills_segment_without_absorb ... ok
+test engine::supervisor::download::tests::wk44_receive_first_paid_chunk_reports_working_hosts ... ok
+test engine::supervisor::download::tests::wk44_receive_noranges_single_keeps_segments_split ... ok
+test engine::supervisor::download::tests::wk44_receive_receiving_workers_tracked_for_caps ... ok
+test engine::supervisor::download::tests::wk44_receive_refund_returns_unclaimed_capacity ... ok
+test engine::supervisor::download::tests::wk44_receive_pace_meter_feeds_best_speed ... ok
+test engine::supervisor::download::tests::wk44_receive_whole_absorbs_adjacent_while_reading ... ok
+test engine::supervisor::download::tests::wk44_request_content_range_total_mismatch_is_bad_range ... ok
+test engine::supervisor::download::tests::wk44_request_copy_by_digest_routes_ranges_unavailable ... ok
+test engine::supervisor::download::tests::wk44_request_other_version_routes_file_changed ... ok
+test engine::supervisor::download::tests::wk44_request_per_node_etag_routes_ranges_unavailable ... ok
+test engine::supervisor::download::tests::wk44_request_ranges_yes_same_file_routes_ranges_unavailable ... ok
+test engine::supervisor::download::tests::wk44_request_unproven_copy_awaits_only_on_200 ... ok
+test engine::supervisor::download::tests::wk44_request_web_page_guard_requires_ok_flag ... ok
+test engine::supervisor::download::tests::wk44_worker_max_retries_bound_is_exclusive ... ok
+test engine::supervisor::download::tests::wk44_worker_net_stop_alone_cancels ... ok
+test engine::supervisor::download::tests::wk44_worker_noranges_make_single_or_holds ... ok
+test engine::supervisor::download::tests::wk44_worker_probe_body_misassigned_range_retries_fresh ... ok
+test engine::supervisor::download::tests::wk44_worker_quota_below_exits_without_work ... ok
+test engine::supervisor::download::tests::wk44_worker_quota_equal_keeps_working ... ok
+test engine::supervisor::download::tests::wk44_worker_refused_cap_skip_never_learns_host_limit ... ok
+test engine::supervisor::download::tests::wk44_worker_retire_reports_ok_when_others_active ... ok
+test engine::supervisor::download::tests::wk44_worker_retry_progress_resets_counter ... ok
+test engine::supervisor::download::tests::wk44_receive_shed_window_detects_slow_tail ... ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 1484 filtered out; finished in 5.85s
+
