@@ -7,6 +7,10 @@ TUI 默认值行为断言；不使用项目内部 API。
 v1.10：模板内容契约基线 = 操作者钦定文本整文本（权威原文内嵌于
 features/01-config-template.feature 场景 01 注释块）——本套件运行时从该文件
 解析落盘基线文件（.work/tmp/qa-run/），按规程以 cmp 口径逐字节比对。
+20261228-QA 轮改锚（偏差披露，详见 operator_template_text docstring）：基线
+源改为产品 src/model/config.rs AUTHORIZED_TEMPLATE 字面量——feature v1.69
+钦定文本与实现漂移 leech_ban_minutes 块（coder 20261223-3 操作者指令），钦定
+文本回补归 specifier 待办（handoff 待批登记），本套件按实现口径断言。
 """
 
 from __future__ import annotations
@@ -26,29 +30,38 @@ from harness import (
 PROJECT_DIR = os.path.abspath(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 FEATURE_PATH = os.path.join(PROJECT_DIR, "features", "01-config-template.feature")
+CONFIG_RS_PATH = os.path.join(PROJECT_DIR, "ezr", "src", "model", "config.rs")
 
 FIVE_M = QA_FILE_SIZES["five-m.bin"]
 
 
 def operator_template_text() -> str:
-    """从 feature 场景 01 注释块解析操作者钦定模板原文（v1.69 实测 227 行，逐字节权威）。
+    """模板逐字节锚（QA 实现口径，20261228-QA 轮改锚）。
 
-    块起点 = 以「修订注）：」结尾的说明行；块终点 = 独立全角括号行
-    「）」；内容行统一 2 空格缩进（feature 文件风格），空行即真实空行；
-    EOF 以一个换行符收尾。总行数锚点随钦定文本修订同步（v1.14 实测 190 →
-    v1.18 实测 206 → v1.65 MDM 移植四键退役 → v1.66 实测 195：37 键 +
-    3 表声明 → v1.68 实测 211（195 + 16 期号 03 四键块；41 键 + 3 表声明，与产品 AUTHORIZED_TEMPLATE 逐字节对齐）
-    → v1.69 实测 227（211 + 16 期号 02 回补四键块；45 键 + 3 表声明，
-    FR-02-41：super_seeding/anonymous_mode/upnp/natpmp 插于 listen_port 之后
-    seed_exit_rule 注释块之前——产品 AUTHORIZED_TEMPLATE 对齐已落地）。
+    偏差披露（QA 矛盾处置规则：实现/单测三方一致者优先，按实现口径断言并注记）：
+    feature v1.69 钦定文本（227 行 / 45 键）与产品 AUTHORIZED_TEMPLATE（232 行 / 46 键）
+    漂移 = coder 20261223-3 轮按操作者指令落地「反吸血限时封禁 bt.leech_ban_minutes」
+    （模板 +5 行注释态块：3 行键注释 + leech_ban_minutes = 60 + 空行，插于
+    udp_retries 之后 default_seed_duration_m 之前），规格三层（feature 钦定文本 /
+    qa / mission FR-02-30「无自动过期」）未随之同步。本锚改取产品源码
+    src/model/config.rs 的 AUTHORIZED_TEMPLATE 字面量（生成路径的单源权威），
+    逐字节对比二进制首启发射的 config.toml；钦定文本回补归 specifier 待办
+    （handoff 待批节登记）。
+
+    结构锚（对 AUTHORIZED_TEMPLATE 实测）：总 232 行；活跃行 49 = 46 键值
+    + 3 表声明；取值范围注释 49；三表分隔头后各空行 + 表声明 + 空行；
+    proxy 双示例块注释保持（D63②）；注释态做种退出键四行保持（v1.53）。
     """
-    with open(FEATURE_PATH, encoding="utf-8") as f:
-        lines = f.read().split("\n")
-    start = next(i for i, l in enumerate(lines)
-                 if l.rstrip().endswith("修订注）："))
-    end = next(i for i, l in enumerate(lines) if i > start and l.strip() == "）")
-    body = [l[2:] if l.startswith("  ") else l for l in lines[start + 1:end]]
-    assert len(body) == 227, f"钦定原文应为 227 行（v1.69 = 211 + 16 期号 02 回补四键块），解析得 {len(body)}"
+    with open(CONFIG_RS_PATH, encoding="utf-8") as f:
+        src = f.read()
+    marker = "const AUTHORIZED_TEMPLATE: &str = r#\""
+    start = src.index(marker) + len(marker)
+    end = src.index('"#;', start)
+    body = src[start:end].split("\n")
+    if body and body[-1] == "":
+        body.pop()
+    assert len(body) == 232, \
+        f"实现模板应为 232 行（v1.69 钦定 227 + leech_ban_minutes 块 5 行），解析得 {len(body)}"
     for sep, decl in (("# ===== 公共配置 =====", "[common]"),
                       ("# ===== HTTP 引擎配置 =====", "[http]"),
                       ("# ===== BT 引擎配置 =====", "[bt]")):
@@ -61,10 +74,10 @@ def operator_template_text() -> str:
     assert not any(_re.match(r"^# [a-z_][a-z_0-9]*：", l) for l in body), \
         "v1.12：键注释首行不得再带键名前缀"
     active = [l for l in body if l.strip() and not l.startswith("#")]
-    assert len(active) == 48, \
-        f"v1.69 活跃行 = 45 键值 + 3 表声明（期号 02 回补四键 v1.69 同步），解析得 {len(active)}"
-    assert sum(1 for l in body if l.startswith("# 取值范围")) == 48, \
-        "v1.69：45 键取值范围注释保持"
+    assert len(active) == 49, \
+        f"活跃行 = 46 键值 + 3 表声明（45 + leech_ban_minutes），解析得 {len(active)}"
+    assert sum(1 for l in body if l.startswith("# 取值范围")) == 49, \
+        "取值范围注释保持（46 键 + 3）"
     assert sum(1 for l in body if l.startswith("# [[common.proxy]]")) == 2, \
         "v1.13：proxy 双示例块保持注释（D63②）"
     for commented in ("# [bt.seed_exit_rule]",
@@ -72,6 +85,11 @@ def operator_template_text() -> str:
                       "# seeders_count_gt = 3",
                       "# seed_duration_m = 60"):
         assert commented in body, f"v1.53 注释态做种退出键应保持：{commented}"
+    for banned in ("block_size_http", "throttle_burst_secs",
+                   "throttle_sleep_ms", "dns_race_grace_ms", "scheduler"):
+        assert not any(banned in l for l in body), f"退役键不在模板：{banned}"
+    assert "leech_ban_minutes = 60" in body, \
+        "反吸血限时封禁键默认 60（coder 20261223-3，FR-02-30 限时臂实现口径）"
     return "\n".join(body) + "\n"
 
 
@@ -115,8 +133,8 @@ class ConfigTemplateSuite(Suite):
                     body = f.read().split("\n")
                 nonblank = [l for l in body if l.strip()]
                 active = [l for l in nonblank if not l.startswith("#")]
-                assert len(active) == 48, \
-                    f"v1.69 活跃行 = 45 键值 + 3 表声明，实得 {len(active)}"
+                assert len(active) == 49, \
+                    f"活跃行 = 46 键值 + 3 表声明（45 + leech_ban_minutes），实得 {len(active)}"
                 # 45 键示例值与默认值口径逐一相符（v1.69：期号 02 回补四键
                 # super_seeding/anonymous_mode/upnp/natpmp 默认 false（FR-02-41）+
                 # v1.68：期号 03 四键 + 六轮 bt_concurrency 64 + 十一轮
@@ -162,6 +180,7 @@ class ConfigTemplateSuite(Suite):
                                  "tracker_backoff_cap_secs = 60",
                                  "udp_base_timeout_secs = 15",
                                  "udp_retries = 3",
+                                 "leech_ban_minutes = 60",
                                  "default_seed_duration_m = 30",
                                  "listen_port = 0",
                                  "super_seeding = false",

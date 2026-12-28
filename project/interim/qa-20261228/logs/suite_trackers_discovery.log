@@ -1,0 +1,6 @@
+  [18-trackers-discovery] QA-DW-01: P (6.7s)
+  [18-trackers-discovery] QA-DW-02: P (38.7s)
+  [18-trackers-discovery] QA-DW-03: P (50.8s)
+
+[18-trackers-discovery] P=3 F=0 S=1
+  QA-DW-03-XH: S S：同 peer 双源旗标 XH 连写显示面——候选源合并为单元级事实（sources.merge 单测承载），连接旗标在拨号时定格（PEX 即时补拨 vs DHT 30s 重试轮时序差使双源合流先于拨号不可确定）；本轮实测 [PeX] 行=0（旗标定格口径）、单连接不变式与 [DHT] 1/1 计数已 P；XH 显示载体待决（移交 specifier 轮）

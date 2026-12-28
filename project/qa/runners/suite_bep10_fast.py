@@ -227,6 +227,10 @@ class Bep10FastSuite(Suite):
 
         ext id=99 垃圾载荷、对端 m 自报 ut_foo id、二次握手含未知字段——三臂
         均忽略消息、连接保持、无回包、既有映射与下载推进不受影响。
+        20261228-QA 轮锚改：「下载推进不受影响」观察载体由中途 request 增量窗
+        改为完成终态锚——2 MiB 回环在注入睡眠窗（6s）内即下载完毕，中途窗
+        必然空转（竞速退场，testing.md「小文件用例一律等终态」）；完成 =
+        全部文件字节级落盘（bt_done），即下载推进在未知消息注入下未受影响。
         """
         @self.case("QA-EF-02")
         def go(env: Env):
@@ -258,19 +262,14 @@ class Bep10FastSuite(Suite):
                 # 臂 3：二次握手含未知字段 → 忽略
                 y.send_eh(extra={"custom_field": 12345, "yourip": "x"})
                 time.sleep(3)
-                # 臂 2 断言：无发往 ut_foo id 5 的帧；连接保持；推进持续
+                # 臂 2 断言：无发往 ut_foo id 5 的帧；连接保持；下载推进至完成
                 assert y.conn is not None, "三臂后连接应保持"
                 id5 = [e for e in y.log if e[0] == "msg-in"
                        and e[1] == 20 and len(e[2]) > 0 and e[2][0] == 5]
                 assert not id5, f"未声明名 ut_foo 不应有出站帧（{id5}）"
-                n_req_before = len(y.requests())
-                deadline = time.time() + 20
-                while time.time() < deadline:
-                    app.pump(0.4)
-                    if len(y.requests()) > n_req_before:
-                        break
-                assert len(y.requests()) > n_req_before, \
-                    "下载推进不受未知消息影响（request 应持续）"
+                assert poll_for(120, lambda: bt_done(
+                    env.save_dir, p["lay"], FILES)), \
+                    "下载推进不受未知消息影响（完成终态锚）"
             finally:
                 self._quit(app)
                 y.stop()

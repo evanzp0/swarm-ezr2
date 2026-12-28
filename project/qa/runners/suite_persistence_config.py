@@ -790,6 +790,10 @@ class PersistenceConfigSuite(Suite):
         NAT-PMP（写值合法性与非默认性不受生效门控影响，判据「[bt] 其余键 =
         下载做种全程无错误」同臂承载）；键数 37 → 45（[bt] 23 → 31，对齐
         features/01-config-template v1.69 钦定 45 键口径）。
+        20261228-QA 轮键集补齐：[bt] 补 leech_ban_minutes = 90（默认 60；coder
+        20261223-3 反吸血限时封禁键，实现模板 46 键口径；生效臂单测承载——
+        mut_m023 传播链 + libtorrent leech_ban_minutes 引擎消费，本用例覆盖
+        写值合法性 ≥1 与非默认性，键数 45 → 46）。
         """
         @self.case("QA-PC-13")
         def go(env: Env):
@@ -872,6 +876,7 @@ class PersistenceConfigSuite(Suite):
                 "tracker_backoff_cap_secs = 50\n"
                 "udp_base_timeout_secs = 12\n"
                 "udp_retries = 2\n"
+                "leech_ban_minutes = 90\n"
                 f"listen_port = {listen_port}\n"
                 "default_seed_duration_m = 25\n"
                 "super_seeding = true\n"

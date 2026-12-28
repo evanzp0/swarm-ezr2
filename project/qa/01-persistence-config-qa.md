@@ -1,5 +1,6 @@
 # QA 套件 · 01-persistence-config 持久化配置与生命周期（期号 01）
 
+> **20261228-QA 轮键集补齐（six-pack/QA 终验轮）**：QA-PC-13 键集 45 → **46 键**（[bt] 31 → 32）——补 `leech_ban_minutes = 90`（默认 60；coder 20261223-3 轮按操作者指令落地「反吸血限时封禁」，实现模板 46 键口径）。生效臂归单测承载（mut_m023 传播链 + libtorrent leech_ban_minutes 引擎消费），本用例覆盖写值合法性（≥1）与非默认性，判据「[bt] 其余键 = 下载做种全程无错误」同臂承载。feature v1.69 钦定文本 45 键与 mission FR-02-30「无自动过期」未同步该键——归 specifier 待办（handoff 待批）。
 > **收口三轮同步（specifier 20261220，操作者指令「根据 ezr 的实现的代码，回补文档，并删除过期的内容，按合理性自行决策解决遗留问题」）**：QA-PC-13 总账/分项拨正——41 键 → **45 键**（[http] 8 + [bt] 31 = 3 核心键 + 20 调优键 + 发现四键（期号 03）+ 回补四键 super_seeding/anonymous_mode/upnp/natpmp（v1.69）；行内分项「6+12+23」为 v1.63 口径脱节拨正、「总账对≠分项对」失效模式再一例）；min_split_kib 判据值 256 → 512（对账 runner 实写）；行内 block_size_http 判据残留删除（退役键判据归 QA-PC-04 行集承载）；runner _case_13 键集补齐（+8 键）归下一 QA 轮（沿期号 03「runner 同步归下一 coder/QA 轮」先例）。对应规格 features/01-persistence-config（场景 12 默认值枚举现行化：并发默认 8 + 动态分段 min_split 默认 1 MiB；场景 13 键数链拨正 45 = 6+8+31）。
 
 > **v1.64 同步（操作者裁决落实轮 20261127，phase-05 v1.2/D92）**：QA-PC-13 判据 min_split_kib

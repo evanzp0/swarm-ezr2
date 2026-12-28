@@ -1,0 +1,8 @@
+  [15-pex-lsd] QA-PL-01: P (185.1s)
+  [15-pex-lsd] QA-PL-02: P (77.1s)
+  [15-pex-lsd] QA-PL-03: P (24.1s)
+  [15-pex-lsd] QA-PL-04: P (59.3s)
+  [15-pex-lsd] QA-PL-05: P (23.3s)
+
+[15-pex-lsd] P=5 F=0 S=1
+  QA-PL-02-LOCALNET: S S：沙箱全部对端均为 127.0.0.1 本地——「对端非本地的本地网段条目忽略」臂无构造承载（需非本地对端）
