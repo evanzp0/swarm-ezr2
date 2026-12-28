@@ -1398,7 +1398,7 @@ mod tests {
                             let _ = write!(w, "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 0\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
                         }
                         "half" => {
-                            let half = start + (end - start + 1) / 2;
+                            let half = start + (end - start).div_ceil(2);
                             let len = half - start;
                             let _ = write!(w, "HTTP/1.1 206 Partial Content\r\nETag: \"mock-{total}\"\r\nLast-Modified: Mon, 09 Feb 2026 08:00:00 GMT\r\nContent-Length: {len}\r\nContent-Range: bytes {start}-{}/{total}\r\nConnection: close\r\n\r\n", half - 1);
                             let mut sbuf = vec![0u8; 8192];
@@ -1740,6 +1740,8 @@ mod tests {
             p.assign(1, None);
         });
         hub.url = wk_seq_server(&["429"], 1024);
+        hub.host_limits.refused("127.0.0.1", 2);
+        hub.host_limits.refused("127.0.0.1", 2);
         let got = worker(Arc::new(hub), 2, None, StopTok::new(), StopTok::new()).await;
         assert!(
             matches!(got, Ok(())),
@@ -1783,7 +1785,7 @@ mod tests {
         let (mut hub, dir) = wk_hub_std();
         let _e = wk_ep(&mut hub);
         hub.validators.lock().expect("validators 锁").etag = Some("\"e1\"".into());
-        let canned = "HTTP/1.1 206 Partial Content\r\nETag: \"e2\"\r\nContent-Length: 100\r\nContent-Range: bytes 0-99/100\r\nConnection: close\r\n\r\n";
+        let canned = "HTTP/1.1 206 Partial Content\r\nETag: \"e2\"\r\nx-oss-hash-crc64ecma: 999\r\nContent-Length: 100\r\nContent-Range: bytes 0-99/100\r\nConnection: close\r\n\r\n";
         let began = std::time::Instant::now();
         let got = wk_request_canned(&mut hub, canned).await;
         assert!(
@@ -1990,7 +1992,7 @@ mod tests {
             "体短于吞并面必须 ShortBody（411:52 +=→-= 判据）"
         );
         let data = std::fs::read(dir.join("f.bin")).unwrap();
-        let mut expect = vec![0u8; 20];
+        let mut expect = [0u8; 20];
         fill(&mut expect[..15], 0);
         assert_eq!(&data[..15], &expect[..15], "累计领取量必须全额落盘");
         assert!(data[15..].iter().all(|&b| b == 0), "未领取区不得写盘");
@@ -2134,6 +2136,151 @@ mod tests {
         assert!(
             hub.best_speed.load(Ordering::Relaxed) > 0,
             "剔除前必须已建立 best_speed 锚"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wk44_receive_later_batches_never_report_working() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wk44-rx10");
+        let mut hub = wk_hub(&dir, 24576, 4096);
+        let _q = wk_quota(&mut hub, 4);
+        let _e = wk_ep(&mut hub);
+        wk_assign(
+            &hub.planner,
+            &[(0, 0, 16384), (16384, 16384, 20480), (20480, 20480, 24576)],
+            &[1, 99, 98],
+        );
+        hub.host_limits.refused("127.0.0.1", 2);
+        hub.host_limits.refused("127.0.0.1", 2);
+        let (tx, rx) = std::sync::mpsc::channel::<&'static str>();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/f.bin", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            use std::io::Write as _;
+            let conn = listener.incoming().next().unwrap().unwrap();
+            let mut w = conn.try_clone().unwrap();
+            let mut r = std::io::BufReader::new(conn);
+            let _ = crate::tests::support::read_mock_request(&mut r);
+            let _ = write!(
+                w,
+                "HTTP/1.1 206 Partial Content\r\nContent-Length: 16384\r\nContent-Range: bytes 0-16383/24576\r\nConnection: close\r\n\r\n"
+            );
+            rx.recv().expect("go1");
+            let mut buf = vec![0u8; 8192];
+            fill(&mut buf, 0);
+            let _ = w.write_all(&buf);
+            rx.recv().expect("go2");
+            fill(&mut buf, 8192);
+            let _ = w.write_all(&buf);
+        });
+        let body = wk_body(&url, 0, 16384).await;
+        hub.with_planner(|p| {
+            p.claim(99, 16384, 1);
+        });
+        let hub = Arc::new(hub);
+        let task_hub = Arc::clone(&hub);
+        let task = tokio::spawn(async move {
+            receive(
+                &task_hub,
+                1,
+                body,
+                Arc::new(None),
+                0,
+                16384,
+                0,
+                false,
+                &StopTok::new(),
+                &StopTok::new(),
+            )
+            .await
+        });
+        tx.send("go1").expect("go1 发送");
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        hub.with_planner(|p| {
+            p.claim(98, 20480, 1);
+        });
+        tx.send("go2").expect("go2 发送");
+        let joined = tokio::time::timeout(std::time::Duration::from_secs(10), task)
+            .await
+            .expect("receive 收尾超时")
+            .expect("任务 panic");
+        assert!(
+            matches!(joined, Ok(Received::Complete(_))),
+            "双块满段必须完成"
+        );
+        assert_eq!(
+            hub.host_limits.cap("127.0.0.1"),
+            Some(2),
+            "在岗数上报只许发生在首付费块（431:39 &&→|| 判据）"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wk44_receive_zero_want_batches_never_report_working() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wk44-rx11");
+        let mut hub = wk_hub(&dir, 512, 4096);
+        let _q = wk_quota(&mut hub, 4);
+        let _e = wk_ep(&mut hub);
+        wk_assign(
+            &hub.planner,
+            &[(0, 100, 200), (200, 200, 300), (300, 300, 400)],
+            &[1, 99, 98],
+        );
+        hub.host_limits.refused("127.0.0.1", 1);
+        hub.host_limits.refused("127.0.0.1", 1);
+        hub.with_planner(|p| {
+            p.claim(99, 200, 1);
+            p.claim(98, 300, 1);
+        });
+        {
+            use std::io::{Seek, Write as _};
+            let mut f = std::fs::OpenOptions::new()
+                .write(true)
+                .open(dir.join("f.bin"))
+                .expect("f.bin");
+            let mut buf = vec![0u8; 60];
+            fill(&mut buf, 36);
+            f.seek(std::io::SeekFrom::Start(36)).expect("seek");
+            f.write_all(&buf).expect("写入校验窗");
+            f.set_len(400).expect("set_len");
+        }
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/f.bin", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            use std::io::Write as _;
+            let conn = listener.incoming().next().unwrap().unwrap();
+            let mut w = conn.try_clone().unwrap();
+            let mut r = std::io::BufReader::new(conn);
+            let _ = crate::tests::support::read_mock_request(&mut r);
+            let _ = write!(
+                w,
+                "HTTP/1.1 206 Partial Content\r\nContent-Length: 60\r\nContent-Range: bytes 36-95/400\r\nConnection: close\r\n\r\n"
+            );
+            let mut buf = vec![0u8; 60];
+            fill(&mut buf, 36);
+            let _ = w.write_all(&buf);
+        });
+        let body = wk_body(&url, 36, 200).await;
+        let got = receive(
+            &hub,
+            1,
+            body,
+            Arc::new(None),
+            100,
+            200,
+            64,
+            false,
+            &StopTok::new(),
+            &StopTok::new(),
+        )
+        .await;
+        assert!(matches!(got, Err(Fault::ShortBody)), "校验窗未耗尽不得完成");
+        assert_eq!(
+            hub.host_limits.cap("127.0.0.1"),
+            Some(1),
+            "零领取批不得上报在岗数（431:44 >→>= / 431:39 &&→|| 判据）"
         );
         std::fs::remove_dir_all(&dir).ok();
     }

@@ -143,3 +143,10 @@
 - **零面积守卫的 ||→&& 不是等价**：守卫后渲染 Rect 恒 height=1，`inner.height==0 && width>0` 单零分支下突变体把内容画上边框行（可观察）——伪等价候选必须为杀灭配方找极小端几何（如 24×2 终端）实证，探针 rc 对比后再定等价或补测试；本轮 about.rs 26:25 实证推翻伪等价并收编 caught。
 - **PMD CPD 默认输出是文本形态非 CSV**：每组以 `Found a N line (M tokens) duplication` 开头——组计数 = `grep -c '^Found a'`，形状四元组 = (行数, tokens, (line,file) 排序元组)；按 csv.reader 数行会虚增 17 倍。本轮 src-only 双扫 110→110 净增 0。
 - **软 Gherkin 四件套 20261226-2 复建实测**：五件套（schema/runtime/generator/adapter/drive）按 §91 契约重建即插即用；哨兵探针 SkippedScen=8/SkippedMut=32 复用生效；27 feature 守恒 = exec 724 + reuse 685 = 1409 锚恒等（拆分与前轮 409/1000 不同属合法漂移——feature 修订轮后未复跑的场景重新执行，总和守恒为准），Survived=0/Errors=0 全量；stamp 失效面 = manifest-entry-reusable? 的 feature_path 逐字（/home/z/swarm-ezr2 符号链接桥恢复）+ scenario_hash + filter-hash；双格差分探针 rc=2（infra fail-loud）与基线零差分 rc=0（survived 路径）两探针随 drive 基线自检固化。
+
+## wk44 收口追加分录（20261228 hardender）
+
+- **「中途 claim」类杀灭前提必须先数批**：paced 服务器 50ms 逐块写，但 81B range 收敛为单 chunk 单批——150ms 中途 claim 任务在 receive 返回后才触发，测试对全部 431 位点恒绿（假杀灭面）。修测前先核「后批真实存在且晚于中途 claim」（range 字节数 ÷ 每块写入量）。
+- **确定性双批杀灭模板（首/后批上报语义族 431:39）**：marker 通道服务器（header 即发、chunk1/chunk2 各等 go 信号）+ 主任务序 claim99→spawn receive→go1→sleep→claim98→go2：批1 计数=2、批2 计数=3，pre-seed cap=2 下首批上报无差别、后批上报（mutant `&&→||`）抬 cap→cap 值断言杀灭；250ms sleep 仅余量非依赖。
+- **verify 零领取批是 431:44 `>→>=` 的真实杀灭面（等价论证被否决）**：verify=overlap=min(written,64)，chunk≤64B 时 slice(k..) 空 → want==0 → Granted(0) → `pace.received==0 ∧ n==0` 批可达——「首批 n 恒正」不变式在此不成立；杀灭 = verify=64 + 60B 单 chunk + resume 段 (0,100,200) + 校验窗按 fill 同构预写。
+- **Planner::resume 要求段表从 0 起连续**：起点非 0 报 `resume: InvalidState`——mid-resume 用 (0,100,200) 的 cursor 形态表达。

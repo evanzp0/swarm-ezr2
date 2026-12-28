@@ -1,0 +1,32 @@
+1 caught 124:65 ||
+2 caught 145:38 >
+3 caught 159:29 >
+4 caught 164:29 ==
+5 caught 164:29 >=
+6 caught 165:75 > (20261228 修测后 caught)
+7 caught 254:31 delete!
+8 caught 257:24 == (20261228 修测后 caught)
+9 caught 270:16 guard
+10 caught 273:16 guard
+11 caught 276:16 guard
+12 caught 283:16 guard
+13 caught 295:30 ||
+14 caught 404:42 &&
+15 caught 404:79 !=
+16 caught 409:45 <=
+17 caught 409:45 ==
+18 timeout 409:52 && (挂起检出)
+19 caught 411:52 +=
+20 caught 41:32 ||
+21 caught 428:22 <
+22 caught 429:33 -→+
+23 caught 429:33 -→/
+24 caught 431:34 ==
+25 caught 431:39 && (20261228 新杀手测试 A 后 caught)
+26 caught 431:44 >→< 
+27 caught 431:44 >→==
+28 caught 431:44 >→>= (20261228 新杀手测试 B 后 caught)
+29 timeout 437:31 +=→*= (挂起检出)
+30 timeout 439:38 >=→< (挂起检出)
+31 caught 78:38 guard
+= 28 caught + 3 timeout, 0 missed, 0 survived; 13 等价(wk44-eq.txt)另行登记 = 44 点全收口
