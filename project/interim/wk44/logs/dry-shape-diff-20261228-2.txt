@@ -1,0 +1,7 @@
+pre groups=117 post groups=117
+added=2 removed=2 net=0
+  + 7L 93tok: project/ezr/src/engine/supervisor/download.rs:1946; project/ezr/src/engine/supervisor/download.rs:1964; project/ezr/src/engine/supervisor/download.rs:1982; project/ezr/src/engine/supervisor/download.rs:2000
+  + 6L 70tok: project/ezr/src/engine/supervisor/download.rs:2120; project/ezr/src/engine/supervisor/download.rs:2142
+  - 7L 93tok: project/ezr/src/engine/supervisor/download.rs:1926; project/ezr/src/engine/supervisor/download.rs:1944; project/ezr/src/engine/supervisor/download.rs:1962; project/ezr/src/engine/supervisor/download.rs:1980
+  - 6L 70tok: project/ezr/src/engine/supervisor/download.rs:2100; project/ezr/src/engine/supervisor/download.rs:2122
+same-shape-diff-files (line shifts only): 2

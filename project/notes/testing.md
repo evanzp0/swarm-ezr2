@@ -150,3 +150,10 @@
 - **确定性双批杀灭模板（首/后批上报语义族 431:39）**：marker 通道服务器（header 即发、chunk1/chunk2 各等 go 信号）+ 主任务序 claim99→spawn receive→go1→sleep→claim98→go2：批1 计数=2、批2 计数=3，pre-seed cap=2 下首批上报无差别、后批上报（mutant `&&→||`）抬 cap→cap 值断言杀灭；250ms sleep 仅余量非依赖。
 - **verify 零领取批是 431:44 `>→>=` 的真实杀灭面（等价论证被否决）**：verify=overlap=min(written,64)，chunk≤64B 时 slice(k..) 空 → want==0 → Granted(0) → `pace.received==0 ∧ n==0` 批可达——「首批 n 恒正」不变式在此不成立；杀灭 = verify=64 + 60B 单 chunk + resume 段 (0,100,200) + 校验窗按 fill 同构预写。
 - **Planner::resume 要求段表从 0 起连续**：起点非 0 报 `resume: InvalidState`——mid-resume 用 (0,100,200) 的 cursor 形态表达。
+
+## 收口轮归因与归零链（20261228-2 追加）
+
+- **DRY 净克隆归因不必 stash：shallow clone 用 `git fetch --depth 2` + `git archive <父提交> <路径>` 提取 pre 态树**——工作树干净（改动已入库）时 stash 无物可 stash，父提交即上轮 pristine 基准；pre/post 同口径双扫后形状四元组集合差归因，`added/removed` 中的纯行位移对（同 (行数,tokens,文件集) 仅起始行漂移）不计净增。
+- **测试区 helper 提取的零波及机械证明 = 重构后 `cargo mutants --list` 逐字节 diff**：cfg(test) 不进 list，产品函数行号不动即 list 恒等；杀手测试动过后校准探针必重判一轮（known-answer 点重判 caught）再采信沿用账本。加固测试样板克隆按「提取 helper 归零」处置，归零判据 = 终扫净增量 0（残差仅行位移）。
+- **持久化 lcov 必须对应交付树**：测试区改动会使 tests 区行数进 DA 分母（+N 行源 ≈ +N/2 DA），采集在改动前的 lcov 与交付树 diff 会混入测试区行移位噪音——改动后重采一遍再持久化，逐函数 diff 才干净（产品函数锚不受影响，但总账口径会对不上）。
+- **软 Gherkin 全量轮的守恒记账取每 feature 最新一轮**：探针轮已执行的 feature 在全量轮因 stamp 更新转为全复用，两轮数字不得合并双计（合计口径 = 每 feature 取最新 summary 的 Total+SkippedMut，Σ=1409 锚）；探针先行验证全链后，全量轮中断续跑按 summaries 追加日志的最新条目收账。

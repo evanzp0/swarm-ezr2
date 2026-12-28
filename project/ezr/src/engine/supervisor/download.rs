@@ -1923,6 +1923,24 @@ mod tests {
         }
     }
 
+    fn wk_206_server(
+        header: &'static str,
+        body: impl FnOnce(&mut std::net::TcpStream) + Send + 'static,
+    ) -> String {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/f.bin", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            use std::io::Write as _;
+            let conn = listener.incoming().next().unwrap().unwrap();
+            let mut w = conn.try_clone().unwrap();
+            let mut r = std::io::BufReader::new(conn);
+            let _ = crate::tests::support::read_mock_request(&mut r);
+            let _ = w.write_all(header.as_bytes());
+            body(&mut w);
+        });
+        url
+    }
+
     #[tokio::test]
     async fn wk44_receive_claim_exact_fills_segment_without_absorb() {
         let dir = crate::model::testenv::uniq_tmp_dir("ezr-wk44-rx1");
@@ -2154,26 +2172,19 @@ mod tests {
         hub.host_limits.refused("127.0.0.1", 2);
         hub.host_limits.refused("127.0.0.1", 2);
         let (tx, rx) = std::sync::mpsc::channel::<&'static str>();
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}/f.bin", listener.local_addr().unwrap());
-        std::thread::spawn(move || {
-            use std::io::Write as _;
-            let conn = listener.incoming().next().unwrap().unwrap();
-            let mut w = conn.try_clone().unwrap();
-            let mut r = std::io::BufReader::new(conn);
-            let _ = crate::tests::support::read_mock_request(&mut r);
-            let _ = write!(
-                w,
-                "HTTP/1.1 206 Partial Content\r\nContent-Length: 16384\r\nContent-Range: bytes 0-16383/24576\r\nConnection: close\r\n\r\n"
-            );
-            rx.recv().expect("go1");
-            let mut buf = vec![0u8; 8192];
-            fill(&mut buf, 0);
-            let _ = w.write_all(&buf);
-            rx.recv().expect("go2");
-            fill(&mut buf, 8192);
-            let _ = w.write_all(&buf);
-        });
+        let url = wk_206_server(
+            "HTTP/1.1 206 Partial Content\r\nContent-Length: 16384\r\nContent-Range: bytes 0-16383/24576\r\nConnection: close\r\n\r\n",
+            move |w| {
+                use std::io::Write as _;
+                rx.recv().expect("go1");
+                let mut buf = vec![0u8; 8192];
+                fill(&mut buf, 0);
+                let _ = w.write_all(&buf);
+                rx.recv().expect("go2");
+                fill(&mut buf, 8192);
+                let _ = w.write_all(&buf);
+            },
+        );
         let body = wk_body(&url, 0, 16384).await;
         hub.with_planner(|p| {
             p.claim(99, 16384, 1);
@@ -2246,22 +2257,15 @@ mod tests {
             f.write_all(&buf).expect("写入校验窗");
             f.set_len(400).expect("set_len");
         }
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}/f.bin", listener.local_addr().unwrap());
-        std::thread::spawn(move || {
-            use std::io::Write as _;
-            let conn = listener.incoming().next().unwrap().unwrap();
-            let mut w = conn.try_clone().unwrap();
-            let mut r = std::io::BufReader::new(conn);
-            let _ = crate::tests::support::read_mock_request(&mut r);
-            let _ = write!(
-                w,
-                "HTTP/1.1 206 Partial Content\r\nContent-Length: 60\r\nContent-Range: bytes 36-95/400\r\nConnection: close\r\n\r\n"
-            );
-            let mut buf = vec![0u8; 60];
-            fill(&mut buf, 36);
-            let _ = w.write_all(&buf);
-        });
+        let url = wk_206_server(
+            "HTTP/1.1 206 Partial Content\r\nContent-Length: 60\r\nContent-Range: bytes 36-95/400\r\nConnection: close\r\n\r\n",
+            |w| {
+                use std::io::Write as _;
+                let mut buf = vec![0u8; 60];
+                fill(&mut buf, 36);
+                let _ = w.write_all(&buf);
+            },
+        );
         let body = wk_body(&url, 36, 200).await;
         let got = receive(
             &hub,

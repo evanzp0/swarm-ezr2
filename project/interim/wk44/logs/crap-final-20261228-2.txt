@@ -1,0 +1,622 @@
+== 行覆盖: 44951/55066 = 81.6%
+== CRAP > 6 的逻辑函数（comp, cov, 行数, 幻影, 文件:行, 名）==
+CRAP=  798.00 comp= 76 cov=0.500 lines=   2 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/proxy.rs:553 _
+CRAP=  599.63 comp= 30 cov=0.141 lines=  99 ph=14 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/peerwire.rs:503 _
+CRAP=  407.09 comp= 26 cov=0.174 lines=  69 ph=12 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/peerwire.rs:339 _
+CRAP=  396.00 comp= 22 cov=0.082 lines=  85 ph=7 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:669 _
+CRAP=  327.20 comp= 23 cov=0.168 lines=  95 ph=15 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1525 _
+CRAP=  324.68 comp= 23 cov=0.171 lines= 123 ph=21 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer.rs:327 _
+CRAP=  320.63 comp= 21 cov=0.121 lines=  91 ph=11 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1053 _
+CRAP=  310.37 comp= 22 cov=0.159 lines=  82 ph=13 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp_hub.rs:385 _
+CRAP=  281.19 comp= 37 cov=0.437 lines= 151 ph=15 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:240 _
+CRAP=  274.84 comp= 20 cov=0.140 lines=  86 ph=8 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1745 _
+CRAP=  243.13 comp= 18 cov=0.114 lines= 105 ph=10 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:769 _
+CRAP=  237.70 comp= 19 cov=0.154 lines=  78 ph=12 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:783 _
+CRAP=  236.33 comp= 16 cov=0.049 lines=  82 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/trackpool.rs:340 _
+CRAP=  229.21 comp= 17 cov=0.098 lines=  92 ph=9 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1152 _
+CRAP=  206.54 comp= 16 cov=0.094 lines=  64 ph=6 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:707 _
+CRAP=  199.93 comp= 16 cov=0.104 lines= 115 ph=12 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:725 _
+CRAP=  191.97 comp= 15 cov=0.077 lines=  65 ph=5 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metasession.rs:498 _
+CRAP=  183.66 comp= 16 cov=0.132 lines=  38 ph=5 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:1253 _
+CRAP=  175.50 comp= 14 cov=0.062 lines=  64 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/peerwire.rs:425 _
+CRAP=  174.63 comp= 15 cov=0.108 lines=  74 ph=8 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:982 _
+CRAP=  169.74 comp= 17 cov=0.191 lines=  47 ph=9 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:1114 _
+CRAP=  159.99 comp= 33 cov=0.511 lines= 131 ph=11 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:1291 _
+CRAP=  154.39 comp= 14 cov=0.105 lines=  38 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer.rs:99 _
+CRAP=  146.29 comp= 14 cov=0.123 lines=  57 ph=7 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1668 _
+CRAP=  143.90 comp= 13 cov=0.082 lines=  49 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metasession.rs:228 _
+CRAP=  132.05 comp= 12 cov=0.059 lines=  17 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/holepunch.rs:89 _
+CRAP=  124.82 comp= 12 cov=0.078 lines=  64 ph=5 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/trackpool.rs:494 _
+CRAP=  122.19 comp= 11 cov=0.028 lines=  36 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/proxy.rs:208 _
+CRAP=  121.01 comp= 12 cov=0.089 lines=  79 ph=7 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/peerwire.rs:155 _
+CRAP=  115.15 comp= 12 cov=0.105 lines=  38 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/proxy.rs:123 _
+CRAP=  107.39 comp= 13 cov=0.176 lines=  34 ph=6 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:67 _
+CRAP=   97.35 comp= 12 cov=0.160 lines=  50 ph=8 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1000 _
+CRAP=   96.69 comp= 14 cov=0.250 lines=  28 ph=7 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:1058 _
+CRAP=   95.85 comp= 12 cov=0.165 lines=  97 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/trackpool.rs:71 _
+CRAP=   95.71 comp= 15 cov=0.289 lines=  38 ph=11 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/tracker.rs:267 _
+CRAP=   94.03 comp= 10 cov=0.056 lines=  71 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/peerwire.rs:64 _
+CRAP=   91.67 comp= 13 cov=0.225 lines=  40 ph=9 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:615 _
+CRAP=   83.26 comp= 11 cov=0.158 lines=  19 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer_id.rs:291 _
+CRAP=   82.72 comp= 11 cov=0.160 lines=  25 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:1179 _
+CRAP=   82.72 comp= 11 cov=0.160 lines=  25 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer_id.rs:219 _
+CRAP=   80.66 comp= 12 cov=0.219 lines=  32 ph=7 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp_hub.rs:336 _
+CRAP=   79.30 comp= 19 cov=0.449 lines=  69 ph=11 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:1729 _
+CRAP=   77.84 comp= 11 cov=0.179 lines=  39 ph=7 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:127 _
+CRAP=   74.95 comp= 11 cov=0.191 lines=  47 ph=9 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metasession.rs:616 _
+CRAP=   68.69 comp=  9 cov=0.097 lines=  31 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:665 _
+CRAP=   68.05 comp=  9 cov=0.100 lines=  20 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer_id.rs:270 _
+CRAP=   67.93 comp= 11 cov=0.222 lines=  27 ph=6 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/upnp.rs:60 _
+CRAP=   67.02 comp=  9 cov=0.105 lines=  19 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer_id.rs:198 _
+CRAP=   66.80 comp=  9 cov=0.106 lines=  47 ph=5 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/proxy.rs:387 _
+CRAP=   64.64 comp=  9 cov=0.118 lines=  34 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/main.rs:258 _
+CRAP=   60.73 comp=  8 cov=0.062 lines=  16 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer.rs:549 _
+CRAP=   57.30 comp=  8 cov=0.083 lines=  48 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:894 _
+CRAP=   57.30 comp=  8 cov=0.083 lines=  24 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/proxy.rs:73 _
+CRAP=   56.00 comp=  7 cov=0.000 lines=  32 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/trackpool.rs:686 _
+CRAP=   55.88 comp=  9 cov=0.167 lines=  18 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:693 _
+CRAP=   55.00 comp= 55 cov=1.000 lines= 193 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/model/config.rs:613 _
+CRAP=   54.23 comp= 10 cov=0.238 lines=  21 ph=5 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer_id.rs:248 _
+CRAP=   53.84 comp=  8 cov=0.105 lines=  19 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/tracker.rs:580 _
+CRAP=   51.43 comp=  8 cov=0.121 lines=  33 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1353 _
+CRAP=   51.41 comp=  9 cov=0.194 lines=  67 ph=5 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp_hub.rs:600 _
+CRAP=   48.29 comp=  9 cov=0.214 lines=  28 ph=6 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:279 _
+CRAP=   48.07 comp=  7 cov=0.057 lines=  35 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:139 _
+CRAP=   46.44 comp= 10 cov=0.286 lines=  28 ph=8 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer_id.rs:364 _
+CRAP=   46.23 comp=  7 cov=0.071 lines=  14 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:1011 _
+CRAP=   46.22 comp=  8 cov=0.158 lines=  38 ph=6 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:79 _
+CRAP=   45.54 comp=  7 cov=0.077 lines=  39 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:331 _
+CRAP=   44.52 comp=  7 cov=0.085 lines=  47 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:961 _
+CRAP=   44.30 comp= 10 cov=0.300 lines=  20 ph=6 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/tracker.rs:476 _
+CRAP=   43.81 comp=  7 cov=0.091 lines=  22 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/lsd.rs:398 _
+CRAP=   42.72 comp=  7 cov=0.100 lines=  20 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/peerwire.rs:315 _
+CRAP=   42.08 comp=  9 cov=0.258 lines=  31 ph=8 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:221 _
+CRAP=   41.76 comp=  7 cov=0.108 lines=  37 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:205 _
+CRAP=   41.20 comp=  9 cov=0.265 lines=  34 ph=5 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:63 _
+CRAP=   38.90 comp=  7 cov=0.133 lines=  30 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/proxy.rs:444 _
+CRAP=   38.68 comp=  8 cov=0.217 lines=  23 ph=5 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:30 _
+CRAP=   38.56 comp=  7 cov=0.136 lines=  22 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:1092 _
+CRAP=   38.52 comp=  9 cov=0.286 lines=  21 ph=6 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:713 _
+CRAP=   38.11 comp=  8 cov=0.222 lines=  27 ph=6 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:180 _
+CRAP=   37.86 comp=  7 cov=0.143 lines=   7 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:507 _
+CRAP=   37.53 comp=  8 cov=0.227 lines=  22 ph=5 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metasession.rs:582 _
+CRAP=   37.31 comp=  6 cov=0.045 lines=  66 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/trackpool.rs:726 _
+CRAP=   36.93 comp=  7 cov=0.152 lines=  33 ph=5 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/merkle.rs:84 _
+CRAP=   36.87 comp=  6 cov=0.050 lines=  20 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/peerwire.rs:714 _
+CRAP=   36.62 comp=  8 cov=0.235 lines=  17 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer_id.rs:342 _
+CRAP=   36.43 comp=  7 cov=0.156 lines=  32 ph=5 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:643 _
+CRAP=   36.33 comp=  6 cov=0.056 lines=  18 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/merkle.rs:203 _
+CRAP=   33.84 comp=  7 cov=0.182 lines=  22 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:177 _
+CRAP=   33.60 comp=  8 cov=0.263 lines=  19 ph=5 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/lsd.rs:450 _
+CRAP=   33.51 comp=  7 cov=0.185 lines=  27 ph=5 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/webrtc.rs:269 _
+CRAP=   33.40 comp=  6 cov=0.087 lines=  23 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/sentinel.rs:51 _
+CRAP=   33.29 comp=  6 cov=0.088 lines=  34 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:1596 _
+CRAP=   33.05 comp=  6 cov=0.091 lines=  22 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1299 _
+CRAP=   32.66 comp=  6 cov=0.095 lines=  21 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:956 _
+CRAP=   32.24 comp=  6 cov=0.100 lines=  30 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/holepunch.rs:133 _
+CRAP=   32.24 comp=  6 cov=0.100 lines=  10 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/lsd.rs:323 _
+CRAP=   32.09 comp=  7 cov=0.200 lines=  15 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/model.rs:293 _
+CRAP=   31.62 comp=  6 cov=0.107 lines=  28 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer.rs:788 _
+CRAP=   31.28 comp=  6 cov=0.111 lines=  18 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp_hub.rs:174 _
+CRAP=   31.28 comp=  6 cov=0.111 lines=  18 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:1297 _
+CRAP=   30.00 comp=  5 cov=0.000 lines=  17 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/proxy.rs:277 _
+CRAP=   30.00 comp=  5 cov=0.000 lines=  17 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:1259 _
+CRAP=   30.00 comp=  5 cov=0.000 lines=   6 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer.rs:606 _
+CRAP=   30.00 comp=  5 cov=0.000 lines=   5 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:2079 _
+CRAP=   29.67 comp=  6 cov=0.130 lines=  23 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/upnp.rs:130 _
+CRAP=   29.00 comp= 29 cov=1.000 lines= 112 ph=3 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/keys/mod.rs:9 _
+CRAP=   28.25 comp=  6 cov=0.148 lines=  27 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/trackpool.rs:586 _
+CRAP=   28.11 comp=  6 cov=0.150 lines=  20 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:194 _
+CRAP=   28.03 comp=  5 cov=0.027 lines=  37 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp_hub.rs:542 _
+CRAP=   27.67 comp=  7 cov=0.250 lines=  20 ph=5 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/tracker.rs:529 _
+CRAP=   26.83 comp=  6 cov=0.167 lines=  18 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/proxy.rs:189 _
+CRAP=   26.60 comp=  5 cov=0.048 lines=  42 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metasession.rs:296 _
+CRAP=   26.31 comp= 17 cov=0.682 lines=  66 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:2248 _
+CRAP=   26.29 comp=  6 cov=0.174 lines=  23 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:1229 _
+CRAP=   25.85 comp=  7 cov=0.273 lines=  22 ph=6 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:659 _
+CRAP=   25.60 comp=  5 cov=0.062 lines=  32 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:1448 _
+CRAP=   25.10 comp=  6 cov=0.190 lines=  21 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/main.rs:376 _
+CRAP=   24.96 comp= 22 cov=0.817 lines=  82 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/mktorrent.rs:154 _
+CRAP=   24.85 comp=  5 cov=0.074 lines=  27 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/trackpool.rs:459 _
+CRAP=   24.43 comp=  6 cov=0.200 lines=  10 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/natpmp.rs:213 _
+CRAP=   24.03 comp= 24 cov=0.961 lines= 103 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/mod.rs:163 _
+CRAP=   23.78 comp= 11 cov=0.527 lines=  55 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:528 _
+CRAP=   23.52 comp=  5 cov=0.095 lines=  21 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/proxy.rs:355 _
+CRAP=   23.52 comp=  5 cov=0.095 lines=  21 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/conn.rs:28 _
+CRAP=   23.42 comp=  5 cov=0.097 lines=  31 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1259 _
+CRAP=   23.23 comp=  5 cov=0.100 lines=  20 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:390 _
+CRAP=   23.23 comp=  5 cov=0.100 lines=  10 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/conn.rs:420 _
+CRAP=   22.92 comp=  7 cov=0.312 lines=  16 ph=5 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:694 _
+CRAP=   22.91 comp=  5 cov=0.105 lines=  19 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp_hub.rs:696 _
+CRAP=   22.56 comp=  5 cov=0.111 lines=  27 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/nat.rs:102 _
+CRAP=   22.56 comp=  5 cov=0.111 lines=  18 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/merkle.rs:134 _
+CRAP=   22.53 comp=  7 cov=0.318 lines=  22 ph=7 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer.rs:717 _
+CRAP=   22.50 comp= 14 cov=0.649 lines=  37 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/cmd.rs:261 _
+CRAP=   22.10 comp=  6 cov=0.235 lines=  17 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/hashfetch.rs:108 _
+CRAP=   22.00 comp= 22 cov=1.000 lines=  94 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/multiline.rs:22 _
+CRAP=   21.92 comp=  6 cov=0.238 lines=  21 ph=5 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:593 _
+CRAP=   21.75 comp=  5 cov=0.125 lines=   8 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/tracker.rs:230 _
+CRAP=   21.02 comp=  5 cov=0.138 lines=  29 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1492 _
+CRAP=   20.74 comp=  5 cov=0.143 lines=  14 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/upnp.rs:157 _
+CRAP=   20.74 comp=  5 cov=0.143 lines=  14 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/model.rs:39 _
+CRAP=   20.74 comp=  5 cov=0.143 lines=   7 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/upnp.rs:357 _
+CRAP=   20.15 comp=  5 cov=0.154 lines=  13 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/webrtc.rs:64 _
+CRAP=   20.15 comp=  5 cov=0.154 lines=  13 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/natpmp.rs:156 _
+CRAP=   20.15 comp=  5 cov=0.154 lines=  13 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/trackpool.rs:667 _
+CRAP=   20.15 comp=  5 cov=0.154 lines=  13 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/peerwire.rs:753 _
+CRAP=   20.15 comp=  5 cov=0.154 lines=  13 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1468 _
+CRAP=   20.00 comp=  4 cov=0.000 lines=  11 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:576 _
+CRAP=   20.00 comp=  4 cov=0.000 lines=   7 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:700 _
+CRAP=   19.93 comp=  5 cov=0.158 lines=  19 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:904 _
+CRAP=   19.47 comp=  5 cov=0.167 lines=  18 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:936 _
+CRAP=   19.47 comp=  5 cov=0.167 lines=  18 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:346 _
+CRAP=   19.47 comp=  5 cov=0.167 lines=  12 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:114 _
+CRAP=   19.47 comp=  5 cov=0.167 lines=   6 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/tracker.rs:644 _
+CRAP=   19.28 comp= 11 cov=0.591 lines=  22 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/cmd.rs:149 _
+CRAP=   19.04 comp= 19 cov=0.953 lines=  43 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/worker.rs:237 _
+CRAP=   18.96 comp=  5 cov=0.176 lines=  17 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer.rs:492 _
+CRAP=   18.69 comp=  5 cov=0.182 lines=  22 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/webrtc.rs:303 _
+CRAP=   18.69 comp=  5 cov=0.182 lines=  11 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/lsd.rs:55 _
+CRAP=   18.45 comp=  4 cov=0.033 lines=  30 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1403 _
+CRAP=   18.45 comp=  4 cov=0.033 lines=  30 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:608 _
+CRAP=   18.23 comp= 18 cov=0.910 lines=  67 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:2764 _
+CRAP=   18.20 comp= 18 cov=0.914 lines=  70 ph=8 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:303 _
+CRAP=   18.12 comp= 18 cov=0.927 lines=  55 ph=8 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialog_keys/mod.rs:168 _
+CRAP=   17.80 comp=  5 cov=0.200 lines=  20 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:131 _
+CRAP=   17.80 comp=  5 cov=0.200 lines=  15 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:663 _
+CRAP=   17.80 comp=  5 cov=0.200 lines=  10 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/proxy.rs:112 _
+CRAP=   17.77 comp=  4 cov=0.049 lines=  41 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metasession.rs:403 _
+CRAP=   17.53 comp=  6 cov=0.316 lines=  19 ph=6 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metasession.rs:345 _
+CRAP=   17.53 comp=  6 cov=0.316 lines=  19 ph=6 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:37 _
+CRAP=   17.30 comp=  5 cov=0.211 lines=  19 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/natpmp.rs:109 _
+CRAP=   17.18 comp=  4 cov=0.062 lines=  16 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/nat.rs:45 _
+CRAP=   17.18 comp=  4 cov=0.062 lines=  16 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:257 _
+CRAP=   17.13 comp=  5 cov=0.214 lines=  14 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metasession.rs:366 _
+CRAP=   17.00 comp= 17 cov=0.982 lines=  57 ph=6 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:487 _
+CRAP=   16.81 comp=  4 cov=0.071 lines=  28 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1637 _
+CRAP=   16.81 comp=  4 cov=0.071 lines=  14 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/merkle.rs:41 _
+CRAP=   16.81 comp=  4 cov=0.071 lines=  14 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:652 _
+CRAP=   16.58 comp=  4 cov=0.077 lines=  13 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/upnp.rs:293 _
+CRAP=   16.38 comp=  5 cov=0.231 lines=  13 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/superseed.rs:23 _
+CRAP=   16.32 comp=  4 cov=0.083 lines=  36 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1966 _
+CRAP=   16.32 comp=  4 cov=0.083 lines=  12 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/upnp.rs:315 _
+CRAP=   16.32 comp=  4 cov=0.083 lines=  12 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/tracker.rs:122 _
+CRAP=   16.32 comp=  4 cov=0.083 lines=  12 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:107 _
+CRAP=   16.02 comp=  4 cov=0.091 lines=  11 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:379 _
+CRAP=   16.00 comp= 16 cov=0.982 lines=  56 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:630 _
+CRAP=   15.24 comp=  4 cov=0.111 lines=  18 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/holepunch.rs:112 _
+CRAP=   15.24 comp=  4 cov=0.111 lines=  18 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:1667 _
+CRAP=   15.24 comp=  4 cov=0.111 lines=   9 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/upnp.rs:343 _
+CRAP=   15.24 comp=  4 cov=0.111 lines=   9 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:917 _
+CRAP=   15.02 comp= 15 cov=0.959 lines=  49 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/textfield.rs:225 _
+CRAP=   15.00 comp=  5 cov=0.263 lines=  19 ph=5 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/tracker.rs:810 _
+CRAP=   15.00 comp= 15 cov=0.992 lines= 131 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/dialog.rs:218 _
+CRAP=   14.99 comp=  4 cov=0.118 lines=  17 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/main.rs:336 _
+CRAP=   14.72 comp=  4 cov=0.125 lines=   8 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/main.rs:307 _
+CRAP=   14.72 comp=  4 cov=0.125 lines=   8 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/natpmp.rs:200 _
+CRAP=   14.72 comp=  4 cov=0.125 lines=   8 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/tracker.rs:850 _
+CRAP=   14.57 comp= 14 cov=0.857 lines=  49 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:551 _
+CRAP=   14.42 comp=  4 cov=0.133 lines=  15 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/merkle.rs:177 _
+CRAP=   14.42 comp=  4 cov=0.133 lines=  15 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:1218 _
+CRAP=   14.31 comp=  4 cov=0.136 lines=  22 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer.rs:570 _
+CRAP=   14.25 comp= 12 cov=0.750 lines=  48 ph=6 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/magnet.rs:83 _
+CRAP=   14.17 comp= 13 cov=0.810 lines=  42 ph=7 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:420 _
+CRAP=   14.15 comp= 14 cov=0.909 lines=  33 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/bt_dialog.rs:322 _
+CRAP=   14.13 comp= 14 cov=0.912 lines=  34 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/worker.rs:432 _
+CRAP=   14.12 comp=  6 cov=0.391 lines=  23 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:457 _
+CRAP=   14.11 comp=  5 cov=0.286 lines=   7 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:342 _
+CRAP=   14.08 comp=  4 cov=0.143 lines=  21 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/hashfetch.rs:52 _
+CRAP=   14.08 comp=  4 cov=0.143 lines=  14 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/mktorrent.rs:108 _
+CRAP=   14.08 comp=  4 cov=0.143 lines=  14 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:1052 _
+CRAP=   14.08 comp=  4 cov=0.143 lines=   7 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/proxy.rs:45 _
+CRAP=   14.08 comp=  4 cov=0.143 lines=   7 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/natpmp.rs:182 _
+CRAP=   14.08 comp=  4 cov=0.143 lines=   7 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/conn.rs:449 _
+CRAP=   14.00 comp= 14 cov=1.000 lines=  33 ph=5 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialog_keys/mod.rs:270 _
+CRAP=   13.78 comp=  6 cov=0.400 lines=  15 ph=6 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1323 _
+CRAP=   13.75 comp= 11 cov=0.717 lines=  60 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/flow.rs:321 _
+CRAP=   13.69 comp=  4 cov=0.154 lines=  13 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/upnp.rs:108 _
+CRAP=   13.69 comp=  4 cov=0.154 lines=  13 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:164 _
+CRAP=   13.47 comp= 13 cov=0.860 lines= 114 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/popups.rs:370 _
+CRAP=   13.28 comp= 10 cov=0.680 lines=  25 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:446 _
+CRAP=   13.26 comp=  4 cov=0.167 lines=   6 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/upnp.rs:178 _
+CRAP=   13.26 comp= 12 cov=0.794 lines=  34 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/tick.rs:412 _
+CRAP=   13.22 comp= 10 cov=0.682 lines=  22 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/model.rs:91 _
+CRAP=   13.15 comp= 11 cov=0.739 lines=  23 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/writer.rs:76 _
+CRAP=   13.05 comp= 13 cov=0.933 lines=  30 ph=6 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialog_keys/mod.rs:306 _
+CRAP=   13.02 comp= 13 cov=0.953 lines=  43 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/bt_dialog.rs:786 _
+CRAP=   13.00 comp= 13 cov=0.992 lines= 120 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/header.rs:57 _
+CRAP=   13.00 comp= 13 cov=1.000 lines=  53 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/tree.rs:119 _
+CRAP=   12.76 comp=  4 cov=0.182 lines=  11 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:178 _
+CRAP=   12.76 comp=  4 cov=0.182 lines=  11 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:578 _
+CRAP=   12.49 comp=  4 cov=0.190 lines=  21 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metasession.rs:200 _
+CRAP=   12.33 comp= 10 cov=0.714 lines=  35 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:130 _
+CRAP=   12.19 comp=  4 cov=0.200 lines=  15 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/nat.rs:28 _
+CRAP=   12.19 comp=  4 cov=0.200 lines=  15 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/mod.rs:528 _
+CRAP=   12.19 comp=  4 cov=0.200 lines=   5 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:2120 _
+CRAP=   12.06 comp= 12 cov=0.924 lines=  66 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download.rs:1387 _
+CRAP=   12.00 comp= 12 cov=0.985 lines=  67 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/conns.rs:307 _
+CRAP=   12.00 comp=  3 cov=0.000 lines=  16 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/tracker.rs:331 _
+CRAP=   12.00 comp=  3 cov=0.000 lines=   9 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:877 _
+CRAP=   12.00 comp=  3 cov=0.000 lines=   9 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:632 _
+CRAP=   12.00 comp=  3 cov=0.000 lines=   9 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:255 _
+CRAP=   12.00 comp=  3 cov=0.000 lines=   8 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1394 _
+CRAP=   12.00 comp=  3 cov=0.000 lines=   7 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/proxy.rs:261 _
+CRAP=   12.00 comp=  3 cov=0.000 lines=   7 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metasession.rs:157 _
+CRAP=   12.00 comp=  3 cov=0.000 lines=   6 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/upnp.rs:184 _
+CRAP=   12.00 comp=  3 cov=0.000 lines=   6 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/upnp.rs:54 _
+CRAP=   12.00 comp=  3 cov=0.000 lines=   6 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/tracker.rs:258 _
+CRAP=   12.00 comp=  3 cov=0.000 lines=   6 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/natpmp.rs:150 _
+CRAP=   12.00 comp=  3 cov=0.000 lines=   6 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1341 _
+CRAP=   12.00 comp=  3 cov=0.000 lines=   6 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:994 _
+CRAP=   12.00 comp=  3 cov=0.000 lines=   5 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:592 _
+CRAP=   12.00 comp=  3 cov=0.000 lines=   5 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1857 _
+CRAP=   12.00 comp=  3 cov=0.000 lines=   5 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1347 _
+CRAP=   12.00 comp=  3 cov=0.000 lines=   4 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/webrtc.rs:164 _
+CRAP=   12.00 comp=  3 cov=0.000 lines=   4 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:275 _
+CRAP=   12.00 comp=  3 cov=0.000 lines=   4 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1295 _
+CRAP=   12.00 comp=  3 cov=0.000 lines=   3 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:315 _
+CRAP=   12.00 comp=  3 cov=0.000 lines=   3 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1482 _
+CRAP=   12.00 comp=  3 cov=0.000 lines=   3 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/conn.rs:461 _
+CRAP=   12.00 comp=  3 cov=0.000 lines=   2 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1051 _
+CRAP=   12.00 comp=  3 cov=0.000 lines=   1 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:387 _
+CRAP=   11.72 comp=  7 cov=0.542 lines=  24 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/lsd.rs:357 _
+CRAP=   11.38 comp= 10 cov=0.760 lines=  25 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/mktorrent.rs:127 _
+CRAP=   11.36 comp=  3 cov=0.024 lines=  41 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/peerwire.rs:638 _
+CRAP=   11.28 comp=  4 cov=0.231 lines=  13 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/pieces.rs:236 _
+CRAP=   11.28 comp=  4 cov=0.231 lines=  13 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:931 _
+CRAP=   11.25 comp= 11 cov=0.872 lines=  94 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/popups.rs:507 _
+CRAP=   11.19 comp=  3 cov=0.031 lines=  65 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:541 _
+CRAP=   11.06 comp= 11 cov=0.922 lines=  51 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/bt_dialog.rs:517 _
+CRAP=   11.00 comp= 11 cov=0.967 lines= 212 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/bt_dialog.rs:198 _
+CRAP=   11.00 comp= 11 cov=1.000 lines=  50 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/textfield.rs:330 _
+CRAP=   11.00 comp= 11 cov=1.000 lines=  40 ph=3 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:173 _
+CRAP=   11.00 comp= 11 cov=1.000 lines=  32 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/model/chunk/plan.rs:82 _
+CRAP=   11.00 comp= 11 cov=1.000 lines=  26 ph=3 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialog_keys/mod.rs:53 _
+CRAP=   10.92 comp=  3 cov=0.042 lines=  24 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/trackpool.rs:623 _
+CRAP=   10.77 comp=  3 cov=0.048 lines=  21 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:280 _
+CRAP=   10.75 comp=  4 cov=0.250 lines=   8 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:320 _
+CRAP=   10.75 comp=  4 cov=0.250 lines=   8 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/lsd.rs:213 _
+CRAP=   10.74 comp=  8 cov=0.650 lines=  20 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:1495 _
+CRAP=   10.72 comp=  3 cov=0.050 lines=  20 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/nat.rs:66 _
+CRAP=   10.72 comp=  3 cov=0.050 lines=  20 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/tracker.rs:405 _
+CRAP=   10.42 comp=  3 cov=0.062 lines=  16 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:552 _
+CRAP=   10.40 comp=  5 cov=0.400 lines=  15 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/pieces.rs:166 _
+CRAP=   10.40 comp=  5 cov=0.400 lines=  10 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:77 _
+CRAP=   10.29 comp= 10 cov=0.857 lines=  35 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:260 _
+CRAP=   10.29 comp= 10 cov=0.857 lines=  35 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:85 _
+CRAP=   10.21 comp=  3 cov=0.071 lines=  14 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/proxy.rs:166 _
+CRAP=   10.15 comp=  4 cov=0.273 lines=  11 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metasession.rs:164 _
+CRAP=   10.15 comp=  4 cov=0.273 lines=  11 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/tick.rs:33 _
+CRAP=   10.14 comp=  7 cov=0.600 lines=  15 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp_hub.rs:671 _
+CRAP=   10.01 comp= 10 cov=0.947 lines=  38 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:12 _
+CRAP=   10.01 comp= 10 cov=0.952 lines=  21 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialog_keys/mod.rs:133 _
+CRAP=   10.01 comp= 10 cov=0.955 lines=  22 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/bt_dialog.rs:365 _
+CRAP=   10.00 comp= 10 cov=1.000 lines=  25 ph=4 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/model/task.rs:294 _
+CRAP=    9.95 comp=  8 cov=0.688 lines=  16 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/cmd.rs:176 _
+CRAP=    9.93 comp=  3 cov=0.083 lines=  12 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/webrtc.rs:504 _
+CRAP=    9.93 comp=  3 cov=0.083 lines=  12 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:329 _
+CRAP=    9.93 comp=  3 cov=0.083 lines=  12 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/lsd.rs:288 _
+CRAP=    9.93 comp=  3 cov=0.083 lines=  12 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/lsd.rs:24 _
+CRAP=    9.83 comp=  4 cov=0.286 lines=   7 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:653 _
+CRAP=    9.76 comp=  3 cov=0.091 lines=  11 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp_hub.rs:583 _
+CRAP=    9.76 comp=  3 cov=0.091 lines=  11 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metasession.rs:382 _
+CRAP=    9.76 comp=  3 cov=0.091 lines=  11 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:1204 _
+CRAP=    9.67 comp=  3 cov=0.095 lines=  21 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/webrtc.rs:328 _
+CRAP=    9.56 comp=  3 cov=0.100 lines=  10 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/webrtc.rs:454 _
+CRAP=    9.56 comp=  3 cov=0.100 lines=  10 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:1208 _
+CRAP=    9.56 comp=  3 cov=0.100 lines=  10 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/merkle.rs:224 _
+CRAP=    9.56 comp=  3 cov=0.100 lines=  10 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/shared.rs:289 _
+CRAP=    9.56 comp=  3 cov=0.100 lines=  10 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:128 _
+CRAP=    9.49 comp=  4 cov=0.300 lines=  10 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1862 _
+CRAP=    9.45 comp=  3 cov=0.105 lines=  19 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:146 _
+CRAP=    9.32 comp=  3 cov=0.111 lines=  18 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp_hub.rs:727 _
+CRAP=    9.32 comp=  3 cov=0.111 lines=  18 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/tracker.rs:622 _
+CRAP=    9.32 comp=  3 cov=0.111 lines=  18 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/natpmp.rs:76 _
+CRAP=    9.32 comp=  3 cov=0.111 lines=  18 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:2241 _
+CRAP=    9.32 comp=  3 cov=0.111 lines=   9 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/main.rs:363 _
+CRAP=    9.32 comp=  3 cov=0.111 lines=   9 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/proxy.rs:493 _
+CRAP=    9.32 comp=  3 cov=0.111 lines=   9 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:594 _
+CRAP=    9.31 comp=  4 cov=0.308 lines=  13 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:877 _
+CRAP=    9.17 comp=  9 cov=0.872 lines=  47 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/bt_dialog.rs:718 _
+CRAP=    9.07 comp=  9 cov=0.903 lines=  31 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:381 _
+CRAP=    9.05 comp=  9 cov=0.918 lines=  85 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/footer.rs:11 _
+CRAP=    9.03 comp=  9 cov=0.926 lines=  27 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download.rs:633 _
+CRAP=    9.03 comp=  3 cov=0.125 lines=  24 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:190 _
+CRAP=    9.03 comp=  3 cov=0.125 lines=   8 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp_hub.rs:153 _
+CRAP=    9.03 comp=  3 cov=0.125 lines=   8 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/merkle.rs:118 _
+CRAP=    9.03 comp=  3 cov=0.125 lines=   8 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/mktorrent.rs:75 _
+CRAP=    9.01 comp=  9 cov=0.950 lines=  40 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:1438 _
+CRAP=    9.00 comp=  9 cov=0.971 lines=  35 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:566 _
+CRAP=    9.00 comp=  9 cov=1.000 lines=  62 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/list.rs:36 _
+CRAP=    9.00 comp=  9 cov=1.000 lines=  55 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/conns.rs:227 _
+CRAP=    9.00 comp=  9 cov=1.000 lines=  32 ph=1 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/tick.rs:363 _
+CRAP=    9.00 comp=  9 cov=1.000 lines=  29 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/worker.rs:318 _
+CRAP=    9.00 comp=  9 cov=1.000 lines=  26 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/model/config.rs:817 _
+CRAP=    9.00 comp=  9 cov=1.000 lines=  22 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:793 _
+CRAP=    9.00 comp=  9 cov=1.000 lines=  21 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/scrollable_panel.rs:109 _
+CRAP=    9.00 comp=  9 cov=1.000 lines=  21 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/worker.rs:144 _
+CRAP=    9.00 comp=  9 cov=1.000 lines=  19 ph=2 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:611 _
+CRAP=    9.00 comp=  9 cov=1.000 lines=  15 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/main.rs:165 _
+CRAP=    8.97 comp=  5 cov=0.458 lines=  24 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download.rs:669 _
+CRAP=    8.74 comp=  4 cov=0.333 lines=  12 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:489 _
+CRAP=    8.67 comp=  3 cov=0.143 lines=   7 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/tracker.rs:610 _
+CRAP=    8.67 comp=  3 cov=0.143 lines=   7 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer.rs:697 _
+CRAP=    8.67 comp=  3 cov=0.143 lines=   7 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer.rs:681 _
+CRAP=    8.67 comp=  3 cov=0.143 lines=   7 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer.rs:482 _
+CRAP=    8.67 comp=  3 cov=0.143 lines=   7 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:655 _
+CRAP=    8.67 comp=  3 cov=0.143 lines=   7 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:2145 _
+CRAP=    8.45 comp=  3 cov=0.154 lines=  13 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/tracker.rs:796 _
+CRAP=    8.45 comp=  3 cov=0.154 lines=  13 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/natpmp.rs:95 _
+CRAP=    8.45 comp=  3 cov=0.154 lines=  13 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:180 _
+CRAP=    8.43 comp=  7 cov=0.692 lines=  13 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:389 _
+CRAP=    8.38 comp=  8 cov=0.818 lines=  33 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:2675 _
+CRAP=    8.37 comp=  3 cov=0.158 lines=  19 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/pieces.rs:46 _
+CRAP=    8.21 comp=  3 cov=0.167 lines=  12 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/merkle.rs:161 _
+CRAP=    8.21 comp=  3 cov=0.167 lines=   6 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:926 _
+CRAP=    8.21 comp=  3 cov=0.167 lines=   6 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:867 _
+CRAP=    8.21 comp=  3 cov=0.167 lines=   6 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/upnp.rs:95 _
+CRAP=    8.21 comp=  3 cov=0.167 lines=   6 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/proxy.rs:337 _
+CRAP=    8.21 comp=  3 cov=0.167 lines=   6 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer_id.rs:313 _
+CRAP=    8.21 comp=  3 cov=0.167 lines=   6 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/model.rs:174 _
+CRAP=    8.21 comp=  3 cov=0.167 lines=   6 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:303 _
+CRAP=    8.19 comp=  8 cov=0.857 lines=  14 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:291 _
+CRAP=    8.09 comp=  8 cov=0.889 lines=  27 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/scrollbar.rs:98 _
+CRAP=    8.09 comp=  8 cov=0.889 lines=  27 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/paste.rs:9 _
+CRAP=    8.07 comp=  8 cov=0.895 lines=  19 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download.rs:254 _
+CRAP=    8.05 comp=  8 cov=0.906 lines=  53 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/detail.rs:133 _
+CRAP=    8.03 comp=  8 cov=0.926 lines=  27 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/bt.rs:140 _
+CRAP=    8.02 comp=  8 cov=0.930 lines= 114 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/popups.rs:76 _
+CRAP=    8.02 comp=  8 cov=0.933 lines=  15 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download.rs:329 _
+CRAP=    8.01 comp=  8 cov=0.952 lines=  21 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/cmd.rs:95 _
+CRAP=    8.00 comp=  8 cov=0.973 lines=  37 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/bt_dialog.rs:20 _
+CRAP=    8.00 comp=  8 cov=1.000 lines=  46 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/dialog.rs:58 _
+CRAP=    8.00 comp=  8 cov=1.000 lines=  25 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/tick.rs:329 _
+CRAP=    8.00 comp=  8 cov=1.000 lines=  14 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/validate.rs:80 _
+CRAP=    8.00 comp=  8 cov=1.000 lines=  13 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/disk.rs:62 _
+CRAP=    8.00 comp=  8 cov=1.000 lines=  11 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/model.rs:72 _
+CRAP=    8.00 comp=  8 cov=1.000 lines=  10 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mod.rs:639 _
+CRAP=    7.93 comp=  3 cov=0.182 lines=  11 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/main.rs:246 _
+CRAP=    7.93 comp=  3 cov=0.182 lines=  11 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:439 _
+CRAP=    7.93 comp=  3 cov=0.182 lines=  11 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:167 _
+CRAP=    7.61 comp=  3 cov=0.200 lines=  15 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/lsd.rs:240 _
+CRAP=    7.61 comp=  3 cov=0.200 lines=  15 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/lsd.rs:223 _
+CRAP=    7.61 comp=  3 cov=0.200 lines=  10 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/upnp.rs:29 _
+CRAP=    7.61 comp=  3 cov=0.200 lines=  10 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:115 _
+CRAP=    7.61 comp=  3 cov=0.200 lines=  10 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:103 _
+CRAP=    7.61 comp=  3 cov=0.200 lines=   5 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/webrtc.rs:394 _
+CRAP=    7.61 comp=  3 cov=0.200 lines=   5 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/upnp.rs:123 _
+CRAP=    7.61 comp=  3 cov=0.200 lines=   5 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/upnp.rs:102 _
+CRAP=    7.61 comp=  3 cov=0.200 lines=   5 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer.rs:741 _
+CRAP=    7.61 comp=  3 cov=0.200 lines=   5 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1485 _
+CRAP=    7.61 comp=  5 cov=0.529 lines=  17 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:533 _
+CRAP=    7.60 comp=  7 cov=0.769 lines=  39 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialogs.rs:241 _
+CRAP=    7.59 comp=  7 cov=0.771 lines=  35 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/flow.rs:274 _
+CRAP=    7.49 comp=  6 cov=0.654 lines=  26 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/scrollbar.rs:141 _
+CRAP=    7.23 comp=  3 cov=0.222 lines=  18 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/tracker.rs:426 _
+CRAP=    7.23 comp=  3 cov=0.222 lines=   9 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/tracker.rs:786 _
+CRAP=    7.23 comp=  3 cov=0.222 lines=   9 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:206 _
+CRAP=    7.23 comp=  3 cov=0.222 lines=   9 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:195 _
+CRAP=    7.18 comp=  4 cov=0.417 lines=  12 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/evt.rs:289 _
+CRAP=    7.16 comp=  7 cov=0.852 lines=  27 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/trackpool.rs:281 _
+CRAP=    7.05 comp=  7 cov=0.900 lines=  10 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/writer.rs:246 _
+CRAP=    7.05 comp=  7 cov=0.900 lines=  10 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/worker.rs:405 _
+CRAP=    7.05 comp=  7 cov=0.902 lines=  51 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:2362 _
+CRAP=    7.03 comp=  7 cov=0.917 lines=  12 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/writer.rs:201 _
+CRAP=    7.01 comp=  7 cov=0.935 lines=  31 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:1812 _
+CRAP=    7.01 comp=  7 cov=0.944 lines=  18 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:209 _
+CRAP=    7.01 comp=  7 cov=0.952 lines=  42 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:1849 _
+CRAP=    7.00 comp=  7 cov=0.958 lines=  24 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:53 _
+CRAP=    7.00 comp=  7 cov=0.968 lines=  31 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/multiline.rs:299 _
+CRAP=    7.00 comp=  7 cov=1.000 lines=  52 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/conns.rs:161 _
+CRAP=    7.00 comp=  7 cov=1.000 lines=  33 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/conn.rs:357 _
+CRAP=    7.00 comp=  7 cov=1.000 lines=  29 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/tick.rs:476 _
+CRAP=    7.00 comp=  7 cov=1.000 lines=  26 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialog_keys/mod.rs:509 _
+CRAP=    7.00 comp=  7 cov=1.000 lines=  25 ph=1 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/cmd.rs:212 _
+CRAP=    7.00 comp=  7 cov=1.000 lines=  24 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/mod.rs:29 _
+CRAP=    7.00 comp=  7 cov=1.000 lines=  19 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/reload.rs:56 _
+CRAP=    7.00 comp=  7 cov=1.000 lines=  16 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/planner/mod.rs:79 _
+CRAP=    7.00 comp=  7 cov=1.000 lines=  15 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/fault.rs:151 _
+CRAP=    7.00 comp=  7 cov=1.000 lines=  14 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:816 _
+CRAP=    7.00 comp=  7 cov=1.000 lines=  13 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialogs.rs:53 _
+CRAP=    7.00 comp=  7 cov=1.000 lines=  11 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/model/chunk/plan.rs:12 _
+CRAP=    7.00 comp=  7 cov=1.000 lines=   9 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/cmd.rs:7 _
+CRAP=    6.97 comp=  5 cov=0.571 lines=  14 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/lsd.rs:432 _
+CRAP=    6.80 comp=  3 cov=0.250 lines=   8 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/upnp.rs:273 _
+CRAP=    6.80 comp=  3 cov=0.250 lines=   8 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/tracker.rs:191 _
+CRAP=    6.80 comp=  3 cov=0.250 lines=   8 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:1564 _
+CRAP=    6.80 comp=  3 cov=0.250 lines=   4 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/upnp.rs:240 _
+CRAP=    6.73 comp=  6 cov=0.727 lines=  33 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:447 _
+CRAP=    6.56 comp=  6 cov=0.750 lines=  32 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/bt.rs:85 _
+CRAP=    6.46 comp=  3 cov=0.273 lines=  11 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:891 _
+CRAP=    6.29 comp=  6 cov=0.800 lines=  20 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/main.rs:85 _
+CRAP=    6.28 comp=  3 cov=0.286 lines=   7 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:314 _
+CRAP=    6.28 comp=  3 cov=0.286 lines=   7 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer_id.rs:403 _
+CRAP=    6.28 comp=  3 cov=0.286 lines=   7 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:893 _
+CRAP=    6.25 comp=  6 cov=0.810 lines=  21 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/btn.rs:143 _
+CRAP=    6.20 comp=  5 cov=0.636 lines=  11 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/sentinel.rs:233 _
+CRAP=    6.17 comp=  6 cov=0.833 lines=  18 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/worker.rs:377 _
+CRAP=    6.14 comp=  5 cov=0.643 lines=  14 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialog_keys/mod.rs:238 _
+CRAP=    6.09 comp=  3 cov=0.300 lines=  10 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer.rs:41 _
+CRAP=    6.09 comp=  3 cov=0.300 lines=  10 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:2184 _
+CRAP=    6.09 comp=  3 cov=0.300 lines=  10 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:144 _
+CRAP=    6.07 comp=  6 cov=0.875 lines=  16 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/lsd.rs:122 _
+CRAP=    6.05 comp=  6 cov=0.889 lines=  27 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/keys/mod.rs:171 _
+CRAP=    6.04 comp=  6 cov=0.900 lines=  20 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/bencode.rs:96 _
+CRAP=    6.04 comp=  6 cov=0.900 lines=  10 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/scrollbar.rs:272 _
+CRAP=    6.04 comp=  6 cov=0.900 lines=  10 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/lsd.rs:271 _
+CRAP=    6.03 comp=  6 cov=0.906 lines=  32 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/tick.rs:135 _
+CRAP=    6.02 comp=  6 cov=0.913 lines=  23 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:405 _
+CRAP=    6.02 comp=  6 cov=0.917 lines=  24 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/bt.rs:49 _
+CRAP=    6.01 comp=  6 cov=0.929 lines=  28 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/text.rs:76 _
+CRAP=    6.01 comp=  6 cov=0.933 lines=  45 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/tasks.rs:25 _
+CRAP=    6.01 comp=  6 cov=0.933 lines=  15 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/bencode.rs:132 _
+CRAP=    6.01 comp=  6 cov=0.941 lines=  17 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/dns.rs:250 _
+CRAP=    6.01 comp=  6 cov=0.944 lines=  18 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:710 _
+CRAP=    6.00 comp=  6 cov=0.956 lines=  45 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/worker.rs:64 _
+CRAP=    6.00 comp=  6 cov=0.967 lines=  30 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/throttle.rs:71 _
+== comp>=7 且 cov<1.0 的 CRAP 可修点 ==
+CRAP=  798.00 comp= 76 cov=0.500 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/proxy.rs:553 _
+CRAP=  599.63 comp= 30 cov=0.141 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/peerwire.rs:503 _
+CRAP=  407.09 comp= 26 cov=0.174 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/peerwire.rs:339 _
+CRAP=  396.00 comp= 22 cov=0.082 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:669 _
+CRAP=  327.20 comp= 23 cov=0.168 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1525 _
+CRAP=  324.68 comp= 23 cov=0.171 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer.rs:327 _
+CRAP=  320.63 comp= 21 cov=0.121 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1053 _
+CRAP=  310.37 comp= 22 cov=0.159 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp_hub.rs:385 _
+CRAP=  281.19 comp= 37 cov=0.437 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:240 _
+CRAP=  274.84 comp= 20 cov=0.140 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1745 _
+CRAP=  243.13 comp= 18 cov=0.114 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:769 _
+CRAP=  237.70 comp= 19 cov=0.154 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:783 _
+CRAP=  236.33 comp= 16 cov=0.049 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/trackpool.rs:340 _
+CRAP=  229.21 comp= 17 cov=0.098 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1152 _
+CRAP=  206.54 comp= 16 cov=0.094 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:707 _
+CRAP=  199.93 comp= 16 cov=0.104 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:725 _
+CRAP=  191.97 comp= 15 cov=0.077 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metasession.rs:498 _
+CRAP=  183.66 comp= 16 cov=0.132 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:1253 _
+CRAP=  175.50 comp= 14 cov=0.062 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/peerwire.rs:425 _
+CRAP=  174.63 comp= 15 cov=0.108 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:982 _
+CRAP=  169.74 comp= 17 cov=0.191 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:1114 _
+CRAP=  159.99 comp= 33 cov=0.511 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:1291 _
+CRAP=  154.39 comp= 14 cov=0.105 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer.rs:99 _
+CRAP=  146.29 comp= 14 cov=0.123 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1668 _
+CRAP=  143.90 comp= 13 cov=0.082 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metasession.rs:228 _
+CRAP=  132.05 comp= 12 cov=0.059 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/holepunch.rs:89 _
+CRAP=  124.82 comp= 12 cov=0.078 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/trackpool.rs:494 _
+CRAP=  122.19 comp= 11 cov=0.028 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/proxy.rs:208 _
+CRAP=  121.01 comp= 12 cov=0.089 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/peerwire.rs:155 _
+CRAP=  115.15 comp= 12 cov=0.105 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/proxy.rs:123 _
+CRAP=  107.39 comp= 13 cov=0.176 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:67 _
+CRAP=   97.35 comp= 12 cov=0.160 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1000 _
+CRAP=   96.69 comp= 14 cov=0.250 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:1058 _
+CRAP=   95.85 comp= 12 cov=0.165 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/trackpool.rs:71 _
+CRAP=   95.71 comp= 15 cov=0.289 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/tracker.rs:267 _
+CRAP=   94.03 comp= 10 cov=0.056 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/peerwire.rs:64 _
+CRAP=   91.67 comp= 13 cov=0.225 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:615 _
+CRAP=   83.26 comp= 11 cov=0.158 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer_id.rs:291 _
+CRAP=   82.72 comp= 11 cov=0.160 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:1179 _
+CRAP=   82.72 comp= 11 cov=0.160 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer_id.rs:219 _
+CRAP=   80.66 comp= 12 cov=0.219 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp_hub.rs:336 _
+CRAP=   79.30 comp= 19 cov=0.449 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:1729 _
+CRAP=   77.84 comp= 11 cov=0.179 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:127 _
+CRAP=   74.95 comp= 11 cov=0.191 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metasession.rs:616 _
+CRAP=   68.69 comp=  9 cov=0.097 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:665 _
+CRAP=   68.05 comp=  9 cov=0.100 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer_id.rs:270 _
+CRAP=   67.93 comp= 11 cov=0.222 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/upnp.rs:60 _
+CRAP=   67.02 comp=  9 cov=0.105 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer_id.rs:198 _
+CRAP=   66.80 comp=  9 cov=0.106 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/proxy.rs:387 _
+CRAP=   64.64 comp=  9 cov=0.118 /home/z/my-project/swarm-ezr2/project/ezr/src/main.rs:258 _
+CRAP=   60.73 comp=  8 cov=0.062 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer.rs:549 _
+CRAP=   57.30 comp=  8 cov=0.083 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:894 _
+CRAP=   57.30 comp=  8 cov=0.083 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/proxy.rs:73 _
+CRAP=   56.00 comp=  7 cov=0.000 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/trackpool.rs:686 _
+CRAP=   55.88 comp=  9 cov=0.167 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:693 _
+CRAP=   54.23 comp= 10 cov=0.238 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer_id.rs:248 _
+CRAP=   53.84 comp=  8 cov=0.105 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/tracker.rs:580 _
+CRAP=   51.43 comp=  8 cov=0.121 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:1353 _
+CRAP=   51.41 comp=  9 cov=0.194 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp_hub.rs:600 _
+CRAP=   48.29 comp=  9 cov=0.214 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:279 _
+CRAP=   48.07 comp=  7 cov=0.057 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:139 _
+CRAP=   46.44 comp= 10 cov=0.286 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer_id.rs:364 _
+CRAP=   46.23 comp=  7 cov=0.071 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:1011 _
+CRAP=   46.22 comp=  8 cov=0.158 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:79 _
+CRAP=   45.54 comp=  7 cov=0.077 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:331 _
+CRAP=   44.52 comp=  7 cov=0.085 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:961 _
+CRAP=   44.30 comp= 10 cov=0.300 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/tracker.rs:476 _
+CRAP=   43.81 comp=  7 cov=0.091 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/lsd.rs:398 _
+CRAP=   42.72 comp=  7 cov=0.100 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/peerwire.rs:315 _
+CRAP=   42.08 comp=  9 cov=0.258 /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:221 _
+CRAP=   41.76 comp=  7 cov=0.108 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:205 _
+CRAP=   41.20 comp=  9 cov=0.265 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:63 _
+CRAP=   38.90 comp=  7 cov=0.133 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/proxy.rs:444 _
+CRAP=   38.68 comp=  8 cov=0.217 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:30 _
+CRAP=   38.56 comp=  7 cov=0.136 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp.rs:1092 _
+CRAP=   38.52 comp=  9 cov=0.286 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:713 _
+CRAP=   38.11 comp=  8 cov=0.222 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:180 _
+CRAP=   37.86 comp=  7 cov=0.143 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:507 _
+CRAP=   37.53 comp=  8 cov=0.227 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metasession.rs:582 _
+CRAP=   36.93 comp=  7 cov=0.152 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/merkle.rs:84 _
+CRAP=   36.62 comp=  8 cov=0.235 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer_id.rs:342 _
+CRAP=   36.43 comp=  7 cov=0.156 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:643 _
+CRAP=   33.84 comp=  7 cov=0.182 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/pieceio.rs:177 _
+CRAP=   33.60 comp=  8 cov=0.263 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/lsd.rs:450 _
+CRAP=   33.51 comp=  7 cov=0.185 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/webrtc.rs:269 _
+CRAP=   32.09 comp=  7 cov=0.200 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/model.rs:293 _
+CRAP=   27.67 comp=  7 cov=0.250 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/tracker.rs:529 _
+CRAP=   26.31 comp= 17 cov=0.682 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:2248 _
+CRAP=   25.85 comp=  7 cov=0.273 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:659 _
+CRAP=   24.96 comp= 22 cov=0.817 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/mktorrent.rs:154 _
+CRAP=   24.03 comp= 24 cov=0.961 /home/z/my-project/swarm-ezr2/project/ezr/src/ui/mod.rs:163 _
+CRAP=   23.78 comp= 11 cov=0.527 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/mod.rs:528 _
+CRAP=   22.92 comp=  7 cov=0.312 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:694 _
+CRAP=   22.53 comp=  7 cov=0.318 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/peer.rs:717 _
+CRAP=   22.50 comp= 14 cov=0.649 /home/z/my-project/swarm-ezr2/project/ezr/src/app/cmd.rs:261 _
+CRAP=   19.28 comp= 11 cov=0.591 /home/z/my-project/swarm-ezr2/project/ezr/src/app/cmd.rs:149 _
+CRAP=   19.04 comp= 19 cov=0.953 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/worker.rs:237 _
+CRAP=   18.23 comp= 18 cov=0.910 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:2764 _
+CRAP=   18.20 comp= 18 cov=0.914 /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:303 _
+CRAP=   18.12 comp= 18 cov=0.927 /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialog_keys/mod.rs:168 _
+CRAP=   17.00 comp= 17 cov=0.982 /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:487 _
+CRAP=   16.00 comp= 16 cov=0.982 /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:630 _
+CRAP=   15.02 comp= 15 cov=0.959 /home/z/my-project/swarm-ezr2/project/ezr/src/textfield.rs:225 _
+CRAP=   15.00 comp= 15 cov=0.992 /home/z/my-project/swarm-ezr2/project/ezr/src/ui/dialog.rs:218 _
+CRAP=   14.57 comp= 14 cov=0.857 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:551 _
+CRAP=   14.25 comp= 12 cov=0.750 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/magnet.rs:83 _
+CRAP=   14.17 comp= 13 cov=0.810 /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:420 _
+CRAP=   14.15 comp= 14 cov=0.909 /home/z/my-project/swarm-ezr2/project/ezr/src/app/bt_dialog.rs:322 _
+CRAP=   14.13 comp= 14 cov=0.912 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/worker.rs:432 _
+CRAP=   13.75 comp= 11 cov=0.717 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/flow.rs:321 _
+CRAP=   13.47 comp= 13 cov=0.860 /home/z/my-project/swarm-ezr2/project/ezr/src/ui/popups.rs:370 _
+CRAP=   13.28 comp= 10 cov=0.680 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:446 _
+CRAP=   13.26 comp= 12 cov=0.794 /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/tick.rs:412 _
+CRAP=   13.22 comp= 10 cov=0.682 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/model.rs:91 _
+CRAP=   13.15 comp= 11 cov=0.739 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/writer.rs:76 _
+CRAP=   13.05 comp= 13 cov=0.933 /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialog_keys/mod.rs:306 _
+CRAP=   13.02 comp= 13 cov=0.953 /home/z/my-project/swarm-ezr2/project/ezr/src/app/bt_dialog.rs:786 _
+CRAP=   13.00 comp= 13 cov=0.992 /home/z/my-project/swarm-ezr2/project/ezr/src/ui/header.rs:57 _
+CRAP=   12.33 comp= 10 cov=0.714 /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:130 _
+CRAP=   12.06 comp= 12 cov=0.924 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download.rs:1387 _
+CRAP=   12.00 comp= 12 cov=0.985 /home/z/my-project/swarm-ezr2/project/ezr/src/ui/conns.rs:307 _
+CRAP=   11.72 comp=  7 cov=0.542 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/lsd.rs:357 _
+CRAP=   11.38 comp= 10 cov=0.760 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/mktorrent.rs:127 _
+CRAP=   11.25 comp= 11 cov=0.872 /home/z/my-project/swarm-ezr2/project/ezr/src/ui/popups.rs:507 _
+CRAP=   11.06 comp= 11 cov=0.922 /home/z/my-project/swarm-ezr2/project/ezr/src/app/bt_dialog.rs:517 _
+CRAP=   11.00 comp= 11 cov=0.967 /home/z/my-project/swarm-ezr2/project/ezr/src/ui/bt_dialog.rs:198 _
+CRAP=   10.74 comp=  8 cov=0.650 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:1495 _
+CRAP=   10.29 comp= 10 cov=0.857 /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:260 _
+CRAP=   10.29 comp= 10 cov=0.857 /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:85 _
+CRAP=   10.14 comp=  7 cov=0.600 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/utp_hub.rs:671 _
+CRAP=   10.01 comp= 10 cov=0.947 /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:12 _
+CRAP=   10.01 comp= 10 cov=0.952 /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialog_keys/mod.rs:133 _
+CRAP=   10.01 comp= 10 cov=0.955 /home/z/my-project/swarm-ezr2/project/ezr/src/app/bt_dialog.rs:365 _
+CRAP=    9.95 comp=  8 cov=0.688 /home/z/my-project/swarm-ezr2/project/ezr/src/app/cmd.rs:176 _
+CRAP=    9.17 comp=  9 cov=0.872 /home/z/my-project/swarm-ezr2/project/ezr/src/app/bt_dialog.rs:718 _
+CRAP=    9.07 comp=  9 cov=0.903 /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:381 _
+CRAP=    9.05 comp=  9 cov=0.918 /home/z/my-project/swarm-ezr2/project/ezr/src/ui/footer.rs:11 _
+CRAP=    9.03 comp=  9 cov=0.926 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download.rs:633 _
+CRAP=    9.01 comp=  9 cov=0.950 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:1438 _
+CRAP=    9.00 comp=  9 cov=0.971 /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:566 _
+CRAP=    8.43 comp=  7 cov=0.692 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/metainfo.rs:389 _
+CRAP=    8.38 comp=  8 cov=0.818 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:2675 _
+CRAP=    8.19 comp=  8 cov=0.857 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/dht.rs:291 _
+CRAP=    8.09 comp=  8 cov=0.889 /home/z/my-project/swarm-ezr2/project/ezr/src/app/scrollbar.rs:98 _
+CRAP=    8.09 comp=  8 cov=0.889 /home/z/my-project/swarm-ezr2/project/ezr/src/app/paste.rs:9 _
+CRAP=    8.07 comp=  8 cov=0.895 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download.rs:254 _
+CRAP=    8.05 comp=  8 cov=0.906 /home/z/my-project/swarm-ezr2/project/ezr/src/ui/detail.rs:133 _
+CRAP=    8.03 comp=  8 cov=0.926 /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/bt.rs:140 _
+CRAP=    8.02 comp=  8 cov=0.930 /home/z/my-project/swarm-ezr2/project/ezr/src/ui/popups.rs:76 _
+CRAP=    8.02 comp=  8 cov=0.933 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download.rs:329 _
+CRAP=    8.01 comp=  8 cov=0.952 /home/z/my-project/swarm-ezr2/project/ezr/src/app/cmd.rs:95 _
+CRAP=    8.00 comp=  8 cov=0.973 /home/z/my-project/swarm-ezr2/project/ezr/src/ui/bt_dialog.rs:20 _
+CRAP=    7.60 comp=  7 cov=0.769 /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialogs.rs:241 _
+CRAP=    7.59 comp=  7 cov=0.771 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/flow.rs:274 _
+CRAP=    7.16 comp=  7 cov=0.852 /home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/engine/trackpool.rs:281 _
+CRAP=    7.05 comp=  7 cov=0.900 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/writer.rs:246 _
+CRAP=    7.05 comp=  7 cov=0.900 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/worker.rs:405 _
+CRAP=    7.05 comp=  7 cov=0.902 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:2362 _
+CRAP=    7.03 comp=  7 cov=0.917 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/writer.rs:201 _
+CRAP=    7.01 comp=  7 cov=0.935 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:1812 _
+CRAP=    7.01 comp=  7 cov=0.944 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:209 _
+CRAP=    7.01 comp=  7 cov=0.952 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:1849 _
+CRAP=    7.00 comp=  7 cov=0.958 /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:53 _
+CRAP=    7.00 comp=  7 cov=0.968 /home/z/my-project/swarm-ezr2/project/ezr/src/multiline.rs:299 _
+ACTIONABLE_COUNT=164
