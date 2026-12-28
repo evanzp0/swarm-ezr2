@@ -1,7 +1,0 @@
-  [BE-24 dbg] seeder reqs=128 sent=128 log=[{'t': 1798469652.009, 'ev': 'handshake', 'peer': '127.0.0.1:57210', 'infohash': '8efd23ecb0d01c9e'}, {'t': 1798469652.01, 'ev': 'interested', 'peer': '127.0.0.1:57210'}, {'t': 1798469652.01, 'ev': 'req', 'peer': '127.0.0.1:57210', 'piece': 0, 'begin': 0, 'length': 16384}, {'t': 1798469652.012, 'ev': 'piece-out', 'peer': '127.0.0.1:57210', 'piece': 0, 'begin': 0, 'length': 16384}, {'t': 1798469652.012, 'ev': 'req', 'peer': '127.0.0.1:57210', 'piece': 0, 'begin': 16384, 'length': 16384}, {'t': 1798469652.012, 'ev': 'piece-out', 'peer': '127.0.0.1:57210', 'piece': 0, 'begin': 16384, 'length': 16384}]
-  [09-bt-engine] QA-BE-24: P (8.0s)
-/home/z/my-project/swarm-ezr2/project/qa/runners/suite_bt_engine.py:104: DeprecationWarning: add_torrent(dict) is deprecated
-  self.handle = self.session.add_torrent(
-  [09-bt-engine] QA-BE-25: P (39.0s)
-
-[09-bt-engine] P=2 F=0 S=0

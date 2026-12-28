@@ -1,2 +1,0 @@
-src/ui/help.rs:148:20: replace + with - in draw_help
-src/ui/help.rs:148:20: replace + with * in draw_help
