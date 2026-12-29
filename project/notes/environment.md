@@ -21,6 +21,7 @@
 - **追加型探针先核验目标文件存在**：`printf >> 文件` 对不存在路径会静默创建新文件（`>>` 语义即 create-or-append）——阳性对照探针注入前先 `git ls-files`/`ls` 核验目标在位；探针移除还原以 `git status` untracked 清点为准（untracked 新文件 = 误创建残留，`git diff` 看不到），不凭 sed 删行行数推断还原完成；多轮追加的探针要按内容锚点（函数名）清理而非按行数倒删。
 - **每轮 complete 后归档即时复制持久区**（/home/z/my-project 或 download/），不等攒批——沙箱整机回收/重置多轮发生（/home/z 下非持久挂载全丢、my-project 持久），归档即备份，可 tar 解包原样重建工作区。恢复后先比对「最近归档 vs 现有 project/」以更新者为准（归档新则逐文件 cp + diff -rq 清零校验）。.tools/ 不随归档/git 流转，每会话按 handoff 清单重建。clone/mv 前先 ls 探前会话工作区在位性（存在即沿用；mv 目标已存在会嵌套进旧树）。
 - **仓库落位路径是断言几何的一部分**：必须落 `/home/z/swarm-ezr2`（feature_path 逐字同值跨沙箱、套件断言按短路径屏宽设计，深路径致 toast 截断假红）；APS manifest 钉死旧路径时 `ln -sfn` 符号链接桥接后 feature_path 逐字一致可复用守恒。
+- **落位目录与会话克隆的联动陷阱**：本沙箱曾观测 `/home/z/my-project/swarm-ezr2` 预置副本与另一路径的克隆内容联动——删除会话克隆连带清空落位目录副本（两路径疑共享 overlay 存储）。纪律：落位目录必须自持（直接 `git clone` 到落位路径，不以复制/跨目录引用代替）；删除任一克隆前先核对落位目录完整性（`git -C <落位> status` + 关键文件存在）；联动清空后恢复 = 向落位路径重克隆（GitHub HEAD + 工作树干净时零数据损失）。
 - **残留进程/fixture 生命周期与孤儿清点**：harness tracker/seeder 是会话级临时进程不随 complete 存活——每会话首跑套件前先清点孤儿进程（`ss -tlnp` 看端口占用 + pkill -9 -f "target/debug/ezr"）：孤儿占端口（AddrInUse「tracker 提前退出」假红）也占盘、争 CPU 扭曲限速测速。长基准一律「拉起→使用→pkill」单调用一条龙。
 - **TTY/PTY 形态**：ezr CLI 无 TTY 直跑 = ENXIO exit 1（TUI 初始化即败）——CLI 臂验证必须 PTY 起动，否则全体值同败锚失效。PTY 对 \x7f 退格连发投递上限 ≈2 字节/批（char 类 burst 无此限）；ESC 序列连发也丢字节（bracketed paste 19B 单发整段无效）——runner 粘贴统一三段分片（起标/载荷/止标各一写+pump），逐字节写破坏 crossterm 解析。脚本默认路径未构建时子进程秒退 → 全屏空白全 FAIL 假象（显式传 debug 二进制路径）。
 

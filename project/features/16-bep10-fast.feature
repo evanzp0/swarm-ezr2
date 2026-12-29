@@ -36,7 +36,8 @@
 # L2915 区，与 D130④ 同型宽容裁定，D130⑤ v1.9 修订）；③场景 05 被 choke allowed fast request
 # 判据保留（lt 被 choke 时仅从 allowed fast 集拣选——request_blocks.cpp fast_mask，choked∧集非空
 # 仍 request——torrent.cpp L5298）+ issue_requests 门控改造立项注（runner 未覆盖面沿 qa/16 立项注
-# 口径）。
+# 口径）——立项注已结案（20261229-3：门控已落地 FR-03-10⑤ v1.9 + runner EF-05 阶段四全链臂
+# 实装实跑绿，见 qa/16 落地注 20261229-3）。
 # v1.4（spec 三层同步欠账收口轮 20261229，phase-03 v1.12；D173 实现落地为锚——coder 20261229
 # peerwire.rs Request 终 reject 臂改 else if st.fast + 新单测 choked_fast_peer_requests_get_reject_
 # not_silence 四臂矩阵先红后绿）：场景 04「本端发送 choke」臂注记按实现收口——choker 侧入站待决
@@ -45,6 +46,11 @@
 # reject；非 fast 静默丢弃向下兼容不变；reject 面零上传计账零违规计数）；转换时刻零 reject 面
 # （不补发既有在飞）不变；原「choker 侧入站待决 reject 义务面……结构缺席登记未来可选（D173
 # 受限口径①）」口径退役。
+# v1.4 注记增补（specifier 20261229-3 EF-05 立项注回填结案轮；判据语义零变更，版本维持 v1.4
+# 不递增）：场景 05 步骤「v1.3 立项注」与头部 v1.3 注③「issue_requests 门控改造立项注」失效
+# 结案——issue_requests 门控已落地（FR-03-10⑤ v1.9：被 choke 时以 allowed fast 集为拣选掩码仍发
+# request，peerwire.rs Have 臂门控）+ runner EF-05 阶段四「choke 期 allowed fast 全链」臂实装实跑
+# 绿（见 qa/16 落地注 20261229-3）。
 # fixture：本地扩展握手对端（可编程 reserved 位与消息序列，行为规格见 qa/16-bep10-fast-qa.md）。
 Feature: 16-bep10-fast BEP 10 完整扩展框架与 Fast Extension
 
@@ -117,7 +123,7 @@ Feature: 16-bep10-fast BEP 10 完整扩展框架与 Fast Extension
     Given fixture 对端为 IPv4 且 fast 双端启用（任务 piece 数 = <sz>）
     Then 本端按 BEP 6 算法计算对端 allowed fast 集（k=10：x = 0xFFFFFF00 & ip 拼接 infohash SHA-1 迭代、每轮 5 个 4 字节取模 sz 去重）并主动发送 Allowed Fast（≤10 条、去重）
     And fixture 对端被本端 choke 时仍可对本端 allowed fast piece 发 request 且获得 piece（不被 reject）
-    And 本端被对端 choke 时对对端宣告的 allowed fast piece 发 request 不被 reject（BEP-6 原文「even if you're choked」语义 + lt 锚：被 choke 时仅从 allowed fast 集拣选——request_blocks.cpp fast_mask，choked∧集非空仍 request——torrent.cpp L5298；v1.3 立项注：ezr issue_requests 现被 peer_choking 短路、该判据面暂不可达，判据保留，issue_requests 门控改造（被 choke 时以 allowed fast 集为拣选掩码）立项归操作者届时显式启动的 coder 专项轮——runner 未覆盖面沿 qa/16 v1.2 立项注口径）
+    And 本端被对端 choke 时对对端宣告的 allowed fast piece 发 request 不被 reject（BEP-6 原文「even if you're choked」语义 + lt 锚：被 choke 时仅从 allowed fast 集拣选——request_blocks.cpp fast_mask，choked∧集非空仍 request——torrent.cpp L5298；v1.3 立项注已结案（specifier 20261229-3）：issue_requests 门控已落地——被 choke 时以 allowed fast 集为拣选掩码仍发 request（FR-03-10⑤ v1.9 + peerwire.rs Have 臂门控），runner EF-05 阶段四全链臂实装实跑绿（见 qa/16 落地注 20261229-3），判据保留不变）
     When 对端 IPv6 地址（算法未定义 IPv6）
     Then 本端不为该对端发送 allowed fast（其余 fast 消息不受影响）
     When 对端恰全有（seeder）握手后首态消息

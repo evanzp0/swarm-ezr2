@@ -1,9 +1,9 @@
 # 交接（handoff）
 
-> 流程：six-pack　当前节点：**six-pack/coder（20261229-2 runner 观察臂实装轮：QA-EF-04⑥ choker reject 观察臂实装 + 产品 allowed fast 服务方向缺陷翻正）**
-> 路径：specifier → coder 四轮 → cleaner → architect → hardender 20261224..26-2 ✓ → hardender 20261227（中断保存）→ hardender 20261228 → hardender 20261228-2 ✓ → QA 20261228 ✓ → specifier 20261229 ✓ → coder 20261229 ✓（D173 实现）→ specifier 20261229-2 ✓（spec 三层同步收口）→ **本轮 coder 20261229-2**
-> 会话：six-pack-coder-20261229-2（会话任务标签 =「coder 20261229-3 runner 观察臂实装轮」，序号笔误如实登记；上游交接 = specifier 20261229-2 handoff 待批①「QA runner choker reject 观察臂立项」+ 操作者 chat 指令：「执行 six-pack/coder……遇到问题在合理和正确的前提下自行决策，解决遗留问题；ezr 不需要兼容旧版本」——待批①视为已批准）
-> 环境：全新沙箱（按 notes/environment.md 既有协议重建）。仓库落位 /home/z/my-project/swarm-ezr2；**符号链接桥 /home/z/swarm-ezr2 → /home/z/my-project/swarm-ezr2 已重建**（套件断言短路径几何依赖，勿删）。Rust 工具链已重建：rsproxy 镜像 + rustup 钉版 nightly-2026-12-20（rustc 1.103.0-nightly (1e69bab43 2026-12-19)，manifest 核验一致）+ minimal + rustfmt/clippy + lld 桥（~/.local/bin/rust-lld 符号链接 + ~/.cargo/config.toml rustflags 紧凑形）+ RUSTUP_TOOLCHAIN 显式钉定。venv QA 依赖已补装（pyte/torf/libtorrent==2.1.3 --only-binary/bencodepy 分条，aliyun pip）。bb 1.13.233 落 .tools/bin/bb；APS 仓落 .tools/Acceptance-Pipeline-Specification（已 apply mutator 等价扩展 patch，parser/dry-checker 探针 exit 0，findings 13 与基线一致）。RAG 索引健康（300 文件/3211 分块）。**本轮镜像布局当轮实测漂移**：rsproxy DIST_SERVER=裸根（dated 清单 /dist/<date>/）+ UPDATE_ROOT 单层 /rustup/dist/<arch>/（与 20261229 specifier 轮「双层」记录不同——每轮重测纪律再证）。顺序执行不并发、全程前台。
+> 流程：six-pack　当前节点：**six-pack/specifier（20261229-4 同族 20261221 立项注回填结案轮）**
+> 路径：specifier → coder 四轮 → cleaner → architect → hardender 20261224..26-2 ✓ → hardender 20261227（中断保存）→ hardender 20261228 → hardender 20261228-2 ✓ → QA 20261228 ✓ → specifier 20261229 ✓ → coder 20261229 ✓（D173 实现）→ specifier 20261229-2 ✓（spec 三层同步收口）→ coder 20261229-2 ✓（QA-EF-04⑥ 观察臂实装 + declared_fast 方向翻正）→ specifier 20261229-3 ✓（EF-05 立项注回填结案）→ **本轮 specifier 20261229-4 ✓**
+> 会话：six-pack-specifier-20261229-4（上游交接 = specifier 20261229-3 handoff 观察登记项「同族 20261221 立项注四处 qa/14/15/16/18」+ 操作者 chat 指令「把同族 20261221 立项注四处解决下」）
+> 环境：沿用 specifier 20261229-3 轮沙箱状态。仓库落位 /home/z/my-project/swarm-ezr2（HEAD ad758dc coder:r2 起算的本轮工作树改动 = 本轮四处 qa 注记 + 上一轮 spec 三层注记）；符号链接桥 /home/z/swarm-ezr2 在位（勿删）。rustup stable 1.101.0 在位；钉版 nightly-2026-12-20 未装（本轮零 cargo 调用；下轮涉及构建先按 notes/environment.md 协议在项目目录外补装再进项目）。bb 1.13.233 落 .tools/bin/bb + APS 仓落 .tools/Acceptance-Pipeline-Specification（patch 已 apply，探针可用）。RAG 索引健康（300 文件/3211 分块）。venv QA 依赖未补装（本轮无 QA 实跑）。顺序执行不并发、全程前台。
 
 ## 一、产物历史完成情况
 
@@ -14,55 +14,43 @@
 ### 产物总账
 | 节点 | 产物 | 完成情况 | 验证状态 |
 |---|---|---|---|
-| 历轮至 specifier 20261229-2 | 规格三层 + 产品全量实现 + 修复族 + 测试 + 套件实跑账 + spec 三层同步欠账收口（phase-03 v1.12 + features/16 v1.4 + qa/16 v1.3） | 已交付（归档沿袭） | 上轮口径 |
-| coder 20261229 | DHT/LSD 来源并入连接面 + choker reject（D173）落地：peerwire.rs Request 终 reject 臂 `else if st.fast` + 四臂单测矩阵 | 已交付 | 两新单测先红后绿；workspace 3286P/0F；fmt/clippy 0/0；受影响七套件 71P/0F/2S |
-| **coder 20261229-2（本轮）** | ①QA-EF-04⑥ runner 观察臂实装（suite_bep10_fast.py 专用 stage：双数据源 Have 镜像 + 8 片小载荷 cap 覆盖全集 + 非 fast 无位图入连；mini_ext_peer/mini_pex_peer 零改动）；②**产品 allowed fast 服务方向缺陷翻正**（BEP-6 声明方义务锚）：ConnStat 新增 declared_fast（mod.rs 连接建立声明发送时入账）+ peerwire.rs 服务矩阵改判 `st.declared_fast.contains` + 新单测 choker_serves_declared_allowed_fast_while_choked（先红后绿）；③工具侧待批②沉淀：packs/_common/notes/rust.md 增「async 闭包捕获 &mut 跨 await → 本地 macro_rules! 跑表」条目（操作者本轮指令批准）；④qa/16 落地注 20261229-2 + QA-EF-04 行回填；⑤notes 经验四条（architecture 方向双锚 + testing 三条） | 已交付 | 本轮见下表验证证据 |
+| 历轮至 coder 20261229-2 | 规格三层 + 产品全量实现 + 修复族 + 测试 + 套件实跑账 + spec 三层同步收口（phase-03 v1.12 + features/16 v1.4 + qa/16 v1.3）+ QA-EF-04⑥ 观察臂实装 + 产品 declared_fast 方向翻正（BEP-6 声明方义务锚）+ 工具侧 rust.md 条目 | 已交付（归档沿袭） | workspace 3287P/0F；fmt/clippy 0/0；受影响七套件 71P/0F/2S；bep10 6P/0F/0S（EF-05 140.7s 含阶段四全链臂） |
+| specifier 20261229-3 | qa/16 QA-EF-05 行失效立项注（20261222-4 立项）按「登记闭环」回填结案：spec 三层五处置换（qa/16×2 + features/16×2 + phase-03×1）+ qa/16 落地注 20261229-3 + 两注记增补块 + notes 经验两条 | 已交付（归档沿袭） | APS parser/dry-checker exit 0；dry JSON 与改前逐字节一致（findings 13 = 基线）；判据语义零变更，三版本维持不递增 |
+| **specifier 20261229-4（本轮）** | 同族「20261221 可执行化专项轮立项注」四处回填结案：qa/14（QA-DH-01–07）/ qa/15（QA-PL-01–05）/ qa/16（QA-EF-01–06）/ qa/18（QA-DW-01–03）立项注各追加「立项已结案」句（runner 臂落地 + 实跑账 + 验收达成，注转历史沿革）；判据语义零变更，四文件版本维持不递增 | 已交付 | 复扫「专项轮已立项」未结案残留 = 0（全项目 grep）；四套件 runner 在位，实跑账 interim 日志核验：dht 7P/0F/0S / pex_lsd 5P/0F/1S（S = PL-02-LOCALNET 环境受限沿袭）/ trackers_discovery 3P/0F/0S / bep10_fast 6P/0F/0S；RAG 刷新健康 |
 
 ### 遗留受限项（当前有效）
-- **沿袭登记（非本轮新增）**：QA-PL-02-LOCALNET（本轮复登记 S）、QA-HT-10 稀疏兜底、QA-AB-07 规程钦定退役、QA-MG-07 demo 豁免、QA-HT-09 类沙箱 4G/2 核约束（当期沙箱 8G/2 核，构建与实跑无碍）、QA-AL-07 runner 现行为 S（TEST-NET 192.0.2.x 沙箱不可达）。
-- **spec 三层同步欠账（specifier 面，本轮移交）**：qa/16 QA-EF-05 行「issue_requests 门控改造归 coder 专项轮、runner 未覆盖面」立项注已失效（阶段四 choke 期 allowed fast 全链臂此前轮已实装实跑绿）——登记移交 specifier 回填结案（qa/16 落地注 20261229-2 已登记）。
-- **产品行为变更面（本轮 direction 翻正）**：choked 态 fast 对端请求「本端已声明」的持有片从 reject 改为照常服务。loopback 下双端按同一算法（同 IP 同 infohash）算出的 allowed fast 集恒等，libtorrent 对端（LtPeer）场景行为不变；仅「对端未发声明而本端已声明」形态（mini fixture）行为改变——受影响七套件本轮全量实跑绿佐证无回归。
-- **Rust 工具链与 venv 本沙箱已重建**（本轮起可用，见头部环境行）。
+- **沿袭登记（非本轮新增）**：QA-PL-02-LOCALNET（复登记 S）、QA-HT-10 稀疏兜底、QA-AB-07 规程钦定退役、QA-MG-07 demo 豁免、QA-HT-09 类沙箱 4G/2 核约束、QA-AL-07 runner 现行为 S（TEST-NET 192.0.2.x 沙箱不可达）；QA-BE-19 观察窗竞速三证法口径（testing.md 条目，再现按口径处置、连续复跑仍红再议观察窗加固）。
+- **环境面（本沙箱）**：钉版 nightly-2026-12-20 工具链与 venv QA 依赖未装——本轮零构建零 QA 实跑故未补；下轮涉及 cargo 或 runner 实跑时按 notes/environment.md 协议补装。
 
 ### 实现定义值登记
 - 三判据阈值维持 D67 实现定义值；leech_ban_minutes 默认 60；allowed fast k=10（BEP 6 算法仅 IPv4）沿袭。
-- 本轮无新增实现定义值：declared_fast 为声明记账结构（= peer::allowed_fast_set(ip, infohash, n_pieces, 10) 发送值入账），无自由裁量契约值。
+- 本轮无新增实现定义值（纯规格注记结案，产品代码零改动）。
 
 ## 二、当前产出情况
 
 ### 本会话产物清单
-- `project/ezr/libtorrent/src/engine/conn.rs`：ConnStat 新增 `declared_fast: HashSet<u32>` 字段 + new_conn_stat_with 初始化（本端向该对端声明的 allowed fast 集记账）。
-- `project/ezr/libtorrent/src/engine/mod.rs`：连接建立声明发送处同点入账 `st.declared_fast.insert(p)`（与 AllowedFast 出站消息同源单点）。
-- `project/ezr/libtorrent/src/engine/peerwire.rs`：Request 服务矩阵 allowed 判据改 `st.declared_fast.contains(&index)`（原入站 allowed_fast 判据 = 方向倒置缺陷）；新增单测 choker_serves_declared_allowed_fast_while_choked（声明集内持有→Block 服务 + cum_up 计账；仅对端声明→reject）。
-- `project/qa/runners/suite_bep10_fast.py`：QA-EF-04 ⑥ 观察臂实装（专用 stage ~130 行：双数据源 yc/ye + 非 fast yd + 独立 HOME/下载目录 + 限速观察窗；矩阵断言 = 转换零 reject / 声明集内持有→piece / 非法长度·未持有·集外→reject 集合相等 / 非 fast 静默）；docstring ⑥ 臂说明 + 头部 v1.3 引用同步（上轮 20261222-4 ③ 登记的 docstring 旧措辞残留经 grep 复核已在前轮收口，本轮无残留）。
-- `project/qa/16-bep10-fast-qa.md`：新增落地注 20261229-2（观察臂实装 + 产品方向翻正 + EF-05 立项注失效移交登记）；QA-EF-04 行「runner 臂立项新增」回填为「已实装」（判据语义零变更，按 testing.md「观察载体对齐修订不递增版本号」口径版本维持 v1.3）。
-- `project/notes/architecture.md`：choker reject 义务面条目更新（allowed 锚改 declared_fast）+ 新增「BEP-6 allowed fast 义务在声明方」方向双锚条目。
-- `project/notes/testing.md`：新增三条（Have 广播排除末块投递连接→双源镜像设计；choke 态观察臂驱动配方；done=True 观察集为空=观察窗竞速三证法处置）。
-- `packs/_common/notes/rust.md`：新增「async 闭包捕获 &mut 跨 await → 本地 macro_rules! 跑表」条目（待批②，操作者批准后由本角色落工具侧）。
-- `.tools/`（bb + APS 仓 + patch）、venv、Rust 工具链、`/home/z/swarm-ezr2` 符号链接桥：本沙箱重建（工具缓存与环境，不进归档）。`.work/plan.md` 勾选账目；本文件重写。features/ 与 mission/ 零改动。
+- `project/qa/14-dht-qa.md`：立项注追加结案句（suite_dht.py 7P/0F/0S，验收达成，注转历史沿革）；版本维持。
+- `project/qa/15-pex-lsd-qa.md`：立项注追加结案句（suite_pex_lsd.py 5P/0F/1S——S 为 QA-PL-02-LOCALNET 环境受限沿袭非执行缺口，LSD 多播臂永久 S 按注内定案在范围外；P/F 账全绿口径验收达成）；版本维持。
+- `project/qa/16-bep10-fast-qa.md`：立项注追加结案句（suite_bep10_fast.py 6P/0F/0S，含 EF-04⑥ 20261229-2 实装后全绿）；版本维持 v1.3。
+- `project/qa/18-trackers-discovery-qa.md`：立项注追加结案句（suite_trackers_discovery.py 3P/0F/0S，DW-04 demo 豁免在范围外）；版本维持。
+- RAG 索引增量刷新（300 文件/3211 分块）。`.work/plan.md` 勾选账目；本文件重写。features/、mission/、产品代码、runner 全部零改动。
 
 ### 验证证据
-| 验证项 | 结果 | 命令（cwd=/home/z/my-project/swarm-ezr2/project/ezr，export PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH" RUSTUP_TOOLCHAIN=nightly-2026-12-20） |
+| 验证项 | 结果 | 命令（cwd=/home/z/my-project/swarm-ezr2） |
 |---|---|---|
-| 新单测（方向翻正双臂） | 先红（旧实现下声明集内持有被 reject）后绿 | `cargo test -p libtorrent choked` → 7P/0F（含 choked_fast_peer_requests_get_reject_not_silence 四臂矩阵不回归 + 新 choker_serves_declared_allowed_fast_while_choked） |
-| fmt / clippy | 0 diff / 0 警告 | `cargo fmt --check`（先 fmt 后 clean）；`cargo clippy --all-targets` exit 0 |
-| workspace 产品测试 | **3287P / 0F**（libtorrent 605 + hardening_protocol 18 + ezr bin 1512 + ezr_fixture 46 + ezr_mktorrent 6 + ezr_proxy 26 + g_live 1068 + g_main 2 + g_proxy 4；+1 新单测与上轮总账 3286 精确对账） | `cargo test -p libtorrent`；逐测试二进制直跑（.work/tmp/test-bins.txt 清单） |
-| QA 受影响七套件 | **bep10 6P/0F/0S**（EF-01 87.8s / EF-02 70.0s / EF-03 20.7s / EF-04 52.2s 含⑥新臂 / EF-05 140.7s / EF-06 159.4s）；bt_engine **25P/0F**；anti_leech **7P/0F/1S**（AL-07 退役 S 沿袭）；dht **7P/0F**；pex_lsd **5P/0F/1S**（PL-02-LOCALNET 沿袭）；trackers_discovery **3P/0F**；ui_conns **18P/0F** | `cd project/qa/runners && QA_ONLY=<用例号逗号串> python3 suite_*.py`（分段日志落 .work/tmp/qa-run/） |
+| 结案完备性复扫 | 「专项轮已立项」全项目 grep：四文件全部携带「立项已结案（specifier 20261229-4）」标记，未结案残留 = 0 | `grep -rn "专项轮已立项" project/ --include="*.md"`（交叉过滤「立项已结案」） |
+| fulfillment 事实核验 | 四套件 runner 在位 + 实跑账（interim 日志）：dht 7P/0F/0S、pex_lsd 5P/0F/1S、trackers_discovery 3P/0F/0S、bep10_fast 6P/0F/0S | `ls project/qa/runners/suite_{dht,pex_lsd,bep10_fast,trackers_discovery}.py`；`tail project/interim/coder-20261229/logs/suite_*.log` |
+| 同轮裁决引用面排查 | qa/06 QA-CW-07 / qa/01 QA-TD-19 命中为「同轮裁决已收口」行级历史记录（CW-07/D168 已由 coder 20261221 实现轮落地），非立项注，无需处置 | `grep -rn "20261221 同窗更长行裁决轮" project/` |
 | RAG 索引 | 300 文件 / 3211 分块，status 健康（exit 0） | `bin/rag/rag index project --types py,md,rs,feature,toml && bin/rag/rag status` |
-| APS 探针 | parser + dry-checker exit 0；findings 13 与 HEAD 基线一致（qa/16 注记级改动结构中性） | `(cd .tools/Acceptance-Pipeline-Specification && bb gherkin-parser <abs-feature> <abs-out>.json && bb gherkin-ir-dry-checker <abs-ir> <abs-out>.dry.json)` |
-
-- 环境性假红登记（三证法收口，均单例复跑绿 + 改动零接触面，不追产品根因）：ezr_proxy 1 例（socks5_non_connect_command_replies_07，已知负载敏感家族）；bt_engine QA-BE-18（乐观槽旗标）、QA-BE-19（「tcp 臂协议列应全 TCP: []」——done=True 观察集为空 = 观察窗竞速，testing.md 本轮新增条目口径；复跑 329.6s 全四臂绿）。
 
 ### 对账口径
-- workspace 总账 3287 = 3286（上轮）+ 1（本轮新单测 choker_serves_declared_allowed_fast_while_choked），分项和 605+18+1512+46+6+26+1068+2+4 = 3287 自洽。
-- 受影响七套件 + bep10 全量 = 6+25+7+7+5+3+18 = 71 P（与上轮 71P 同规模口径），S 账 2（AL-07 沿袭 + PL-02-LOCALNET 沿袭）。
-- 上游待批①（runner 观察臂）→ 本轮实装实跑绿收口；待批②（rust.md 条目）→ 已落工具侧（操作者本轮指令视为批准）。
+- 判据语义零变更：四文件版本维持不递增（流程立项注自述「无判据改动不递增文档版本」+ testing.md 注记级口径；本轮为注记回填非判据修订，无需 APS 探针——零 .feature 改动）。
+- 上游观察登记项（specifier 20261229-3 所留）→ 本轮四处全部结案收口，同族立项注全项目清零。
 
 ### 待办与待批
-- **待办（specifier 面）**：qa/16 QA-EF-05 行失效立项注回填结案（阶段四门控臂已实装实跑绿；登记见 qa/16 落地注 20261229-2）。
-- **观察（登记即可，无动作项）**：QA-BE-19 观察窗竞速在本沙箱出现 2 次（批量中 + 单例各 1），三证法判环境性假红；后续整账再现按 testing.md 本轮条目口径处置，连续复跑仍红再议 runner 观察窗加固。
-- 开放项：27 套件全局总账复算（QA 轮）；历轮受限登记沿袭。
-- 本轮无阻塞、无未决澄清（操作者「自行决策」授权范围内全部收口；mission.md/features/phase-03 未动）。
+- 本轮无新增待办与待批（操作者钦定项全部收口；无阻塞、无未决澄清）。
+- 开放项沿袭：**27 套件全局总账复算（QA 轮）**——唯一剩余大项；沿袭受限项复登记随 QA 轮例行。
+- 环境面（下轮开工项）：涉及 cargo 的角色先补装钉版 nightly-2026-12-20；涉及 runner 实跑的角色先补装 venv QA 依赖（pyte/torf/libtorrent==2.1.3 --only-binary 分条 + bencodepy 分条，aliyun pip）。
 
 ### 移交建议
-- 建议下一轮 `six-pack/cleaner`（本轮产品改动面小：1 字段 + 1 判据 + 1 单测；无已知 DRY 债，可按需跳过）；或径直 `six-pack/QA` 做全量 27 套件回归与全局总账复算。是否续跑由操作者显式决定（宪法「不自动流转」）。
+- 建议下一轮 `six-pack/QA`：27 套件全量回归与全局总账复算（spec 注记面已全清，QA 轮开工即纯回归面）；或按需先 `six-pack/cleaner`（无已知 DRY 债，可跳过）。是否续跑由操作者显式决定（宪法「不自动流转」）。
