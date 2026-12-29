@@ -189,3 +189,19 @@
 - **孤儿 fixture 进程跨用例残留**：套件失败路径（异常断言）不回收 tracker/mini peer 子进程，
   下轮复跑报「tracker 提前退出」（AddrInUse）假红——每次跑套件前后 `pkill -9 -f
   mini_http_tracker` 等五件 + `target/debug/ezr` 清点（绿跑退出路径同样有残留）。
+- **Have 广播排除末块投递连接（20261229-2 轮实证）**：on_block 组装完成广播 Have 时发送方
+  已从 conns 移除——单数据源 swarm 的 fixture **永远收不到 Have**（完成片必经它投递）。
+  「观察 ezr 持有哪些片」类判据必须双数据源 fixture 互为 Have 镜像（held = 双源 Have 并集），
+  并配限速保完成前观察窗（完成即 flip_to_seeding 全量 unchoke，choke 态矩阵窗口关闭）；
+  「未持有片」拣选取 Have 并集 ∪ 双源 request 并集之外的片号（零 request 片不可能完成，
+  reject 臂无完成竞速）。
+- **choke 态服务矩阵的端到端观察臂设计**：choke 转换用 Interested→choker unchoke
+  （rechoke 10s tick 内到达）→NotInterested→立即 Choke 驱动（NotInterested 臂同源，
+  转换后非 interested 对端永不被重新选中，choke 态稳定）；非 fast 静默臂用无位图入连
+  （下载态非 seeding 不 unchoke，初始态即 choked，免 unchoke 往返）。观察阶段断言逐消息
+  锚定（RejectRequest 三元组集合相等 + Piece 头部二元组），失败注记附 log 尾帧序列。
+- **QA 套件「done=True 但观察集为空」= 观察窗竞速非产品回归（BE-19 形态）**：下载完成
+  而协议列/旗标集为空（protos=[]）时先查观察通道——toast 单槽 3s 覆盖并发面板区（弹窗
+  开着 conns_panel 返回空串）或任务未选中（面板显示「未选中」无行）皆可吞掉整个限速下载窗；
+  三证法处置 = 仅此一例红 + 单例复跑绿 + 改动零接触面 → 环境性假红登记，不加宽断言
+  不追产品根因。

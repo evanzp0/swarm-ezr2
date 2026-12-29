@@ -202,6 +202,14 @@ group_imports = "StdExternalCrate"
   副本侧手改无逗号实测一例）。正解：副本一律由源码机械重生成（剥头变换与契约测试的
   比较逻辑同构，如「跳过起始 `//!` 行后逐行相等」），不做双侧手改；防漂移守卫 = 契约
   测试本身（每次跑测试即全量比对）。
+- **async 闭包捕获 `&mut` 局部变量跨 await = 生命周期逃逸编译错，表驱动测试用本地
+  `macro_rules!` 跑表**：被测函数是 async fn 时，`rows.iter().map(|r| async { ... })`/
+  `for r in rows { let h = |…| async move { 捕获 &mut conns … }.await }` 形态的闭包在
+  返回的 future 里借用外层 `&mut` 状态，future 跨 await 逃逸当前作用域即
+  「borrow may be used later」/higher-ranked lifetime 编译错（FnMut 捕获不能逃逸）。
+  处置：宏展开让借用发生在调用点——在测试函数体内定义本地 `macro_rules!`，逐行
+  `($index:expr, …) => { handle_peer_msg(..., &mut conns, …).await }` 展开为普通 await
+  语句，语义与表驱动同构（每行断言仍集中成表状），借用检查按普通语句序列通过。
 
 ## 8. 架构边界与适配器方向
 

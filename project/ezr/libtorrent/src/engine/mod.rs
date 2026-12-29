@@ -1090,6 +1090,7 @@ pub async fn run(
                                         num_pieces,
                                         10,
                                     ) {
+                                        st.declared_fast.insert(p);
                                         let _ = st
                                             .peer_out
                                             .send(PeerOut::Send(peer::PeerMsg::AllowedFast(p)))

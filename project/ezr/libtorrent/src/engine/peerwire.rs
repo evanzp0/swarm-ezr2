@@ -410,7 +410,7 @@ pub(super) async fn handle_peer_msg(
                     }
                 }
             }
-            let mut allowed = !st.am_choking || (st.fast && st.allowed_fast.contains(&index));
+            let mut allowed = !st.am_choking || (st.fast && st.declared_fast.contains(&index));
             allowed = allowed && !upload_paused;
             let have = done.contains(&index);
             let valid_len = length > 0 && length as usize <= UPLOAD_BLOCK * 2;
@@ -1819,6 +1819,100 @@ mod tests {
             conns[&4].invalid_requests, 0,
             "reject 不计违规（非 ban 面）"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn choker_serves_declared_allowed_fast_while_choked() {
+        let data: Vec<u8> = (0..65536u32).map(|i| (i % 251) as u8).collect();
+        let meta = gap_meta(&data, 16384);
+        let dir = crate::testutil::uniq_tmp_dir("ezr-gap112-chokedeclared");
+        std::fs::write(dir.join("gap112.bin"), &data).unwrap();
+        let files = vec![BtFile {
+            path: "gap112.bin".into(),
+            size: 65536,
+            selected: true,
+        }];
+        let pmap = PieceMap::new(&files, 16384);
+        let save_dir = dir.to_string_lossy().into_owned();
+        let spec = gap_spec(meta, files, &save_dir);
+        let tun = BtTunables::default();
+        let (tx, mut rx) = mpsc::channel(8);
+        let mut st = new_conn_stat("10.0.0.1:1".into());
+        st.peer_out = tx;
+        st.fast = true;
+        st.allowed_fast.insert(3);
+        st.declared_fast.insert(0);
+        st.declared_fast.insert(1);
+        let mut conns: HashMap<usize, ConnStat> = HashMap::new();
+        conns.insert(4, st);
+        let mut done: HashSet<u32> = HashSet::new();
+        done.insert(0);
+        done.insert(3);
+        let mut partial: PartialPieces = HashMap::new();
+        let mut order = PieceOrderCache::new();
+        let permits = Arc::new(tokio::sync::Semaphore::new(1));
+        let ul = gap_ul();
+        let req = |index: u32, begin: u32, length: u32| peer::PeerMsg::Request {
+            index,
+            begin,
+            length,
+        };
+        macro_rules! run_req {
+            ($conns:expr, $partial:expr, $index:expr, $begin:expr, $len:expr) => {
+                handle_peer_msg(
+                    4,
+                    req($index, $begin, $len),
+                    $conns,
+                    &pmap,
+                    &spec,
+                    &tun,
+                    permits.clone(),
+                    &ul,
+                    &ul,
+                    &mut done,
+                    &mut 0u64,
+                    &mut HashMap::new(),
+                    $partial,
+                    &mut order,
+                    false,
+                    &mut None,
+                )
+                .await
+                .ban
+            };
+        }
+
+        let verdict = run_req!(&mut conns, &mut partial, 0, 0, 16384);
+        assert_eq!(verdict, None);
+        let got = tokio::time::timeout(Duration::from_secs(2), rx.recv())
+            .await
+            .expect("被 choke + 本端已声明 allowed fast + 持有 + 合法长度 → 照常服务（BEP-6 even-if-choked 义务在声明方）");
+        assert!(
+            matches!(
+                got,
+                Some(PeerOut::Send(peer::PeerMsg::Block { index: 0, .. }))
+            ),
+            "声明集内持有 piece 应照常服务 Block：{got:?}"
+        );
+        assert_eq!(
+            conns[&4].cum_up, 16384,
+            "服务面产生上传计账（choke 态 allowed fast 例外）"
+        );
+
+        let verdict = run_req!(&mut conns, &mut partial, 3, 0, 16384);
+        assert_eq!(verdict, None);
+        let got = tokio::time::timeout(Duration::from_secs(2), rx.recv())
+            .await
+            .expect("被 choke + 仅对端声明的 allowed fast（非本端声明）→ reject（方向锚：义务在声明方）");
+        assert!(
+            matches!(
+                got,
+                Some(PeerOut::Send(peer::PeerMsg::RejectRequest { index: 3, .. }))
+            ),
+            "非本端声明 piece 应 reject：{got:?}"
+        );
+        assert_eq!(conns[&4].cum_up, 16384, "reject 面零上传计账");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

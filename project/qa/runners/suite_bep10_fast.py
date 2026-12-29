@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """suite_bep10_fast.py — 16-bep10-fast QA 可执行套件。
 
-对应 qa/16-bep10-fast-qa.md v1.2（QA-EF-01–06 六用例）+ features/16-bep10-fast.feature。
+对应 qa/16-bep10-fast-qa.md v1.3（QA-EF-01–06 六用例）+ features/16-bep10-fast.feature。
 可执行化观察载体设计沿 QA-PC-15 先例。
 
 fixture（qa/16 环境前置登记本体）：mini_ext_peer.ExtPeer（端口 17961 起，17909
@@ -38,7 +38,9 @@ from mini_ext_peer import (  # noqa: E402
     M_REQUEST, M_PIECE, M_CANCEL, M_CHOKE, M_UNCHOKE,
     reserved_bytes,
 )
-from mini_pex_peer import M_BITFIELD, M_EXTENDED, RES_FAST  # noqa: E402
+from mini_pex_peer import (  # noqa: E402
+    M_BITFIELD, M_EXTENDED, M_HAVE, M_INTERESTED, M_NOT_INTERESTED, RES_FAST,
+)
 from discovery_common import (  # noqa: E402
     add_bt_task, bt_done, flags_of, make_payload, mk_torrent, poll_for,
     wait_flags,
@@ -433,6 +435,21 @@ class Bep10FastSuite(Suite):
         ④未请求 piece → 宽容吸收（覆盖片入组装组、非覆盖片忽略，连接保持
         ——qa/16 v1.2 与 features/16 v1.3 已按 D130⑤ v1.9 修订收口）；⑤
         reject 未发出的 request → 忽略 + 连接保持（宽容裁定）。
+        ⑥本端发送 choke 观察臂（qa/16 v1.3 落地注立项，20261229-2 实装）：
+        interested → choker unchoke（rechoke 10s tick）→ NotInterested →
+        本端立即外发 Choke，转换时刻零 reject 外发（不补发既有在飞）；
+        choke 态入站 request 矩阵 = allowed fast 持有且合法长度照常获得
+        piece（BEP-6 even-if-choked）、非法长度/未持有/allowed fast 集外
+        均回 RejectRequest（peerwire.rs 服务矩阵端到端观察，与单元矩阵
+        choked_fast_peer_requests_get_reject_not_silence 同构）；非 fast
+        对端 choke 态 request 静默（向下兼容，连接保持）。观察载体 = 8 片
+        小载荷专用 stage（独立 HOME + 下载目录——下载态任务重启恢复为
+        Queued 自动续跑，共享 listener 会与入连竞速认领，EF-05 阶段化
+        先例）+ 限速 32KiB/s（完成前观察窗）；双数据源 fixture——
+        on_block Have 广播排除末块投递连接（单源 swarm 零 Have 可观察），
+        双源互为 Have 镜像，held 片从双源 Have 并集取；allowed fast
+        cap=min(10,8)=8 覆盖全集，served 臂确定性可达；非 fast 无位图
+        入连（下载态非 seeding 不 unchoke，初始态即 choked）。
         """
         @self.case("QA-EF-04")
         def go(env: Env):
@@ -538,6 +555,154 @@ class Bep10FastSuite(Suite):
                 self._quit(app)
                 y.stop()
                 tracker.stop()
+
+            # ⑥ 本端发送 choke 观察臂：8 片小载荷专用 stage（独立 HOME +
+            # 下载目录，单活动任务窗口；限速保完成前观察窗；双数据源互为
+            # Have 镜像——on_block 广播排除末块投递连接）
+            p6 = make_payload(env.fixture_root, "ef04b", names=FILES,
+                              fsize=FSIZE)
+            n_pieces6 = (4 * FSIZE + PIECE - 1) // PIECE
+            listen6 = self._next_port() + 600
+            tr6 = self._next_port()
+            yc6 = self._next_port()
+            ye6 = self._next_port()
+            yd6 = self._next_port()
+            yc_peer = ExtPeer("ef04yc", yc6, bytes.fromhex(p6["btih"]),
+                              m={"ut_metadata": 9},
+                              serve_root=p6["lay"], files=FILES,
+                              reserved=reserved_bytes(ext=True, fast=True))
+            ye_peer = ExtPeer("ef04ye", ye6, bytes.fromhex(p6["btih"]),
+                              m={"ut_metadata": 9},
+                              serve_root=p6["lay"], files=FILES,
+                              reserved=reserved_bytes(ext=True, fast=True))
+            yd_peer = ExtPeer("ef04yd", yd6, bytes.fromhex(p6["btih"]),
+                              m={"ut_metadata": 9},
+                              reserved=reserved_bytes(ext=True, fast=False),
+                              send_bitfield=False)
+            tracker6 = MiniTracker(tr6,
+                                   os.path.join(env.fixture_root,
+                                                "tr-ef04b.jsonl"),
+                                   static=[f"127.0.0.1:{yc6}",
+                                           f"127.0.0.1:{ye6}"])
+            home6 = os.path.join(env.home, "h6")
+            dl6 = os.path.join(env.save_dir, "ef04b-dl")
+            os.makedirs(os.path.join(home6, ".ezr"), exist_ok=True)
+            os.makedirs(dl6, exist_ok=True)
+            app6 = None
+            try:
+                assert tracker6.wait_ready(), "EF-04 choke 观察臂 tracker 就绪"
+                with open(os.path.join(home6, ".ezr", "config.toml"), "w",
+                          encoding="utf-8") as f:
+                    f.write('[common]\n'
+                            f'download_dir = "{dl6}"\n'
+                            'global_max_download_speed = "32 KiB/s"\n'
+                            '\n[bt]\nuse_dht = false\nuse_lsd = false\n'
+                            f'trackers = ["http://127.0.0.1:{tr6}/announce"]\n'
+                            f'listen_port = {listen6}\n')
+                app6 = EzrApp(home6, save_dir=None)
+                self._cur_app = app6
+                assert app6.wait_for("EZR Downloader", 10), "观察臂启动"
+                add_bt_task(app6, p6["torrent"])
+                assert yc_peer.wait_handshake(30), "YC 应被拨号"
+                assert ye_peer.wait_handshake(30), "YE 应被拨号"
+                assert poll_for(30, lambda: bool(yc_peer.requests())), \
+                    "YC 应被调度 request"
+
+                def _have_union() -> "set[int]":
+                    out = set()
+                    for peer in (yc_peer, ye_peer):
+                        for e in peer.log:
+                            if e[0] == "msg-in" and e[1] == M_HAVE \
+                                    and len(e[2]) >= 4:
+                                out.add(struct.unpack(">I", e[2])[0])
+                    return out
+
+                def _req_union() -> "set[tuple]":
+                    out = set()
+                    for peer in (yc_peer, ye_peer):
+                        out.update(peer.requests())
+                    return out
+                assert poll_for(45, lambda: (app6.pump(0.3),
+                                             bool(_have_union()))[1]), \
+                    "应观察到完成片 Have 广播（双源镜像）"
+                have_idx = sorted(_have_union())[0]
+                # 非 fast 臂（静默面落地）：无位图入连，下载态非 seeding 不
+                # unchoke（初始态即 choked）→ request 静默、连接保持
+                assert yd_peer.dial(("127.0.0.1", listen6), 10), "YD 出连"
+                assert yd_peer.wait_peer_eh(8) is not None, "YD 连接建立"
+                time.sleep(2)
+                assert not [e for e in yd_peer.log
+                            if e[0] == "msg-in" and e[1] == M_UNCHOKE], \
+                    "非 interested 非 fast 对端不应被 unchoke"
+                yd_peer.send_msg(M_REQUEST,
+                                 struct.pack(">III", have_idx, 0, 16384))
+                time.sleep(3)
+                assert yd_peer.conn is not None, \
+                    "非 fast choked request 后连接应保持（静默非断连）"
+                assert not yd_peer.rejects_seen(), \
+                    (f"非 fast choked request 应静默丢弃"
+                     f"（实测 {yd_peer.rejects_seen()}）")
+                assert not [e for e in yd_peer.log
+                            if e[0] == "msg-in" and e[1] == M_PIECE
+                            and len(e[2]) >= 8
+                            and struct.unpack(">II", e[2][:8])
+                            == (have_idx, 0)], \
+                    "非 fast choked request 不应获得 piece"
+                # choke 转换：Interested → choker unchoke（rechoke 10s tick）
+                # → NotInterested → 立即 Choke（peerwire.rs NotInterested 臂，
+                # D173 NotInterested→choke 同源）；转换时刻零 reject 外发
+                n_unchoke0 = sum(1 for e in yc_peer.log
+                                 if e[0] == "msg-in" and e[1] == M_UNCHOKE)
+                yc_peer.send_msg(M_INTERESTED)
+                assert poll_for(25, lambda: (app6.pump(0.3), sum(
+                    1 for e in yc_peer.log if e[0] == "msg-in"
+                    and e[1] == M_UNCHOKE) > n_unchoke0)[1]), \
+                    ("interested 单对端应被 choker 选中并 unchoke"
+                     f"（log尾={[e[0] for e in yc_peer.log][-12:]}）")
+                yc_peer.send_msg(M_NOT_INTERESTED)
+                assert poll_for(5, lambda: any(
+                    e[0] == "msg-in" and e[1] == M_CHOKE
+                    for e in yc_peer.log)), \
+                    "NotInterested 后本端应立即外发 Choke"
+                assert len(yc_peer.rejects_seen()) == 0, \
+                    (f"choke 转换时刻零 reject 外发（不补发既有在飞）"
+                     f"（实测 {yc_peer.rejects_seen()}）")
+                # choke 态入站 request 矩阵（am_choking 稳定：yc 不再
+                # interested，choker 不再选中；seeding 翻转在 8 片全量完成
+                # 才触发，矩阵窗口内不达）
+                yc_peer.send_msg(M_REQUEST,
+                                 struct.pack(">III", have_idx, 0, 16384))
+                assert poll_for(15, lambda: (app6.pump(0.3), any(
+                    e[0] == "msg-in" and e[1] == M_PIECE and len(e[2]) >= 8
+                    and struct.unpack(">II", e[2][:8]) == (have_idx, 0)
+                    for e in yc_peer.log))[1]), \
+                    "choke 态 allowed fast 持有合法长度应照常获得 piece"
+                yc_peer.send_msg(M_REQUEST,
+                                 struct.pack(">III", have_idx, 0, 0))
+                held_now = _have_union()
+                reqd = {r[0] for r in _req_union()}
+                unheld = next((i for i in range(n_pieces6)
+                               if i not in held_now and i not in reqd),
+                              next(i for i in range(n_pieces6)
+                                   if i not in held_now))
+                yc_peer.send_msg(M_REQUEST,
+                                 struct.pack(">III", unheld, 0, 16384))
+                yc_peer.send_msg(M_REQUEST,
+                                 struct.pack(">III", n_pieces6 + 3, 0, 16384))
+                expect_rej = {(have_idx, 0, 0), (unheld, 0, 16384),
+                              (n_pieces6 + 3, 0, 16384)}
+                assert poll_for(15, lambda: (app6.pump(0.3),
+                                             set(yc_peer.rejects_seen())
+                                             == expect_rej)[1]), \
+                    (f"非法长度/未持有/集外 request 均应回 RejectRequest"
+                     f"（实测 {yc_peer.rejects_seen()}）")
+                assert yc_peer.conn is not None, "矩阵全程连接应保持"
+            finally:
+                self._quit(app6)
+                yc_peer.stop()
+                ye_peer.stop()
+                yd_peer.stop()
+                tracker6.stop()
 
     # -- QA-EF-05 -------------------------------------------------------------
 
