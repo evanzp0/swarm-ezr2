@@ -18,6 +18,15 @@
 # → 主参考 BitComet 反吸血（PSR 互惠惩罚思路）并按 ezr 现状设计三判据（D67）：
 #   A leech（只拿不给，下载中任务豁免做种）/ B bad_piece（连续坏块）/ C protocol（协议违规）。
 # 黑名单持久化 = ~/.ezr/blacklist.yaml（EZR_HOME 可重定位，与 config 同目录；不放 config）。
+# v1.32 修订注（spec 同步欠账收口轮 specifier 20261229，FR-02-30 v1.32；操作者裁决「根据代码
+#   实现来修改 spec」+「黑名单策略应该是两层」；coder 20261223-3 轮实现先行，本注销案欠账）：
+#   封禁两层语义落规格——层一 = 运行时限时封禁：leech 判据命中按 [bt] leech_ban_minutes
+#   （默认 60 分钟；正整数 ≥1，0/负/非整数拒绝启动）限时封禁，条目含 expires_at，到期自动
+#   解封（is_blacklisted 自 purge）、重启按剩余时长续封；层二 = 永久黑名单：bad_piece /
+#   protocol / B 键 manual / 操作者手工写入 ip4/ip6 条目（expires_at 缺省）= 永久 block，
+#   重启续封无自动过期。blacklist.yaml 条目 = ip/reason/banned_at/expires_at（可选）四字段；
+#   非法 IP 条目不进名单、过期限时条目载入即剔除；手工编辑删除条目并重启 = 解封（两层同此）。
+#   旧「无自动过期」口径退役（与限时封禁矛盾）。产品代码零改动（实现即权威口径）。
 Feature: 10-bt-anti-leech BT 自动反吸血与黑名单
 
   期号 02。引擎自动识别吸血 peer 并断开 + 封禁 IP，封禁写入独立 blacklist.yaml
@@ -29,16 +38,18 @@ Feature: 10-bt-anti-leech BT 自动反吸血与黑名单
     And 终端尺寸 120×44
 
   Scenario: 10-bt-anti-leech-01 吸血判定——只下载不上传（leech）自动封禁
-    Given BT 任务 T 下载中（非做种）
+    Given BT 任务 T 下载中（非做种）且 config [bt] leech_ban_minutes = <ban_minutes>（v1.32：反吸血限时封禁时长，FR-02-30）
     And leecher fixture L 挂入 tracker（L 连接本端后只发 request 接收数据，从不回传任何 piece，连接存活 <window> 秒以上）
     When 本端对 L 累计上传达到 <up_thresh>（L 对本端累计下载 <down_thresh> 以内）
     Then 本端断开 L 连接且 L 的 IP 进入黑名单（toast "⛔ 已封禁吸血对端 <ip>（只下载不上传）"）
-    And blacklist.yaml 出现该条目（reason = leech）
+    And blacklist.yaml 出现该条目（reason = leech；限时条目含 expires_at = 封禁时刻 + <ban_minutes> 分钟——层一运行时限时封禁，FR-02-30 v1.32）
     And 后续调度不再拨出 L（候选过滤）；L 重连（入连）被拒绝
+    And 到期自动解封：<ban_minutes> 分钟后该 IP 可正常连接（is_blacklisted 自 purge——候选拨出/入连/tracker 吸纳恢复，v1.32）
+    And 重启续封：封禁未到期时 ezr 重启，该 IP 在剩余时长内仍被拒绝（expires_at 剩余时长续封，v1.32）
 
     Examples:
-      | up_thresh   | down_thresh | window |
-      | 1 MiB       | 64 KiB      | 120    |
+      | up_thresh   | down_thresh | window | ban_minutes |
+      | 1 MiB       | 64 KiB      | 120    | 60          |
 
   Scenario: 10-bt-anti-leech-02 做种任务豁免互惠判定
     Given BT 任务 T 下载完成转做种中
@@ -51,7 +62,7 @@ Feature: 10-bt-anti-leech BT 自动反吸血与黑名单
     Given BT 任务 T 下载中，seeder fixture S 对 request 返回与元数据 pieces 校验不符的 piece 数据
     When 同一连接 S 累计导致 <bad_count> 次 piece 校验失败（均归属 S 提供的数据）
     Then 本端断开 S 且封禁其 IP（toast "⛔ 已封禁对端 <ip>（连续提供坏块）"）
-    And blacklist.yaml 出现该条目（reason = bad_piece）；坏块 piece 照常重新调度下载（既有重下口径不变）
+    And blacklist.yaml 出现该条目（reason = bad_piece，永久条目无 expires_at——层二永久黑名单，FR-02-30 v1.32）；坏块 piece 照常重新调度下载（既有重下口径不变）
 
     Examples:
       | bad_count |
@@ -61,7 +72,7 @@ Feature: 10-bt-anti-leech BT 自动反吸血与黑名单
     Given BT 任务 T 运行中，恶意 fixture M 与本端握手成功
     When M 发送 "<violation>"（<count> 形态）
     Then 本端断开 M 且封禁其 IP（toast "⛔ 已封禁对端 <ip>（协议违规）"）
-    And blacklist.yaml 出现该条目（reason = protocol）
+    And blacklist.yaml 出现该条目（reason = protocol，永久条目无 expires_at——层二永久黑名单，FR-02-30 v1.32）
 
     Examples:
       | violation                                          | count      |
@@ -72,19 +83,22 @@ Feature: 10-bt-anti-leech BT 自动反吸血与黑名单
     Given 任一自动封禁判定命中（leech/bad_piece/protocol 之一）
     When 判定触发
     Then 对应连接有序关闭（沿 FR-02-27② 优雅关闭口径）且 toast 在本端可见（前缀 ⛔，3 秒自动消失）
-    And blacklist.yaml 在封禁后即时可读出该条目（ip/reason/banned_at 三字段）
+    And blacklist.yaml 在封禁后即时可读出该条目（ip（ip4/ip6）/reason/banned_at + 限时条目含 expires_at、永久条目无——四字段口径，FR-02-30 v1.32）
     And 并发面板该连接行约一进度帧内消失（B 键同款观察面）
 
-  Scenario: 10-bt-anti-leech-06 blacklist.yaml 启动加载与跨重启生效（含手工编辑解封）
-    Given blacklist.yaml 预置条目（ip = <ip>，reason = leech）
+  Scenario: 10-bt-anti-leech-06 blacklist.yaml 启动加载与跨重启生效（含手工编辑解封；v1.32 两层语义）
+    Given blacklist.yaml 预置条目（ip = <ip>，reason = <reason>，<expiry>）
     When ezr 启动（或退出重启）
-    Then <ip> 在黑名单内：候选拨出/入连 accept 均被拒绝且无相关连接
+    Then <ip> 在黑名单内：候选拨出/入连 accept 均被拒绝且无相关连接（<expiry> 为未到期限时条目时按剩余时长续封）
     And 手工从 blacklist.yaml 删除该条目并重启 ezr 后解封（该 IP 可正常连接）
-    And 文件缺失/损坏（非法 YAML）时按空名单启动 + 启动警告（黑名单非致命，D67）
+    And 手工写入条目（ip4 或 ip6，expires_at 缺省）= 层二永久封禁：重启续封、无自动过期（FR-02-30 v1.32）
+    And 限时条目 expires_at 已到期 → 启动载入即剔除（该 IP 可正常连接——自动解封的持久化面，v1.32）
+    And 非法 IP 条目不进名单（不算文件损坏）；文件缺失/损坏（非法 YAML）时按空名单启动 + 启动警告（黑名单非致命，D67）
 
     Examples:
-      | ip          |
-      | 192.0.2.7   |
+      | ip        | reason | expiry                |
+      | 192.0.2.7 | leech  | expires_at 未到期     |
+      | 192.0.2.8 | manual | 无 expires_at（永久） |
 
   Scenario: 10-bt-anti-leech-07 黑名单全面生效：拨出候选 / 入连 accept / tracker peers 吸纳三面过滤
     Given 黑名单含 <ip>

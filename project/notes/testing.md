@@ -174,3 +174,16 @@
   用例号逗号串（裸数字全不命中 = 零用例静默 EXIT 0）；用例号非连续（退役留空位/追加尾号）时先
   `grep '@self.case('` 列真实 id 再分批；分段日志分落独立文件防互覆，全账 = 各段 P 行并集计数。
 
+## 来源旗标与弹窗遮挡观察锚（20261229 specifier 追加）
+
+- **trackers/命令等弹窗开着时并发面板不可读**：`conns_panel()` 以屏面「并发连接」表头定位，弹窗
+  覆盖其区域时返回空串 → `flags_of()` 恒 None——凡「先开窗读计数、再轮询旗标」的顺序必先
+  `esc` 关窗再轮询；读完窗内容立即关窗是硬纪律（QA-DW-03 XH 臂实测 None 假象根因）。
+- **双源旗标 XH 的确定性构造法（实时累加口径）**：DHT 候选拨号建连（旗标 H）→ eye 对端经
+  ut_pex added 报告该已连接 peer → 连接来源集并入 PEX（engine/mod.rs ut_pex 接收侧对已连接
+  peer st.sources.merge(PEX)）→ 下一刷新帧旗标 XH 连写、[PeX] 行按连接行旗标计数（seed 臂
+  = Peers 0/Seeds 1）。旗标列与三行计数同源（都读连接行 flags），无拨号定格语义
+  （qBt 5.3.1 peerinfo.cpp determineFlags + lt RC_2_0 peer_list/get_peer_info 双锚）。
+- **孤儿 fixture 进程跨用例残留**：套件失败路径（异常断言）不回收 tracker/mini peer 子进程，
+  下轮复跑报「tracker 提前退出」（AddrInUse）假红——每次跑套件前后 `pkill -9 -f
+  mini_http_tracker` 等五件 + `target/debug/ezr` 清点（绿跑退出路径同样有残留）。

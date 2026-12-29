@@ -13,6 +13,15 @@
 # 连接的种子数（x1 族口径）；private → 状态 `不适用` + 消息 `私有种子`；config 关 → `停用`。
 # ezr-demo 同构（FR-03-14）：demo trackers 弹窗三行演示假数据 + 并发 panel X/H/L 演示旗标 +
 # 帮助 + docs 设计规范同步；demo 豁免裁决（20261213）由操作者本轮显式指令对指定面解除。
+# v1.11 修订注（spec 同步欠账收口轮 specifier 20261229，phase-03 v1.11/FR-03-13②；操作者裁决
+#   「QA-DW-03-XH：参考 qtorrent 5.x 的源码的策略来设计」）：来源旗标与三行计数 = 连接来源集
+#   **实时累加**口径（20261222-4 拨号定格口径退役）——qBt 5.3.1 源码核证：peerinfo.cpp
+#   determineFlags() 对 H/X/L 逐位独立判定连写（fromDHT/fromPeX/fromLSD = m_nativeInfo.source
+#   位测试）+ lt RC_2_0 peer_list.cpp L933/962/1089 候选条目 source 全生命周期持续累加 +
+#   peer_connection.cpp get_peer_info() 取条目当前累加集（v1.9⑤「lt 连接期定格」为误锚更正）；
+#   实现面印证 = ut_pex 接收侧对已连接 peer st.sources.merge(PEX)（libtorrent engine/mod.rs
+#   L1494）。XH 连写经「eye peer 经 ut_pex 报告已连接的 DHT 来源 seed」确定性构造，
+#   QA-DW-03-XH 待决收口。DHT/LSD 报文对已连接 peer 的连接来源并入 = coder 对齐小项（登记）。
 Feature: 18-trackers-discovery trackers 窗口发现三行与旗标扩充
 
   期号 03。trackers 窗口列表头部恒显示 `** [DHT] ** / ** [PeX] ** / ** [LSD] **` 三行
@@ -58,6 +67,7 @@ Feature: 18-trackers-discovery trackers 窗口发现三行与旗标扩充
     Then `** [DHT] **` 行 Peers/Seeds = 经 DHT 发现并连接的 leecher 数/种子数（y1/x1 族口径，isConnecting 跳过、isSeed 分流——qBt populate 计数逻辑同款）
     And `** [PeX] **` / `** [LSD] **` 行同构计数（各按来源集合）
     And 同一连接多来源命中时在所属来源行各计 1（连接来源集合；tracker-only 连接不计入三行）
+    And 连接来源集合实时累加（v1.11 改判——qBt 5.x 同源口径，拨号定格口径退役）：连接建立后该 peer 被其他来源报告（如 ut_pex 报文对已连接的 DHT 来源 peer）→ 该连接来源集并入新来源，下一刷新帧旗标与三行计数同步反映（XH 连写 = 来源集含 PEX+DHT 双位）
     And 三行计数与并发 panel 旗标列（X/H/L 旗标计数）逐源对账恒等（FR-03-12⑤/D133）
     And 计数随连接实时刷新（连接建立/断开即变，无 — 占位——停用/无连接 = 0）
 

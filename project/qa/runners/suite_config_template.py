@@ -48,6 +48,12 @@ def operator_template_text() -> str:
     逐字节对比二进制首启发射的 config.toml；钦定文本回补归 specifier 待办
     （handoff 待批节登记）。
 
+    【销案 20261229（spec 同步欠账收口轮 specifier）】钦定文本回补完成：
+    features/01-config-template v1.70 内嵌原文 232 行 / 46 键与
+    AUTHORIZED_TEMPLATE 逐字节一致（python 复核 byte-identical=True），
+    mission FR-02-30 v1.32 两层封禁语义同步——本锚继续取实现字面量
+    （spec/实现现已恒等，锚面等价），规格三层一致恢复。
+
     结构锚（对 AUTHORIZED_TEMPLATE 实测）：总 232 行；活跃行 49 = 46 键值
     + 3 表声明；取值范围注释 49；三表分隔头后各空行 + 表声明 + 空行；
     proxy 双示例块注释保持（D63②）；注释态做种退出键四行保持（v1.53）。

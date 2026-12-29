@@ -75,6 +75,17 @@
 #   peer_pipeline 同值 = 整片优先申领）」（十一轮整片优先申领）；④实测 211 行（195 + 16 四键块；
 #   41 键 + 3 表声明 + 44 取值范围注释），QA-CT-01 逐字节 cmp 基线随内嵌原文自动更新，
 #   runner 解析锚/键集断言同步（195→211、活跃行 40→44）。否决窗口开放（v1.66 先例）。
+# v1.70 修订注（spec 同步欠账收口轮 specifier 20261229，phase-02 v1.32/FR-02-30 v1.32；上游 =
+#   20261228-QA 终验轮 handoff 待批项「leech_ban_minutes 规格三层同步」+ 操作者 chat 裁决「根据
+#   代码实现来修改 spec」）：[bt] 表新增 leech_ban_minutes 键（反吸血限时封禁时长，分钟）——
+#   模板 45 → 46 键、227 → 232 行（五行块 = 空行 + 3 行注释 + 键值行，插于 udp_retries 键之后
+#   default_seed_duration_m 键之前），内嵌钦定原文按产品 AUTHORIZED_TEMPLATE（config.rs）逐字节
+#   回补（coder 20261223-3 轮实现先行，本注销案 spec 欠账；QA-CT-01/05 cmp 字节锚与实现口径
+#   此前已对齐，本轮后 spec/实现/runner 三方一致）。键注释文本与取值范围注释逐字节随实现
+#   （「反吸血封禁时长（分钟）：下载态命中 leech 判据（我方上传 ≥1MiB 且对端进账
+#   <64KiB 且存活 ≥120s）后，对端 IP 在此时长内拒绝入连与拨号，到期自动解封」+
+#   「取值范围：正整数（≥1）；0 或非法值拒绝启动」——min1_val fail-fast 校验，FR-02-35 族）。
+#   严格校验：bool 语义不适用（整数键）；0/负/非整数 → 启动失败（拒绝启动，非回退）。
 Feature: 01-config-template 配置模板自动生成
 
   期号 01。依据 project/mission/phase-01.md FR-01-85（v1.4 操作者指令）与 D17：
@@ -183,7 +194,7 @@ Feature: 01-config-template 配置模板自动生成
     Given 不存在配置文件 <config_path>
     When 启动 ezr 并正常使用
     Then 配置文件 <config_path> 已生成
-    And 3 个表声明行（[common]/[http]/[bt]）与 41 个键值行为活跃 TOML（v1.13 取消注释：无 # 前缀；v1.14：36 → 40 键；v1.17：seed_duration_secs → default_seed_duration_m 键数不变；v1.51：40 → 42 键，新增 scheduler/min_split_kib；v1.63/族A：42 → 41 键，scheduler 键随 blocks 引擎退役移除，D91；v1.65：41 → 37 键，block_size_http/throttle_burst_secs/throttle_sleep_ms/dns_race_grace_ms 四键随 MDM 完全移植退役移除，D97①；期号 03：37 → 41 键，[bt] 表新增 use_dht/use_pex/use_lsd/dht_entries 四键，FR-03-11/D131；v1.69：41 → 45 键，[bt] 表新增 super_seeding/anonymous_mode/upnp/natpmp 四键，FR-02-41）且其余行（用途/取值范围注释、3 条分隔头注释、proxy 一句头注释、双示例块、[bt.seed_exit_rule] 做种退出条件子表注释块——含子表声明行整块 # 注释）保持 # 注释
+    And 3 个表声明行（[common]/[http]/[bt]）与 41 个键值行为活跃 TOML（v1.13 取消注释：无 # 前缀；v1.14：36 → 40 键；v1.17：seed_duration_secs → default_seed_duration_m 键数不变；v1.51：40 → 42 键，新增 scheduler/min_split_kib；v1.63/族A：42 → 41 键，scheduler 键随 blocks 引擎退役移除，D91；v1.65：41 → 37 键，block_size_http/throttle_burst_secs/throttle_sleep_ms/dns_race_grace_ms 四键随 MDM 完全移植退役移除，D97①；期号 03：37 → 41 键，[bt] 表新增 use_dht/use_pex/use_lsd/dht_entries 四键，FR-03-11/D131；v1.69：41 → 45 键，[bt] 表新增 super_seeding/anonymous_mode/upnp/natpmp 四键，FR-02-41；v1.70：45 → 46 键，[bt] 表新增 leech_ban_minutes，FR-02-30 v1.32 反吸血限时封禁）且其余行（用途/取值范围注释、3 条分隔头注释、proxy 一句头注释、双示例块、[bt.seed_exit_rule] 做种退出条件子表注释块——含子表声明行整块 # 注释）保持 # 注释
     And 生成的文件可解析且解析结果与文件缺失一致（示例值 = 代码常量默认逐键一致，全部默认值生效；活跃模板不改变默认行为）
     And 模板内容与操作者钦定文本逐字节一致（钦定原文行集内嵌于本场景下方注释块：标题行、3 组「分隔头注释 + 空行 + 表声明行（活跃）」、37 键三行式（首行注释无键名前缀、键值行活跃；v1.51：40 → 42 键；v1.63/族A：42 → 41 键；v1.65：41 → 37 键，四退役键移除，D97①）、[[common.proxy]] 一句头注释 + 双示例块、空行位置与行序、EOF 单换行收尾全部一致，v1.13）
     And 键 "<key>" 以注释形式给出默认值 "<default_line>"
@@ -232,6 +243,7 @@ Feature: 01-config-template 配置模板自动生成
       | tracker_backoff_cap_secs     | tracker_backoff_cap_secs = 60           | tracker 失败退避封顶（秒）                       | 正整数（≥1）；0 或非法值拒绝启动            |
       | udp_base_timeout_secs        | udp_base_timeout_secs = 15              | UDP tracker 单轮超时起始（秒）                   | 正整数（≥1）；0 或非法值拒绝启动            |
       | udp_retries                  | udp_retries = 3                         | UDP tracker 超时重试次数                         | 正整数（≥1）；0 或非法值拒绝启动            |
+      | leech_ban_minutes            | leech_ban_minutes = 60                  | 反吸血封禁时长（分钟）：下载态命中 leech 判据后对端 IP 限时封禁，到期自动解封（v1.70 新增，FR-02-30 v1.32） | 正整数（≥1）；0 或非法值拒绝启动 |
       | default_seed_duration_m      | default_seed_duration_m = 30            | 默认做种时长（分钟；[bt.seed_exit_rule] 任一键配置时失效） | 正整数（≥1）；0/负/非整数拒绝启动；未配置默认 30（v1.17，FR-02-40） |
       | [bt.seed_exit_rule]（注释块） | # [bt.seed_exit_rule] + 三注释键         | 做种退出条件（全部已配置条件 AND 满足 → 停止做种；未配置项不参与） | share_ratio_gt = 正浮点（保留 1 位小数，1.5 = 150%——v1.18/D79① 细化）；seeders_count_gt / seed_duration_m = 正整数（按实际连接种子数 x1 / 累计做种时长计）；任一键配置 → default_seed_duration_m 失效；0/负/非整数拒绝启动（v1.17，FR-02-40） |
       | listen_port                  | listen_port = 0                         | BT 监听端口（0 = 随机绑定）                      | 0 = 随机；1–65535 = 指定（占用回退随机+警告）；负/非法回退随机 |
@@ -241,8 +253,8 @@ Feature: 01-config-template 配置模板自动生成
       | dht_entries                  | dht_entries = ["dht.libtorrent.org:25401", "dht.transmissionbt.com:6881", "router.bt.ouinet.work:6881"] | DHT 引导节点（期号 03 新增；v1.68 同步：默认改 qBt 5.3.1 三节点，六轮）   | 元素 = host:port（port 1–65535）；非字符串/空 host/无端口/端口越界/重复拒绝启动；空数组 = 仅监听被动接入 |
 
   （v1.13 操作者钦定模板原文——default_template() 输出与其逐字节一致，coder 不得增删改
-  任何字符/空行；钦定原文共 165 行 = 标题行 + 3 组「分隔头注释 + 空行 + 表声明行（活跃）」+（v1.51：174 → 180 行，新增 scheduler/min_split_kib 两键×3 行；v1.63/族A：180 → 177 行，scheduler 键三行式退役移除，D91；v1.65：177 → 165 行，block_size_http/throttle_burst_secs/throttle_sleep_ms/dns_race_grace_ms 四键三行式退役移除，D97①；期号 03：165 → 约 207 行，[bt] 表新增 use_dht/use_pex/use_lsd/dht_entries 四键×3 行——插于 [bt] 表声明行之后 trackers 键之前，行数以实测为准；v1.68：实测 211 行（195 + 16 四键块），四键块内嵌于 trackers 键之后 peer_connection_protocol 键之前（位置随实现修正登记），bt_concurrency/requests_per_piece 两键值行修订；v1.69：实测 227 行（211 + 16 期号 02 回补四键块），[bt] 表新增 super_seeding/anonymous_mode/upnp/natpmp 四键×3 行——插于 listen_port 键之后 [bt.seed_exit_rule] 注释块之前（FR-02-41，spec 后补债收口轮），peer_connection_protocol 取值范围注释行修订（tcp/utp/webrtc 1–3 项））
-  37 键×3 行三行式（首行注释无键名前缀、键值行活跃；v1.51：40 → 42 键；v1.63：42 → 41 键；v1.65：41 → 37 键；期号 03：37 → 41 键；v1.69：41 → 45 键）+ [[common.proxy]] 一句头注释 +
+  任何字符/空行；钦定原文共 165 行 = 标题行 + 3 组「分隔头注释 + 空行 + 表声明行（活跃）」+（v1.51：174 → 180 行，新增 scheduler/min_split_kib 两键×3 行；v1.63/族A：180 → 177 行，scheduler 键三行式退役移除，D91；v1.65：177 → 165 行，block_size_http/throttle_burst_secs/throttle_sleep_ms/dns_race_grace_ms 四键三行式退役移除，D97①；期号 03：165 → 约 207 行，[bt] 表新增 use_dht/use_pex/use_lsd/dht_entries 四键×3 行——插于 [bt] 表声明行之后 trackers 键之前，行数以实测为准；v1.68：实测 211 行（195 + 16 四键块），四键块内嵌于 trackers 键之后 peer_connection_protocol 键之前（位置随实现修正登记），bt_concurrency/requests_per_piece 两键值行修订；v1.69：实测 227 行（211 + 16 期号 02 回补四键块），[bt] 表新增 super_seeding/anonymous_mode/upnp/natpmp 四键×3 行——插于 listen_port 键之后 [bt.seed_exit_rule] 注释块之前（FR-02-41，spec 后补债收口轮），peer_connection_protocol 取值范围注释行修订（tcp/utp/webrtc 1–3 项）；v1.70：实测 232 行（227 + 5 leech_ban_minutes 五行块），[bt] 表新增 leech_ban_minutes（空行 + 3 注释行 + 键值行）——插于 udp_retries 键之后 default_seed_duration_m 键之前（FR-02-30 v1.32 反吸血限时封禁，钦定文本回补实现 AUTHORIZED_TEMPLATE 逐字节一致，spec 同步欠账收口轮））
+  37 键×3 行三行式（首行注释无键名前缀、键值行活跃；v1.51：40 → 42 键；v1.63：42 → 41 键；v1.65：41 → 37 键；期号 03：37 → 41 键；v1.69：41 → 45 键；v1.70：45 → 46 键）+ [[common.proxy]] 一句头注释 +
   双示例块（各 7 行 = 1 表头行 + 6 字段行）+ 空行分隔（空行总数以内嵌原文实测为准），
   EOF 以一个换行符收尾。下为权威原文逐字节内嵌（空行即真实空行；示例值与代码常量
   默认逐键比对 40/40 一致，specifier v1.14；总行数 v1.14 实测见修订注）：
@@ -433,6 +445,11 @@ Feature: 01-config-template 配置模板自动生成
   # UDP tracker 超时重试次数
   # 取值范围：正整数（≥1）；0 或非法值拒绝启动
   udp_retries = 3
+  
+  # 反吸血封禁时长（分钟）：下载态命中 leech 判据（我方上传 ≥1MiB 且对端进账
+  # <64KiB 且存活 ≥120s）后，对端 IP 在此时长内拒绝入连与拨号，到期自动解封
+  # 取值范围：正整数（≥1）；0 或非法值拒绝启动
+  leech_ban_minutes = 60
   
   # 默认做种时长（分钟，[bt.seed_exit_rule] 未配置任一键时生效）
   # 取值范围：正整数（≥1）；0/负/非整数拒绝启动；未配置默认 30

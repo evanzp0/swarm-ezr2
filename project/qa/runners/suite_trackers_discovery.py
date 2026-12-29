@@ -374,9 +374,13 @@ class TrackersDiscoverySuite(Suite):
 
         tracker-only ×1：三行计数 0、连接无发现旗标；DHT ×2（1 seed 1
         leech）：[DHT] 行 Seeds=1 Peers=1、连接旗标含 H；PeX ×1 + DHT ×1
-        同 peer：单连接行旗标 XH、[PeX] 与 [DHT] 各计 1；LSD ×1：S（多播
-        不可达，沿 v1.3 定案 + 本轮探针复核）。计数取同帧（trackers 窗口
-        与并发 panel 同 tick 快照 ±1 tick 容差）。
+        同 peer（ut_pex 报告已连接 seed 臂）：单连接行旗标 XH 连写、
+        [PeX] 行 Seeds=1 与 [DHT] 1/1 同帧对账；LSD ×1：旗标 L + [LSD]
+        行计数 1（多播可达，20261222 二轮升级 P）。计数取同帧（trackers
+        窗口与并发 panel 同 tick 快照 ±1 tick 容差）。XH 臂 = 连接来源集
+        实时累加口径（specifier 20261229 改判，qBt 5.3.1 peerinfo.cpp
+        determineFlags 逐位独立连写 + lt RC_2_0 peer_list/get_peer_info
+        条目当前累加集；20261222-4 拨号定格口径退役）。
         """
         @self.case("QA-DW-03")
         def go(env: Env):
@@ -437,11 +441,12 @@ class TrackersDiscoverySuite(Suite):
                 # 首态：seed=HaveAll、leech=HaveNone+HAVE(0) 部分位图；
                 # isSeed = st.has ⊇ covered 随位图确定性落地）→ [DHT] 行 1/1。
                 # 臂 3 = PeX 报告已连接 peer：eye 发 ut_pex added=[seed] →
-                # 单连接不变式（无重复行）+ [DHT] 计数稳定；「旗标 XH 双源
-                # 连写」的显示面观测 = S（候选源合并为单元级事实
-                # sources.merge，但连接旗标在拨号时定格——PEX 即时补拨与
-                # DHT 30s 重试轮的结构性时序差使双源合流先于拨号不可确定，
-                # QA-PL-02 arm-8/DW-03 XH 观测载体待决）
+                # 单连接不变式（无重复行）+ [DHT] 计数稳定 + 连接来源集并入
+                # PEX（实时累加口径，specifier 20261229 改判——qBt 5.x 同源：
+                # lt peer_list source 持续累加 + get_peer_info 取条目当前累
+                # 加集；实现 ut_pex 接收侧对已连接 peer st.sources.merge(PEX)
+                # engine/mod.rs L1494 承载）→ 旗标 XH 连写 + [PeX] 行 Seeds=1。
+                # 20261222-4 拨号定格口径退役，XH 显示载体待决就此收口。
                 seed_port = self._next_port()
                 leech_port = self._next_port()
                 leech = MiniPeer("dw03leech", leech_port,
@@ -504,6 +509,12 @@ class TrackersDiscoverySuite(Suite):
                         f"PEX 报告已连接 peer 应保持单连接行（实测 {len(rows_dup)}）"
                     assert _counts_open() == (1, 1), \
                         f"PEX 报告已连接 peer 后 [DHT] 计数应稳定 1/1（实测 {_counts_open()}）"
+                    app.send("esc")
+                    app.pump(0.4)
+                    assert poll_for(20, lambda: (app.pump(0.4), "XH" in (
+                        flags_of(app, seed_port) or ""))[1]), \
+                        f"ut_pex 报告已连接 seed 应并入连接来源集（旗标 XH 连写，" \
+                        f"实测 {flags_of(app, seed_port)!r}）"
                     ty, l, r, by = open_trackers(app)
                     rows = sticky_rows(app, ty, l, r, by)
                     pex_txt = rows["** [PeX] **"]["text"]
@@ -511,14 +522,12 @@ class TrackersDiscoverySuite(Suite):
                     app.pump(0.4)
                     seg = pex_txt.split("** [PeX] **")[1]
                     nums = [tok for tok in seg.split() if tok.isdigit()]
-                    pex_n = int(nums[0]) if nums else 0
-                    self.skip("QA-DW-03-XH",
-                              f"S：同 peer 双源旗标 XH 连写显示面——候选源合并"
-                              f"为单元级事实（sources.merge 单测承载），连接旗"
-                              f"标在拨号时定格（PEX 即时补拨 vs DHT 30s 重试轮"
-                              f"时序差使双源合流先于拨号不可确定）；本轮实测 "
-                              f"[PeX] 行={pex_n}（旗标定格口径）、单连接不变式"
-                              f"与 [DHT] 1/1 计数已 P；XH 显示载体待决（移交 specifier 轮）")
+                    assert len(nums) >= 2 and int(nums[0]) == 0 and int(nums[1]) == 1, \
+                        f"[PeX] 行应 Peers=0 Seeds=1（seed 经来源集并入计入，实测 {pex_txt!r}）"
+                    assert _counts_open() == (1, 1), \
+                        f"PEX 并入后 [DHT] 计数应保持 1/1（实测 {_counts_open()}）"
+                    app.send("esc")
+                    app.pump(0.4)
                 finally:
                     eye.stop()
                     if lt2 is not None:
