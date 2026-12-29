@@ -184,6 +184,8 @@
   peer st.sources.merge(PEX)）→ 下一刷新帧旗标 XH 连写、[PeX] 行按连接行旗标计数（seed 臂
   = Peers 0/Seeds 1）。旗标列与三行计数同源（都读连接行 flags），无拨号定格语义
   （qBt 5.3.1 peerinfo.cpp determineFlags + lt RC_2_0 peer_list/get_peer_info 双锚）。
+- **BT 上传面 TDD 的 piece 维度必须正交**：Request 服务矩阵三判据（allowed_fast ∈ 集、have、valid_len）——测试若让「未持有 piece」与「allowed fast piece」落在同一 index，请求静默走 allowed 臂，被测缺口面永不可达（先红断言变假绿）。held/allowed/length 三维各取不同 piece index（如 held=0、allowed=1、unheld=2）再摆臂。
+- **表驱动 handle_peer_msg 测试用本地 macro_rules! 跑表**：async 闭包捕获 &mut 局部变量跨 await 返回 future = 生命周期逃逸编译错（FnMut 捕获不能逃逸）——闭包跑表不可行；宏展开让借用发生在调用点，语义同表驱动。
 - **孤儿 fixture 进程跨用例残留**：套件失败路径（异常断言）不回收 tracker/mini peer 子进程，
   下轮复跑报「tracker 提前退出」（AddrInUse）假红——每次跑套件前后 `pkill -9 -f
   mini_http_tracker` 等五件 + `target/debug/ezr` 清点（绿跑退出路径同样有残留）。

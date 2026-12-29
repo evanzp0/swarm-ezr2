@@ -27,6 +27,8 @@
 - **TorrentMeta.infohash 按 meta version 取值**：V2 = sha256(info) 截断 20B，V1/Hybrid = sha1；单一哈希家族假设在双版本协议里必漏一版（v2-only「下载停滞」的根因之一）。
 - **重启 recheck 窗口类缺陷的修复方向 = 把验证材料持久化，不是放宽校验**：BtSidecar 增 piece_layers 落盘 + 启动重建 v2 校验器，根校验失败整体回退 hash fetch（fail-closed 不采纳伪造层）。
 - **choke/reject 方向判例：Request 服务闸门 = 我方未 choke 它**（误用「对端 choke 本端」做判据 = 永不上传）；NotInterested 立即回收槽位。choker 每 rechoke 周期重算：interested peer 按对端下载速率降序取固定槽 + 乐观槽轮转，状态翻转才发 Unchoke/Choke，做种态全量 unchoke。选块 order_wanted = 部分到达优先（已到块数降序）→ 稀有度升序 → 同稀有度随机抖动；ENDGAME = 无块可发且管线未满时允许重复请求已认领块，任一块到达即对其他 conn 同块发 Cancel。
+- **choker reject 义务面（BEP-6 MUST）在 spawn-and-forget 结构的落地面**：ezr 上传无入站待决队列——choke 转换时刻零 reject 面；义务面落在 choke/上传暂停态下的入站 request 终态回执：fast 对端一律回 RejectRequest（含我方未持有 piece 与非法长度——request 必应答），allowed fast piece 例外照常服务，非 fast 对端保持 choke 静默丢弃（向下兼容）。服务矩阵锚在 allowed（= !am_choking ∨ (fast ∧ allowed_fast)）∧ have ∧ valid_len 三维，终 reject 臂对 fast 对端兜底（`else if st.fast`）。
+- **DHT/LSD 报文来源并入已连接 peer 连接面**：DHT/LSD select 臂对命中已连接 peer（addr_sock 匹配）经 merge_connected_source 并入 st.sources，与 ut_pex 接收侧连接面并入同语义；候选面 merge 既有不变。已连接 peer 来源旗标实时累加（XH/XL 连写可出现）；tracker-only 入连无发现旗标口径不受影响（DHT/LSD 未报该 addr 即不并）。
 - **ut_holepunch 定长二进制载荷 + 出站 id 取 st.ext_map**：msg_type/addr_type/addr/port/err_code 全大端，err_code 恒在场（非错误消息为 0），12/24 字节定长不是变长 bencode；中继向两端发 Connect 各取对端声明 id，未声明者静默不发；rendezvous 挂在既有失败/事件路径上，不另造定时器。
 - **「同源引入者」= PEX 喂给我们的对端集合，不是连接建立史**：移植「择优」先读参考实现的谓词本体，凭名字猜语义会造出反向定义；中继臂双发 Connect + 三守卫 NotConnected/NoSupport/NoSelf 是参考实现语义，BEP 字面与实现不同时以实现为锚；is_local 口径按参考实现（v4 私有段全集 + 100.64/10；v6 loopback/fe80::/10/ULA fc00::/7，ULA 掩码是 16 位段）。
 - **BEP-10 扩展消息 id：发送用对端声明 id，收包 payload-first 双容错**：请求 ext_id = 对端声明值（0=未声明），对端回给我们才用我方声明 id；单侧实网观察不得反推发送语义。收包：非 0 ext_id 先按可解析性分派再容错覆盖两种口径——单口径 id 硬过滤会丢真实 Data。

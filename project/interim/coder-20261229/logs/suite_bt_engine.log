@@ -1,0 +1,38 @@
+  [09-bt-engine] QA-BE-01: P (6.5s)
+/home/z/my-project/swarm-ezr2/project/qa/runners/suite_bt_engine.py:104: DeprecationWarning: add_torrent(dict) is deprecated
+  self.handle = self.session.add_torrent(
+  [09-bt-engine] QA-BE-02: P (12.8s)
+  [09-bt-engine] QA-BE-03: P (13.9s)
+Traceback (most recent call last):
+  File "/home/z/my-project/swarm-ezr2/project/qa/runners/harness.py", line 802, in _run_case
+    fixture.start()
+  File "/home/z/my-project/swarm-ezr2/project/qa/runners/harness.py", line 206, in start
+    raise RuntimeError(f"fixture 端口 {self.port} 5s 未就绪")
+RuntimeError: fixture 端口 45212 5s 未就绪
+  [09-bt-engine] QA-BE-05: F (EXC RuntimeError: fixture 端口 45212 5s 未就绪)
+  [09-bt-engine] QA-BE-06: P (8.2s)
+  [09-bt-engine] QA-BE-08: P (11.6s)
+  [09-bt-engine] QA-BE-09: P (2.3s)
+  [09-bt-engine] QA-BE-10: P (8.7s)
+  [09-bt-engine] QA-BE-11: P (10.0s)
+  [09-bt-engine] QA-BE-12: P (8.8s)
+  [09-bt-engine] QA-BE-13: P (70.4s)
+  [09-bt-engine] QA-BE-14: P (3.0s)
+  [09-bt-engine] QA-BE-15: P (13.7s)
+  [09-bt-engine] QA-BE-16: P (12.3s)
+  [09-bt-engine] QA-BE-21: P (13.2s)
+  [09-bt-engine] QA-BE-22: P (9.2s)
+  [09-bt-engine] QA-BE-23: P (19.7s)
+  [09-bt-engine] QA-BE-04: P (39.3s)
+  [09-bt-engine] QA-BE-07: P (9.2s)
+  [BE-17 dbg] opens=[]
+  [BE-17 dbg] opens=[]
+  [BE-17 dbg] opens=[]
+  [BE-17 dbg] opens=[]
+  [QA-BE-17] ③重校验窗实测：立即再暂停后 partial 块保留（窗口未命中），重下请求 88 笔
+  [09-bt-engine] QA-BE-17: P (58.9s)
+  [09-bt-engine] QA-BE-18: P (97.6s)
+  [BE-20 dbg] state jsons=['/.ezr/state/registry.json']
+  [BE-20 dbg] registry head='{\n  "version": 1,\n  "tasks": [\n    {\n      "id": 2265665799,\n      "name": "root",\n      "protocol": "Bt",\n      "url": "/home/z/my-project/swarm-ezr2/.work/tmp/qa-run/qa-fix-36hvj7w2/m-ws19.torrent",'
+  [BE-20 dbg] leecher cfg head='[common]\ndownload_dir = "/home/z/my-project/swarm-ezr2/.work/tmp/qa-run/qa-fix-36hvj7w2/leecher-tcp/dl"\ntask_max_download_speed = 262144\n\n[bt]\ntrackers = ["ws://127.0.0.1:45286/announce"]\npeer_connection_protocol = ["tcp'
+  [BE-20 dbg] done at t+7s file-age=[('w00.bin', 0.7), ('w01.bin', 3.0), ('w02.bin', 2.4), ('w03.bin', 0.2)] base='/home/z/my-project/swarm-ezr2/.work/tmp/qa-run/qa-fix-36hvj7w2/leecher-tcp/dl' sidecar_removed=True

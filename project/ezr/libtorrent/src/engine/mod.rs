@@ -1819,6 +1819,7 @@ pub async fn run(
                                 supports_utp: false,
                             });
                         entry.sources.merge(PeerSources::DHT);
+                        merge_connected_source(&mut conns, (p.ip, p.port), PeerSources::DHT);
                     }
                     // 十轮 BugB（qBt 外拨对齐）：DHT 推送的候选做种态同样立即补拨。
                     fill_peer_slots(
@@ -1840,6 +1841,11 @@ pub async fn run(
                                 supports_utp: false,
                             });
                         entry.sources.merge(PeerSources::LSD);
+                        merge_connected_source(
+                            &mut conns,
+                            (hint.peer.ip, hint.peer.port),
+                            PeerSources::LSD,
+                        );
                         // 十轮 BugB（qBt 外拨对齐）：LSD 发现的候选做种态同样立即补拨。
                         fill_peer_slots(
                             &spec, &peer_id, &peer_tx, shared.as_ref(), &mut conns,
@@ -2123,6 +2129,19 @@ fn addr_sock(addr: &str) -> Option<(IpAddr, u16)> {
     Some((host.parse().ok()?, port.parse().ok()?))
 }
 
+fn merge_connected_source(
+    conns: &mut HashMap<usize, ConnStat>,
+    key: (IpAddr, u16),
+    src: PeerSources,
+) {
+    if let Some(st) = conns
+        .values_mut()
+        .find(|st| addr_sock(&st.addr).is_some_and(|(ip, port)| ip == key.0 && port == key.1))
+    {
+        st.sources.merge(src);
+    }
+}
+
 /// PEX 转发端口口径（libtorrent ut_pex.cpp tick 同源）：出连用已验证的
 /// 拨号端口；入连用对端扩展握手 p 声明的监听端口，未声明（received_listen_port
 /// == false）者不转发（send_peer 资格闸门）。
@@ -2372,6 +2391,34 @@ mod tests {
         let result = tokio::time::timeout(std::time::Duration::from_secs(1), handle).await;
         assert!(result.is_ok(), "blocking_send 失败后中继必须退出");
     }
+
+    #[test]
+    fn merge_connected_source_merges_only_matching_conn() {
+        let mut conns: HashMap<usize, ConnStat> = HashMap::new();
+        let mut hit = new_conn_stat("10.0.0.9:999".into());
+        hit.sources = PeerSources::TRACKER;
+        conns.insert(1usize, hit);
+        conns.insert(2usize, new_conn_stat("10.0.0.10:1000".into()));
+        let v4 = std::net::IpAddr::V4(std::net::Ipv4Addr::new(10, 0, 0, 9));
+        merge_connected_source(&mut conns, (v4, 999), PeerSources::DHT);
+        assert!(
+            conns[&1].sources.has(PeerSources::DHT),
+            "已连接 peer 命中报文 addr → 来源并入连接面（来源集实时累加）"
+        );
+        assert!(
+            conns[&1].sources.has(PeerSources::TRACKER),
+            "既有来源保留（merge 语义）"
+        );
+        assert!(!conns[&2].sources.has(PeerSources::DHT), "未命中连接不误并");
+        let v6 = std::net::IpAddr::V6("2001:db8::1".parse().unwrap());
+        merge_connected_source(&mut conns, (v6, 999), PeerSources::LSD);
+        assert!(
+            !conns[&1].sources.has(PeerSources::LSD),
+            "addr 不匹配零并入"
+        );
+        assert!(!conns[&2].sources.has(PeerSources::LSD), "不 panic 不误并");
+    }
+
     use std::collections::BTreeMap;
 
     use sha1::{Digest, Sha1};
