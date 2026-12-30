@@ -28,7 +28,79 @@ use crate::model::retry::{backoff_secs, classify_http_status, decide};
 use crate::model::slots::{queue_pos, queue_positions};
 use crate::model::speed::SmoothedSpeed;
 use crate::model::{is_http_url, protocol_of_url, FailKind, Protocol, Task, TaskState};
+use crate::multiline::{MultiLineBuf, MULTI_MAX_LINES};
 use crate::scrollbar::{Bar, Hit};
+use crate::textfield::w;
+
+fn ml_printable_line() -> proptest::strategy::BoxedStrategy<String> {
+    proptest::string::string_regex(r"[^\x00-\x1f\x7f\x80-\x9f]{0,60}")
+        .expect("可打印行策略")
+        .boxed()
+}
+
+fn ml_click_line() -> proptest::strategy::BoxedStrategy<String> {
+    proptest::string::string_regex(r"[a-z0-9 \u{ff01}-\u{ff5e}]{0,40}")
+        .expect("点击几何行策略（窄字 + 全角宽字，无零宽无控制符）")
+        .boxed()
+}
+
+#[derive(Debug, Clone, Copy)]
+enum MlOp {
+    Ins(char),
+    Back,
+    Del,
+    Nl,
+    Left,
+    Right,
+    Up,
+    Down,
+    Home,
+    End,
+}
+
+fn ml_sanitized(c: char) -> MlOp {
+    MlOp::Ins(if c.is_control() { 'x' } else { c })
+}
+
+fn ml_op() -> impl Strategy<Value = MlOp> {
+    prop_oneof![
+        6 => any::<char>().prop_map(ml_sanitized),
+        2 => Just(MlOp::Back),
+        2 => Just(MlOp::Del),
+        2 => Just(MlOp::Nl),
+        2 => Just(MlOp::Left),
+        2 => Just(MlOp::Right),
+        2 => Just(MlOp::Up),
+        2 => Just(MlOp::Down),
+        1 => Just(MlOp::Home),
+        1 => Just(MlOp::End),
+    ]
+}
+
+fn ml_buf_from(lines: &[String], wrap: bool, text_w: usize) -> MultiLineBuf {
+    let mut b = MultiLineBuf::new();
+    b.wrap = wrap;
+    b.text_w = text_w;
+    for (i, l) in lines.iter().enumerate() {
+        if i > 0 {
+            b.newline();
+        }
+        b.insert_str(l);
+    }
+    b
+}
+
+fn ml_total_chars(b: &MultiLineBuf) -> usize {
+    b.lines.iter().map(|l| l.len_chars()).sum()
+}
+
+fn ml_visual_row(b: &MultiLineBuf, wrap: bool, tw: usize) -> usize {
+    if wrap {
+        b.cursor_visual(tw).0
+    } else {
+        b.cursor_visual_nowrap().0
+    }
+}
 
 proptest! {
     #[test]
@@ -2992,6 +3064,328 @@ proptest! {
             parse_content_range(&h).expect("规范 Content-Range 必解析成功"),
             (a, b, total),
             "Content-Range 往返（分段恢复探测的解析契约）"
+        );
+    }
+}
+
+proptest! {
+    #[test]
+    fn prop_ml_set_text_round_trip(
+        lines in prop::collection::vec(ml_printable_line(), 0..12),
+    ) {
+        let raw = lines.join("\n");
+        let empty_in = raw.is_empty();
+        let blank_in = raw.trim().is_empty();
+        let mut b = MultiLineBuf::new();
+        b.set_text(&raw);
+        prop_assert_eq!(b.is_buffer_empty(), empty_in, "空缓冲 ⇔ 输入为空");
+        prop_assert_eq!(b.trim_lines().is_empty(), blank_in, "全空白 ⇔ trim 后无行");
+        prop_assert_eq!(b.text(), raw, "set_text 原文逐字保留（可打印 + 换行域）");
+    }
+
+    #[test]
+    fn prop_ml_edit_stream_invariants(
+        seed in prop::collection::vec(ml_printable_line(), 0..6),
+        ops in prop::collection::vec(ml_op(), 0..40),
+        wrap in prop::bool::ANY,
+    ) {
+        let mut b = ml_buf_from(&seed, wrap, 17);
+        for op in ops {
+            let total = ml_total_chars(&b);
+            let nlines = b.lines.len();
+            match op {
+                MlOp::Ins(c) => {
+                    b.insert_char(c);
+                    prop_assert_eq!(ml_total_chars(&b), total + 1, "插入恰增一字符");
+                }
+                MlOp::Back => {
+                    b.backspace();
+                    let now = ml_total_chars(&b);
+                    prop_assert!(now == total || now + 1 == total, "退格总量至多减一");
+                }
+                MlOp::Del => {
+                    b.delete();
+                    let now = ml_total_chars(&b);
+                    prop_assert!(now == total || now + 1 == total, "删除总量至多减一");
+                }
+                MlOp::Nl => {
+                    let accepted = b.newline();
+                    prop_assert_eq!(accepted, nlines < MULTI_MAX_LINES, "上限内换行必受理");
+                    if accepted {
+                        prop_assert_eq!(b.lines.len(), nlines + 1, "受理换行增一行");
+                        prop_assert_eq!(ml_total_chars(&b), total, "换行不增减字符");
+                    }
+                }
+                MlOp::Left | MlOp::Right => {
+                    if matches!(op, MlOp::Left) {
+                        b.left();
+                    } else {
+                        b.right();
+                    }
+                    prop_assert_eq!(b.lines.len(), nlines, "左右移动不变行集");
+                    prop_assert_eq!(ml_total_chars(&b), total, "左右移动不增减字符");
+                }
+                MlOp::Up => {
+                    b.up();
+                    prop_assert_eq!(b.lines.len(), nlines, "上移不变行集");
+                    prop_assert_eq!(ml_total_chars(&b), total, "上移不增减字符");
+                }
+                MlOp::Down => {
+                    b.down();
+                    prop_assert_eq!(b.lines.len(), nlines, "下移不变行集");
+                    prop_assert_eq!(ml_total_chars(&b), total, "下移不增减字符");
+                }
+                MlOp::Home | MlOp::End => {
+                    if matches!(op, MlOp::Home) {
+                        b.to_first();
+                    } else {
+                        b.to_last();
+                    }
+                    prop_assert_eq!(b.lines.len(), nlines, "Home/End 不变行集");
+                    prop_assert_eq!(ml_total_chars(&b), total, "Home/End 不增减字符");
+                }
+            }
+            prop_assert!(!b.lines.is_empty(), "缓冲恒非空");
+            prop_assert!(b.lines.len() <= MULTI_MAX_LINES, "行数恒不越上限");
+            prop_assert!(b.row < b.lines.len(), "row 恒在界内");
+            prop_assert!(b.line().cursor <= b.line().len_chars(), "光标恒不越当行长");
+        }
+    }
+
+    #[test]
+    fn prop_ml_nav_row_walk_terminates(
+        lines in prop::collection::vec(ml_printable_line(), 1..10),
+        wrap in prop::bool::ANY,
+        tw in 1usize..30,
+    ) {
+        let mut b = ml_buf_from(&lines, wrap, tw);
+        b.to_last();
+        let rows_len = if wrap {
+            b.wrap_rows(tw).len()
+        } else {
+            b.nowrap_rows().len()
+        };
+        let mut guard = 0usize;
+        while ml_visual_row(&b, wrap, tw) > 0 {
+            b.up();
+            guard += 1;
+            prop_assert!(guard <= rows_len, "up 视觉行单调收敛，步数不超过视觉行数");
+        }
+        prop_assert_eq!(ml_visual_row(&b, wrap, tw), 0, "up 族达顶");
+        b.to_first();
+        prop_assert_eq!(ml_visual_row(&b, wrap, tw), 0, "to_first 落顶行");
+        while ml_visual_row(&b, wrap, tw) + 1 < rows_len {
+            b.down();
+            guard += 1;
+            prop_assert!(guard <= 2 * rows_len, "down 族步数有界");
+        }
+        prop_assert_eq!(ml_visual_row(&b, wrap, tw), rows_len - 1, "down 族达底");
+        prop_assert!(guard <= 2 * rows_len, "全程步数有界");
+    }
+
+    #[test]
+    fn prop_ml_click_nowrap_restores_cursor(
+        lines in prop::collection::vec(ml_click_line(), 1..8),
+    ) {
+        let mut b = ml_buf_from(&lines, false, 40);
+        b.to_last();
+        let (row, vcol) = b.cursor_visual_nowrap();
+        b.view_x = 0;
+        let (want_row, want_cur) = (b.row, b.line().cursor);
+        b.click_at_nowrap(row, vcol as u16, 0);
+        prop_assert_eq!(b.row, want_row, "nowrap 点击行还原");
+        prop_assert_eq!(b.line().cursor, want_cur, "nowrap 点击列还原（中点分派互逆）");
+    }
+
+    #[test]
+    fn prop_ml_click_wrap_segment_edges(
+        lines in prop::collection::vec(ml_click_line(), 1..8),
+        tw in 1usize..30,
+        pick in 0usize..16,
+    ) {
+        let mut b = ml_buf_from(&lines, true, tw);
+        let rows = b.wrap_rows(tw);
+        let ri = pick % rows.len();
+        let (li, s, n) = rows[ri];
+        let seg_w: usize = b.lines[li]
+            .value
+            .chars()
+            .skip(s)
+            .take(n)
+            .map(|c| w(&c.to_string()))
+            .sum();
+        b.click_at(tw, ri, 0, 0);
+        prop_assert_eq!(b.row, li, "段首点击落宿主行");
+        prop_assert_eq!(b.lines[li].cursor, s, "段首点击落段首字符");
+        b.click_at(tw, ri, (seg_w + 4) as u16, 0);
+        prop_assert_eq!(b.lines[li].cursor, s + n, "越段尾点击落段尾游标");
+    }
+
+    #[test]
+    fn prop_ml_click_wrap_restores_interior_cursor(
+        lines in prop::collection::vec(ml_click_line(), 1..8),
+        tw in 2usize..26,
+        li_pick in 0usize..10,
+        col_pick in 0usize..28,
+    ) {
+        let mut b = ml_buf_from(&lines, true, tw);
+        let li = li_pick % b.lines.len();
+        let len = b.lines[li].len_chars();
+        let c = col_pick % (len + 1);
+        b.row = li;
+        b.lines[li].set_cursor(c);
+        let rows = b.wrap_rows(tw);
+        let seg = rows
+            .iter()
+            .copied()
+            .find(|&(l, s, n)| l == li && c >= s && c < s + n);
+        prop_assume!(seg.is_some(), "仅覆盖段内光标（段界与行尾位由段首段尾属性承载）");
+        let (li_seg, s, n_seg) = seg.expect("段内光标必命中");
+        prop_assume!(c < tw, "排除渲染钳制位（vcol 被 min 收口的段）");
+        let ri_of = rows
+            .iter()
+            .copied()
+            .position(|r| r == (li_seg, s, n_seg))
+            .expect("段在 rows 中");
+        b.view = 0;
+        let (ri_v, vcol) = b.cursor_visual(tw);
+        prop_assert_eq!(ri_v, ri_of, "cursor_visual 锚定段所在视觉行");
+        b.click_at(tw, ri_v, vcol, 0);
+        prop_assert_eq!(b.row, li, "wrap 段内点击还原宿主行");
+        prop_assert_eq!(b.lines[li].cursor, c, "wrap 段内点击还原游标（中点分派互逆）");
+    }
+
+    #[test]
+    fn prop_ml_wrap_rows_partition(
+        lines in prop::collection::vec(ml_printable_line(), 0..10),
+        tw in 1usize..30,
+    ) {
+        let b = ml_buf_from(&lines, true, tw);
+        let rows = b.wrap_rows(tw);
+        prop_assert!(!rows.is_empty(), "空缓冲至少一行（兜底段）");
+        for (li, l) in b.lines.iter().enumerate() {
+            let segs: Vec<(usize, usize)> = rows
+                .iter()
+                .filter(|(rli, _, _)| rli == &li)
+                .map(|&(_, s, n)| (s, n))
+                .collect();
+            if l.value.is_empty() {
+                prop_assert_eq!(segs, vec![(0, 0)], "空行恰一零长段");
+            } else {
+                let chars: Vec<char> = l.value.chars().collect();
+                let mut at = 0usize;
+                for (s, n) in segs {
+                    prop_assert!(s >= at, "段起点不回退（无重叠）");
+                    for gap in &chars[at..s] {
+                        prop_assert_eq!(*gap, ' ', "段间被丢弃的仅是断行空格");
+                    }
+                    prop_assert!(n >= 1, "非空行段长恒正");
+                    at = s + n;
+                }
+                prop_assert_eq!(at, l.len_chars(), "末段收于行尾");
+            }
+        }
+    }
+
+    #[test]
+    fn prop_ml_cursor_visual_within_bounds(
+        lines in prop::collection::vec(ml_printable_line(), 0..8),
+        tw in 1usize..24,
+        wrap in prop::bool::ANY,
+    ) {
+        let mut b = ml_buf_from(&lines, wrap, tw);
+        b.to_last();
+        let wrap_rows = b.wrap_rows(tw);
+        let (ri, vcol) = b.cursor_visual(tw);
+        prop_assert!(ri < wrap_rows.len(), "wrap 视觉行号在界内");
+        prop_assert!((vcol as usize) < tw, "wrap 视觉列号小于窗宽");
+        let (rn, vn) = b.cursor_visual_nowrap();
+        prop_assert!(rn < b.lines.len(), "nowrap 行号在界内");
+        prop_assert!(vn <= b.nowrap_content_w(), "nowrap 列号不越内容宽");
+    }
+
+    #[test]
+    fn prop_ml_scroll_clamp_and_round_trip(
+        lines in prop::collection::vec(ml_printable_line(), 1..24),
+        vis in 1usize..9,
+        n in 0usize..200,
+    ) {
+        let mut b = ml_buf_from(&lines, true, 20);
+        let total = b.wrap_rows(20).len();
+        b.max_scroll = total.saturating_sub(vis);
+        b.scroll_down(n);
+        prop_assert_eq!(b.view, n.min(b.max_scroll), "下滚钳制 max_scroll");
+        prop_assert!(!b.follow, "滚动解除跟随");
+        b.scroll_up(n);
+        prop_assert_eq!(b.view, 0, "下滚后上滚还原");
+        b.scroll_to(n);
+        prop_assert_eq!(b.view, n.min(b.max_scroll), "绝对定位钳制");
+        b.scroll_to(0);
+        prop_assert_eq!(b.view, 0, "归位零");
+    }
+
+    #[test]
+    fn prop_ml_scroll_x_clamp_and_round_trip(
+        lines in prop::collection::vec(ml_printable_line(), 1..6),
+        tw in 1usize..12,
+        n in 0usize..300,
+    ) {
+        let mut b = ml_buf_from(&lines, false, tw);
+        b.max_scroll_x = b.nowrap_content_w().saturating_sub(tw);
+        b.scroll_by_x(n as i32);
+        prop_assert_eq!(b.view_x, n.min(b.max_scroll_x), "右滚钳制 max_scroll_x");
+        prop_assert!(!b.follow, "滚动解除跟随");
+        b.scroll_by_x(-(n as i32));
+        prop_assert_eq!(b.view_x, 0, "右滚后左滚还原");
+        b.scroll_x_to(n);
+        prop_assert_eq!(b.view_x, n.min(b.max_scroll_x), "绝对定位钳制");
+    }
+
+    #[test]
+    fn prop_ml_trim_lines_matches_oracle(
+        lines in prop::collection::vec(ml_printable_line(), 0..10),
+    ) {
+        let mut b = MultiLineBuf::new();
+        b.set_text(&lines.join("\n"));
+        let oracle: Vec<String> = lines
+            .iter()
+            .map(|l| l.trim().to_string())
+            .filter(|l| !l.is_empty())
+            .collect();
+        prop_assert_eq!(b.trim_lines(), oracle, "trim_lines = 逐行 trim + 滤空");
+    }
+
+    #[test]
+    fn prop_ml_line_cap_enforced(
+        lines in prop::collection::vec(ml_printable_line(), 1..90),
+    ) {
+        let mut b = MultiLineBuf::new();
+        b.set_text(&lines.join("\n"));
+        prop_assert_eq!(b.lines.len(), lines.len().min(MULTI_MAX_LINES), "建缓冲行数钳制");
+        if lines.len() > MULTI_MAX_LINES {
+            let want = lines[..MULTI_MAX_LINES].join("\n");
+            prop_assert_eq!(b.text(), want, "超限段截断保留前 64 行原文");
+        }
+        while b.newline() {}
+        prop_assert_eq!(b.lines.len(), MULTI_MAX_LINES, "newline 补齐到上限后拒绝");
+    }
+
+    #[test]
+    fn prop_ml_no_control_chars_survive(
+        s in r"[\x00-\x{10FFFF}]{0,40}",
+    ) {
+        let mut b = MultiLineBuf::new();
+        b.set_text(&s);
+        let clean = b.text();
+        prop_assert!(
+            clean.chars().all(|c| c == '\n' || !c.is_control()),
+            "入库文本仅允许换行一类控制符"
+        );
+        let mut live = MultiLineBuf::new();
+        live.insert_str(&s);
+        prop_assert!(
+            live.text().chars().all(|c| c == '\n' || !c.is_control()),
+            "insert_str 同口径净化"
         );
     }
 }

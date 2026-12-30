@@ -16,3 +16,4 @@ cc 6f55bd32f1472c1a6efa3b98afbad50a9b35dfaeacf7d59a4a4f40cbf3f379d9 # shrinks to
 cc ace55762ddbc4645cdb4bde8426bedeb5f2c3881d1ff80897f9d79c64fa8abea # shrinks to files = [BtFile { path: "f233468277214387408", size: 275, selected: true }, BtFile { path: "f2334176735381083597", size: 1004, selected: true }], pl = 1, done_raw = [35, 35]
 cc 2000bb32aca618745c725f54c8ae4e2feefc7bb55fc316c80d2b1326d6f56119 # shrinks to kind = Modify, focus = 5, seed = []
 cc 3ff7c40aa42af2598de1268260984c0396d21fcadbf1192157702162931e3551 # shrinks to kind = Add, focus = 7, seed = [' ', '\n']
+cc 59ef08b33241dd503252f3bd9ccdf56cc6738795ed907edb8b9167d972e99e07 # shrinks to lines = ["¡¡A¡ ¡A00Aa¡aa¡ A!A ¡A!a A!!A  ¡aA¡A  aAaA0¡A¡¡¡", "\u{fe00}"], tw = 6, pick = 9

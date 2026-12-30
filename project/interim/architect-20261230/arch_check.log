@@ -1,0 +1,27 @@
+[ OK ] model 层零外层依赖（含 bt）
+[ OK ] engine 层不依赖 app/ui
+[ OK ] ui 层不直接依赖 engine
+[ OK ] main.rs 无 impl App 块
+[ OK ] engine 层不构造 Connection（纯数据视图，消费侧适配）
+[ OK ] CHECKSUM_ALGOS 单源 model/checksum.rs
+[ OK ] sentinel 仅入口可见（业务层零依赖）
+[ OK ] 环境变量读取收口适配缝（config/sentinel/入口）
+[ OK ] engine 实现子模块私有（窄接口经门面 re-export）
+[ OK ] lint 姿态单源 main.rs（无模块级拷贝）
+[ OK ] model 层零异步运行时/HTTP 客户端依赖（纯同步逻辑）
+[ OK ] ui 层零 IO 框架导入（纯渲染层）
+[ OK ] app 层零 ui 依赖（组装根 main.rs）
+[ OK ] ui 渲染路径只回填白名单字段（rect/area/visible/_pos/_scrollbar/max_*/follow/面板 scroll 钳制/对话框字段几何与原生光标回填/滚动条回填全家）
+[ OK ] supervisor 实现子模块私有（内部仅 pub(super) 暴露）
+[ OK ] engine/model/bt 层零渲染框架导入（机制层纯度）
+[ OK ] bt 层零 app/ui 依赖（机制层方向纯净）
+[ OK ] 反链接 VS15 工具族单源 src/ui/text.rs（break_links/fg_shadow/link_break_spans）
+[ OK ] 会话恢复适配器单源 src/app/restore.rs（Registry::load 产品区唯一调用点）
+[ OK ] base64 编码单源 base64 crate 引擎（手写实现已退役）
+[ OK ] src/bt/ 门面零函数定义（纯再导出）
+[ OK ] BT 引擎契约类型单源于 libtorrent
+[ OK ] libtorrent 零 ezr 专属路径（协议库自足）
+[ OK ] BtEvt 适配单源于 engine/mod.rs
+[ OK ] ui 层零 libtorrent 引用（展示层协议库隔离）
+[ OK ] tracker 池构建单点（trackpool.rs 定义 + engine/mod.rs 调用）
+arch_check: 全部边界规则通过

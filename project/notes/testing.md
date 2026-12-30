@@ -303,3 +303,22 @@
 - **CPD 键级位移对**：重构使重复窗跨函数边界重排时，同源碎片以不同 (行数,tokens) 键同时进
   removed/added（如 14L/114t ↔ 12L/106t）——净增归因必须按键差配对回看块内容再判定，
   同源位移对不计净增；只对键做集合差会把位移对误报为「新增克隆」。
+
+## architect 属性补缺轮锚（20261230 追加）
+
+- **MultiLineBuf 属性族**：13 条属性（property_tests.rs 追加，单测 1512→1525）覆盖——set_text
+  原文往返、编辑流不变量（总量 Δ∈{0,±1}/行数上限 64/row 与光标恒界内）、up/down 视觉行单调
+  收敛（步数 ≤ 视觉行数）、nowrap/wrap 点击↔cursor_visual 互逆（中点分派）、段首/段尾精确
+  落点、wrap_rows 分段划分（接续/无重叠/段间仅断行空格/末段收行尾）、视觉坐标界内、滚动
+  钳制与往返（y/x 双轴）、trim_lines oracle、行数钳制、控制符净化。独立命令
+  `cargo test --bin ezr property_tests::prop_ml`。
+- **净化域 = is_control 全集**：insert_str/set_text 净化按 `char::is_control()`——含 C1 控制区
+  U+0080–U+009F，不止 ASCII 控制符；属性字符串策略域必须排除之，否则 set_text/text 往返
+  与 is_buffer_empty 属性假红（最小失败输入 U+0080 即可指认）。域对齐通则见
+  packs/_common/notes/rust.md proptest 条目。
+- **wrap 分段的段间空格丢弃语义**：wrap_segments 在断行点丢弃 break 空格及其后连续空格
+  （skip_spaces 只跳 ' '，NBSP 不跳）——段的并集 ≠ 整行，划分类属性按「有序/无重叠/
+  段间被丢弃字符恒 ' '/末段收行尾」写，不按「无缝拼接」写。
+- **零宽字符点击落点**：零宽字符（VS/ZWSP 等）中点宽 0，click 永不可选中「零宽簇之前的
+  位置」（落点跳过零宽簇）——click↔cursor_visual 互逆属性只在无零宽域成立（策略域用
+  窄字 + 全角宽字集，兼收两种宽度而不引入零宽噪声）。
