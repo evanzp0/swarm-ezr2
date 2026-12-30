@@ -673,13 +673,10 @@ impl App {
     }
 
     pub(crate) fn dlg_confirm_modify_bt(&mut self) {
-        let Some(idx) = self.dialog_task_idx() else {
+        let Some((idx, id)) = self.bt_modify_target() else {
             return;
         };
         let Some(d) = self.dialog.as_ref() else {
-            return;
-        };
-        let Some(id) = d.task_id else {
             return;
         };
         let (sel_cnt, _total_files) = d.bt_counts();
@@ -722,40 +719,10 @@ impl App {
             return;
         }
 
-        let concurrency = if conns_raw.is_empty() {
-            self.tasks[idx].concurrency
-        } else {
-            conns_raw.parse::<usize>().unwrap_or(0).clamp(1, 64)
-        };
-        let cfg_down = self.cfg.task_max_download_speed;
-        let cfg_up = self.cfg.task_max_upload_speed;
-        let new_down = if down_raw.is_empty() {
-            cfg_down
-        } else {
-            match super::dialogs::parse_speed_limit(&down_raw) {
-                Some(v) => v,
-                None => {
-                    self.set_toast("⚠ 限速值非法（整数 B/s 或单位字符串，如 512 KiB/s）");
-                    if let Some(d) = self.dialog.as_mut() {
-                        d.focus_field(2);
-                    }
-                    return;
-                }
-            }
-        };
-        let new_up = if up_raw.is_empty() {
-            cfg_up
-        } else {
-            match super::dialogs::parse_speed_limit(&up_raw) {
-                Some(v) => v,
-                None => {
-                    self.set_toast("⚠ 限速值非法（整数 B/s 或单位字符串，如 512 KiB/s）");
-                    if let Some(d) = self.dialog.as_mut() {
-                        d.focus_field(3);
-                    }
-                    return;
-                }
-            }
+        let Some((concurrency, new_down, new_up)) =
+            self.bt_modify_parse_limits(idx, &conns_raw, &down_raw, &up_raw)
+        else {
+            return;
         };
 
         let state = self.tasks[idx].state;
@@ -771,43 +738,149 @@ impl App {
             .map(|b| b.trackers.clone())
             .unwrap_or_default();
 
-        {
-            let t = &mut self.tasks[idx];
-            t.concurrency = concurrency;
-            t.proxy = proxy;
-            t.max_download_speed = new_down;
-            t.max_upload_speed = new_up;
-            if let Some(b) = t.bt.as_mut() {
-                b.files = files;
-                b.sequential = seq_flag;
-                if !trackers_lines.is_empty() {
-                    b.trackers = trackers_lines;
-                }
-            }
-            t.total = new_total;
-            t.downloaded = t.downloaded.min(new_total);
-        }
-        let recalc = {
-            let t = &self.tasks[idx];
-            match t.bt.as_ref() {
-                Some(b) if t.bt_file_bytes.len() == b.files.len() => {
-                    let mut sum = 0u64;
-                    for (i, f) in b.files.iter().enumerate() {
-                        if !f.selected || f.size == 0 {
-                            continue;
-                        }
-                        let abs = format!("{}/{}", t.save_dir, f.path);
-                        if std::path::Path::new(&abs).exists() {
-                            sum += t.bt_file_bytes[i].min(f.size);
-                        }
+        self.bt_modify_apply_fields(
+            idx,
+            concurrency,
+            proxy,
+            new_down,
+            new_up,
+            files.clone(),
+            seq_flag,
+            &trackers_lines,
+            new_total,
+        );
+        let recalc = self.bt_modify_recalc_downloaded(idx);
+        self.tasks[idx].downloaded = recalc;
+        self.bt_modify_post_apply(idx, state, recalc, new_total, &old_files);
+        let new_trackers = self.tasks[idx]
+            .bt
+            .as_ref()
+            .map(|b| b.trackers.clone())
+            .unwrap_or_default();
+        let trackers_changed = new_trackers != old_trackers;
+        self.dialog = None;
+
+        self.bt_modify_spawn(
+            idx,
+            id,
+            concurrency,
+            seq_flag,
+            new_trackers,
+            trackers_changed,
+            state,
+        );
+
+        self.set_toast(format!(
+            "✓ BT 任务已更新：{}/{} 文件 · 共 {}（立即生效）",
+            sel_cnt,
+            self.tasks[idx]
+                .bt
+                .as_ref()
+                .map(|b| b.files.len())
+                .unwrap_or(0),
+            crate::model::sizefmt::fmt_size(self.tasks[idx].total)
+        ));
+        self.save_registry();
+    }
+
+    fn bt_modify_target(&mut self) -> Option<(usize, u32)> {
+        let idx = self.dialog_task_idx()?;
+        let d = self.dialog.as_ref()?;
+        Some((idx, d.task_id?))
+    }
+
+    fn bt_modify_parse_limits(
+        &mut self,
+        idx: usize,
+        conns_raw: &str,
+        down_raw: &str,
+        up_raw: &str,
+    ) -> Option<(usize, u64, u64)> {
+        let concurrency = if conns_raw.is_empty() {
+            self.tasks[idx].concurrency
+        } else {
+            conns_raw.parse::<usize>().unwrap_or(0).clamp(1, 64)
+        };
+        let cfg_down = self.cfg.task_max_download_speed;
+        let cfg_up = self.cfg.task_max_upload_speed;
+        let new_down = if down_raw.is_empty() {
+            cfg_down
+        } else {
+            match super::dialogs::parse_speed_limit(down_raw) {
+                Some(v) => v,
+                None => {
+                    self.set_toast("⚠ 限速值非法（整数 B/s 或单位字符串，如 512 KiB/s）");
+                    if let Some(d) = self.dialog.as_mut() {
+                        d.focus_field(2);
                     }
-                    sum
+                    return None;
                 }
-                Some(b) => b.selected_bytes_of_pieces(&t.done_blocks),
-                None => 0,
             }
         };
-        self.tasks[idx].downloaded = recalc;
+        let new_up = if up_raw.is_empty() {
+            cfg_up
+        } else {
+            match super::dialogs::parse_speed_limit(up_raw) {
+                Some(v) => v,
+                None => {
+                    self.set_toast("⚠ 限速值非法（整数 B/s 或单位字符串，如 512 KiB/s）");
+                    if let Some(d) = self.dialog.as_mut() {
+                        d.focus_field(3);
+                    }
+                    return None;
+                }
+            }
+        };
+        Some((concurrency, new_down, new_up))
+    }
+
+    fn bt_modify_apply_fields(
+        &mut self,
+        idx: usize,
+        concurrency: usize,
+        proxy: crate::model::ProxyChoice,
+        new_down: u64,
+        new_up: u64,
+        files: Vec<BtFile>,
+        seq_flag: bool,
+        trackers_lines: &[String],
+        new_total: u64,
+    ) {
+        let t = &mut self.tasks[idx];
+        t.concurrency = concurrency;
+        t.proxy = proxy;
+        t.max_download_speed = new_down;
+        t.max_upload_speed = new_up;
+        if let Some(b) = t.bt.as_mut() {
+            b.files = files;
+            b.sequential = seq_flag;
+            if !trackers_lines.is_empty() {
+                b.trackers = trackers_lines.to_vec();
+            }
+        }
+        t.total = new_total;
+        t.downloaded = t.downloaded.min(new_total);
+    }
+
+    fn bt_modify_recalc_downloaded(&self, idx: usize) -> u64 {
+        let t = &self.tasks[idx];
+        match t.bt.as_ref() {
+            Some(b) if t.bt_file_bytes.len() == b.files.len() => {
+                bt_disk_selected_bytes(&t.bt_file_bytes, &t.save_dir, &b.files)
+            }
+            Some(b) => b.selected_bytes_of_pieces(&t.done_blocks),
+            None => 0,
+        }
+    }
+
+    fn bt_modify_post_apply(
+        &mut self,
+        idx: usize,
+        state: TaskState,
+        recalc: u64,
+        new_total: u64,
+        old_files: &[BtFile],
+    ) {
         if state == TaskState::Seeding && recalc < new_total {
             let t = &mut self.tasks[idx];
             t.state = TaskState::Downloading;
@@ -822,16 +895,21 @@ impl App {
                 .as_ref()
                 .map(|b| b.files.clone())
                 .unwrap_or_default();
-            crate::model::bt::delete_deselected_files(&save_dir, &old_files, &new_files);
+            crate::model::bt::delete_deselected_files(&save_dir, old_files, &new_files);
         }
-        let new_trackers = self.tasks[idx]
-            .bt
-            .as_ref()
-            .map(|b| b.trackers.clone())
-            .unwrap_or_default();
-        let trackers_changed = new_trackers != old_trackers;
-        self.dialog = None;
+    }
 
+    #[allow(clippy::too_many_arguments)]
+    fn bt_modify_spawn(
+        &mut self,
+        idx: usize,
+        id: u32,
+        concurrency: usize,
+        seq_flag: bool,
+        new_trackers: Vec<String>,
+        trackers_changed: bool,
+        state: TaskState,
+    ) {
         let (endpoint, missing) = self.cfg.resolve_proxy(&self.tasks[idx].proxy);
         if missing {
             if let crate::model::ProxyChoice::Named(nm) = &self.tasks[idx].proxy {
@@ -874,19 +952,22 @@ impl App {
                     .await;
             });
         }
-
-        self.set_toast(format!(
-            "✓ BT 任务已更新：{}/{} 文件 · 共 {}（立即生效）",
-            sel_cnt,
-            self.tasks[idx]
-                .bt
-                .as_ref()
-                .map(|b| b.files.len())
-                .unwrap_or(0),
-            crate::model::sizefmt::fmt_size(self.tasks[idx].total)
-        ));
-        self.save_registry();
     }
+}
+
+#[must_use]
+fn bt_disk_selected_bytes(bt_file_bytes: &[u64], save_dir: &str, files: &[BtFile]) -> u64 {
+    let mut sum = 0u64;
+    for (i, f) in files.iter().enumerate() {
+        if !f.selected || f.size == 0 {
+            continue;
+        }
+        let abs = format!("{save_dir}/{}", f.path);
+        if std::path::Path::new(&abs).exists() {
+            sum += bt_file_bytes[i].min(f.size);
+        }
+    }
+    sum
 }
 
 #[must_use]

@@ -309,6 +309,7 @@ group_imports = "StdExternalCrate"
 - **嵌套 for 内的消费式 continue 只续内层 for**：词法扫描「匹配即消费」的分支写在 `for p in prefixes` 内时，`continue` 跳不出 while 主循环——while 体尾部的逐字符 append 照跑，已消费单元的前缀字符重复入缓冲且游标越界（表象：输出尾部多出前缀字符）。正解 = hit+break 探测 + **while 级 continue**（先探测命中、break 出 for，再在 while 体判断后 continue）。
 - **CLI 工具输出渲染层会吞 `[`+字母序列（ANSI CSI 联想）**：rg/sed/管道显示中 `app.tasks[hi].id` 可显示为 `app.tasksi].id`（`[h` 被吞）——**显示 ≠ 内容**，据显示"修复文件"必引入真损坏。判定源码损坏前先 python repr / 逐字符 codepoint / `cat -A` 字节级复核；「cargo check 全绿与显示出的语法错误矛盾」即其信号。
 
+- **新增 `Result<_, BigEnum>` 辅助函数会触发 result_large_err**：把大返回类型（如含多 String 字段的 Flow/错误枚举，>128 字节）作为 Err 的 helper 提取出来时，clippy::result_large_err（all 组）逐函数告警——项目既有函数直接返回 BigEnum 值（非 Result）所以基线 0 警告；新 helper 要么沿用「返回值 + Option<Flow> 早退」形态，要么逐函数 `#[allow(clippy::result_large_err)]`（重复 allow 属性会再报 duplicated attribute，合并为一行）。
 - **bin crate 抽取 lib crate 时 lint 姿态必须同步搬**：ezr 系项目 lint 口径 =
   Cargo.toml `[lints]`（pedantic/nursery/cargo 全 warn）+ `main.rs` 顶部 crate 级
   `#![allow(clippy::pedantic)]` 等姿态豁免——bin→lib 拆分时若只搬 `[lints]` 不搬

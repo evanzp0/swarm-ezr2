@@ -410,47 +410,40 @@ impl App {
                 continue;
             };
             let conn_ids: Vec<usize> = rows.iter().map(|r| r.id).collect();
-            let mut sum = (0.0f64, 0.0f64);
-            for cid in conn_ids {
-                let key = (tid, cid);
-                if !active {
-                    if let Some(st) = self.bt_conn_stats.get_mut(&key) {
-                        st.down_ema.zero();
-                        st.up_ema.zero();
-                    }
-                    continue;
-                }
-                if let Some(st) = self.bt_conn_stats.get_mut(&key) {
-                    let (down, up) = (st.down_win.rate(), st.up_win.rate());
-                    st.down_ema.push(down);
-                    st.up_ema.push(up);
-                    sum.0 += st.down_ema.value();
-                    sum.1 += st.up_ema.value();
-                }
-            }
+            let sum = self.bt_conn_speed_sum(tid, &conn_ids, active);
             if active {
                 totals.insert(tid, sum);
             }
         }
-        // 任务速度 = Σ per-conn EMA（与并发 panel 行完全同源）：单连接时
-        // 任务速度 == 该行速度（构造上相等），多连接时等于各行之和。
-        // 引擎逐块碎片窗口和与逐块事件 upload_speed=0 的旧口径已废除。
+        self.apply_bt_speed_totals(&totals);
+    }
+
+    fn bt_conn_speed_sum(&mut self, tid: u32, conn_ids: &[usize], active: bool) -> (f64, f64) {
+        let mut sum = (0.0f64, 0.0f64);
+        for &cid in conn_ids {
+            let key = (tid, cid);
+            if !active {
+                if let Some(st) = self.bt_conn_stats.get_mut(&key) {
+                    st.down_ema.zero();
+                    st.up_ema.zero();
+                }
+                continue;
+            }
+            if let Some(st) = self.bt_conn_stats.get_mut(&key) {
+                let (down, up) = (st.down_win.rate(), st.up_win.rate());
+                st.down_ema.push(down);
+                st.up_ema.push(up);
+                sum.0 += st.down_ema.value();
+                sum.1 += st.up_ema.value();
+            }
+        }
+        sum
+    }
+
+    fn apply_bt_speed_totals(&mut self, totals: &HashMap<u32, (f64, f64)>) {
         for t in self.tasks.iter_mut() {
             if t.protocol.is_bt() && t.state.shows_conns() {
-                match totals.get(&t.id) {
-                    Some(&(down, up)) => {
-                        t.upload_speed = up;
-                        if t.state == TaskState::Downloading {
-                            t.speed = down;
-                        }
-                    }
-                    None => {
-                        t.upload_speed = 0.0;
-                        if t.state == TaskState::Downloading {
-                            t.speed = 0.0;
-                        }
-                    }
-                }
+                apply_speed_pair(t, totals.get(&t.id));
             }
         }
     }
@@ -1245,5 +1238,22 @@ mod seed_countdown_tests {
         assert!(app.tasks[0].seed_left > 0.0, "seed_left 不被递减");
         assert_no_cmd(&mut spy_rx).await;
         app.shutdown().await;
+    }
+}
+
+fn apply_speed_pair(t: &mut crate::model::Task, v: Option<&(f64, f64)>) {
+    match v {
+        Some(&(down, up)) => {
+            t.upload_speed = up;
+            if t.state == TaskState::Downloading {
+                t.speed = down;
+            }
+        }
+        None => {
+            t.upload_speed = 0.0;
+            if t.state == TaskState::Downloading {
+                t.speed = 0.0;
+            }
+        }
     }
 }

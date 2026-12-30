@@ -222,65 +222,14 @@ impl TextInput {
                 }
             };
         }
-        let window_for = |b: usize| -> (usize, usize, usize) {
-            let mut acc = 0usize;
-            let mut hi = anchor;
-            while hi < chars.len() && acc + widths[hi] <= b {
-                acc += widths[hi];
-                hi += 1;
-            }
-            let mut lo = anchor;
-            while lo > 0 && acc + widths[lo - 1] <= b {
-                lo -= 1;
-                acc += widths[lo];
-            }
-            (lo, hi, acc)
-        };
-        let mut reserve = 0usize;
-        let mut seen: Vec<(usize, usize)> = Vec::new();
-        let mut steps = 0usize;
-        let (lo, hi) = loop {
-            steps += 1;
-            let b = budget.saturating_sub(reserve).max(1);
-            let (lo, hi, acc) = window_for(b);
-            let need = usize::from(lo > 0) + usize::from(hi < chars.len());
-            if need == reserve || budget < 3 {
-                break (lo, hi);
-            }
-            if acc + need <= budget && seen.contains(&(lo, hi)) {
-                break (lo, hi);
-            }
-            seen.push((lo, hi));
-            reserve = need;
-            if steps > 8 {
-                let (lo, hi, _) = window_for(budget.saturating_sub(2).max(1));
-                break (lo, hi);
-            }
-        };
+        let (lo, hi) = fit_window(&widths, anchor, budget);
         let left_cut = lo > 0;
         let right_cut = hi < chars.len();
         win.win_lo = lo;
         win.win_hi = hi;
         win.left_cut = left_cut;
         fill_cols(&mut win, &widths[lo..hi]);
-        let pre = if focused {
-            if left_cut {
-                format!("…{}", chars[lo..anchor].iter().collect::<String>())
-            } else {
-                chars[lo..anchor].iter().collect()
-            }
-        } else {
-            "…".to_string()
-        };
-        let post = if focused {
-            if right_cut {
-                format!("{}…", chars[anchor..hi].iter().collect::<String>())
-            } else {
-                chars[anchor..hi].iter().collect()
-            }
-        } else {
-            chars[lo..hi].iter().collect()
-        };
+        let (pre, post) = window_texts(&chars, anchor, lo, hi, focused, left_cut, right_cut);
         FieldDisplay { pre, post, win }
     }
 
@@ -324,6 +273,76 @@ impl TextInput {
             cursor: 0,
         }
     }
+}
+
+fn window_for(widths: &[usize], anchor: usize, b: usize) -> (usize, usize, usize) {
+    let mut acc = 0usize;
+    let mut hi = anchor;
+    while hi < widths.len() && acc + widths[hi] <= b {
+        acc += widths[hi];
+        hi += 1;
+    }
+    let mut lo = anchor;
+    while lo > 0 && acc + widths[lo - 1] <= b {
+        lo -= 1;
+        acc += widths[lo];
+    }
+    (lo, hi, acc)
+}
+
+fn fit_window(widths: &[usize], anchor: usize, budget: usize) -> (usize, usize) {
+    let mut reserve = 0usize;
+    let mut seen: Vec<(usize, usize)> = Vec::new();
+    let mut steps = 0usize;
+    loop {
+        steps += 1;
+        let b = budget.saturating_sub(reserve).max(1);
+        let (lo, hi, acc) = window_for(widths, anchor, b);
+        let need = usize::from(lo > 0) + usize::from(hi < widths.len());
+        if need == reserve || budget < 3 {
+            break (lo, hi);
+        }
+        if acc + need <= budget && seen.contains(&(lo, hi)) {
+            break (lo, hi);
+        }
+        seen.push((lo, hi));
+        reserve = need;
+        if steps > 8 {
+            let (lo, hi, _) = window_for(widths, anchor, budget.saturating_sub(2).max(1));
+            break (lo, hi);
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn window_texts(
+    chars: &[char],
+    anchor: usize,
+    lo: usize,
+    hi: usize,
+    focused: bool,
+    left_cut: bool,
+    right_cut: bool,
+) -> (String, String) {
+    let pre = if focused {
+        if left_cut {
+            format!("…{}", chars[lo..anchor].iter().collect::<String>())
+        } else {
+            chars[lo..anchor].iter().collect()
+        }
+    } else {
+        "…".to_string()
+    };
+    let post = if focused {
+        if right_cut {
+            format!("{}…", chars[anchor..hi].iter().collect::<String>())
+        } else {
+            chars[anchor..hi].iter().collect()
+        }
+    } else {
+        chars[lo..hi].iter().collect()
+    };
+    (pre, post)
 }
 
 #[must_use]

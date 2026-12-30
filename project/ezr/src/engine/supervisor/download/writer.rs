@@ -74,27 +74,41 @@ impl Writer<'_> {
     }
 
     pub(super) async fn step(&mut self, pace: &mut Pace) -> Result<Option<u64>, Fault> {
-        let write_done = matches!(self.writing.as_ref(), Some(w) if w.task.is_finished());
-        if write_done {
-            if let Some(end) = self.wait().await? {
-                return Ok(Some(end));
-            }
+        if let Some(end) = self.step_wait_done().await? {
+            return Ok(Some(end));
         }
-        if self.closed_at.elapsed() >= FLUSH_EVERY {
-            self.close();
-        }
+        self.step_flush();
         if self.writing.is_some() && self.in_memory() >= hold_cap(self.hub) {
-            let began = Instant::now();
-            let done = self.wait().await;
-            pace.waited(self.hub, began.elapsed());
-            if let Some(end) = done? {
-                return Ok(Some(end));
-            }
+            return self.step_backpressure(pace).await;
         }
         if self.writing.is_none() {
             self.send();
         }
         Ok(None)
+    }
+
+    async fn step_wait_done(&mut self) -> Result<Option<u64>, Fault> {
+        let write_done = matches!(self.writing.as_ref(), Some(w) if w.task.is_finished());
+        if write_done {
+            return self.wait().await;
+        }
+        Ok(None)
+    }
+
+    fn step_flush(&mut self) {
+        if self.closed_at.elapsed() >= FLUSH_EVERY {
+            self.close();
+        }
+    }
+
+    async fn step_backpressure(&mut self, pace: &mut Pace) -> Result<Option<u64>, Fault> {
+        let began = Instant::now();
+        let done = self.wait().await;
+        pace.waited(self.hub, began.elapsed());
+        if done.as_ref().is_ok_and(|e| e.is_none()) && self.writing.is_none() {
+            self.send();
+        }
+        done
     }
 
     pub(super) async fn finish(&mut self, pace: &mut Pace) -> Result<Option<u64>, Fault> {

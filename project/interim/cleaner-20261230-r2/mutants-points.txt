@@ -1,0 +1,1696 @@
+src/textfield.rs:11:5: replace wide -> bool with true
+src/textfield.rs:11:5: replace wide -> bool with false
+src/textfield.rs:11:48: replace && with || in wide
+src/textfield.rs:11:43: replace <= with > in wide
+src/textfield.rs:11:53: replace <= with > in wide
+src/textfield.rs:15:5: replace zero_width -> bool with true
+src/textfield.rs:15:5: replace zero_width -> bool with false
+src/textfield.rs:15:85: replace || with && in zero_width
+src/textfield.rs:15:70: replace || with && in zero_width
+src/textfield.rs:15:36: replace || with && in zero_width
+src/textfield.rs:15:75: replace == with != in zero_width
+src/textfield.rs:15:90: replace == with != in zero_width
+src/textfield.rs:19:5: replace w -> usize with 0
+src/textfield.rs:19:5: replace w -> usize with 1
+src/textfield.rs:34:5: replace truncate -> String with String::new()
+src/textfield.rs:34:5: replace truncate -> String with "xyzzy".into()
+src/textfield.rs:34:13: replace <= with > in truncate
+src/textfield.rs:42:21: replace > with == in truncate
+src/textfield.rs:42:21: replace > with < in truncate
+src/textfield.rs:42:21: replace > with >= in truncate
+src/textfield.rs:42:16: replace + with - in truncate
+src/textfield.rs:42:16: replace + with * in truncate
+src/textfield.rs:45:13: replace += with -= in truncate
+src/textfield.rs:45:13: replace += with *= in truncate
+src/textfield.rs:53:5: replace fold_name_dots -> String with String::new()
+src/textfield.rs:53:5: replace fold_name_dots -> String with "xyzzy".into()
+src/textfield.rs:53:13: replace <= with > in fold_name_dots
+src/textfield.rs:61:21: replace > with == in fold_name_dots
+src/textfield.rs:61:21: replace > with < in fold_name_dots
+src/textfield.rs:61:21: replace > with >= in fold_name_dots
+src/textfield.rs:61:16: replace + with - in fold_name_dots
+src/textfield.rs:61:16: replace + with * in fold_name_dots
+src/textfield.rs:64:13: replace += with -= in fold_name_dots
+src/textfield.rs:64:13: replace += with *= in fold_name_dots
+src/textfield.rs:72:5: replace char_byte_offset -> usize with 0
+src/textfield.rs:72:5: replace char_byte_offset -> usize with 1
+src/textfield.rs:103:9: replace TextInput::with_value -> Self with Default::default()
+src/textfield.rs:112:9: replace TextInput::len_chars -> usize with 0
+src/textfield.rs:112:9: replace TextInput::len_chars -> usize with 1
+src/textfield.rs:116:9: replace TextInput::is_empty -> bool with true
+src/textfield.rs:116:9: replace TextInput::is_empty -> bool with false
+src/textfield.rs:120:9: replace TextInput::clear with ()
+src/textfield.rs:125:9: replace TextInput::set with ()
+src/textfield.rs:130:9: replace TextInput::cursor_end with ()
+src/textfield.rs:134:9: replace TextInput::cursor_home with ()
+src/textfield.rs:138:9: replace TextInput::set_cursor with ()
+src/textfield.rs:142:9: replace TextInput::left with ()
+src/textfield.rs:146:9: replace TextInput::right with ()
+src/textfield.rs:146:24: replace < with == in TextInput::right
+src/textfield.rs:146:24: replace < with > in TextInput::right
+src/textfield.rs:146:24: replace < with <= in TextInput::right
+src/textfield.rs:147:25: replace += with -= in TextInput::right
+src/textfield.rs:147:25: replace += with *= in TextInput::right
+src/textfield.rs:152:9: replace TextInput::insert -> usize with 0
+src/textfield.rs:152:9: replace TextInput::insert -> usize with 1
+src/textfield.rs:155:14: replace > with == in TextInput::insert
+src/textfield.rs:155:14: replace > with < in TextInput::insert
+src/textfield.rs:155:14: replace > with >= in TextInput::insert
+src/textfield.rs:159:21: replace += with -= in TextInput::insert
+src/textfield.rs:159:21: replace += with *= in TextInput::insert
+src/textfield.rs:161:25: replace += with -= in TextInput::insert
+src/textfield.rs:161:25: replace += with *= in TextInput::insert
+src/textfield.rs:167:9: replace TextInput::backspace with ()
+src/textfield.rs:167:24: replace > with == in TextInput::backspace
+src/textfield.rs:167:24: replace > with < in TextInput::backspace
+src/textfield.rs:167:24: replace > with >= in TextInput::backspace
+src/textfield.rs:168:65: replace - with + in TextInput::backspace
+src/textfield.rs:168:65: replace - with / in TextInput::backspace
+src/textfield.rs:170:25: replace -= with += in TextInput::backspace
+src/textfield.rs:170:25: replace -= with /= in TextInput::backspace
+src/textfield.rs:175:9: replace TextInput::field_window -> FieldDisplay with Default::default()
+src/textfield.rs:184:13: replace TextInput::field_window::fill_cols with ()
+src/textfield.rs:187:21: replace += with -= in TextInput::field_window::fill_cols
+src/textfield.rs:187:21: replace += with *= in TextInput::field_window::fill_cols
+src/textfield.rs:207:18: replace <= with > in TextInput::field_window
+src/textfield.rs:226:27: replace > with == in TextInput::field_window
+src/textfield.rs:226:27: replace > with < in TextInput::field_window
+src/textfield.rs:226:27: replace > with >= in TextInput::field_window
+src/textfield.rs:227:28: replace < with == in TextInput::field_window
+src/textfield.rs:227:28: replace < with > in TextInput::field_window
+src/textfield.rs:227:28: replace < with <= in TextInput::field_window
+src/textfield.rs:237:9: replace TextInput::click_offset -> usize with 0
+src/textfield.rs:237:9: replace TextInput::click_offset -> usize with 1
+src/textfield.rs:241:21: replace < with == in TextInput::click_offset
+src/textfield.rs:241:21: replace < with > in TextInput::click_offset
+src/textfield.rs:241:21: replace < with <= in TextInput::click_offset
+src/textfield.rs:241:17: replace + with - in TextInput::click_offset
+src/textfield.rs:241:17: replace + with * in TextInput::click_offset
+src/textfield.rs:242:57: replace + with - in TextInput::click_offset
+src/textfield.rs:242:57: replace + with * in TextInput::click_offset
+src/textfield.rs:243:28: replace && with || in TextInput::click_offset
+src/textfield.rs:243:20: replace >= with < in TextInput::click_offset
+src/textfield.rs:243:35: replace < with == in TextInput::click_offset
+src/textfield.rs:243:35: replace < with > in TextInput::click_offset
+src/textfield.rs:243:35: replace < with <= in TextInput::click_offset
+src/textfield.rs:244:39: replace + with - in TextInput::click_offset
+src/textfield.rs:244:39: replace + with * in TextInput::click_offset
+src/textfield.rs:244:35: replace + with - in TextInput::click_offset
+src/textfield.rs:244:35: replace + with * in TextInput::click_offset
+src/textfield.rs:244:57: replace > with == in TextInput::click_offset
+src/textfield.rs:244:57: replace > with < in TextInput::click_offset
+src/textfield.rs:244:57: replace > with >= in TextInput::click_offset
+src/textfield.rs:246:15: replace += with -= in TextInput::click_offset
+src/textfield.rs:246:15: replace += with *= in TextInput::click_offset
+src/textfield.rs:252:9: replace TextInput::delete_at_cursor with ()
+src/textfield.rs:252:24: replace < with == in TextInput::delete_at_cursor
+src/textfield.rs:252:24: replace < with > in TextInput::delete_at_cursor
+src/textfield.rs:252:24: replace < with <= in TextInput::delete_at_cursor
+src/textfield.rs:259:9: replace TextInput::insert_at_cursor with ()
+src/textfield.rs:262:17: replace += with -= in TextInput::insert_at_cursor
+src/textfield.rs:262:17: replace += with *= in TextInput::insert_at_cursor
+src/textfield.rs:263:25: replace += with -= in TextInput::insert_at_cursor
+src/textfield.rs:263:25: replace += with *= in TextInput::insert_at_cursor
+src/textfield.rs:269:9: replace TextInput::split_at_cursor -> TextInput with Default::default()
+src/textfield.rs:279:5: replace window_for -> (usize, usize, usize) with (0, 0, 0)
+src/textfield.rs:279:5: replace window_for -> (usize, usize, usize) with (0, 0, 1)
+src/textfield.rs:279:5: replace window_for -> (usize, usize, usize) with (0, 1, 0)
+src/textfield.rs:279:5: replace window_for -> (usize, usize, usize) with (0, 1, 1)
+src/textfield.rs:279:5: replace window_for -> (usize, usize, usize) with (1, 0, 0)
+src/textfield.rs:279:5: replace window_for -> (usize, usize, usize) with (1, 0, 1)
+src/textfield.rs:279:5: replace window_for -> (usize, usize, usize) with (1, 1, 0)
+src/textfield.rs:279:5: replace window_for -> (usize, usize, usize) with (1, 1, 1)
+src/textfield.rs:281:29: replace && with || in window_for
+src/textfield.rs:281:14: replace < with == in window_for
+src/textfield.rs:281:14: replace < with > in window_for
+src/textfield.rs:281:14: replace < with <= in window_for
+src/textfield.rs:281:49: replace <= with > in window_for
+src/textfield.rs:281:36: replace + with - in window_for
+src/textfield.rs:281:36: replace + with * in window_for
+src/textfield.rs:282:13: replace += with -= in window_for
+src/textfield.rs:282:13: replace += with *= in window_for
+src/textfield.rs:283:12: replace += with -= in window_for
+src/textfield.rs:283:12: replace += with *= in window_for
+src/textfield.rs:286:18: replace && with || in window_for
+src/textfield.rs:286:14: replace > with == in window_for
+src/textfield.rs:286:14: replace > with < in window_for
+src/textfield.rs:286:14: replace > with >= in window_for
+src/textfield.rs:286:42: replace <= with > in window_for
+src/textfield.rs:286:25: replace + with - in window_for
+src/textfield.rs:286:25: replace + with * in window_for
+src/textfield.rs:286:37: replace - with + in window_for
+src/textfield.rs:286:37: replace - with / in window_for
+src/textfield.rs:287:12: replace -= with += in window_for
+src/textfield.rs:287:12: replace -= with /= in window_for
+src/textfield.rs:288:13: replace += with -= in window_for
+src/textfield.rs:288:13: replace += with *= in window_for
+src/textfield.rs:294:5: replace fit_window -> (usize, usize) with (0, 0)
+src/textfield.rs:294:5: replace fit_window -> (usize, usize) with (0, 1)
+src/textfield.rs:294:5: replace fit_window -> (usize, usize) with (1, 0)
+src/textfield.rs:294:5: replace fit_window -> (usize, usize) with (1, 1)
+src/textfield.rs:298:15: replace += with -= in fit_window
+src/textfield.rs:298:15: replace += with *= in fit_window
+src/textfield.rs:301:40: replace + with - in fit_window
+src/textfield.rs:301:40: replace + with * in fit_window
+src/textfield.rs:301:35: replace > with == in fit_window
+src/textfield.rs:301:35: replace > with < in fit_window
+src/textfield.rs:301:35: replace > with >= in fit_window
+src/textfield.rs:301:57: replace < with == in fit_window
+src/textfield.rs:301:57: replace < with > in fit_window
+src/textfield.rs:301:57: replace < with <= in fit_window
+src/textfield.rs:302:28: replace || with && in fit_window
+src/textfield.rs:302:17: replace == with != in fit_window
+src/textfield.rs:302:38: replace < with == in fit_window
+src/textfield.rs:302:38: replace < with > in fit_window
+src/textfield.rs:302:38: replace < with <= in fit_window
+src/textfield.rs:305:33: replace && with || in fit_window
+src/textfield.rs:305:23: replace <= with > in fit_window
+src/textfield.rs:305:16: replace + with - in fit_window
+src/textfield.rs:305:16: replace + with * in fit_window
+src/textfield.rs:310:18: replace > with == in fit_window
+src/textfield.rs:310:18: replace > with < in fit_window
+src/textfield.rs:310:18: replace > with >= in fit_window
+src/textfield.rs:327:5: replace window_texts -> (String, String) with (String::new(), String::new())
+src/textfield.rs:327:5: replace window_texts -> (String, String) with (String::new(), "xyzzy".into())
+src/textfield.rs:327:5: replace window_texts -> (String, String) with ("xyzzy".into(), String::new())
+src/textfield.rs:327:5: replace window_texts -> (String, String) with ("xyzzy".into(), "xyzzy".into())
+src/textfield.rs:350:5: replace wrap_segments -> Vec<(usize, usize)> with vec![]
+src/textfield.rs:350:5: replace wrap_segments -> Vec<(usize, usize)> with vec![(0, 0)]
+src/textfield.rs:350:5: replace wrap_segments -> Vec<(usize, usize)> with vec![(0, 1)]
+src/textfield.rs:350:5: replace wrap_segments -> Vec<(usize, usize)> with vec![(1, 0)]
+src/textfield.rs:350:5: replace wrap_segments -> Vec<(usize, usize)> with vec![(1, 1)]
+src/textfield.rs:360:13: replace < with == in wrap_segments
+src/textfield.rs:360:13: replace < with > in wrap_segments
+src/textfield.rs:360:13: replace < with <= in wrap_segments
+src/textfield.rs:362:23: replace > with == in wrap_segments
+src/textfield.rs:362:23: replace > with < in wrap_segments
+src/textfield.rs:362:23: replace > with >= in wrap_segments
+src/textfield.rs:362:16: replace + with - in wrap_segments
+src/textfield.rs:362:16: replace + with * in wrap_segments
+src/textfield.rs:364:22: replace > with == in wrap_segments
+src/textfield.rs:364:22: replace > with < in wrap_segments
+src/textfield.rs:364:22: replace > with >= in wrap_segments
+src/textfield.rs:365:41: replace - with + in wrap_segments
+src/textfield.rs:365:41: replace - with / in wrap_segments
+src/textfield.rs:366:35: replace + with - in wrap_segments
+src/textfield.rs:366:35: replace + with * in wrap_segments
+src/textfield.rs:367:43: replace && with || in wrap_segments
+src/textfield.rs:367:29: replace < with == in wrap_segments
+src/textfield.rs:367:29: replace < with > in wrap_segments
+src/textfield.rs:367:29: replace < with <= in wrap_segments
+src/textfield.rs:367:55: replace == with != in wrap_segments
+src/textfield.rs:368:27: replace += with -= in wrap_segments
+src/textfield.rs:368:27: replace += with *= in wrap_segments
+src/textfield.rs:377:18: replace == with != in wrap_segments
+src/textfield.rs:379:23: replace += with -= in wrap_segments
+src/textfield.rs:379:23: replace += with *= in wrap_segments
+src/textfield.rs:382:19: replace += with -= in wrap_segments
+src/textfield.rs:382:19: replace += with *= in wrap_segments
+src/textfield.rs:385:33: replace - with + in wrap_segments
+src/textfield.rs:385:33: replace - with / in wrap_segments
+src/textfield.rs:390:21: replace == with != in wrap_segments
+src/textfield.rs:393:13: replace += with -= in wrap_segments
+src/textfield.rs:393:13: replace += with *= in wrap_segments
+src/textfield.rs:394:11: replace += with -= in wrap_segments
+src/textfield.rs:394:11: replace += with *= in wrap_segments
+src/textfield.rs:396:14: replace < with == in wrap_segments
+src/textfield.rs:396:14: replace < with > in wrap_segments
+src/textfield.rs:396:14: replace < with <= in wrap_segments
+src/textfield.rs:397:39: replace - with + in wrap_segments
+src/textfield.rs:397:39: replace - with / in wrap_segments
+src/textfield.rs:404:5: replace disp_window -> String with String::new()
+src/textfield.rs:404:5: replace disp_window -> String with "xyzzy".into()
+src/textfield.rs:404:13: replace == with != in disp_window
+src/textfield.rs:411:21: replace <= with > in disp_window
+src/textfield.rs:411:16: replace + with - in disp_window
+src/textfield.rs:411:16: replace + with * in disp_window
+src/textfield.rs:412:17: replace += with -= in disp_window
+src/textfield.rs:412:17: replace += with *= in disp_window
+src/textfield.rs:415:16: replace < with == in disp_window
+src/textfield.rs:415:16: replace < with > in disp_window
+src/textfield.rs:415:16: replace < with <= in disp_window
+src/textfield.rs:416:17: replace += with -= in disp_window
+src/textfield.rs:416:17: replace += with *= in disp_window
+src/textfield.rs:419:29: replace > with == in disp_window
+src/textfield.rs:419:29: replace > with < in disp_window
+src/textfield.rs:419:29: replace > with >= in disp_window
+src/textfield.rs:419:24: replace + with - in disp_window
+src/textfield.rs:419:24: replace + with * in disp_window
+src/textfield.rs:419:16: replace - with + in disp_window
+src/textfield.rs:419:16: replace - with / in disp_window
+src/textfield.rs:423:13: replace += with -= in disp_window
+src/textfield.rs:423:13: replace += with *= in disp_window
+src/app/bt_dialog.rs:10:5: replace trackers_buf -> crate::multiline::MultiLineBuf with Default::default()
+src/app/bt_dialog.rs:16:5: replace magnet_same_target -> bool with true
+src/app/bt_dialog.rs:16:5: replace magnet_same_target -> bool with false
+src/app/bt_dialog.rs:16:20: replace == with != in magnet_same_target
+src/app/bt_dialog.rs:20:64: replace == with != in magnet_same_target
+src/app/bt_dialog.rs:33:9: replace Dialog::bt_progress_map -> Vec<(String, u64)> with vec![]
+src/app/bt_dialog.rs:33:9: replace Dialog::bt_progress_map -> Vec<(String, u64)> with vec![(String::new(), 0)]
+src/app/bt_dialog.rs:33:9: replace Dialog::bt_progress_map -> Vec<(String, u64)> with vec![(String::new(), 1)]
+src/app/bt_dialog.rs:33:9: replace Dialog::bt_progress_map -> Vec<(String, u64)> with vec![("xyzzy".into(), 0)]
+src/app/bt_dialog.rs:33:9: replace Dialog::bt_progress_map -> Vec<(String, u64)> with vec![("xyzzy".into(), 1)]
+src/app/bt_dialog.rs:36:50: replace == with != in Dialog::bt_progress_map
+src/app/bt_dialog.rs:43:63: replace && with || in Dialog::bt_progress_map
+src/app/bt_dialog.rs:43:35: replace == with != in Dialog::bt_progress_map
+src/app/bt_dialog.rs:43:66: delete ! in Dialog::bt_progress_map
+src/app/bt_dialog.rs:61:21: replace += with -= in Dialog::bt_progress_map
+src/app/bt_dialog.rs:61:21: replace += with *= in Dialog::bt_progress_map
+src/app/bt_dialog.rs:63:39: replace && with || in Dialog::bt_progress_map
+src/app/bt_dialog.rs:63:49: replace > with == in Dialog::bt_progress_map
+src/app/bt_dialog.rs:63:49: replace > with < in Dialog::bt_progress_map
+src/app/bt_dialog.rs:63:49: replace > with >= in Dialog::bt_progress_map
+src/app/bt_dialog.rs:64:37: replace / with % in Dialog::bt_progress_map
+src/app/bt_dialog.rs:64:37: replace / with * in Dialog::bt_progress_map
+src/app/bt_dialog.rs:65:41: replace / with % in Dialog::bt_progress_map
+src/app/bt_dialog.rs:65:41: replace / with * in Dialog::bt_progress_map
+src/app/bt_dialog.rs:65:36: replace - with + in Dialog::bt_progress_map
+src/app/bt_dialog.rs:65:36: replace - with / in Dialog::bt_progress_map
+src/app/bt_dialog.rs:66:58: replace < with == in Dialog::bt_progress_map
+src/app/bt_dialog.rs:66:58: replace < with > in Dialog::bt_progress_map
+src/app/bt_dialog.rs:66:58: replace < with <= in Dialog::bt_progress_map
+src/app/bt_dialog.rs:67:58: replace <= with > in Dialog::bt_progress_map
+src/app/bt_dialog.rs:71:51: replace * with + in Dialog::bt_progress_map
+src/app/bt_dialog.rs:71:51: replace * with / in Dialog::bt_progress_map
+src/app/bt_dialog.rs:72:33: replace + with - in Dialog::bt_progress_map
+src/app/bt_dialog.rs:72:33: replace + with * in Dialog::bt_progress_map
+src/app/bt_dialog.rs:91:9: replace Dialog::bt_dir_selected_size -> u64 with 0
+src/app/bt_dialog.rs:91:9: replace Dialog::bt_dir_selected_size -> u64 with 1
+src/app/bt_dialog.rs:94:36: replace && with || in Dialog::bt_dir_selected_size
+src/app/bt_dialog.rs:102:9: replace App::open_add_bt_dialog_with with ()
+src/app/bt_dialog.rs:115:13: delete field kind from struct Dialog expression in App::open_add_bt_dialog_with
+src/app/bt_dialog.rs:116:13: delete field dir from struct Dialog expression in App::open_add_bt_dialog_with
+src/app/bt_dialog.rs:122:13: delete field task_name from struct Dialog expression in App::open_add_bt_dialog_with
+src/app/bt_dialog.rs:123:13: delete field torrent from struct Dialog expression in App::open_add_bt_dialog_with
+src/app/bt_dialog.rs:124:13: delete field bt_tree from struct Dialog expression in App::open_add_bt_dialog_with
+src/app/bt_dialog.rs:131:13: delete field trackers from struct Dialog expression in App::open_add_bt_dialog_with
+src/app/bt_dialog.rs:127:33: delete ! in App::open_add_bt_dialog_with
+src/app/bt_dialog.rs:137:9: replace App::open_modify_bt_dialog with ()
+src/app/bt_dialog.rs:141:20: replace == with != in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:156:13: delete field kind from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:157:13: delete field conns from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:158:13: delete field down_limit from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:159:13: delete field up_limit from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:160:13: delete field down_prefill from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:161:13: delete field up_prefill from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:162:13: delete field proxy_sel from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:163:13: delete field sequential from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:164:13: delete field focus from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:165:13: delete field task_name from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:166:13: delete field task_id from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:167:13: delete field bt_tree from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:174:13: delete field bt_prog_files from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:175:13: delete field trackers from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:170:33: delete ! in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:181:9: replace App::modify_dialog_entry with ()
+src/app/bt_dialog.rs:183:49: replace && with || in App::modify_dialog_entry
+src/app/bt_dialog.rs:183:60: replace != with == in App::modify_dialog_entry
+src/app/bt_dialog.rs:198:9: replace App::make_bt_spec -> crate::engine::BtSpec with Default::default()
+src/app/bt_dialog.rs:234:46: replace && with || in App::make_bt_spec
+src/app/bt_dialog.rs:234:49: delete ! in App::make_bt_spec
+src/app/bt_dialog.rs:235:46: replace && with || in App::make_bt_spec
+src/app/bt_dialog.rs:235:49: delete ! in App::make_bt_spec
+src/app/bt_dialog.rs:236:46: replace && with || in App::make_bt_spec
+src/app/bt_dialog.rs:236:49: delete ! in App::make_bt_spec
+src/app/bt_dialog.rs:239:44: replace && with || in App::make_bt_spec
+src/app/bt_dialog.rs:239:47: delete ! in App::make_bt_spec
+src/app/bt_dialog.rs:240:48: replace && with || in App::make_bt_spec
+src/app/bt_dialog.rs:240:51: delete ! in App::make_bt_spec
+src/app/bt_dialog.rs:247:58: replace == with != in App::make_bt_spec
+src/app/bt_dialog.rs:252:58: replace == with != in App::make_bt_spec
+src/app/bt_dialog.rs:257:58: replace == with != in App::make_bt_spec
+src/app/bt_dialog.rs:268:9: replace App::bt_trackers_char with ()
+src/app/bt_dialog.rs:268:12: delete ! in App::bt_trackers_char
+src/app/bt_dialog.rs:276:9: replace App::bt_trackers_newline with ()
+src/app/bt_dialog.rs:276:12: delete ! in App::bt_trackers_newline
+src/app/bt_dialog.rs:285:9: replace App::add_bt_dialog_enter with ()
+src/app/bt_dialog.rs:285:18: replace == with != in App::add_bt_dialog_enter
+src/app/bt_dialog.rs:288:25: replace == with != in App::add_bt_dialog_enter
+src/app/bt_dialog.rs:290:25: replace == with != in App::add_bt_dialog_enter
+src/app/bt_dialog.rs:292:25: replace == with != in App::add_bt_dialog_enter
+src/app/bt_dialog.rs:300:9: replace App::modify_bt_dialog_enter with ()
+src/app/bt_dialog.rs:300:18: replace == with != in App::modify_bt_dialog_enter
+src/app/bt_dialog.rs:303:25: replace == with != in App::modify_bt_dialog_enter
+src/app/bt_dialog.rs:305:25: replace == with != in App::modify_bt_dialog_enter
+src/app/bt_dialog.rs:313:9: replace App::add_bt_dialog_char with ()
+src/app/bt_dialog.rs:314:13: delete match arm 0 in App::add_bt_dialog_char
+src/app/bt_dialog.rs:315:13: delete match arm 1 in App::add_bt_dialog_char
+src/app/bt_dialog.rs:321:13: delete match arm 2 in App::add_bt_dialog_char
+src/app/bt_dialog.rs:322:13: delete match arm 3 in App::add_bt_dialog_char
+src/app/bt_dialog.rs:326:13: delete match arm 4 | 5 in App::add_bt_dialog_char
+src/app/bt_dialog.rs:327:13: delete match arm 8 in App::add_bt_dialog_char
+src/app/bt_dialog.rs:328:18: replace match guard c == ' ' with true in App::add_bt_dialog_char
+src/app/bt_dialog.rs:328:18: replace match guard c == ' ' with false in App::add_bt_dialog_char
+src/app/bt_dialog.rs:332:18: replace match guard c == ' ' with true in App::add_bt_dialog_char
+src/app/bt_dialog.rs:332:18: replace match guard c == ' ' with false in App::add_bt_dialog_char
+src/app/bt_dialog.rs:316:20: delete ! in App::add_bt_dialog_char
+src/app/bt_dialog.rs:328:20: replace == with != in App::add_bt_dialog_char
+src/app/bt_dialog.rs:332:20: replace == with != in App::add_bt_dialog_char
+src/app/bt_dialog.rs:338:9: replace App::modify_bt_dialog_char with ()
+src/app/bt_dialog.rs:339:13: delete match arm 0 in App::modify_bt_dialog_char
+src/app/bt_dialog.rs:340:13: delete match arm 1 in App::modify_bt_dialog_char
+src/app/bt_dialog.rs:344:13: delete match arm 2 | 3 in App::modify_bt_dialog_char
+src/app/bt_dialog.rs:345:13: delete match arm 6 in App::modify_bt_dialog_char
+src/app/bt_dialog.rs:346:18: replace match guard c == ' ' with true in App::modify_bt_dialog_char
+src/app/bt_dialog.rs:346:18: replace match guard c == ' ' with false in App::modify_bt_dialog_char
+src/app/bt_dialog.rs:350:18: replace match guard c == ' ' with true in App::modify_bt_dialog_char
+src/app/bt_dialog.rs:350:18: replace match guard c == ' ' with false in App::modify_bt_dialog_char
+src/app/bt_dialog.rs:346:20: replace == with != in App::modify_bt_dialog_char
+src/app/bt_dialog.rs:350:20: replace == with != in App::modify_bt_dialog_char
+src/app/bt_dialog.rs:356:9: replace App::bt_torrent_char with ()
+src/app/bt_dialog.rs:367:9: replace App::bt_limit_char with ()
+src/app/bt_dialog.rs:371:18: replace == with != in App::bt_limit_char
+src/app/bt_dialog.rs:379:9: replace App::bt_list_char with ()
+src/app/bt_dialog.rs:383:13: delete match arm ' ' in App::bt_list_char
+src/app/bt_dialog.rs:384:13: delete match arm 'a' | 'A' in App::bt_list_char
+src/app/bt_dialog.rs:385:13: delete match arm 'n' | 'N' in App::bt_list_char
+src/app/bt_dialog.rs:386:13: delete match arm 'i' | 'I' in App::bt_list_char
+src/app/bt_dialog.rs:392:9: replace App::dlg_activate_add_bt with ()
+src/app/bt_dialog.rs:393:13: delete match arm 9 in App::dlg_activate_add_bt
+src/app/bt_dialog.rs:394:13: delete match arm 10 in App::dlg_activate_add_bt
+src/app/bt_dialog.rs:395:13: delete match arm 11 in App::dlg_activate_add_bt
+src/app/bt_dialog.rs:401:9: replace App::dlg_activate_modify_bt with ()
+src/app/bt_dialog.rs:402:13: delete match arm 7 in App::dlg_activate_modify_bt
+src/app/bt_dialog.rs:403:13: delete match arm 8 in App::dlg_activate_modify_bt
+src/app/bt_dialog.rs:415:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec![], vec![])
+src/app/bt_dialog.rs:415:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec![], vec![String::new()])
+src/app/bt_dialog.rs:415:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec![], vec!["xyzzy".into()])
+src/app/bt_dialog.rs:415:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec![String::new()], vec![])
+src/app/bt_dialog.rs:415:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec![String::new()], vec![String::new()])
+src/app/bt_dialog.rs:415:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec![String::new()], vec!["xyzzy".into()])
+src/app/bt_dialog.rs:415:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec!["xyzzy".into()], vec![])
+src/app/bt_dialog.rs:415:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec!["xyzzy".into()], vec![String::new()])
+src/app/bt_dialog.rs:415:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec!["xyzzy".into()], vec!["xyzzy".into()])
+src/app/bt_dialog.rs:433:9: replace App::merge_push with ()
+src/app/bt_dialog.rs:437:12: delete ! in App::merge_push
+src/app/bt_dialog.rs:438:16: delete ! in App::merge_push
+src/app/bt_dialog.rs:443:12: delete ! in App::merge_push
+src/app/bt_dialog.rs:449:9: replace App::dedup_keep_order -> Vec<String> with vec![]
+src/app/bt_dialog.rs:449:9: replace App::dedup_keep_order -> Vec<String> with vec![String::new()]
+src/app/bt_dialog.rs:449:9: replace App::dedup_keep_order -> Vec<String> with vec!["xyzzy".into()]
+src/app/bt_dialog.rs:451:16: delete ! in App::dedup_keep_order
+src/app/bt_dialog.rs:459:9: replace App::tracker_scheme_allowed -> bool with true
+src/app/bt_dialog.rs:459:9: replace App::tracker_scheme_allowed -> bool with false
+src/app/bt_dialog.rs:464:13: replace || with && in App::tracker_scheme_allowed
+src/app/bt_dialog.rs:463:13: replace || with && in App::tracker_scheme_allowed
+src/app/bt_dialog.rs:462:13: replace || with && in App::tracker_scheme_allowed
+src/app/bt_dialog.rs:461:13: replace || with && in App::tracker_scheme_allowed
+src/app/bt_dialog.rs:468:9: replace App::tracker_reject -> Option<String> with None
+src/app/bt_dialog.rs:468:9: replace App::tracker_reject -> Option<String> with Some(String::new())
+src/app/bt_dialog.rs:468:9: replace App::tracker_reject -> Option<String> with Some("xyzzy".into())
+src/app/bt_dialog.rs:470:23: delete ! in App::tracker_reject
+src/app/bt_dialog.rs:475:9: replace App::reject_bad_trackers -> bool with true
+src/app/bt_dialog.rs:475:9: replace App::reject_bad_trackers -> bool with false
+src/app/bt_dialog.rs:489:9: replace App::dlg_confirm_add_bt with ()
+src/app/bt_dialog.rs:505:35: replace && with || in App::dlg_confirm_add_bt
+src/app/bt_dialog.rs:518:20: replace == with != in App::dlg_confirm_add_bt
+src/app/bt_dialog.rs:529:66: replace - with + in App::dlg_confirm_add_bt
+src/app/bt_dialog.rs:529:66: replace - with / in App::dlg_confirm_add_bt
+src/app/bt_dialog.rs:568:57: replace && with || in App::dlg_confirm_add_bt
+src/app/bt_dialog.rs:568:52: replace == with != in App::dlg_confirm_add_bt
+src/app/bt_dialog.rs:568:71: replace == with != in App::dlg_confirm_add_bt
+src/app/bt_dialog.rs:570:21: replace += with -= in App::dlg_confirm_add_bt
+src/app/bt_dialog.rs:570:21: replace += with *= in App::dlg_confirm_add_bt
+src/app/bt_dialog.rs:585:12: delete ! in App::dlg_confirm_add_bt
+src/app/bt_dialog.rs:676:9: replace App::dlg_confirm_modify_bt with ()
+src/app/bt_dialog.rs:683:20: replace == with != in App::dlg_confirm_modify_bt
+src/app/bt_dialog.rs:715:12: delete ! in App::dlg_confirm_modify_bt
+src/app/bt_dialog.rs:760:45: replace != with == in App::dlg_confirm_modify_bt
+src/app/bt_dialog.rs:787:9: replace App::bt_modify_target -> Option<(usize, u32)> with None
+src/app/bt_dialog.rs:787:9: replace App::bt_modify_target -> Option<(usize, u32)> with Some((0, 0))
+src/app/bt_dialog.rs:787:9: replace App::bt_modify_target -> Option<(usize, u32)> with Some((0, 1))
+src/app/bt_dialog.rs:787:9: replace App::bt_modify_target -> Option<(usize, u32)> with Some((1, 0))
+src/app/bt_dialog.rs:787:9: replace App::bt_modify_target -> Option<(usize, u32)> with Some((1, 1))
+src/app/bt_dialog.rs:799:9: replace App::bt_modify_parse_limits -> Option<(usize, u64, u64)> with None
+src/app/bt_dialog.rs:799:9: replace App::bt_modify_parse_limits -> Option<(usize, u64, u64)> with Some((0, 0, 0))
+src/app/bt_dialog.rs:799:9: replace App::bt_modify_parse_limits -> Option<(usize, u64, u64)> with Some((0, 0, 1))
+src/app/bt_dialog.rs:799:9: replace App::bt_modify_parse_limits -> Option<(usize, u64, u64)> with Some((0, 1, 0))
+src/app/bt_dialog.rs:799:9: replace App::bt_modify_parse_limits -> Option<(usize, u64, u64)> with Some((0, 1, 1))
+src/app/bt_dialog.rs:799:9: replace App::bt_modify_parse_limits -> Option<(usize, u64, u64)> with Some((1, 0, 0))
+src/app/bt_dialog.rs:799:9: replace App::bt_modify_parse_limits -> Option<(usize, u64, u64)> with Some((1, 0, 1))
+src/app/bt_dialog.rs:799:9: replace App::bt_modify_parse_limits -> Option<(usize, u64, u64)> with Some((1, 1, 0))
+src/app/bt_dialog.rs:799:9: replace App::bt_modify_parse_limits -> Option<(usize, u64, u64)> with Some((1, 1, 1))
+src/app/bt_dialog.rs:849:9: replace App::bt_modify_apply_fields with ()
+src/app/bt_dialog.rs:857:16: delete ! in App::bt_modify_apply_fields
+src/app/bt_dialog.rs:866:9: replace App::bt_modify_recalc_downloaded -> u64 with 0
+src/app/bt_dialog.rs:866:9: replace App::bt_modify_recalc_downloaded -> u64 with 1
+src/app/bt_dialog.rs:868:24: replace match guard t.bt_file_bytes.len() == b.files.len() with true in App::bt_modify_recalc_downloaded
+src/app/bt_dialog.rs:868:24: replace match guard t.bt_file_bytes.len() == b.files.len() with false in App::bt_modify_recalc_downloaded
+src/app/bt_dialog.rs:868:46: replace == with != in App::bt_modify_recalc_downloaded
+src/app/bt_dialog.rs:884:9: replace App::bt_modify_post_apply with ()
+src/app/bt_dialog.rs:884:40: replace && with || in App::bt_modify_post_apply
+src/app/bt_dialog.rs:884:18: replace == with != in App::bt_modify_post_apply
+src/app/bt_dialog.rs:884:50: replace < with == in App::bt_modify_post_apply
+src/app/bt_dialog.rs:884:50: replace < with > in App::bt_modify_post_apply
+src/app/bt_dialog.rs:884:50: replace < with <= in App::bt_modify_post_apply
+src/app/bt_dialog.rs:891:12: delete ! in App::bt_modify_post_apply
+src/app/bt_dialog.rs:913:9: replace App::bt_modify_spawn with ()
+src/app/bt_dialog.rs:944:29: replace && with || in App::bt_modify_spawn
+src/app/bt_dialog.rs:960:5: replace bt_disk_selected_bytes -> u64 with 0
+src/app/bt_dialog.rs:960:5: replace bt_disk_selected_bytes -> u64 with 1
+src/app/bt_dialog.rs:962:24: replace || with && in bt_disk_selected_bytes
+src/app/bt_dialog.rs:962:12: delete ! in bt_disk_selected_bytes
+src/app/bt_dialog.rs:962:34: replace == with != in bt_disk_selected_bytes
+src/app/bt_dialog.rs:967:17: replace += with -= in bt_disk_selected_bytes
+src/app/bt_dialog.rs:967:17: replace += with *= in bt_disk_selected_bytes
+src/app/bt_dialog.rs:978:5: replace files_in_metainfo_order -> Vec<BtFile> with vec![]
+src/app/bt_dialog.rs:978:5: replace files_in_metainfo_order -> Vec<BtFile> with vec![Default::default()]
+src/app/bt_dialog.rs:997:5: replace new_total_of -> u64 with 0
+src/app/bt_dialog.rs:997:5: replace new_total_of -> u64 with 1
+src/app/cmd.rs:8:5: replace torrent_path_like -> bool with true
+src/app/cmd.rs:8:5: replace torrent_path_like -> bool with false
+src/app/cmd.rs:9:9: replace && with || in torrent_path_like
+src/app/cmd.rs:14:13: replace || with && in torrent_path_like
+src/app/cmd.rs:13:13: replace || with && in torrent_path_like
+src/app/cmd.rs:12:13: replace || with && in torrent_path_like
+src/app/cmd.rs:11:13: replace || with && in torrent_path_like
+src/app/cmd.rs:10:13: replace || with && in torrent_path_like
+src/app/cmd.rs:18:5: replace cmd_completion_skip -> bool with true
+src/app/cmd.rs:18:5: replace cmd_completion_skip -> bool with false
+src/app/cmd.rs:21:9: replace || with && in cmd_completion_skip
+src/app/cmd.rs:20:9: replace || with && in cmd_completion_skip
+src/app/cmd.rs:19:9: replace || with && in cmd_completion_skip
+src/app/cmd.rs:21:12: delete ! in cmd_completion_skip
+src/app/cmd.rs:25:5: replace cmd_token_path_like -> bool with true
+src/app/cmd.rs:25:5: replace cmd_token_path_like -> bool with false
+src/app/cmd.rs:29:9: replace || with && in cmd_token_path_like
+src/app/cmd.rs:28:9: replace || with && in cmd_token_path_like
+src/app/cmd.rs:27:9: replace || with && in cmd_token_path_like
+src/app/cmd.rs:26:9: replace || with && in cmd_token_path_like
+src/app/cmd.rs:33:5: replace cmd_expand_token -> String with String::new()
+src/app/cmd.rs:33:5: replace cmd_expand_token -> String with "xyzzy".into()
+src/app/cmd.rs:45:5: replace cmd_scan_dir_of -> String with String::new()
+src/app/cmd.rs:45:5: replace cmd_scan_dir_of -> String with "xyzzy".into()
+src/app/cmd.rs:53:5: replace cmd_scan_candidates -> Vec<(String, bool)> with vec![]
+src/app/cmd.rs:53:5: replace cmd_scan_candidates -> Vec<(String, bool)> with vec![(String::new(), true)]
+src/app/cmd.rs:53:5: replace cmd_scan_candidates -> Vec<(String, bool)> with vec![(String::new(), false)]
+src/app/cmd.rs:53:5: replace cmd_scan_candidates -> Vec<(String, bool)> with vec![("xyzzy".into(), true)]
+src/app/cmd.rs:53:5: replace cmd_scan_candidates -> Vec<(String, bool)> with vec![("xyzzy".into(), false)]
+src/app/cmd.rs:58:29: replace && with || in cmd_scan_candidates
+src/app/cmd.rs:58:16: delete ! in cmd_scan_candidates
+src/app/cmd.rs:72:5: replace cmd_common_prefix -> String with String::new()
+src/app/cmd.rs:72:5: replace cmd_common_prefix -> String with "xyzzy".into()
+src/app/cmd.rs:78:22: replace == with != in cmd_common_prefix
+src/app/cmd.rs:79:23: replace += with -= in cmd_common_prefix
+src/app/cmd.rs:79:23: replace += with *= in cmd_common_prefix
+src/app/cmd.rs:95:5: replace cmd_completion_toast with ()
+src/app/cmd.rs:101:32: replace - with + in cmd_completion_toast
+src/app/cmd.rs:101:32: replace - with / in cmd_completion_toast
+src/app/cmd.rs:102:30: replace > with == in cmd_completion_toast
+src/app/cmd.rs:102:30: replace > with < in cmd_completion_toast
+src/app/cmd.rs:102:30: replace > with >= in cmd_completion_toast
+src/app/cmd.rs:113:9: replace App::open_cmd_window with ()
+src/app/cmd.rs:122:9: replace App::close_cmd_window with ()
+src/app/cmd.rs:129:9: replace App::open_error_window with ()
+src/app/cmd.rs:138:9: replace App::close_error_window with ()
+src/app/cmd.rs:147:9: replace App::on_err_key with ()
+src/app/cmd.rs:148:13: delete match arm KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') | KeyCode::Char('Q') in App::on_err_key
+src/app/cmd.rs:156:9: replace App::open_add_dialog_with with ()
+src/app/cmd.rs:163:13: delete field kind from struct Dialog expression in App::open_add_dialog_with
+src/app/cmd.rs:164:13: delete field url from struct Dialog expression in App::open_add_dialog_with
+src/app/cmd.rs:165:13: delete field dir from struct Dialog expression in App::open_add_dialog_with
+src/app/cmd.rs:171:9: replace App::cmd_newline with ()
+src/app/cmd.rs:171:12: delete ! in App::cmd_newline
+src/app/cmd.rs:180:9: replace App::cmd_confirm with ()
+src/app/cmd.rs:185:24: replace > with == in App::cmd_confirm
+src/app/cmd.rs:185:24: replace > with < in App::cmd_confirm
+src/app/cmd.rs:185:24: replace > with >= in App::cmd_confirm
+src/app/cmd.rs:196:9: replace App::cmd_dispatch_input with ()
+src/app/cmd.rs:196:41: replace || with && in App::cmd_dispatch_input
+src/app/cmd.rs:212:9: replace App::cmd_confirm_torrent with ()
+src/app/cmd.rs:222:9: replace App::open_magnet_link with ()
+src/app/cmd.rs:229:9: replace App::cmd_complete_path with ()
+src/app/cmd.rs:238:29: replace + with - in App::cmd_complete_path
+src/app/cmd.rs:238:29: replace + with * in App::cmd_complete_path
+src/app/cmd.rs:261:34: replace == with != in App::cmd_complete_path
+src/app/cmd.rs:262:19: replace && with || in App::cmd_complete_path
+src/app/cmd.rs:280:9: replace App::cmd_paste with ()
+src/app/cmd.rs:284:9: replace App::on_cmd_key with ()
+src/app/cmd.rs:289:13: delete match arm KeyCode::Esc in App::on_cmd_key
+src/app/cmd.rs:293:13: delete match arm KeyCode::Enter in App::on_cmd_key
+src/app/cmd.rs:294:13: delete match arm KeyCode::Tab | KeyCode::BackTab in App::on_cmd_key
+src/app/cmd.rs:295:13: delete match arm KeyCode::Left | KeyCode::Right | KeyCode::Up | KeyCode::Down | KeyCode::Home | KeyCode::End | KeyCode::Backspace | KeyCode::Delete in App::on_cmd_key
+src/app/cmd.rs:290:56: replace match guard self.cmd_focus != 0 with true in App::on_cmd_key
+src/app/cmd.rs:290:56: replace match guard self.cmd_focus != 0 with false in App::on_cmd_key
+src/app/cmd.rs:305:33: replace match guard self.cmd_focus == 0 && !c.is_control() with true in App::on_cmd_key
+src/app/cmd.rs:305:33: replace match guard self.cmd_focus == 0 && !c.is_control() with false in App::on_cmd_key
+src/app/cmd.rs:290:71: replace != with == in App::on_cmd_key
+src/app/cmd.rs:305:53: replace && with || in App::on_cmd_key
+src/app/cmd.rs:305:48: replace == with != in App::on_cmd_key
+src/app/cmd.rs:305:56: delete ! in App::on_cmd_key
+src/app/cmd.rs:313:9: replace App::cmd_nav_key -> bool with true
+src/app/cmd.rs:313:9: replace App::cmd_nav_key -> bool with false
+src/app/cmd.rs:314:13: delete match arm KeyCode::Left in App::cmd_nav_key
+src/app/cmd.rs:315:13: delete match arm KeyCode::Right in App::cmd_nav_key
+src/app/cmd.rs:316:13: delete match arm KeyCode::Up in App::cmd_nav_key
+src/app/cmd.rs:317:13: delete match arm KeyCode::Down in App::cmd_nav_key
+src/app/cmd.rs:318:13: delete match arm KeyCode::Home in App::cmd_nav_key
+src/app/cmd.rs:319:13: delete match arm KeyCode::End in App::cmd_nav_key
+src/app/cmd.rs:320:13: delete match arm KeyCode::Backspace in App::cmd_nav_key
+src/app/cmd.rs:321:13: delete match arm KeyCode::Delete in App::cmd_nav_key
+src/app/cmd.rs:328:9: replace App::cmd_ctrl_key -> bool with true
+src/app/cmd.rs:328:9: replace App::cmd_ctrl_key -> bool with false
+src/app/cmd.rs:328:49: replace && with || in App::cmd_ctrl_key
+src/app/cmd.rs:328:57: replace == with != in App::cmd_ctrl_key
+src/app/cmd.rs:333:13: replace && with || in App::cmd_ctrl_key
+src/app/cmd.rs:333:44: replace || with && in App::cmd_ctrl_key
+src/app/cmd.rs:333:22: replace == with != in App::cmd_ctrl_key
+src/app/cmd.rs:333:52: replace == with != in App::cmd_ctrl_key
+src/app/cmd.rs:342:9: replace App::cmd_enter_key with ()
+src/app/cmd.rs:342:47: replace || with && in App::cmd_enter_key
+src/app/cmd.rs:350:9: replace App::cmd_tab_key with ()
+src/app/cmd.rs:350:17: replace == with != in App::cmd_tab_key
+src/app/cmd.rs:351:51: replace % with / in App::cmd_tab_key
+src/app/cmd.rs:351:51: replace % with + in App::cmd_tab_key
+src/app/cmd.rs:351:46: replace + with - in App::cmd_tab_key
+src/app/cmd.rs:351:46: replace + with * in App::cmd_tab_key
+src/app/cmd.rs:352:31: replace == with != in App::cmd_tab_key
+src/app/cmd.rs:355:34: replace != with == in App::cmd_tab_key
+src/ui/bt_dialog.rs:17:5: replace draw_bt_dialog with ()
+src/ui/bt_dialog.rs:22:23: replace == with != in draw_bt_dialog
+src/ui/bt_dialog.rs:42:25: replace || with && in draw_bt_dialog
+src/ui/bt_dialog.rs:42:20: replace < with == in draw_bt_dialog
+src/ui/bt_dialog.rs:42:20: replace < with > in draw_bt_dialog
+src/ui/bt_dialog.rs:42:20: replace < with <= in draw_bt_dialog
+src/ui/bt_dialog.rs:42:41: replace < with == in draw_bt_dialog
+src/ui/bt_dialog.rs:42:41: replace < with > in draw_bt_dialog
+src/ui/bt_dialog.rs:42:41: replace < with <= in draw_bt_dialog
+src/ui/bt_dialog.rs:67:20: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:67:20: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:78:38: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:78:38: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:78:59: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:78:59: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:83:20: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:83:20: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:86:28: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:86:28: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:98:30: replace == with != in draw_bt_dialog
+src/ui/bt_dialog.rs:115:9: delete field width from struct Rect expression in draw_bt_dialog
+src/ui/bt_dialog.rs:115:33: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:115:33: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:183:42: replace - with + in draw_bt_dialog
+src/ui/bt_dialog.rs:183:42: replace - with / in draw_bt_dialog
+src/ui/bt_dialog.rs:183:27: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:183:27: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:201:38: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:201:38: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:201:20: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:201:20: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 0, 0, 0, 0)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 0, 0, 0, 1)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 0, 0, 1, 0)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 0, 0, 1, 1)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 0, 1, 0, 0)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 0, 1, 0, 1)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 0, 1, 1, 0)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 0, 1, 1, 1)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 1, 0, 0, 0)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 1, 0, 0, 1)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 1, 0, 1, 0)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 1, 0, 1, 1)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 1, 1, 0, 0)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 1, 1, 0, 1)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 1, 1, 1, 0)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 1, 1, 1, 1)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 0, 0, 0, 0)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 0, 0, 0, 1)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 0, 0, 1, 0)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 0, 0, 1, 1)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 0, 1, 0, 0)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 0, 1, 0, 1)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 0, 1, 1, 0)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 0, 1, 1, 1)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 1, 0, 0, 0)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 1, 0, 0, 1)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 1, 0, 1, 0)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 1, 0, 1, 1)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 1, 1, 0, 0)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 1, 1, 0, 1)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 1, 1, 1, 0)
+src/ui/bt_dialog.rs:212:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 1, 1, 1, 1)
+src/ui/bt_dialog.rs:236:30: replace == with != in bt_dialog_tree
+src/ui/bt_dialog.rs:252:29: replace > with == in bt_dialog_tree
+src/ui/bt_dialog.rs:252:29: replace > with < in bt_dialog_tree
+src/ui/bt_dialog.rs:252:29: replace > with >= in bt_dialog_tree
+src/ui/bt_dialog.rs:253:32: replace / with % in bt_dialog_tree
+src/ui/bt_dialog.rs:253:32: replace / with * in bt_dialog_tree
+src/ui/bt_dialog.rs:276:5: replace bt_all_none_buttons with ()
+src/ui/bt_dialog.rs:276:28: replace + with - in bt_all_none_buttons
+src/ui/bt_dialog.rs:276:28: replace + with * in bt_all_none_buttons
+src/ui/bt_dialog.rs:278:41: replace + with - in bt_all_none_buttons
+src/ui/bt_dialog.rs:278:41: replace + with * in bt_all_none_buttons
+src/ui/bt_dialog.rs:293:17: replace && with || in bt_all_none_buttons
+src/ui/bt_dialog.rs:292:17: replace && with || in bt_all_none_buttons
+src/ui/bt_dialog.rs:291:17: replace && with || in bt_all_none_buttons
+src/ui/bt_dialog.rs:290:16: replace >= with < in bt_all_none_buttons
+src/ui/bt_dialog.rs:291:23: replace < with == in bt_all_none_buttons
+src/ui/bt_dialog.rs:291:23: replace < with > in bt_all_none_buttons
+src/ui/bt_dialog.rs:291:23: replace < with <= in bt_all_none_buttons
+src/ui/bt_dialog.rs:292:23: replace >= with < in bt_all_none_buttons
+src/ui/bt_dialog.rs:293:23: replace < with == in bt_all_none_buttons
+src/ui/bt_dialog.rs:293:23: replace < with > in bt_all_none_buttons
+src/ui/bt_dialog.rs:293:23: replace < with <= in bt_all_none_buttons
+src/ui/bt_dialog.rs:333:5: replace bt_add_fields with ()
+src/ui/bt_dialog.rs:333:44: replace + with - in bt_add_fields
+src/ui/bt_dialog.rs:333:44: replace + with * in bt_add_fields
+src/ui/bt_dialog.rs:342:26: replace + with - in bt_add_fields
+src/ui/bt_dialog.rs:342:26: replace + with * in bt_add_fields
+src/ui/bt_dialog.rs:345:44: replace + with - in bt_add_fields
+src/ui/bt_dialog.rs:345:44: replace + with * in bt_add_fields
+src/ui/bt_dialog.rs:354:26: replace + with - in bt_add_fields
+src/ui/bt_dialog.rs:354:26: replace + with * in bt_add_fields
+src/ui/bt_dialog.rs:374:51: replace + with - in bt_add_fields
+src/ui/bt_dialog.rs:374:51: replace + with * in bt_add_fields
+src/ui/bt_dialog.rs:374:43: replace + with - in bt_add_fields
+src/ui/bt_dialog.rs:374:43: replace + with * in bt_add_fields
+src/ui/bt_dialog.rs:381:33: replace + with - in bt_add_fields
+src/ui/bt_dialog.rs:381:33: replace + with * in bt_add_fields
+src/ui/bt_dialog.rs:381:25: replace + with - in bt_add_fields
+src/ui/bt_dialog.rs:381:25: replace + with * in bt_add_fields
+src/ui/bt_dialog.rs:403:5: replace bt_common_rows with ()
+src/ui/bt_dialog.rs:403:46: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:403:46: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:412:25: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:412:25: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:415:22: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:415:22: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:415:58: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:415:58: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:415:50: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:415:50: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:416:21: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:416:21: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:420:14: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:420:14: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:424:33: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:424:33: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:424:25: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:424:25: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:427:22: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:427:22: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:427:58: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:427:58: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:427:50: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:427:50: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:428:21: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:428:21: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:432:14: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:432:14: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:436:33: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:436:33: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:436:25: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:436:25: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:439:22: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:439:22: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:439:58: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:439:58: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:439:50: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:439:50: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:443:14: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:443:14: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:446:33: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:446:33: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:446:25: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:446:25: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:448:22: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:448:22: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:448:58: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:448:58: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:448:50: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:448:50: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:452:14: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:452:14: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:455:33: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:455:33: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:455:25: replace + with - in bt_common_rows
+src/ui/bt_dialog.rs:455:25: replace + with * in bt_common_rows
+src/ui/bt_dialog.rs:477:5: replace bt_modify_fields with ()
+src/ui/bt_dialog.rs:478:20: replace + with - in bt_modify_fields
+src/ui/bt_dialog.rs:478:20: replace + with * in bt_modify_fields
+src/ui/bt_dialog.rs:479:20: replace + with - in bt_modify_fields
+src/ui/bt_dialog.rs:479:20: replace + with * in bt_modify_fields
+src/ui/bt_dialog.rs:524:5: replace bt_trackers_panel with ()
+src/ui/bt_dialog.rs:525:20: replace + with - in bt_trackers_panel
+src/ui/bt_dialog.rs:525:20: replace + with * in bt_trackers_panel
+src/ui/bt_dialog.rs:526:27: replace + with - in bt_trackers_panel
+src/ui/bt_dialog.rs:526:27: replace + with * in bt_trackers_panel
+src/ui/bt_dialog.rs:526:19: replace + with - in bt_trackers_panel
+src/ui/bt_dialog.rs:526:19: replace + with * in bt_trackers_panel
+src/ui/bt_dialog.rs:530:34: replace == with != in bt_trackers_panel
+src/ui/bt_dialog.rs:569:5: replace bt_text_row -> Option<FieldWin> with None
+src/ui/bt_dialog.rs:569:5: replace bt_text_row -> Option<FieldWin> with Some(Default::default())
+src/ui/bt_dialog.rs:569:25: replace == with != in bt_text_row
+src/ui/bt_dialog.rs:584:63: replace + with - in bt_text_row
+src/ui/bt_dialog.rs:584:63: replace + with * in bt_text_row
+src/ui/bt_dialog.rs:584:59: replace + with - in bt_text_row
+src/ui/bt_dialog.rs:584:59: replace + with * in bt_text_row
+src/ui/bt_dialog.rs:584:46: replace + with - in bt_text_row
+src/ui/bt_dialog.rs:584:46: replace + with * in bt_text_row
+src/ui/bt_dialog.rs:590:39: replace + with - in bt_text_row
+src/ui/bt_dialog.rs:590:39: replace + with * in bt_text_row
+src/ui/bt_dialog.rs:590:26: replace + with - in bt_text_row
+src/ui/bt_dialog.rs:590:26: replace + with * in bt_text_row
+src/ui/bt_dialog.rs:602:5: replace bt_checkbox_row with ()
+src/ui/bt_dialog.rs:602:25: replace == with != in bt_checkbox_row
+src/ui/bt_dialog.rs:624:5: replace bt_dropdown_row with ()
+src/ui/bt_dialog.rs:624:25: replace == with != in bt_dropdown_row
+src/ui/conns.rs:29:5: replace activity_text -> String with String::new()
+src/ui/conns.rs:29:5: replace activity_text -> String with "xyzzy".into()
+src/ui/conns.rs:37:5: replace active_title -> String with String::new()
+src/ui/conns.rs:37:5: replace active_title -> String with "xyzzy".into()
+src/ui/conns.rs:41:5: replace mask_ip -> String with String::new()
+src/ui/conns.rs:41:5: replace mask_ip -> String with "xyzzy".into()
+src/ui/conns.rs:54:5: replace ip_display -> String with String::new()
+src/ui/conns.rs:54:5: replace ip_display -> String with "xyzzy".into()
+src/ui/conns.rs:54:19: delete ! in ip_display
+src/ui/conns.rs:57:29: replace + with - in ip_display
+src/ui/conns.rs:57:29: replace + with * in ip_display
+src/ui/conns.rs:69:41: replace == with != in ip_display
+src/ui/conns.rs:107:9: replace Rows::len -> usize with 0
+src/ui/conns.rs:107:9: replace Rows::len -> usize with 1
+src/ui/conns.rs:115:5: replace draw_conns with ()
+src/ui/conns.rs:121:45: replace && with || in draw_conns
+src/ui/conns.rs:121:29: replace == with != in draw_conns
+src/ui/conns.rs:121:48: delete ! in draw_conns
+src/ui/conns.rs:146:16: replace == with != in draw_conns
+src/ui/conns.rs:159:49: replace * with + in draw_conns
+src/ui/conns.rs:159:49: replace * with / in draw_conns
+src/ui/conns.rs:166:22: replace + with - in draw_conns
+src/ui/conns.rs:166:22: replace + with * in draw_conns
+src/ui/conns.rs:175:28: replace && with || in draw_conns
+src/ui/conns.rs:175:33: replace == with != in draw_conns
+src/ui/conns.rs:194:5: replace conns_placeholder with ()
+src/ui/conns.rs:203:5: replace conns_row_data -> (bool, Rows, usize) with (true, Default::default(), 0)
+src/ui/conns.rs:203:5: replace conns_row_data -> (bool, Rows, usize) with (true, Default::default(), 1)
+src/ui/conns.rs:203:5: replace conns_row_data -> (bool, Rows, usize) with (false, Default::default(), 0)
+src/ui/conns.rs:203:5: replace conns_row_data -> (bool, Rows, usize) with (false, Default::default(), 1)
+src/ui/conns.rs:240:64: replace == with != in conns_row_data
+src/ui/conns.rs:247:57: replace > with == in conns_row_data
+src/ui/conns.rs:247:57: replace > with < in conns_row_data
+src/ui/conns.rs:247:57: replace > with >= in conns_row_data
+src/ui/conns.rs:261:5: replace conns_client_w -> usize with 0
+src/ui/conns.rs:261:5: replace conns_client_w -> usize with 1
+src/ui/conns.rs:261:14: replace && with || in conns_client_w
+src/ui/conns.rs:261:30: replace > with == in conns_client_w
+src/ui/conns.rs:261:30: replace > with < in conns_client_w
+src/ui/conns.rs:261:30: replace > with >= in conns_client_w
+src/ui/conns.rs:271:5: replace conns_head -> Vec<Span<'static>> with vec![]
+src/ui/conns.rs:271:5: replace conns_head -> Vec<Span<'static>> with vec![Default::default()]
+src/ui/conns.rs:307:5: replace conns_content_w -> usize with 0
+src/ui/conns.rs:307:5: replace conns_content_w -> usize with 1
+src/ui/conns.rs:308:35: replace + with - in conns_content_w
+src/ui/conns.rs:308:35: replace + with * in conns_content_w
+src/ui/conns.rs:308:22: replace - with + in conns_content_w
+src/ui/conns.rs:308:22: replace - with / in conns_content_w
+src/ui/conns.rs:315:5: replace conns_hscroll -> usize with 0
+src/ui/conns.rs:315:5: replace conns_hscroll -> usize with 1
+src/ui/conns.rs:318:28: replace + with - in conns_hscroll
+src/ui/conns.rs:318:28: replace + with * in conns_hscroll
+src/ui/conns.rs:319:47: replace && with || in conns_hscroll
+src/ui/conns.rs:319:35: replace > with == in conns_hscroll
+src/ui/conns.rs:319:35: replace > with < in conns_hscroll
+src/ui/conns.rs:319:35: replace > with >= in conns_hscroll
+src/ui/conns.rs:319:17: replace + with - in conns_hscroll
+src/ui/conns.rs:319:17: replace + with * in conns_hscroll
+src/ui/conns.rs:319:55: replace < with == in conns_hscroll
+src/ui/conns.rs:319:55: replace < with > in conns_hscroll
+src/ui/conns.rs:319:55: replace < with <= in conns_hscroll
+src/ui/conns.rs:338:9: replace CellCtx::cell -> Span<'static> with Default::default()
+src/ui/conns.rs:342:9: replace CellCtx::cell_left -> Span<'static> with Default::default()
+src/ui/conns.rs:349:9: replace CellCtx::sep -> Span<'static> with Default::default()
+src/ui/conns.rs:354:5: replace bt_row_spans -> Vec<Span<'static>> with vec![]
+src/ui/conns.rs:354:5: replace bt_row_spans -> Vec<Span<'static>> with vec![Default::default()]
+src/ui/conns.rs:356:23: replace > with == in bt_row_spans
+src/ui/conns.rs:356:23: replace > with < in bt_row_spans
+src/ui/conns.rs:356:23: replace > with >= in bt_row_spans
+src/ui/conns.rs:357:21: replace > with == in bt_row_spans
+src/ui/conns.rs:357:21: replace > with < in bt_row_spans
+src/ui/conns.rs:357:21: replace > with >= in bt_row_spans
+src/ui/conns.rs:407:5: replace http_row_spans -> Vec<Span<'static>> with vec![]
+src/ui/conns.rs:407:5: replace http_row_spans -> Vec<Span<'static>> with vec![Default::default()]
+src/ui/detail.rs:16:5: replace dim_label -> Span<'static> with Default::default()
+src/ui/detail.rs:20:5: replace link_label -> Vec<Span<'static>> with vec![]
+src/ui/detail.rs:20:5: replace link_label -> Vec<Span<'static>> with vec![Default::default()]
+src/ui/detail.rs:32:5: replace with_underline -> Style with Default::default()
+src/ui/detail.rs:40:5: replace queued_value -> String with String::new()
+src/ui/detail.rs:40:5: replace queued_value -> String with "xyzzy".into()
+src/ui/detail.rs:47:5: replace checksum_value_short -> String with String::new()
+src/ui/detail.rs:47:5: replace checksum_value_short -> String with "xyzzy".into()
+src/ui/detail.rs:47:30: replace > with == in checksum_value_short
+src/ui/detail.rs:47:30: replace > with < in checksum_value_short
+src/ui/detail.rs:47:30: replace > with >= in checksum_value_short
+src/ui/detail.rs:55:5: replace verify_status -> (&'static str, Color) with ("", Default::default())
+src/ui/detail.rs:55:5: replace verify_status -> (&'static str, Color) with ("xyzzy", Default::default())
+src/ui/detail.rs:56:9: delete match arm (Some(true), _) in verify_status
+src/ui/detail.rs:57:9: delete match arm (Some(false), _) in verify_status
+src/ui/detail.rs:58:9: delete match arm (None, TaskState::Verifying) in verify_status
+src/ui/detail.rs:64:5: replace chunk_row -> Vec<Span<'static>> with vec![]
+src/ui/detail.rs:64:5: replace chunk_row -> Vec<Span<'static>> with vec![Default::default()]
+src/ui/detail.rs:76:28: replace || with && in chunk_row
+src/ui/detail.rs:76:23: replace == with != in chunk_row
+src/ui/detail.rs:76:31: delete ! in chunk_row
+src/ui/detail.rs:92:5: replace draw_detail with ()
+src/ui/detail.rs:92:46: replace && with || in draw_detail
+src/ui/detail.rs:92:29: replace == with != in draw_detail
+src/ui/detail.rs:92:49: delete ! in draw_detail
+src/ui/detail.rs:118:21: delete ! in draw_detail
+src/ui/detail.rs:124:21: replace && with || in draw_detail
+src/ui/detail.rs:128:29: replace && with || in draw_detail
+src/ui/detail.rs:127:29: replace && with || in draw_detail
+src/ui/detail.rs:126:29: replace && with || in draw_detail
+src/ui/detail.rs:125:28: replace >= with < in draw_detail
+src/ui/detail.rs:126:35: replace < with == in draw_detail
+src/ui/detail.rs:126:35: replace < with > in draw_detail
+src/ui/detail.rs:126:35: replace < with <= in draw_detail
+src/ui/detail.rs:127:35: replace >= with < in draw_detail
+src/ui/detail.rs:128:35: replace < with == in draw_detail
+src/ui/detail.rs:128:35: replace < with > in draw_detail
+src/ui/detail.rs:128:35: replace < with <= in draw_detail
+src/ui/detail.rs:147:16: replace == with != in draw_detail
+src/ui/detail.rs:170:54: delete ! in draw_detail
+src/ui/detail.rs:182:16: replace == with != in draw_detail
+src/ui/detail.rs:202:25: replace + with - in draw_detail
+src/ui/detail.rs:202:25: replace + with * in draw_detail
+src/ui/detail.rs:203:12: replace < with == in draw_detail
+src/ui/detail.rs:203:12: replace < with > in draw_detail
+src/ui/detail.rs:203:12: replace < with <= in draw_detail
+src/ui/detail.rs:203:22: replace + with - in draw_detail
+src/ui/detail.rs:203:22: replace + with * in draw_detail
+src/ui/detail.rs:204:24: replace + with - in draw_detail
+src/ui/detail.rs:204:24: replace + with * in draw_detail
+src/ui/detail.rs:218:5: replace detail_val_rect -> Option<Rect> with None
+src/ui/detail.rs:218:5: replace detail_val_rect -> Option<Rect> with Some(Default::default())
+src/ui/detail.rs:218:21: replace + with - in detail_val_rect
+src/ui/detail.rs:218:21: replace + with * in detail_val_rect
+src/ui/detail.rs:219:8: replace < with == in detail_val_rect
+src/ui/detail.rs:219:8: replace < with > in detail_val_rect
+src/ui/detail.rs:219:8: replace < with <= in detail_val_rect
+src/ui/detail.rs:219:18: replace + with - in detail_val_rect
+src/ui/detail.rs:219:18: replace + with * in detail_val_rect
+src/ui/detail.rs:220:20: replace + with - in detail_val_rect
+src/ui/detail.rs:220:20: replace + with * in detail_val_rect
+src/ui/detail.rs:228:5: replace detail_queued_line -> Line<'static> with Default::default()
+src/ui/detail.rs:240:5: replace detail_resume_span -> Span<'static> with Default::default()
+src/ui/detail.rs:240:44: replace || with && in detail_resume_span
+src/ui/detail.rs:249:5: replace detail_ck_summary -> (String, &'static str, Color, usize) with (String::new(), "", Default::default(), 0)
+src/ui/detail.rs:249:5: replace detail_ck_summary -> (String, &'static str, Color, usize) with (String::new(), "", Default::default(), 1)
+src/ui/detail.rs:249:5: replace detail_ck_summary -> (String, &'static str, Color, usize) with (String::new(), "xyzzy", Default::default(), 0)
+src/ui/detail.rs:249:5: replace detail_ck_summary -> (String, &'static str, Color, usize) with (String::new(), "xyzzy", Default::default(), 1)
+src/ui/detail.rs:249:5: replace detail_ck_summary -> (String, &'static str, Color, usize) with ("xyzzy".into(), "", Default::default(), 0)
+src/ui/detail.rs:249:5: replace detail_ck_summary -> (String, &'static str, Color, usize) with ("xyzzy".into(), "", Default::default(), 1)
+src/ui/detail.rs:249:5: replace detail_ck_summary -> (String, &'static str, Color, usize) with ("xyzzy".into(), "xyzzy", Default::default(), 0)
+src/ui/detail.rs:249:5: replace detail_ck_summary -> (String, &'static str, Color, usize) with ("xyzzy".into(), "xyzzy", Default::default(), 1)
+src/ui/detail.rs:251:39: replace + with - in detail_ck_summary
+src/ui/detail.rs:251:39: replace + with * in detail_ck_summary
+src/ui/detail.rs:251:26: replace + with - in detail_ck_summary
+src/ui/detail.rs:251:26: replace + with * in detail_ck_summary
+src/ui/detail.rs:251:22: replace + with - in detail_ck_summary
+src/ui/detail.rs:251:22: replace + with * in detail_ck_summary
+src/ui/detail.rs:256:5: replace detail_ck_line -> Line<'static> with Default::default()
+src/ui/detail.rs:274:5: replace detail_size_text -> String with String::new()
+src/ui/detail.rs:274:5: replace detail_size_text -> String with "xyzzy".into()
+src/ui/detail.rs:282:5: replace detail_fail_summary -> (String, usize) with (String::new(), 0)
+src/ui/detail.rs:282:5: replace detail_fail_summary -> (String, usize) with (String::new(), 1)
+src/ui/detail.rs:282:5: replace detail_fail_summary -> (String, usize) with ("xyzzy".into(), 0)
+src/ui/detail.rs:282:5: replace detail_fail_summary -> (String, usize) with ("xyzzy".into(), 1)
+src/ui/detail.rs:291:5: replace detail_fail_line -> Line<'static> with Default::default()
+src/ui/detail.rs:301:5: replace detail_save_summary -> (String, usize) with (String::new(), 0)
+src/ui/detail.rs:301:5: replace detail_save_summary -> (String, usize) with (String::new(), 1)
+src/ui/detail.rs:301:5: replace detail_save_summary -> (String, usize) with ("xyzzy".into(), 0)
+src/ui/detail.rs:301:5: replace detail_save_summary -> (String, usize) with ("xyzzy".into(), 1)
+src/ui/detail.rs:307:5: replace detail_save_line -> Line<'static> with Default::default()
+src/ui/detail.rs:317:5: replace detail_url_summary -> (String, usize) with (String::new(), 0)
+src/ui/detail.rs:317:5: replace detail_url_summary -> (String, usize) with (String::new(), 1)
+src/ui/detail.rs:317:5: replace detail_url_summary -> (String, usize) with ("xyzzy".into(), 0)
+src/ui/detail.rs:317:5: replace detail_url_summary -> (String, usize) with ("xyzzy".into(), 1)
+src/ui/detail.rs:323:5: replace detail_url_line -> Line<'static> with Default::default()
+src/ui/dialog.rs:20:5: replace dropdown_rect -> Rect with Default::default()
+src/ui/dialog.rs:20:29: replace + with - in dropdown_rect
+src/ui/dialog.rs:20:29: replace + with * in dropdown_rect
+src/ui/dialog.rs:21:16: replace > with == in dropdown_rect
+src/ui/dialog.rs:21:16: replace > with < in dropdown_rect
+src/ui/dialog.rs:21:16: replace > with >= in dropdown_rect
+src/ui/dialog.rs:21:11: replace + with - in dropdown_rect
+src/ui/dialog.rs:21:11: replace + with * in dropdown_rect
+src/ui/dialog.rs:21:25: replace + with - in dropdown_rect
+src/ui/dialog.rs:21:25: replace + with * in dropdown_rect
+src/ui/dialog.rs:24:23: replace + with - in dropdown_rect
+src/ui/dialog.rs:24:23: replace + with * in dropdown_rect
+src/ui/dialog.rs:25:21: replace + with - in dropdown_rect
+src/ui/dialog.rs:25:21: replace + with * in dropdown_rect
+src/ui/dialog.rs:25:52: replace + with - in dropdown_rect
+src/ui/dialog.rs:25:52: replace + with * in dropdown_rect
+src/ui/dialog.rs:26:21: replace + with - in dropdown_rect
+src/ui/dialog.rs:26:21: replace + with * in dropdown_rect
+src/ui/dialog.rs:31:30: replace + with - in dropdown_rect
+src/ui/dialog.rs:31:30: replace + with * in dropdown_rect
+src/ui/dialog.rs:32:31: replace + with - in dropdown_rect
+src/ui/dialog.rs:32:31: replace + with * in dropdown_rect
+src/ui/dialog.rs:45:5: replace dropdown_frame -> Rect with Default::default()
+src/ui/dialog.rs:67:5: replace dropdown_item with ()
+src/ui/dialog.rs:67:22: replace == with != in dropdown_item
+src/ui/dialog.rs:102:21: replace + with - in dropdown_item
+src/ui/dialog.rs:102:21: replace + with * in dropdown_item
+src/ui/dialog.rs:114:5: replace push_selector_spans with ()
+src/ui/dialog.rs:135:5: replace draw_dropdown with ()
+src/ui/dialog.rs:135:33: replace + with - in draw_dropdown
+src/ui/dialog.rs:135:33: replace + with * in draw_dropdown
+src/ui/dialog.rs:143:5: replace draw_dialogs with ()
+src/ui/dialog.rs:178:5: replace task_dialog_rows -> Vec<Row> with vec![]
+src/ui/dialog.rs:178:5: replace task_dialog_rows -> Vec<Row> with vec![Default::default()]
+src/ui/dialog.rs:235:5: replace render_task_dialog_rows -> (u16, u16) with (0, 0)
+src/ui/dialog.rs:235:5: replace render_task_dialog_rows -> (u16, u16) with (0, 1)
+src/ui/dialog.rs:235:5: replace render_task_dialog_rows -> (u16, u16) with (1, 0)
+src/ui/dialog.rs:235:5: replace render_task_dialog_rows -> (u16, u16) with (1, 1)
+src/ui/dialog.rs:239:29: replace == with != in render_task_dialog_rows
+src/ui/dialog.rs:240:33: replace + with - in render_task_dialog_rows
+src/ui/dialog.rs:240:33: replace + with * in render_task_dialog_rows
+src/ui/dialog.rs:240:29: replace + with - in render_task_dialog_rows
+src/ui/dialog.rs:240:29: replace + with * in render_task_dialog_rows
+src/ui/dialog.rs:247:58: replace - with + in render_task_dialog_rows
+src/ui/dialog.rs:247:58: replace - with / in render_task_dialog_rows
+src/ui/dialog.rs:282:24: replace + with - in render_task_dialog_rows
+src/ui/dialog.rs:282:24: replace + with * in render_task_dialog_rows
+src/ui/dialog.rs:290:37: replace + with - in render_task_dialog_rows
+src/ui/dialog.rs:290:37: replace + with * in render_task_dialog_rows
+src/ui/dialog.rs:290:33: replace + with - in render_task_dialog_rows
+src/ui/dialog.rs:290:33: replace + with * in render_task_dialog_rows
+src/ui/dialog.rs:292:78: replace + with - in render_task_dialog_rows
+src/ui/dialog.rs:292:78: replace + with * in render_task_dialog_rows
+src/ui/dialog.rs:292:58: replace + with - in render_task_dialog_rows
+src/ui/dialog.rs:292:58: replace + with * in render_task_dialog_rows
+src/ui/dialog.rs:292:54: replace + with - in render_task_dialog_rows
+src/ui/dialog.rs:292:54: replace + with * in render_task_dialog_rows
+src/ui/dialog.rs:313:5: replace draw_task_dialog_dropdowns with ()
+src/ui/dialog.rs:319:35: replace == with != in draw_task_dialog_dropdowns
+src/ui/dialog.rs:362:5: replace draw_task_dialog with ()
+src/ui/dialog.rs:362:23: replace == with != in draw_task_dialog
+src/ui/dialog.rs:370:25: replace || with && in draw_task_dialog
+src/ui/dialog.rs:370:20: replace < with == in draw_task_dialog
+src/ui/dialog.rs:370:20: replace < with > in draw_task_dialog
+src/ui/dialog.rs:370:20: replace < with <= in draw_task_dialog
+src/ui/dialog.rs:370:41: replace < with == in draw_task_dialog
+src/ui/dialog.rs:370:41: replace < with > in draw_task_dialog
+src/ui/dialog.rs:370:41: replace < with <= in draw_task_dialog
+src/ui/dialog.rs:403:69: replace - with + in draw_task_dialog
+src/ui/dialog.rs:403:69: replace - with / in draw_task_dialog
+src/ui/dialog.rs:419:20: replace + with - in draw_task_dialog
+src/ui/dialog.rs:419:20: replace + with * in draw_task_dialog
+src/ui/dialog.rs:420:24: replace + with - in draw_task_dialog
+src/ui/dialog.rs:420:24: replace + with * in draw_task_dialog
+src/ui/dialog.rs:420:20: replace + with - in draw_task_dialog
+src/ui/dialog.rs:420:20: replace + with * in draw_task_dialog
+src/ui/dialog.rs:424:33: replace == with != in draw_task_dialog
+src/ui/dialog.rs:448:40: replace + with - in draw_task_dialog
+src/ui/dialog.rs:448:40: replace + with * in draw_task_dialog
+src/ui/dialog.rs:448:36: replace + with - in draw_task_dialog
+src/ui/dialog.rs:448:36: replace + with * in draw_task_dialog
+src/ui/dialog.rs:448:27: replace + with - in draw_task_dialog
+src/ui/dialog.rs:448:27: replace + with * in draw_task_dialog
+src/ui/footer.rs:12:5: replace draw_footer with ()
+src/ui/footer.rs:19:25: replace || with && in draw_footer
+src/ui/footer.rs:19:20: replace == with != in draw_footer
+src/ui/footer.rs:19:41: replace == with != in draw_footer
+src/ui/footer.rs:23:25: replace + with - in draw_footer
+src/ui/footer.rs:23:25: replace + with * in draw_footer
+src/ui/footer.rs:24:48: replace * with + in draw_footer
+src/ui/footer.rs:24:48: replace * with / in draw_footer
+src/ui/footer.rs:33:20: replace + with - in draw_footer
+src/ui/footer.rs:33:20: replace + with * in draw_footer
+src/ui/footer.rs:53:5: replace footer_chips -> Vec<Span<'static>> with vec![]
+src/ui/footer.rs:53:5: replace footer_chips -> Vec<Span<'static>> with vec![Default::default()]
+src/ui/footer.rs:65:24: replace + with - in footer_chips
+src/ui/footer.rs:65:24: replace + with * in footer_chips
+src/ui/footer.rs:68:54: replace + with - in footer_chips
+src/ui/footer.rs:68:54: replace + with * in footer_chips
+src/ui/footer.rs:69:35: replace > with == in footer_chips
+src/ui/footer.rs:69:35: replace > with < in footer_chips
+src/ui/footer.rs:69:35: replace > with >= in footer_chips
+src/ui/footer.rs:72:12: delete ! in footer_chips
+src/ui/footer.rs:74:15: replace += with -= in footer_chips
+src/ui/footer.rs:74:15: replace += with *= in footer_chips
+src/ui/footer.rs:102:11: replace += with -= in footer_chips
+src/ui/footer.rs:102:11: replace += with *= in footer_chips
+src/ui/header.rs:15:5: replace draw_header with ()
+src/ui/header.rs:37:54: replace && with || in draw_header
+src/ui/header.rs:37:33: replace && with || in draw_header
+src/ui/header.rs:37:49: replace >= with < in draw_header
+src/ui/header.rs:37:69: replace >= with < in draw_header
+src/ui/header.rs:38:22: replace / with % in draw_header
+src/ui/header.rs:38:22: replace / with * in draw_header
+src/ui/header.rs:42:31: replace > with == in draw_header
+src/ui/header.rs:42:31: replace > with < in draw_header
+src/ui/header.rs:42:31: replace > with >= in draw_header
+src/ui/header.rs:43:31: replace - with + in draw_header
+src/ui/header.rs:43:31: replace - with / in draw_header
+src/ui/header.rs:43:21: replace - with + in draw_header
+src/ui/header.rs:43:21: replace - with / in draw_header
+src/ui/header.rs:88:21: replace >= with < in draw_header
+src/ui/header.rs:94:28: replace + with - in draw_header
+src/ui/header.rs:94:28: replace + with * in draw_header
+src/ui/header.rs:106:5: replace draw_header_tabs with ()
+src/ui/header.rs:106:21: replace < with == in draw_header_tabs
+src/ui/header.rs:106:21: replace < with > in draw_header_tabs
+src/ui/header.rs:106:21: replace < with <= in draw_header_tabs
+src/ui/header.rs:110:25: replace + with - in draw_header_tabs
+src/ui/header.rs:110:25: replace + with * in draw_header_tabs
+src/ui/header.rs:113:41: replace && with || in draw_header_tabs
+src/ui/header.rs:113:22: delete ! in draw_header_tabs
+src/ui/header.rs:113:54: replace == with != in draw_header_tabs
+src/ui/header.rs:117:33: replace + with - in draw_header_tabs
+src/ui/header.rs:117:33: replace + with * in draw_header_tabs
+src/ui/header.rs:117:29: replace + with - in draw_header_tabs
+src/ui/header.rs:117:29: replace + with * in draw_header_tabs
+src/ui/header.rs:121:18: replace == with != in draw_header_tabs
+src/ui/header.rs:134:16: replace += with -= in draw_header_tabs
+src/ui/header.rs:134:16: replace += with *= in draw_header_tabs
+src/ui/header.rs:145:18: replace < with == in draw_header_tabs
+src/ui/header.rs:145:18: replace < with > in draw_header_tabs
+src/ui/header.rs:145:18: replace < with <= in draw_header_tabs
+src/ui/header.rs:145:14: replace + with - in draw_header_tabs
+src/ui/header.rs:145:14: replace + with * in draw_header_tabs
+src/ui/header.rs:147:20: replace += with -= in draw_header_tabs
+src/ui/header.rs:147:20: replace += with *= in draw_header_tabs
+src/ui/header.rs:152:28: replace >= with < in draw_header_tabs
+src/ui/header.rs:163:26: replace >= with < in draw_header_tabs
+src/ui/header.rs:163:49: replace + with - in draw_header_tabs
+src/ui/header.rs:163:49: replace + with * in draw_header_tabs
+src/ui/header.rs:163:45: replace + with - in draw_header_tabs
+src/ui/header.rs:163:45: replace + with * in draw_header_tabs
+src/ui/header.rs:170:24: replace + with - in draw_header_tabs
+src/ui/header.rs:170:24: replace + with * in draw_header_tabs
+src/ui/header.rs:179:5: replace draw_header_chart with ()
+src/ui/header.rs:179:16: replace == with != in draw_header_chart
+src/ui/header.rs:182:25: replace + with - in draw_header_chart
+src/ui/header.rs:182:25: replace + with * in draw_header_chart
+src/ui/header.rs:188:28: replace + with - in draw_header_chart
+src/ui/header.rs:188:28: replace + with * in draw_header_chart
+src/ui/header.rs:195:9: delete field x from struct Rect expression in draw_header_chart
+src/ui/header.rs:196:9: delete field width from struct Rect expression in draw_header_chart
+src/ui/header.rs:195:31: replace + with - in draw_header_chart
+src/ui/header.rs:195:31: replace + with * in draw_header_chart
+src/ui/header.rs:195:20: replace + with - in draw_header_chart
+src/ui/header.rs:195:20: replace + with * in draw_header_chart
+src/ui/popups.rs:28:5: replace wrap_by_width -> Vec<String> with vec![]
+src/ui/popups.rs:28:5: replace wrap_by_width -> Vec<String> with vec![String::new()]
+src/ui/popups.rs:28:5: replace wrap_by_width -> Vec<String> with vec!["xyzzy".into()]
+src/ui/popups.rs:28:12: replace == with != in wrap_by_width
+src/ui/popups.rs:36:27: replace && with || in wrap_by_width
+src/ui/popups.rs:36:21: replace > with == in wrap_by_width
+src/ui/popups.rs:36:21: replace > with < in wrap_by_width
+src/ui/popups.rs:36:21: replace > with >= in wrap_by_width
+src/ui/popups.rs:36:16: replace + with - in wrap_by_width
+src/ui/popups.rs:36:16: replace + with * in wrap_by_width
+src/ui/popups.rs:36:30: delete ! in wrap_by_width
+src/ui/popups.rs:41:13: replace += with -= in wrap_by_width
+src/ui/popups.rs:41:13: replace += with *= in wrap_by_width
+src/ui/popups.rs:48:5: replace push_col with ()
+src/ui/popups.rs:48:12: replace > with == in push_col
+src/ui/popups.rs:48:12: replace > with < in push_col
+src/ui/popups.rs:48:12: replace > with >= in push_col
+src/ui/popups.rs:49:43: replace - with + in push_col
+src/ui/popups.rs:49:43: replace - with / in push_col
+src/ui/popups.rs:52:8: delete ! in push_col
+src/ui/popups.rs:55:18: replace > with == in push_col
+src/ui/popups.rs:55:18: replace > with < in push_col
+src/ui/popups.rs:55:18: replace > with >= in push_col
+src/ui/popups.rs:55:28: replace + with - in push_col
+src/ui/popups.rs:55:28: replace + with * in push_col
+src/ui/popups.rs:65:5: replace push_col_spans with ()
+src/ui/popups.rs:65:12: replace > with == in push_col_spans
+src/ui/popups.rs:65:12: replace > with < in push_col_spans
+src/ui/popups.rs:65:12: replace > with >= in push_col_spans
+src/ui/popups.rs:66:43: replace - with + in push_col_spans
+src/ui/popups.rs:66:43: replace - with / in push_col_spans
+src/ui/popups.rs:68:8: delete ! in push_col_spans
+src/ui/popups.rs:71:22: replace > with == in push_col_spans
+src/ui/popups.rs:71:22: replace > with < in push_col_spans
+src/ui/popups.rs:71:22: replace > with >= in push_col_spans
+src/ui/popups.rs:71:32: replace + with - in push_col_spans
+src/ui/popups.rs:71:32: replace + with * in push_col_spans
+src/ui/popups.rs:75:5: replace draw_magnet_meta with ()
+src/ui/popups.rs:108:25: replace || with && in draw_magnet_meta
+src/ui/popups.rs:108:20: replace < with == in draw_magnet_meta
+src/ui/popups.rs:108:20: replace < with > in draw_magnet_meta
+src/ui/popups.rs:108:20: replace < with <= in draw_magnet_meta
+src/ui/popups.rs:108:41: replace < with == in draw_magnet_meta
+src/ui/popups.rs:108:41: replace < with > in draw_magnet_meta
+src/ui/popups.rs:108:41: replace < with <= in draw_magnet_meta
+src/ui/popups.rs:112:29: replace + with - in draw_magnet_meta
+src/ui/popups.rs:112:29: replace + with * in draw_magnet_meta
+src/ui/popups.rs:116:24: replace > with == in draw_magnet_meta
+src/ui/popups.rs:116:24: replace > with < in draw_magnet_meta
+src/ui/popups.rs:116:24: replace > with >= in draw_magnet_meta
+src/ui/popups.rs:118:50: replace - with + in draw_magnet_meta
+src/ui/popups.rs:118:50: replace - with / in draw_magnet_meta
+src/ui/popups.rs:130:39: replace + with - in draw_magnet_meta
+src/ui/popups.rs:130:39: replace + with * in draw_magnet_meta
+src/ui/popups.rs:130:28: replace + with - in draw_magnet_meta
+src/ui/popups.rs:130:28: replace + with * in draw_magnet_meta
+src/ui/popups.rs:138:27: replace == with != in draw_magnet_meta
+src/ui/popups.rs:147:24: replace + with - in draw_magnet_meta
+src/ui/popups.rs:147:24: replace + with * in draw_magnet_meta
+src/ui/popups.rs:154:30: replace > with == in draw_magnet_meta
+src/ui/popups.rs:154:30: replace > with < in draw_magnet_meta
+src/ui/popups.rs:154:30: replace > with >= in draw_magnet_meta
+src/ui/popups.rs:170:24: replace + with - in draw_magnet_meta
+src/ui/popups.rs:170:24: replace + with * in draw_magnet_meta
+src/ui/popups.rs:183:24: replace + with - in draw_magnet_meta
+src/ui/popups.rs:183:24: replace + with * in draw_magnet_meta
+src/ui/popups.rs:190:23: replace + with - in draw_magnet_meta
+src/ui/popups.rs:190:23: replace + with * in draw_magnet_meta
+src/ui/popups.rs:191:31: replace + with - in draw_magnet_meta
+src/ui/popups.rs:191:31: replace + with * in draw_magnet_meta
+src/ui/popups.rs:191:77: replace / with % in draw_magnet_meta
+src/ui/popups.rs:191:77: replace / with * in draw_magnet_meta
+src/ui/popups.rs:194:20: replace + with - in draw_magnet_meta
+src/ui/popups.rs:194:20: replace + with * in draw_magnet_meta
+src/ui/popups.rs:210:5: replace discovery_counts -> (usize, usize) with (0, 0)
+src/ui/popups.rs:210:5: replace discovery_counts -> (usize, usize) with (0, 1)
+src/ui/popups.rs:210:5: replace discovery_counts -> (usize, usize) with (1, 0)
+src/ui/popups.rs:210:5: replace discovery_counts -> (usize, usize) with (1, 1)
+src/ui/popups.rs:216:26: replace += with -= in discovery_counts
+src/ui/popups.rs:216:26: replace += with *= in discovery_counts
+src/ui/popups.rs:218:27: replace += with -= in discovery_counts
+src/ui/popups.rs:218:27: replace += with *= in discovery_counts
+src/ui/popups.rs:227:5: replace draw_trackers with ()
+src/ui/popups.rs:280:25: replace || with && in draw_trackers
+src/ui/popups.rs:280:20: replace < with == in draw_trackers
+src/ui/popups.rs:280:20: replace < with > in draw_trackers
+src/ui/popups.rs:280:20: replace < with <= in draw_trackers
+src/ui/popups.rs:280:41: replace < with == in draw_trackers
+src/ui/popups.rs:280:41: replace < with > in draw_trackers
+src/ui/popups.rs:280:41: replace < with <= in draw_trackers
+src/ui/popups.rs:284:29: replace + with - in draw_trackers
+src/ui/popups.rs:284:29: replace + with * in draw_trackers
+src/ui/popups.rs:300:24: replace + with - in draw_trackers
+src/ui/popups.rs:300:24: replace + with * in draw_trackers
+src/ui/popups.rs:310:24: replace + with - in draw_trackers
+src/ui/popups.rs:310:24: replace + with * in draw_trackers
+src/ui/popups.rs:320:8: delete ! in draw_trackers
+src/ui/popups.rs:333:22: replace + with - in draw_trackers
+src/ui/popups.rs:333:22: replace + with * in draw_trackers
+src/ui/popups.rs:342:24: replace + with - in draw_trackers
+src/ui/popups.rs:342:24: replace + with * in draw_trackers
+src/ui/popups.rs:354:5: replace trackers_header_spans -> Vec<Span<'static>> with vec![]
+src/ui/popups.rs:354:5: replace trackers_header_spans -> Vec<Span<'static>> with vec![Default::default()]
+src/ui/popups.rs:402:5: replace sticky_row_fields -> (String, Color, String, String, String, Color) with (String::new(), Default::default(), String::new(), String::new(), String::new(), Default::default())
+src/ui/popups.rs:402:5: replace sticky_row_fields -> (String, Color, String, String, String, Color) with (String::new(), Default::default(), String::new(), String::new(), "xyzzy".into(), Default::default())
+src/ui/popups.rs:402:5: replace sticky_row_fields -> (String, Color, String, String, String, Color) with (String::new(), Default::default(), String::new(), "xyzzy".into(), String::new(), Default::default())
+src/ui/popups.rs:402:5: replace sticky_row_fields -> (String, Color, String, String, String, Color) with (String::new(), Default::default(), String::new(), "xyzzy".into(), "xyzzy".into(), Default::default())
+src/ui/popups.rs:402:5: replace sticky_row_fields -> (String, Color, String, String, String, Color) with (String::new(), Default::default(), "xyzzy".into(), String::new(), String::new(), Default::default())
+src/ui/popups.rs:402:5: replace sticky_row_fields -> (String, Color, String, String, String, Color) with (String::new(), Default::default(), "xyzzy".into(), String::new(), "xyzzy".into(), Default::default())
+src/ui/popups.rs:402:5: replace sticky_row_fields -> (String, Color, String, String, String, Color) with (String::new(), Default::default(), "xyzzy".into(), "xyzzy".into(), String::new(), Default::default())
+src/ui/popups.rs:402:5: replace sticky_row_fields -> (String, Color, String, String, String, Color) with (String::new(), Default::default(), "xyzzy".into(), "xyzzy".into(), "xyzzy".into(), Default::default())
+src/ui/popups.rs:402:5: replace sticky_row_fields -> (String, Color, String, String, String, Color) with ("xyzzy".into(), Default::default(), String::new(), String::new(), String::new(), Default::default())
+src/ui/popups.rs:402:5: replace sticky_row_fields -> (String, Color, String, String, String, Color) with ("xyzzy".into(), Default::default(), String::new(), String::new(), "xyzzy".into(), Default::default())
+src/ui/popups.rs:402:5: replace sticky_row_fields -> (String, Color, String, String, String, Color) with ("xyzzy".into(), Default::default(), String::new(), "xyzzy".into(), String::new(), Default::default())
+src/ui/popups.rs:402:5: replace sticky_row_fields -> (String, Color, String, String, String, Color) with ("xyzzy".into(), Default::default(), String::new(), "xyzzy".into(), "xyzzy".into(), Default::default())
+src/ui/popups.rs:402:5: replace sticky_row_fields -> (String, Color, String, String, String, Color) with ("xyzzy".into(), Default::default(), "xyzzy".into(), String::new(), String::new(), Default::default())
+src/ui/popups.rs:402:5: replace sticky_row_fields -> (String, Color, String, String, String, Color) with ("xyzzy".into(), Default::default(), "xyzzy".into(), String::new(), "xyzzy".into(), Default::default())
+src/ui/popups.rs:402:5: replace sticky_row_fields -> (String, Color, String, String, String, Color) with ("xyzzy".into(), Default::default(), "xyzzy".into(), "xyzzy".into(), String::new(), Default::default())
+src/ui/popups.rs:402:5: replace sticky_row_fields -> (String, Color, String, String, String, Color) with ("xyzzy".into(), Default::default(), "xyzzy".into(), "xyzzy".into(), "xyzzy".into(), Default::default())
+src/ui/popups.rs:433:5: replace push_sticky_rows with ()
+src/ui/popups.rs:489:44: replace || with && in push_sticky_rows
+src/ui/popups.rs:489:47: delete ! in push_sticky_rows
+src/ui/popups.rs:496:44: replace || with && in push_sticky_rows
+src/ui/popups.rs:496:47: delete ! in push_sticky_rows
+src/ui/popups.rs:498:23: replace > with == in push_sticky_rows
+src/ui/popups.rs:498:23: replace > with < in push_sticky_rows
+src/ui/popups.rs:498:23: replace > with >= in push_sticky_rows
+src/ui/popups.rs:518:5: replace tracker_status_view -> (String, Color, String, String, String, Color) with (String::new(), Default::default(), String::new(), String::new(), String::new(), Default::default())
+src/ui/popups.rs:518:5: replace tracker_status_view -> (String, Color, String, String, String, Color) with (String::new(), Default::default(), String::new(), String::new(), "xyzzy".into(), Default::default())
+src/ui/popups.rs:518:5: replace tracker_status_view -> (String, Color, String, String, String, Color) with (String::new(), Default::default(), String::new(), "xyzzy".into(), String::new(), Default::default())
+src/ui/popups.rs:518:5: replace tracker_status_view -> (String, Color, String, String, String, Color) with (String::new(), Default::default(), String::new(), "xyzzy".into(), "xyzzy".into(), Default::default())
+src/ui/popups.rs:518:5: replace tracker_status_view -> (String, Color, String, String, String, Color) with (String::new(), Default::default(), "xyzzy".into(), String::new(), String::new(), Default::default())
+src/ui/popups.rs:518:5: replace tracker_status_view -> (String, Color, String, String, String, Color) with (String::new(), Default::default(), "xyzzy".into(), String::new(), "xyzzy".into(), Default::default())
+src/ui/popups.rs:518:5: replace tracker_status_view -> (String, Color, String, String, String, Color) with (String::new(), Default::default(), "xyzzy".into(), "xyzzy".into(), String::new(), Default::default())
+src/ui/popups.rs:518:5: replace tracker_status_view -> (String, Color, String, String, String, Color) with (String::new(), Default::default(), "xyzzy".into(), "xyzzy".into(), "xyzzy".into(), Default::default())
+src/ui/popups.rs:518:5: replace tracker_status_view -> (String, Color, String, String, String, Color) with ("xyzzy".into(), Default::default(), String::new(), String::new(), String::new(), Default::default())
+src/ui/popups.rs:518:5: replace tracker_status_view -> (String, Color, String, String, String, Color) with ("xyzzy".into(), Default::default(), String::new(), String::new(), "xyzzy".into(), Default::default())
+src/ui/popups.rs:518:5: replace tracker_status_view -> (String, Color, String, String, String, Color) with ("xyzzy".into(), Default::default(), String::new(), "xyzzy".into(), String::new(), Default::default())
+src/ui/popups.rs:518:5: replace tracker_status_view -> (String, Color, String, String, String, Color) with ("xyzzy".into(), Default::default(), String::new(), "xyzzy".into(), "xyzzy".into(), Default::default())
+src/ui/popups.rs:518:5: replace tracker_status_view -> (String, Color, String, String, String, Color) with ("xyzzy".into(), Default::default(), "xyzzy".into(), String::new(), String::new(), Default::default())
+src/ui/popups.rs:518:5: replace tracker_status_view -> (String, Color, String, String, String, Color) with ("xyzzy".into(), Default::default(), "xyzzy".into(), String::new(), "xyzzy".into(), Default::default())
+src/ui/popups.rs:518:5: replace tracker_status_view -> (String, Color, String, String, String, Color) with ("xyzzy".into(), Default::default(), "xyzzy".into(), "xyzzy".into(), String::new(), Default::default())
+src/ui/popups.rs:518:5: replace tracker_status_view -> (String, Color, String, String, String, Color) with ("xyzzy".into(), Default::default(), "xyzzy".into(), "xyzzy".into(), "xyzzy".into(), Default::default())
+src/ui/popups.rs:518:8: delete ! in tracker_status_view
+src/ui/popups.rs:531:53: replace == with != in tracker_status_view
+src/ui/popups.rs:584:5: replace tracker_line_spans -> Vec<Span<'static>> with vec![]
+src/ui/popups.rs:584:5: replace tracker_line_spans -> Vec<Span<'static>> with vec![Default::default()]
+src/ui/popups.rs:625:23: replace > with == in tracker_line_spans
+src/ui/popups.rs:625:23: replace > with < in tracker_line_spans
+src/ui/popups.rs:625:23: replace > with >= in tracker_line_spans
+src/ui/popups.rs:648:5: replace push_tracker_rows with ()
+src/ui/popups.rs:655:20: replace == with != in push_tracker_rows
+src/ui/popups.rs:666:42: replace && with || in push_tracker_rows
+src/ui/popups.rs:666:23: replace == with != in push_tracker_rows
+src/ui/popups.rs:666:19: replace + with - in push_tracker_rows
+src/ui/popups.rs:666:19: replace + with * in push_tracker_rows
+src/ui/popups.rs:666:51: replace < with == in push_tracker_rows
+src/ui/popups.rs:666:51: replace < with > in push_tracker_rows
+src/ui/popups.rs:666:51: replace < with <= in push_tracker_rows
+src/ui/popups.rs:666:47: replace + with - in push_tracker_rows
+src/ui/popups.rs:666:47: replace + with * in push_tracker_rows
+src/app/engine/tick.rs:13:9: replace App::tick with ()
+src/app/engine/tick.rs:34:9: replace App::tick_consume_meta_events with ()
+src/app/engine/tick.rs:43:30: replace > with == in App::tick_consume_meta_events
+src/app/engine/tick.rs:43:30: replace > with < in App::tick_consume_meta_events
+src/app/engine/tick.rs:43:30: replace > with >= in App::tick_consume_meta_events
+src/app/engine/tick.rs:67:9: replace App::tick_consume_events with ()
+src/app/engine/tick.rs:77:9: replace App::tick_grant_and_start with ()
+src/app/engine/tick.rs:82:65: replace == with != in App::tick_grant_and_start
+src/app/engine/tick.rs:85:57: replace && with || in App::tick_grant_and_start
+src/app/engine/tick.rs:85:41: replace == with != in App::tick_grant_and_start
+src/app/engine/tick.rs:91:16: delete ! in App::tick_grant_and_start
+src/app/engine/tick.rs:95:41: replace == with != in App::tick_grant_and_start
+src/app/engine/tick.rs:104:9: replace App::launch_http_slot with ()
+src/app/engine/tick.rs:112:9: replace App::start_bt_from_slot with ()
+src/app/engine/tick.rs:160:30: replace != with == in App::start_bt_from_slot
+src/app/engine/tick.rs:168:13: replace && with || in App::start_bt_from_slot
+src/app/engine/tick.rs:167:13: replace && with || in App::start_bt_from_slot
+src/app/engine/tick.rs:166:27: delete ! in App::start_bt_from_slot
+src/app/engine/tick.rs:167:43: replace > with == in App::start_bt_from_slot
+src/app/engine/tick.rs:167:43: replace > with < in App::start_bt_from_slot
+src/app/engine/tick.rs:167:43: replace > with >= in App::start_bt_from_slot
+src/app/engine/tick.rs:168:16: delete ! in App::start_bt_from_slot
+src/app/engine/tick.rs:184:12: delete ! in App::start_bt_from_slot
+src/app/engine/tick.rs:198:16: delete ! in App::start_bt_from_slot
+src/app/engine/tick.rs:207:9: replace App::prune_done_group_seed_verify with ()
+src/app/engine/tick.rs:210:38: replace && with || in App::prune_done_group_seed_verify
+src/app/engine/tick.rs:210:31: replace == with != in App::prune_done_group_seed_verify
+src/app/engine/tick.rs:210:49: replace == with != in App::prune_done_group_seed_verify
+src/app/engine/tick.rs:219:9: replace App::tick_seed_resume with ()
+src/app/engine/tick.rs:223:57: replace == with != in App::tick_seed_resume
+src/app/engine/tick.rs:227:61: replace == with != in App::tick_seed_resume
+src/app/engine/tick.rs:230:46: replace || with && in App::tick_seed_resume
+src/app/engine/tick.rs:230:12: delete ! in App::tick_seed_resume
+src/app/engine/tick.rs:230:71: replace != with == in App::tick_seed_resume
+src/app/engine/tick.rs:239:48: replace != with == in App::tick_seed_resume
+src/app/engine/tick.rs:243:28: replace == with != in App::tick_seed_resume
+src/app/engine/tick.rs:244:37: replace != with == in App::tick_seed_resume
+src/app/engine/tick.rs:252:9: replace App::tick_retry_countdown with ()
+src/app/engine/tick.rs:254:24: replace == with != in App::tick_retry_countdown
+src/app/engine/tick.rs:256:27: replace -= with += in App::tick_retry_countdown
+src/app/engine/tick.rs:256:27: replace -= with /= in App::tick_retry_countdown
+src/app/engine/tick.rs:257:30: replace <= with > in App::tick_retry_countdown
+src/app/engine/tick.rs:273:72: replace && with || in App::tick_retry_countdown
+src/app/engine/tick.rs:273:60: replace && with || in App::tick_retry_countdown
+src/app/engine/tick.rs:273:46: replace && with || in App::tick_retry_countdown
+src/app/engine/tick.rs:273:25: replace == with != in App::tick_retry_countdown
+src/app/engine/tick.rs:273:75: delete ! in App::tick_retry_countdown
+src/app/engine/tick.rs:290:9: replace App::tick_seed_countdown with ()
+src/app/engine/tick.rs:294:24: replace != with == in App::tick_seed_countdown
+src/app/engine/tick.rs:297:28: replace += with -= in App::tick_seed_countdown
+src/app/engine/tick.rs:297:28: replace += with *= in App::tick_seed_countdown
+src/app/engine/tick.rs:304:86: replace >= with < in App::tick_seed_countdown
+src/app/engine/tick.rs:305:85: replace >= with < in App::tick_seed_countdown
+src/app/engine/tick.rs:308:52: replace >= with < in App::tick_seed_countdown
+src/app/engine/tick.rs:308:58: replace * with + in App::tick_seed_countdown
+src/app/engine/tick.rs:308:58: replace * with / in App::tick_seed_countdown
+src/app/engine/tick.rs:309:41: replace && with || in App::tick_seed_countdown
+src/app/engine/tick.rs:309:29: replace && with || in App::tick_seed_countdown
+src/app/engine/tick.rs:313:29: replace -= with += in App::tick_seed_countdown
+src/app/engine/tick.rs:313:29: replace -= with /= in App::tick_seed_countdown
+src/app/engine/tick.rs:314:32: replace <= with > in App::tick_seed_countdown
+src/app/engine/tick.rs:321:65: replace == with != in App::tick_seed_countdown
+src/app/engine/tick.rs:330:9: replace App::tick_speed_and_session with ()
+src/app/engine/tick.rs:331:24: replace != with == in App::tick_speed_and_session
+src/app/engine/tick.rs:335:66: replace >= with < in App::tick_speed_and_session
+src/app/engine/tick.rs:350:31: replace match guard t.downloaded > prev with true in App::tick_speed_and_session
+src/app/engine/tick.rs:350:31: replace match guard t.downloaded > prev with false in App::tick_speed_and_session
+src/app/engine/tick.rs:350:44: replace > with == in App::tick_speed_and_session
+src/app/engine/tick.rs:350:44: replace > with < in App::tick_speed_and_session
+src/app/engine/tick.rs:350:44: replace > with >= in App::tick_speed_and_session
+src/app/engine/tick.rs:351:28: replace += with -= in App::tick_speed_and_session
+src/app/engine/tick.rs:351:28: replace += with *= in App::tick_speed_and_session
+src/app/engine/tick.rs:351:44: replace - with + in App::tick_speed_and_session
+src/app/engine/tick.rs:351:44: replace - with / in App::tick_speed_and_session
+src/app/engine/tick.rs:357:28: replace += with -= in App::tick_speed_and_session
+src/app/engine/tick.rs:357:28: replace += with *= in App::tick_speed_and_session
+src/app/engine/tick.rs:364:9: replace App::sample_conn_speed_display with ()
+src/app/engine/tick.rs:366:24: replace != with == in App::sample_conn_speed_display
+src/app/engine/tick.rs:368:29: replace == with != in App::sample_conn_speed_display
+src/app/engine/tick.rs:379:20: delete ! in App::sample_conn_speed_display
+src/app/engine/tick.rs:389:21: replace += with -= in App::sample_conn_speed_display
+src/app/engine/tick.rs:389:21: replace += with *= in App::sample_conn_speed_display
+src/app/engine/tick.rs:394:24: replace == with != in App::sample_conn_speed_display
+src/app/engine/tick.rs:401:9: replace App::sample_bt_conn_speed_display with ()
+src/app/engine/tick.rs:407:32: replace == with != in App::sample_bt_conn_speed_display
+src/app/engine/tick.rs:422:9: replace App::bt_conn_speed_sum -> (f64, f64) with (0.0, 0.0)
+src/app/engine/tick.rs:422:9: replace App::bt_conn_speed_sum -> (f64, f64) with (0.0, 1.0)
+src/app/engine/tick.rs:422:9: replace App::bt_conn_speed_sum -> (f64, f64) with (0.0, -1.0)
+src/app/engine/tick.rs:422:9: replace App::bt_conn_speed_sum -> (f64, f64) with (1.0, 0.0)
+src/app/engine/tick.rs:422:9: replace App::bt_conn_speed_sum -> (f64, f64) with (1.0, 1.0)
+src/app/engine/tick.rs:422:9: replace App::bt_conn_speed_sum -> (f64, f64) with (1.0, -1.0)
+src/app/engine/tick.rs:422:9: replace App::bt_conn_speed_sum -> (f64, f64) with (-1.0, 0.0)
+src/app/engine/tick.rs:422:9: replace App::bt_conn_speed_sum -> (f64, f64) with (-1.0, 1.0)
+src/app/engine/tick.rs:422:9: replace App::bt_conn_speed_sum -> (f64, f64) with (-1.0, -1.0)
+src/app/engine/tick.rs:425:16: delete ! in App::bt_conn_speed_sum
+src/app/engine/tick.rs:436:23: replace += with -= in App::bt_conn_speed_sum
+src/app/engine/tick.rs:436:23: replace += with *= in App::bt_conn_speed_sum
+src/app/engine/tick.rs:437:23: replace += with -= in App::bt_conn_speed_sum
+src/app/engine/tick.rs:437:23: replace += with *= in App::bt_conn_speed_sum
+src/app/engine/tick.rs:444:9: replace App::apply_bt_speed_totals with ()
+src/app/engine/tick.rs:445:35: replace && with || in App::apply_bt_speed_totals
+src/app/engine/tick.rs:452:9: replace App::tick_housekeeping with ()
+src/app/engine/tick.rs:453:20: replace > with == in App::tick_housekeeping
+src/app/engine/tick.rs:453:20: replace > with < in App::tick_housekeeping
+src/app/engine/tick.rs:453:20: replace > with >= in App::tick_housekeeping
+src/app/engine/tick.rs:463:63: replace < with == in App::tick_housekeeping
+src/app/engine/tick.rs:463:63: replace < with > in App::tick_housekeeping
+src/app/engine/tick.rs:463:63: replace < with <= in App::tick_housekeeping
+src/app/engine/tick.rs:464:47: replace >= with < in App::tick_housekeeping
+src/app/engine/tick.rs:470:9: replace App::tick_clamp_selection with ()
+src/app/engine/tick.rs:471:17: replace == with != in App::tick_clamp_selection
+src/app/engine/tick.rs:475:30: replace >= with < in App::tick_clamp_selection
+src/app/engine/tick.rs:476:38: replace - with + in App::tick_clamp_selection
+src/app/engine/tick.rs:476:38: replace - with / in App::tick_clamp_selection
+src/app/engine/tick.rs:478:56: replace != with == in App::tick_clamp_selection
+src/app/engine/tick.rs:481:32: replace > with == in App::tick_clamp_selection
+src/app/engine/tick.rs:481:32: replace > with < in App::tick_clamp_selection
+src/app/engine/tick.rs:481:32: replace > with >= in App::tick_clamp_selection
+src/app/engine/tick.rs:484:34: replace >= with < in App::tick_clamp_selection
+src/app/engine/tick.rs:484:49: replace + with - in App::tick_clamp_selection
+src/app/engine/tick.rs:484:49: replace + with * in App::tick_clamp_selection
+src/app/engine/tick.rs:485:53: replace - with + in App::tick_clamp_selection
+src/app/engine/tick.rs:485:53: replace - with / in App::tick_clamp_selection
+src/app/engine/tick.rs:485:49: replace + with - in App::tick_clamp_selection
+src/app/engine/tick.rs:485:49: replace + with * in App::tick_clamp_selection
+src/app/engine/tick.rs:492:34: replace != with == in App::tick_clamp_selection
+src/app/engine/tick.rs:508:27: replace >= with < in App::tick_clamp_selection
+src/app/engine/tick.rs:518:9: replace App::send_retry_start with ()
+src/app/engine/tick.rs:518:61: replace == with != in App::send_retry_start
+src/app/engine/tick.rs:521:37: replace == with != in App::send_retry_start
+src/app/engine/tick.rs:522:66: replace == with != in App::send_retry_start
+src/app/engine/tick.rs:530:62: replace == with != in App::send_retry_start
+src/app/engine/tick.rs:1245:5: replace apply_speed_pair with ()
+src/app/engine/tick.rs:1248:24: replace == with != in apply_speed_pair
+src/app/engine/tick.rs:1254:24: replace == with != in apply_speed_pair
+src/engine/supervisor/download/flow.rs:36:9: replace Launch::sidecar_pair -> Option<(Sidecar, String)> with None
+src/engine/supervisor/download/flow.rs:36:9: replace Launch::sidecar_pair -> Option<(Sidecar, String)> with Some((Default::default(), String::new()))
+src/engine/supervisor/download/flow.rs:36:9: replace Launch::sidecar_pair -> Option<(Sidecar, String)> with Some((Default::default(), "xyzzy".into()))
+src/engine/supervisor/download/flow.rs:43:9: replace Launch::expected -> Option<crate::model::Checksum> with None
+src/engine/supervisor/download/flow.rs:43:9: replace Launch::expected -> Option<crate::model::Checksum> with Some(Default::default())
+src/engine/supervisor/download/flow.rs:50:9: replace Launch::sidecar_task -> crate::model::sidecar::SidecarTask with Default::default()
+src/engine/supervisor/download/flow.rs:61:5: replace name_for -> String with String::new()
+src/engine/supervisor/download/flow.rs:61:5: replace name_for -> String with "xyzzy".into()
+src/engine/supervisor/download/flow.rs:61:38: replace || with && in name_for
+src/engine/supervisor/download/flow.rs:88:5: replace build_hub -> Arc<Hub> with Arc::new(Default::default())
+src/engine/supervisor/download/flow.rs:142:5: replace probe_once -> Result<((Response, SharedEndpoint), Duration), Fault> with Ok(((Default::default(), Default::default()), Default::default()))
+src/engine/supervisor/download/flow.rs:164:5: replace stop_flow -> Flow with Default::default()
+src/engine/supervisor/download/flow.rs:175:5: replace finalize -> Flow with Default::default()
+src/engine/supervisor/download/flow.rs:193:5: replace single_progress_evt -> Evt with Default::default()
+src/engine/supervisor/download/flow.rs:208:5: replace seg_to_flow -> Flow with Default::default()
+src/engine/supervisor/download/flow.rs:216:41: replace match guard allow_fallback with true in seg_to_flow
+src/engine/supervisor/download/flow.rs:216:41: replace match guard allow_fallback with false in seg_to_flow
+src/engine/supervisor/download/flow.rs:242:36: replace && with || in seg_to_flow
+src/engine/supervisor/download/flow.rs:242:50: replace > with == in seg_to_flow
+src/engine/supervisor/download/flow.rs:242:50: replace > with < in seg_to_flow
+src/engine/supervisor/download/flow.rs:242:50: replace > with >= in seg_to_flow
+src/engine/supervisor/download/flow.rs:256:36: replace > with == in seg_to_flow
+src/engine/supervisor/download/flow.rs:256:36: replace > with < in seg_to_flow
+src/engine/supervisor/download/flow.rs:256:36: replace > with >= in seg_to_flow
+src/engine/supervisor/download/flow.rs:267:28: replace > with == in seg_to_flow
+src/engine/supervisor/download/flow.rs:267:28: replace > with < in seg_to_flow
+src/engine/supervisor/download/flow.rs:267:28: replace > with >= in seg_to_flow
+src/engine/supervisor/download/flow.rs:275:5: replace fresh -> Flow with Default::default()
+src/engine/supervisor/download/flow.rs:289:41: replace || with && in fresh
+src/engine/supervisor/download/flow.rs:289:34: replace == with != in fresh
+src/engine/supervisor/download/flow.rs:293:33: replace == with != in fresh
+src/engine/supervisor/download/flow.rs:298:8: delete ! in fresh
+src/engine/supervisor/download/flow.rs:304:35: replace && with || in fresh
+src/engine/supervisor/download/flow.rs:359:5: replace fresh_probe -> Result<ProbeGot, Flow> with Ok(Default::default())
+src/engine/supervisor/download/flow.rs:380:5: replace fresh_webpage_blocked -> bool with true
+src/engine/supervisor/download/flow.rs:380:5: replace fresh_webpage_blocked -> bool with false
+src/engine/supervisor/download/flow.rs:380:48: replace && with || in fresh_webpage_blocked
+src/engine/supervisor/download/flow.rs:380:25: replace || with && in fresh_webpage_blocked
+src/engine/supervisor/download/flow.rs:380:18: replace == with != in fresh_webpage_blocked
+src/engine/supervisor/download/flow.rs:380:40: replace == with != in fresh_webpage_blocked
+src/engine/supervisor/download/flow.rs:389:5: replace fresh_size_of -> Result<Option<u64>, Flow> with Ok(None)
+src/engine/supervisor/download/flow.rs:389:5: replace fresh_size_of -> Result<Option<u64>, Flow> with Ok(Some(0))
+src/engine/supervisor/download/flow.rs:389:5: replace fresh_size_of -> Result<Option<u64>, Flow> with Ok(Some(1))
+src/engine/supervisor/download/flow.rs:418:5: replace fresh_dir_ready -> Result<(), Flow> with Ok(())
+src/engine/supervisor/download/flow.rs:439:5: replace fresh_open_file -> Result<std::fs::File, Flow> with Ok(Default::default())
+src/engine/supervisor/download/flow.rs:470:5: replace run_single -> Flow with Default::default()
+src/engine/supervisor/download/flow.rs:506:5: replace single_flow -> Flow with Default::default()
+src/engine/supervisor/download/flow.rs:518:52: replace > with == in single_flow
+src/engine/supervisor/download/flow.rs:518:52: replace > with < in single_flow
+src/engine/supervisor/download/flow.rs:518:52: replace > with >= in single_flow
+src/engine/supervisor/download/flow.rs:525:5: replace reissue_end -> SingleEnd with Default::default()
+src/engine/supervisor/download/flow.rs:533:5: replace single_reissue -> Result<Response, Fault> with Ok(Default::default())
+src/engine/supervisor/download/flow.rs:545:5: replace reissue_rejection -> Option<Fault> with None
+src/engine/supervisor/download/flow.rs:545:5: replace reissue_rejection -> Option<Fault> with Some(Default::default())
+src/engine/supervisor/download/flow.rs:547:48: replace && with || in reissue_rejection
+src/engine/supervisor/download/flow.rs:547:28: replace && with || in reissue_rejection
+src/engine/supervisor/download/flow.rs:547:31: delete ! in reissue_rejection
+src/engine/supervisor/download/flow.rs:560:5: replace status_fault -> Option<Fault> with None
+src/engine/supervisor/download/flow.rs:560:5: replace status_fault -> Option<Fault> with Some(Default::default())
+src/engine/supervisor/download/flow.rs:564:9: delete match arm 429 | 503 in status_fault
+src/engine/supervisor/download/flow.rs:570:5: replace single_reissue_changed -> bool with true
+src/engine/supervisor/download/flow.rs:570:5: replace single_reissue_changed -> bool with false
+src/engine/supervisor/download/flow.rs:570:21: replace && with || in single_reissue_changed
+src/engine/supervisor/download/flow.rs:570:17: replace > with == in single_reissue_changed
+src/engine/supervisor/download/flow.rs:570:17: replace > with < in single_reissue_changed
+src/engine/supervisor/download/flow.rs:570:17: replace > with >= in single_reissue_changed
+src/engine/supervisor/download/flow.rs:570:46: replace != with == in single_reissue_changed
+src/engine/supervisor/download/flow.rs:580:52: replace != with == in single_reissue_changed
+src/engine/supervisor/download/flow.rs:584:5: replace resume -> Option<Flow> with None
+src/engine/supervisor/download/flow.rs:584:5: replace resume -> Option<Flow> with Some(Default::default())
+src/engine/supervisor/download/flow.rs:616:26: replace && with || in resume
+src/engine/supervisor/download/flow.rs:616:21: replace == with != in resume
+src/engine/supervisor/download/flow.rs:616:37: replace > with == in resume
+src/engine/supervisor/download/flow.rs:616:37: replace > with < in resume
+src/engine/supervisor/download/flow.rs:616:37: replace > with >= in resume
+src/engine/supervisor/download/flow.rs:627:29: replace > with == in resume
+src/engine/supervisor/download/flow.rs:627:29: replace > with < in resume
+src/engine/supervisor/download/flow.rs:627:29: replace > with >= in resume
+src/engine/supervisor/download/flow.rs:630:31: replace match guard sc.size != probed_total with true in resume
+src/engine/supervisor/download/flow.rs:630:31: replace match guard sc.size != probed_total with false in resume
+src/engine/supervisor/download/flow.rs:630:39: replace != with == in resume
+src/engine/supervisor/download/flow.rs:653:8: delete ! in resume
+src/engine/supervisor/download/flow.rs:682:31: replace > with == in resume
+src/engine/supervisor/download/flow.rs:682:31: replace > with < in resume
+src/engine/supervisor/download/flow.rs:682:31: replace > with >= in resume
+src/engine/supervisor/download/flow.rs:689:26: replace != with == in resume
+src/engine/supervisor/download/flow.rs:694:27: replace > with == in resume
+src/engine/supervisor/download/flow.rs:694:27: replace > with < in resume
+src/engine/supervisor/download/flow.rs:694:27: replace > with >= in resume
+src/engine/supervisor/download/flow.rs:734:5: replace orphan_or_invalid -> Flow with Default::default()
+src/engine/supervisor/download/worker.rs:14:5: replace retire -> Result<(), Fault> with Ok(())
+src/engine/supervisor/download/worker.rs:25:5: replace request_end -> Option<u64> with None
+src/engine/supervisor/download/worker.rs:25:5: replace request_end -> Option<u64> with Some(0)
+src/engine/supervisor/download/worker.rs:25:5: replace request_end -> Option<u64> with Some(1)
+src/engine/supervisor/download/worker.rs:26:15: replace + with - in request_end
+src/engine/supervisor/download/worker.rs:26:15: replace + with * in request_end
+src/engine/supervisor/download/worker.rs:36:5: replace worker -> Result<(), Fault> with Ok(())
+src/engine/supervisor/download/worker.rs:41:32: replace || with && in worker
+src/engine/supervisor/download/worker.rs:46:24: replace > with == in worker
+src/engine/supervisor/download/worker.rs:46:24: replace > with < in worker
+src/engine/supervisor/download/worker.rs:46:24: replace > with >= in worker
+src/engine/supervisor/download/worker.rs:62:28: replace && with || in worker
+src/engine/supervisor/download/worker.rs:62:65: replace == with != in worker
+src/engine/supervisor/download/worker.rs:78:38: replace match guard a.from == 0 with true in worker
+src/engine/supervisor/download/worker.rs:78:38: replace match guard a.from == 0 with false in worker
+src/engine/supervisor/download/worker.rs:78:45: replace == with != in worker
+src/engine/supervisor/download/worker.rs:124:65: replace || with && in worker
+src/engine/supervisor/download/worker.rs:134:24: delete ! in worker
+src/engine/supervisor/download/worker.rs:145:38: replace > with == in worker
+src/engine/supervisor/download/worker.rs:145:38: replace > with < in worker
+src/engine/supervisor/download/worker.rs:145:38: replace > with >= in worker
+src/engine/supervisor/download/worker.rs:146:42: replace && with || in worker
+src/engine/supervisor/download/worker.rs:146:32: replace && with || in worker
+src/engine/supervisor/download/worker.rs:146:45: delete ! in worker
+src/engine/supervisor/download/worker.rs:159:29: replace > with == in worker
+src/engine/supervisor/download/worker.rs:159:29: replace > with < in worker
+src/engine/supervisor/download/worker.rs:159:29: replace > with >= in worker
+src/engine/supervisor/download/worker.rs:163:26: replace += with -= in worker
+src/engine/supervisor/download/worker.rs:163:26: replace += with *= in worker
+src/engine/supervisor/download/worker.rs:164:29: replace > with == in worker
+src/engine/supervisor/download/worker.rs:164:29: replace > with < in worker
+src/engine/supervisor/download/worker.rs:164:29: replace > with >= in worker
+src/engine/supervisor/download/worker.rs:165:75: replace > with == in worker
+src/engine/supervisor/download/worker.rs:165:75: replace > with < in worker
+src/engine/supervisor/download/worker.rs:165:75: replace > with >= in worker
+src/engine/supervisor/download/worker.rs:196:5: replace receive_all -> Result<Option<u64>, Fault> with Ok(None)
+src/engine/supervisor/download/worker.rs:196:5: replace receive_all -> Result<Option<u64>, Fault> with Ok(Some(0))
+src/engine/supervisor/download/worker.rs:196:5: replace receive_all -> Result<Option<u64>, Fault> with Ok(Some(1))
+src/engine/supervisor/download/worker.rs:199:45: replace - with + in receive_all
+src/engine/supervisor/download/worker.rs:199:45: replace - with / in receive_all
+src/engine/supervisor/download/worker.rs:214:5: replace ep_reroute with ()
+src/engine/supervisor/download/worker.rs:218:20: replace != with == in ep_reroute
+src/engine/supervisor/download/worker.rs:238:5: replace request -> Result<(Response, SharedEndpoint), Fault> with Ok((Default::default(), Default::default()))
+src/engine/supervisor/download/worker.rs:260:30: replace || with && in request
+src/engine/supervisor/download/worker.rs:260:22: replace != with == in request
+src/engine/supervisor/download/worker.rs:260:57: replace != with == in request
+src/engine/supervisor/download/worker.rs:284:5: replace check_head_phase -> Result<(), Fault> with Ok(())
+src/engine/supervisor/download/worker.rs:284:48: replace && with || in check_head_phase
+src/engine/supervisor/download/worker.rs:284:28: replace && with || in check_head_phase
+src/engine/supervisor/download/worker.rs:284:31: delete ! in check_head_phase
+src/engine/supervisor/download/worker.rs:287:31: replace && with || in check_head_phase
+src/engine/supervisor/download/worker.rs:287:24: replace == with != in check_head_phase
+src/engine/supervisor/download/worker.rs:301:5: replace classify_status -> Verdict with Default::default()
+src/engine/supervisor/download/worker.rs:303:9: delete match arm 206 in classify_status
+src/engine/supervisor/download/worker.rs:314:9: delete match arm 200 in classify_status
+src/engine/supervisor/download/worker.rs:318:9: delete match arm 429 | 503 in classify_status
+src/engine/supervisor/download/worker.rs:302:16: replace match guard !digest_agrees(hub, sent.is_some(), head) with true in classify_status
+src/engine/supervisor/download/worker.rs:302:16: replace match guard !digest_agrees(hub, sent.is_some(), head) with false in classify_status
+src/engine/supervisor/download/worker.rs:307:16: replace match guard per_node_etag(hub, sent, head, len) || copy_by_digest(hub, sent, head, len) with true in classify_status
+src/engine/supervisor/download/worker.rs:307:16: replace match guard per_node_etag(hub, sent, head, len) || copy_by_digest(hub, sent, head, len) with false in classify_status
+src/engine/supervisor/download/worker.rs:310:16: replace match guard hub.ranges.load(Ordering::SeqCst) == fault::RANGES_YES with true in classify_status
+src/engine/supervisor/download/worker.rs:310:16: replace match guard hub.ranges.load(Ordering::SeqCst) == fault::RANGES_YES with false in classify_status
+src/engine/supervisor/download/worker.rs:313:16: replace match guard other_version(hub, head) with true in classify_status
+src/engine/supervisor/download/worker.rs:313:16: replace match guard other_version(hub, head) with false in classify_status
+src/engine/supervisor/download/worker.rs:302:16: delete ! in classify_status
+src/engine/supervisor/download/worker.rs:307:52: replace || with && in classify_status
+src/engine/supervisor/download/worker.rs:310:50: replace == with != in classify_status
+src/engine/supervisor/download/worker.rs:324:5: replace range_verdict -> Fault with Default::default()
+src/engine/supervisor/download/worker.rs:343:5: replace receive -> Result<Received, Fault> with Ok(Default::default())
+src/engine/supervisor/download/worker.rs:388:27: replace > with == in receive
+src/engine/supervisor/download/worker.rs:388:27: replace > with < in receive
+src/engine/supervisor/download/worker.rs:388:27: replace > with >= in receive
+src/engine/supervisor/download/worker.rs:390:62: replace - with + in receive
+src/engine/supervisor/download/worker.rs:390:62: replace - with / in receive
+src/engine/supervisor/download/worker.rs:394:33: replace != with == in receive
+src/engine/supervisor/download/worker.rs:398:28: replace -= with += in receive
+src/engine/supervisor/download/worker.rs:398:28: replace -= with /= in receive
+src/engine/supervisor/download/worker.rs:429:42: replace && with || in receive
+src/engine/supervisor/download/worker.rs:429:79: replace != with == in receive
+src/engine/supervisor/download/worker.rs:434:52: replace && with || in receive
+src/engine/supervisor/download/worker.rs:434:40: replace && with || in receive
+src/engine/supervisor/download/worker.rs:434:45: replace < with == in receive
+src/engine/supervisor/download/worker.rs:434:45: replace < with > in receive
+src/engine/supervisor/download/worker.rs:434:45: replace < with <= in receive
+src/engine/supervisor/download/worker.rs:435:46: replace + with - in receive
+src/engine/supervisor/download/worker.rs:435:46: replace + with * in receive
+src/engine/supervisor/download/worker.rs:435:56: replace - with + in receive
+src/engine/supervisor/download/worker.rs:435:56: replace - with / in receive
+src/engine/supervisor/download/worker.rs:436:52: replace += with -= in receive
+src/engine/supervisor/download/worker.rs:436:52: replace += with *= in receive
+src/engine/supervisor/download/worker.rs:441:55: replace && with || in receive
+src/engine/supervisor/download/worker.rs:441:44: replace == with != in receive
+src/engine/supervisor/download/worker.rs:441:39: replace + with - in receive
+src/engine/supervisor/download/worker.rs:441:39: replace + with * in receive
+src/engine/supervisor/download/worker.rs:441:58: delete ! in receive
+src/engine/supervisor/download/worker.rs:441:73: replace && with || in receive
+src/engine/supervisor/download/worker.rs:453:22: replace < with == in receive
+src/engine/supervisor/download/worker.rs:453:22: replace < with > in receive
+src/engine/supervisor/download/worker.rs:453:22: replace < with <= in receive
+src/engine/supervisor/download/worker.rs:454:33: replace - with + in receive
+src/engine/supervisor/download/worker.rs:454:33: replace - with / in receive
+src/engine/supervisor/download/worker.rs:456:39: replace && with || in receive
+src/engine/supervisor/download/worker.rs:456:34: replace == with != in receive
+src/engine/supervisor/download/worker.rs:456:44: replace > with == in receive
+src/engine/supervisor/download/worker.rs:456:44: replace > with < in receive
+src/engine/supervisor/download/worker.rs:456:44: replace > with >= in receive
+src/engine/supervisor/download/worker.rs:462:31: replace += with -= in receive
+src/engine/supervisor/download/worker.rs:462:31: replace += with *= in receive
+src/engine/supervisor/download/worker.rs:464:38: replace >= with < in receive
+src/engine/supervisor/download/worker.rs:496:21: replace match guard ended with true in receive
+src/engine/supervisor/download/worker.rs:496:21: replace match guard ended with false in receive
+src/engine/supervisor/download/worker.rs:491:51: replace && with || in receive
+src/engine/supervisor/download/worker.rs:491:34: replace && with || in receive
+src/engine/supervisor/download/worker.rs:491:45: replace >= with < in receive
+src/engine/supervisor/download/worker.rs:491:54: delete ! in receive
+src/engine/supervisor/download/writer.rs:44:9: replace Writer<'_>::pending -> u64 with 0
+src/engine/supervisor/download/writer.rs:44:9: replace Writer<'_>::pending -> u64 with 1
+src/engine/supervisor/download/writer.rs:44:68: replace + with - in Writer<'_>::pending
+src/engine/supervisor/download/writer.rs:44:68: replace + with * in Writer<'_>::pending
+src/engine/supervisor/download/writer.rs:44:54: replace + with - in Writer<'_>::pending
+src/engine/supervisor/download/writer.rs:44:54: replace + with * in Writer<'_>::pending
+src/engine/supervisor/download/writer.rs:48:9: replace Writer<'_>::in_memory -> u64 with 0
+src/engine/supervisor/download/writer.rs:48:9: replace Writer<'_>::in_memory -> u64 with 1
+src/engine/supervisor/download/writer.rs:49:13: replace + with - in Writer<'_>::in_memory
+src/engine/supervisor/download/writer.rs:49:13: replace + with * in Writer<'_>::in_memory
+src/engine/supervisor/download/writer.rs:48:78: replace * with + in Writer<'_>::in_memory
+src/engine/supervisor/download/writer.rs:48:78: replace * with / in Writer<'_>::in_memory
+src/engine/supervisor/download/writer.rs:48:58: replace + with - in Writer<'_>::in_memory
+src/engine/supervisor/download/writer.rs:48:58: replace + with * in Writer<'_>::in_memory
+src/engine/supervisor/download/writer.rs:53:9: replace Writer<'_>::next -> u64 with 0
+src/engine/supervisor/download/writer.rs:53:9: replace Writer<'_>::next -> u64 with 1
+src/engine/supervisor/download/writer.rs:53:18: replace + with - in Writer<'_>::next
+src/engine/supervisor/download/writer.rs:53:18: replace + with * in Writer<'_>::next
+src/engine/supervisor/download/writer.rs:57:9: replace Writer<'_>::push with ()
+src/engine/supervisor/download/writer.rs:60:15: delete ! in Writer<'_>::push
+src/engine/supervisor/download/writer.rs:61:36: replace == with != in Writer<'_>::push
+src/engine/supervisor/download/writer.rs:67:28: replace - with + in Writer<'_>::push
+src/engine/supervisor/download/writer.rs:67:28: replace - with / in Writer<'_>::push
+src/engine/supervisor/download/writer.rs:70:31: replace == with != in Writer<'_>::push
+src/engine/supervisor/download/writer.rs:77:9: replace Writer<'_>::step -> Result<Option<u64>, Fault> with Ok(None)
+src/engine/supervisor/download/writer.rs:77:9: replace Writer<'_>::step -> Result<Option<u64>, Fault> with Ok(Some(0))
+src/engine/supervisor/download/writer.rs:77:9: replace Writer<'_>::step -> Result<Option<u64>, Fault> with Ok(Some(1))
+src/engine/supervisor/download/writer.rs:81:35: replace && with || in Writer<'_>::step
+src/engine/supervisor/download/writer.rs:81:55: replace >= with < in Writer<'_>::step
+src/engine/supervisor/download/writer.rs:91:9: replace Writer<'_>::step_wait_done -> Result<Option<u64>, Fault> with Ok(None)
+src/engine/supervisor/download/writer.rs:91:9: replace Writer<'_>::step_wait_done -> Result<Option<u64>, Fault> with Ok(Some(0))
+src/engine/supervisor/download/writer.rs:91:9: replace Writer<'_>::step_wait_done -> Result<Option<u64>, Fault> with Ok(Some(1))
+src/engine/supervisor/download/writer.rs:99:9: replace Writer<'_>::step_flush with ()
+src/engine/supervisor/download/writer.rs:99:37: replace >= with < in Writer<'_>::step_flush
+src/engine/supervisor/download/writer.rs:105:9: replace Writer<'_>::step_backpressure -> Result<Option<u64>, Fault> with Ok(None)
+src/engine/supervisor/download/writer.rs:105:9: replace Writer<'_>::step_backpressure -> Result<Option<u64>, Fault> with Ok(Some(0))
+src/engine/supervisor/download/writer.rs:105:9: replace Writer<'_>::step_backpressure -> Result<Option<u64>, Fault> with Ok(Some(1))
+src/engine/supervisor/download/writer.rs:108:53: replace && with || in Writer<'_>::step_backpressure
+src/engine/supervisor/download/writer.rs:115:9: replace Writer<'_>::finish -> Result<Option<u64>, Fault> with Ok(None)
+src/engine/supervisor/download/writer.rs:115:9: replace Writer<'_>::finish -> Result<Option<u64>, Fault> with Ok(Some(0))
+src/engine/supervisor/download/writer.rs:115:9: replace Writer<'_>::finish -> Result<Option<u64>, Fault> with Ok(Some(1))
+src/engine/supervisor/download/writer.rs:133:9: replace Writer<'_>::close with ()
+src/engine/supervisor/download/writer.rs:134:12: delete ! in Writer<'_>::close
+src/engine/supervisor/download/writer.rs:136:25: replace += with -= in Writer<'_>::close
+src/engine/supervisor/download/writer.rs:136:25: replace += with *= in Writer<'_>::close
+src/engine/supervisor/download/writer.rs:142:9: replace Writer<'_>::send with ()
+src/engine/supervisor/download/writer.rs:146:50: replace || with && in Writer<'_>::send
+src/engine/supervisor/download/writer.rs:146:68: replace <= with > in Writer<'_>::send
+src/engine/supervisor/download/writer.rs:146:55: replace + with - in Writer<'_>::send
+src/engine/supervisor/download/writer.rs:146:55: replace + with * in Writer<'_>::send
+src/engine/supervisor/download/writer.rs:149:16: delete ! in Writer<'_>::send
+src/engine/supervisor/download/writer.rs:153:15: replace += with -= in Writer<'_>::send
+src/engine/supervisor/download/writer.rs:153:15: replace += with *= in Writer<'_>::send
+src/engine/supervisor/download/writer.rs:160:21: replace -= with += in Writer<'_>::send
+src/engine/supervisor/download/writer.rs:160:21: replace -= with /= in Writer<'_>::send
+src/engine/supervisor/download/writer.rs:174:9: replace Writer<'_>::wait -> Result<Option<u64>, Fault> with Ok(None)
+src/engine/supervisor/download/writer.rs:174:9: replace Writer<'_>::wait -> Result<Option<u64>, Fault> with Ok(Some(0))
+src/engine/supervisor/download/writer.rs:174:9: replace Writer<'_>::wait -> Result<Option<u64>, Fault> with Ok(Some(1))
+src/engine/supervisor/download/writer.rs:180:33: replace < with == in Writer<'_>::wait
+src/engine/supervisor/download/writer.rs:180:33: replace < with > in Writer<'_>::wait
+src/engine/supervisor/download/writer.rs:180:33: replace < with <= in Writer<'_>::wait
+src/engine/supervisor/download/writer.rs:185:18: replace += with -= in Writer<'_>::wait
+src/engine/supervisor/download/writer.rs:185:18: replace += with *= in Writer<'_>::wait
+src/engine/supervisor/download/writer.rs:188:48: replace += with -= in Writer<'_>::wait
+src/engine/supervisor/download/writer.rs:188:48: replace += with *= in Writer<'_>::wait
+src/engine/supervisor/download/writer.rs:206:9: replace <impl Drop for Writer<'_>>::drop with ()
+src/engine/supervisor/download/writer.rs:212:5: replace hold_cap -> u64 with 0
+src/engine/supervisor/download/writer.rs:212:5: replace hold_cap -> u64 with 1
+src/engine/supervisor/download/writer.rs:212:14: replace / with % in hold_cap
+src/engine/supervisor/download/writer.rs:212:14: replace / with * in hold_cap
+src/engine/supervisor/download/writer.rs:216:5: replace read_at -> io::Result<Vec<u8>> with Ok(vec![])
+src/engine/supervisor/download/writer.rs:216:5: replace read_at -> io::Result<Vec<u8>> with Ok(vec![0])
+src/engine/supervisor/download/writer.rs:216:5: replace read_at -> io::Result<Vec<u8>> with Ok(vec![1])
+src/engine/supervisor/download/writer.rs:221:19: replace < with == in read_at
+src/engine/supervisor/download/writer.rs:221:19: replace < with > in read_at
+src/engine/supervisor/download/writer.rs:221:19: replace < with <= in read_at
+src/engine/supervisor/download/writer.rs:223:18: replace == with != in read_at
+src/engine/supervisor/download/writer.rs:226:17: replace += with -= in read_at
+src/engine/supervisor/download/writer.rs:226:17: replace += with *= in read_at
+src/engine/supervisor/download/writer.rs:227:16: replace += with -= in read_at
+src/engine/supervisor/download/writer.rs:227:16: replace += with *= in read_at
+src/engine/supervisor/download/writer.rs:236:19: replace < with == in read_at
+src/engine/supervisor/download/writer.rs:236:19: replace < with > in read_at
+src/engine/supervisor/download/writer.rs:236:19: replace < with <= in read_at
+src/engine/supervisor/download/writer.rs:238:18: replace == with != in read_at
+src/engine/supervisor/download/writer.rs:241:17: replace += with -= in read_at
+src/engine/supervisor/download/writer.rs:241:17: replace += with *= in read_at
+src/engine/supervisor/download/writer.rs:242:16: replace += with -= in read_at
+src/engine/supervisor/download/writer.rs:242:16: replace += with *= in read_at
+src/engine/supervisor/download/writer.rs:253:5: replace write_batches -> io::Result<()> with Ok(())
+src/engine/supervisor/download/writer.rs:255:12: replace += with -= in write_batches
+src/engine/supervisor/download/writer.rs:255:12: replace += with *= in write_batches
+src/engine/supervisor/download/writer.rs:261:5: replace write_all_at -> io::Result<()> with Ok(())
+src/engine/supervisor/download/writer.rs:264:15: delete ! in write_all_at
+src/engine/supervisor/download/writer.rs:266:18: replace == with != in write_all_at
+src/engine/supervisor/download/writer.rs:269:16: replace += with -= in write_all_at
+src/engine/supervisor/download/writer.rs:269:16: replace += with *= in write_all_at
+src/engine/supervisor/download/writer.rs:277:15: delete ! in write_all_at
+src/engine/supervisor/download/writer.rs:279:18: replace == with != in write_all_at
+src/engine/supervisor/download/writer.rs:282:16: replace += with -= in write_all_at
+src/engine/supervisor/download/writer.rs:282:16: replace += with *= in write_all_at

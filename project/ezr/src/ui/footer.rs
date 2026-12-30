@@ -35,6 +35,21 @@ pub(super) fn draw_footer(f: &mut Frame, app: &mut App, area: Rect) {
         height: 1,
     };
 
+    let spans = footer_chips(app, row1);
+    f.render_widget(Paragraph::new(Line::from(spans)), row1);
+
+    if let Some(msg) = &app.toast {
+        f.render_widget(
+            Paragraph::new(Line::from(vec![Span::styled(
+                format!("◆ {msg}"),
+                Style::default().fg(YELLOW),
+            )])),
+            row2,
+        );
+    }
+}
+
+fn footer_chips(app: &mut App, row1: Rect) -> Vec<Span<'static>> {
     app.footer_cmd_rects.clear();
     let cmds = [
         ("A", "命令"),
@@ -88,17 +103,7 @@ pub(super) fn draw_footer(f: &mut Frame, app: &mut App, area: Rect) {
         spans.push(key_span);
         spans.push(label_span);
     }
-    f.render_widget(Paragraph::new(Line::from(spans)), row1);
-
-    if let Some(msg) = &app.toast {
-        f.render_widget(
-            Paragraph::new(Line::from(vec![Span::styled(
-                format!("◆ {msg}"),
-                Style::default().fg(YELLOW),
-            )])),
-            row2,
-        );
-    }
+    spans
 }
 
 #[cfg(test)]

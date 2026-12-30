@@ -116,7 +116,91 @@ pub(super) fn draw_conns(f: &mut Frame, app: &mut App, area: Rect) {
     app.conns_h_scrollbar = None;
     app.conns_max_hscroll = 0;
 
-    let (is_bt, rows, max_conc) = match app.sel_task() {
+    let (is_bt, rows, max_conc) = conns_row_data(app);
+
+    let focused = app.focus == Panel::Conns && !app.overlay_open();
+    let block = ratatui::widgets::Block::default()
+        .borders(ratatui::widgets::Borders::ALL)
+        .border_type(ratatui::widgets::BorderType::Rounded)
+        .border_style(panel_border_style(focused))
+        .title(Span::styled(" 并发连接 ", panel_title_style(focused)))
+        .title(
+            Line::from(Span::styled(
+                active_title(rows.len(), max_conc),
+                Style::default().fg(DIM),
+            ))
+            .alignment(Alignment::Right),
+        );
+    let mut sb = ScrollablePanel::new(ScrollbarMode::Both);
+    sb.thumb(if focused { FOCUS_BORDER } else { BORDER })
+        .pressed_v(app.sb_arrow_pressed(SbKey::ConnsV))
+        .pressed_h(app.sb_arrow_pressed(SbKey::ConnsH));
+    let inner = sb.render_block(f, area, block);
+    app.conns_area = Some(inner);
+
+    if app.sel_task().is_none() {
+        conns_placeholder(f, app, inner, "（未选中任务）");
+        return;
+    }
+    let n_conns = rows.len();
+    if n_conns == 0 {
+        conns_placeholder(f, app, inner, "（无并发连接）");
+        return;
+    }
+
+    let vw_pre = inner.width.saturating_sub(4) as usize;
+    let client_w = conns_client_w(is_bt, vw_pre);
+    let head = conns_head(is_bt, client_w);
+
+    const PAD_X: u16 = 2;
+    let view = Rect {
+        x: inner.x.saturating_add(PAD_X),
+        y: inner.y,
+        width: inner.width.saturating_sub(PAD_X * 2),
+        height: inner.height,
+    };
+
+    let rows_h = (view.height as usize).saturating_sub(1);
+    let data_rows = rows_h.max(1);
+    let start = app.conns_scroll.min(n_conns.saturating_sub(data_rows));
+    let end = (start + data_rows).min(n_conns);
+    let show_sel = focused;
+    let vw = view.width as usize;
+    let content_w = conns_content_w(is_bt, client_w);
+    let hscroll = conns_hscroll(app, is_bt, content_w, vw);
+
+    let mut lines = vec![Line::from(slice_spans(&head, hscroll))];
+
+    for i in start..end {
+        let sel = show_sel && i == app.conns_sel;
+        let spans = match &rows {
+            Rows::Bt(v) => bt_row_spans(&v[i], sel, client_w),
+            Rows::Http(v) => http_row_spans(&v[i], sel),
+        };
+        lines.push(Line::from(slice_spans(&spans, hscroll)));
+    }
+
+    app.visible_conns_rows = data_rows;
+    f.render_widget(Paragraph::new(lines), view);
+
+    sb.vertical(n_conns, data_rows, app.conns_scroll)
+        .horizontal(content_w, vw, hscroll);
+    let bars = sb.render_bars(f, area);
+    app.conns_v_scrollbar = bars.vertical;
+    app.conns_h_scrollbar = bars.horizontal;
+}
+
+fn conns_placeholder(f: &mut Frame, app: &mut App, inner: Rect, msg: &str) {
+    app.visible_conns_rows = 0;
+    app.conns_area = None;
+    f.render_widget(
+        Paragraph::new(Span::styled(msg, Style::default().fg(DIM))).alignment(Alignment::Center),
+        inner,
+    );
+}
+
+fn conns_row_data(app: &App) -> (bool, Rows, usize) {
+    match app.sel_task() {
         Some(t) => {
             let shows = t.state.shows_conns();
             if t.protocol.is_bt() {
@@ -170,62 +254,23 @@ pub(super) fn draw_conns(f: &mut Frame, app: &mut App, area: Rect) {
             }
         }
         None => (false, Rows::Http(Vec::new()), 0),
-    };
-
-    let focused = app.focus == Panel::Conns && !app.overlay_open();
-    let block = ratatui::widgets::Block::default()
-        .borders(ratatui::widgets::Borders::ALL)
-        .border_type(ratatui::widgets::BorderType::Rounded)
-        .border_style(panel_border_style(focused))
-        .title(Span::styled(" 并发连接 ", panel_title_style(focused)))
-        .title(
-            Line::from(Span::styled(
-                active_title(rows.len(), max_conc),
-                Style::default().fg(DIM),
-            ))
-            .alignment(Alignment::Right),
-        );
-    let mut sb = ScrollablePanel::new(ScrollbarMode::Both);
-    sb.thumb(if focused { FOCUS_BORDER } else { BORDER })
-        .pressed_v(app.sb_arrow_pressed(SbKey::ConnsV))
-        .pressed_h(app.sb_arrow_pressed(SbKey::ConnsH));
-    let inner = sb.render_block(f, area, block);
-    app.conns_area = Some(inner);
-
-    if app.sel_task().is_none() {
-        app.visible_conns_rows = 0;
-        app.conns_area = None;
-        f.render_widget(
-            Paragraph::new(Span::styled("（未选中任务）", Style::default().fg(DIM)))
-                .alignment(Alignment::Center),
-            inner,
-        );
-        return;
     }
+}
 
-    let n_conns = rows.len();
-    if n_conns == 0 {
-        app.visible_conns_rows = 0;
-        app.conns_area = None;
-        f.render_widget(
-            Paragraph::new(Span::styled("（无并发连接）", Style::default().fg(DIM)))
-                .alignment(Alignment::Center),
-            inner,
-        );
-        return;
-    }
-
-    let vw_pre = inner.width.saturating_sub(4) as usize;
-    let client_w = if is_bt && BT_CONTENT_W > vw_pre {
+fn conns_client_w(is_bt: bool, vw_pre: usize) -> usize {
+    if is_bt && BT_CONTENT_W > vw_pre {
         vw_pre
             .saturating_sub(BT_CLIENT_SHRINK_BASE)
             .max(BT_CLIENT_MIN)
     } else {
         BT_COLW[6]
-    };
+    }
+}
+
+fn conns_head(is_bt: bool, client_w: usize) -> Vec<Span<'static>> {
     let head_cell = |s: &str, wd: usize| Span::styled(pad_right(s, wd), Style::default().fg(DIM));
     let head_cell_r = |s: &str, wd: usize| Span::styled(pad_left(s, wd), Style::default().fg(DIM));
-    let head = if is_bt {
+    if is_bt {
         vec![
             head_cell("地址", BT_COLW[0]),
             Span::raw(" "),
@@ -255,31 +300,18 @@ pub(super) fn draw_conns(f: &mut Frame, app: &mut App, area: Rect) {
             Span::raw(" "),
             head_cell("信息", HTTP_COLW[3]),
         ]
-    };
+    }
+}
 
-    const PAD_X: u16 = 2;
-    let view = Rect {
-        x: inner.x.saturating_add(PAD_X),
-        y: inner.y,
-        width: inner.width.saturating_sub(PAD_X * 2),
-        height: inner.height,
-    };
-
-    let rows_h = (view.height as usize).saturating_sub(1);
-    let data_rows = rows_h.max(1);
-    let start = app.conns_scroll.min(n_conns.saturating_sub(data_rows));
-    let end = (start + data_rows).min(n_conns);
-    let show_sel = focused;
-
-    // 水平滚动窗口（v1.48 ②：按显示宽度自行切片渲染，规避 ratatui
-    // LineTruncator 逐行独立截断的 CJK 跨列整字渲染错位——表头与数据
-    // 行以同一 hscroll 预切片，任意滚动偏移下逐列恒对齐）。
-    let vw = view.width as usize;
-    let content_w = if is_bt {
+fn conns_content_w(is_bt: bool, client_w: usize) -> usize {
+    if is_bt {
         BT_CONTENT_W - BT_COLW[6] + client_w
     } else {
         HTTP_CONTENT_W
-    };
+    }
+}
+
+fn conns_hscroll(app: &mut App, is_bt: bool, content_w: usize, vw: usize) -> usize {
     app.conns_max_hscroll = content_w.saturating_sub(vw).saturating_add(1);
     let mut hscroll = app.conns_hscroll.min(app.conns_max_hscroll);
     if is_bt {
@@ -288,114 +320,113 @@ pub(super) fn draw_conns(f: &mut Frame, app: &mut App, area: Rect) {
             hscroll = app.conns_max_hscroll;
         }
     }
+    hscroll
+}
 
-    let mut lines = vec![Line::from(slice_spans(&head, hscroll))];
+struct CellCtx {
+    bg: Color,
+}
 
-    for i in start..end {
-        let sel = show_sel && i == app.conns_sel;
-        let bg = if sel { SEL_BG } else { Color::Reset };
-        let cell = |s: String, wd: usize, col: Color| {
-            Span::styled(pad_left(&s, wd), Style::default().fg(col).bg(bg))
-        };
-        let cell_left = |s: String, wd: usize, col: Color| {
-            Span::styled(
-                pad_right(&truncate(&s, wd), wd),
-                Style::default().fg(col).bg(bg),
-            )
-        };
-        let sep = Span::styled(" ", Style::default().bg(bg));
-        let sep = move || sep.clone();
-        let spans = match &rows {
-            Rows::Bt(v) => {
-                let (ip, flags, protocol, down, up, cum_down, cum_up, client, seeder, relevance) =
-                    &v[i];
-                let dl_on = *down > 0.0;
-                let up_on = *up > 0.0;
-                vec![
-                    Span::styled(
-                        ip.clone(),
-                        Style::default()
-                            .fg(if sel {
-                                Color::White
-                            } else if *seeder {
-                                PINK
-                            } else {
-                                FG
-                            })
-                            .bg(bg),
-                    ),
-                    sep(),
-                    cell_left(flags.clone(), BT_COLW[1], DIM),
-                    sep(),
-                    cell(
-                        if dl_on {
-                            fmt_speed(*down)
-                        } else {
-                            "-".to_string()
-                        },
-                        BT_COLW[2],
-                        if dl_on { LIGHT_BLUE } else { DIM2 },
-                    ),
-                    sep(),
-                    cell(
-                        if up_on {
-                            fmt_speed(*up)
-                        } else {
-                            "-".to_string()
-                        },
-                        BT_COLW[3],
-                        if up_on { MAGENTA } else { DIM2 },
-                    ),
-                    sep(),
-                    cell(fmt_size(*cum_down), BT_COLW[4], FG),
-                    sep(),
-                    cell(fmt_size(*cum_up), BT_COLW[5], FG),
-                    sep(),
-                    cell_left(client.clone(), client_w, DIM),
-                    sep(),
-                    // 相关度（FR-02-36）：qBt Peers Relevance 同源，百分数
-                    // 1 位小数，数据右对齐、前景 FG（同累计列）。
-                    cell(format!("{:.1}%", relevance * 100.0), BT_COLW[7], FG),
-                    sep(),
-                    cell_left(protocol.clone(), BT_COLW[8], DIM),
-                ]
-            }
-            Rows::Http(v) => {
-                let (cid, speed, cum, transferring, info) = &v[i];
-                vec![
-                    cell(
-                        format!("{cid}"),
-                        HTTP_COLW[0],
-                        if sel { Color::White } else { FG },
-                    ),
-                    sep(),
-                    cell(
-                        if *transferring {
-                            fmt_speed(*speed)
-                        } else {
-                            "-".to_string()
-                        },
-                        HTTP_COLW[1],
-                        if *transferring { LIGHT_BLUE } else { DIM2 },
-                    ),
-                    sep(),
-                    cell(fmt_size(*cum), HTTP_COLW[2], FG),
-                    sep(),
-                    cell_left(info.clone(), HTTP_COLW[3], FG),
-                ]
-            }
-        };
-        lines.push(Line::from(slice_spans(&spans, hscroll)));
+impl CellCtx {
+    fn new(sel: bool) -> Self {
+        Self {
+            bg: if sel { SEL_BG } else { Color::Reset },
+        }
     }
 
-    app.visible_conns_rows = data_rows;
-    f.render_widget(Paragraph::new(lines), view);
+    fn cell(&self, s: String, wd: usize, col: Color) -> Span<'static> {
+        Span::styled(pad_left(&s, wd), Style::default().fg(col).bg(self.bg))
+    }
 
-    sb.vertical(n_conns, data_rows, app.conns_scroll)
-        .horizontal(content_w, vw, hscroll);
-    let bars = sb.render_bars(f, area);
-    app.conns_v_scrollbar = bars.vertical;
-    app.conns_h_scrollbar = bars.horizontal;
+    fn cell_left(&self, s: String, wd: usize, col: Color) -> Span<'static> {
+        Span::styled(
+            pad_right(&truncate(&s, wd), wd),
+            Style::default().fg(col).bg(self.bg),
+        )
+    }
+
+    fn sep(&self) -> Span<'static> {
+        Span::styled(" ", Style::default().bg(self.bg))
+    }
+}
+
+fn bt_row_spans(c: &BtRowCells, sel: bool, client_w: usize) -> Vec<Span<'static>> {
+    let (ip, flags, protocol, down, up, cum_down, cum_up, client, seeder, relevance) = c;
+    let cx = CellCtx::new(sel);
+    let dl_on = *down > 0.0;
+    let up_on = *up > 0.0;
+    vec![
+        Span::styled(
+            ip.clone(),
+            Style::default()
+                .fg(if sel {
+                    Color::White
+                } else if *seeder {
+                    PINK
+                } else {
+                    FG
+                })
+                .bg(cx.bg),
+        ),
+        cx.sep(),
+        cx.cell_left(flags.clone(), BT_COLW[1], DIM),
+        cx.sep(),
+        cx.cell(
+            if dl_on {
+                fmt_speed(*down)
+            } else {
+                "-".to_string()
+            },
+            BT_COLW[2],
+            if dl_on { LIGHT_BLUE } else { DIM2 },
+        ),
+        cx.sep(),
+        cx.cell(
+            if up_on {
+                fmt_speed(*up)
+            } else {
+                "-".to_string()
+            },
+            BT_COLW[3],
+            if up_on { MAGENTA } else { DIM2 },
+        ),
+        cx.sep(),
+        cx.cell(fmt_size(*cum_down), BT_COLW[4], FG),
+        cx.sep(),
+        cx.cell(fmt_size(*cum_up), BT_COLW[5], FG),
+        cx.sep(),
+        cx.cell_left(client.clone(), client_w, DIM),
+        cx.sep(),
+        cx.cell(format!("{:.1}%", relevance * 100.0), BT_COLW[7], FG),
+        cx.sep(),
+        cx.cell_left(protocol.clone(), BT_COLW[8], DIM),
+    ]
+}
+
+fn http_row_spans(c: &(usize, f64, u64, bool, String), sel: bool) -> Vec<Span<'static>> {
+    let (cid, speed, cum, transferring, info) = c;
+    let cx = CellCtx::new(sel);
+    vec![
+        cx.cell(
+            format!("{cid}"),
+            HTTP_COLW[0],
+            if sel { Color::White } else { FG },
+        ),
+        cx.sep(),
+        cx.cell(
+            if *transferring {
+                fmt_speed(*speed)
+            } else {
+                "-".to_string()
+            },
+            HTTP_COLW[1],
+            if *transferring { LIGHT_BLUE } else { DIM2 },
+        ),
+        cx.sep(),
+        cx.cell(fmt_size(*cum), HTTP_COLW[2], FG),
+        cx.sep(),
+        cx.cell_left(info.clone(), HTTP_COLW[3], FG),
+    ]
 }
 
 #[cfg(test)]

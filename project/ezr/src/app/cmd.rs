@@ -14,6 +14,100 @@ pub(crate) fn torrent_path_like(token: &str) -> bool {
             || token.contains('/'))
 }
 
+fn cmd_completion_skip(token: &str) -> bool {
+    token.is_empty()
+        || token.starts_with("http://")
+        || token.starts_with("https://")
+        || !cmd_token_path_like(token)
+}
+
+fn cmd_token_path_like(token: &str) -> bool {
+    token.starts_with('/')
+        || token.starts_with("./")
+        || token.starts_with("../")
+        || token.starts_with('~')
+        || token.contains('/')
+}
+
+fn cmd_expand_token(token: &str) -> String {
+    if let Some(rest) = token.strip_prefix('~') {
+        let home = crate::model::config::home_dir()
+            .unwrap_or_else(|| std::path::PathBuf::from("/"))
+            .to_string_lossy()
+            .into_owned();
+        format!("{home}{rest}")
+    } else {
+        token.to_string()
+    }
+}
+
+fn cmd_scan_dir_of(expanded: &str) -> String {
+    match expanded.rsplit_once('/') {
+        Some(("", _)) => "/".to_string(),
+        Some((d, _)) => d.to_string(),
+        None => ".".to_string(),
+    }
+}
+
+fn cmd_scan_candidates(scan_dir: &str, prefix: &str) -> Vec<(String, bool)> {
+    let show_hidden = prefix.starts_with('.');
+    let mut cands: Vec<(String, bool)> = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(scan_dir) {
+        for entry in rd.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if !show_hidden && name.starts_with('.') {
+                continue;
+            }
+            if name.starts_with(prefix) {
+                let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
+                cands.push((name, is_dir));
+            }
+        }
+    }
+    cands.sort_by(|a, b| a.0.cmp(&b.0));
+    cands
+}
+
+fn cmd_common_prefix(cands: &[(String, bool)]) -> String {
+    cands
+        .iter()
+        .skip(1)
+        .fold(cands[0].0.clone(), |acc, (n, _)| {
+            let mut l = 0usize;
+            for (a, b) in acc.chars().zip(n.chars()) {
+                if a == b {
+                    l += 1;
+                } else {
+                    break;
+                }
+            }
+            acc.chars().take(l).collect()
+        })
+}
+
+fn cmd_completion_toast(
+    app: &mut App,
+    tok_dir: &str,
+    file_part: &str,
+    unique: bool,
+    cands: &[(String, bool)],
+) {
+    if unique {
+        if cands[0].1 {
+            app.set_toast(format!("补全目录：{tok_dir}{file_part}"));
+        }
+    } else {
+        let names: Vec<String> = cands.iter().take(5).map(|(n, _)| n.clone()).collect();
+        let more = cands.len() - names.len();
+        let suffix = if more > 0 {
+            format!(" 等 {} 项", cands.len())
+        } else {
+            String::new()
+        };
+        app.set_toast(format!("{}{}", names.join("  "), suffix));
+    }
+}
+
 impl App {
     pub fn open_cmd_window(&mut self) {
         self.cmd_open = true;
@@ -95,34 +189,39 @@ impl App {
             ));
         }
         self.close_cmd_window();
+        self.cmd_dispatch_input(&input);
+    }
+
+    fn cmd_dispatch_input(&mut self, input: &str) {
         if input.starts_with("http://") || input.starts_with("https://") {
-            self.open_add_dialog_with(&input);
-        } else if torrent_path_like(&input) {
-            match std::fs::read(crate::model::config::expand_tilde(&input)) {
-                Ok(bytes) => match crate::bt::metainfo::TorrentMeta::parse(&bytes) {
-                    Ok(meta) => self.open_add_bt_dialog_with(&input, &meta),
-                    Err(_) => self.open_error_window("无法读取种子文件"),
-                },
-                Err(_) => self.open_error_window("无法读取种子文件"),
-            }
-        } else if crate::bt::magnet::is_bare_40hex(&input) {
-            let prefill =
-                crate::bt::magnet::bare_infohash_prefill(&input).unwrap_or_else(|| input.clone());
-            match crate::bt::magnet::parse(&prefill) {
-                crate::bt::magnet::MagnetParse::Valid(link) => self.open_magnet_meta(&link),
-                crate::bt::magnet::MagnetParse::Invalid => {
-                    self.open_error_window("无效的磁力链");
-                }
-            }
+            self.open_add_dialog_with(input);
+        } else if torrent_path_like(input) {
+            self.cmd_confirm_torrent(input);
+        } else if crate::bt::magnet::is_bare_40hex(input) {
+            let prefill = crate::bt::magnet::bare_infohash_prefill(input)
+                .unwrap_or_else(|| input.to_string());
+            self.open_magnet_link(&prefill);
         } else if input.to_ascii_lowercase().starts_with("magnet:?") {
-            match crate::bt::magnet::parse(&input) {
-                crate::bt::magnet::MagnetParse::Valid(link) => self.open_magnet_meta(&link),
-                crate::bt::magnet::MagnetParse::Invalid => {
-                    self.open_error_window("无效的磁力链");
-                }
-            }
+            self.open_magnet_link(input);
         } else {
             self.open_error_window("暂不支持该类型的链接");
+        }
+    }
+
+    fn cmd_confirm_torrent(&mut self, input: &str) {
+        match std::fs::read(crate::model::config::expand_tilde(input)) {
+            Ok(bytes) => match crate::bt::metainfo::TorrentMeta::parse(&bytes) {
+                Ok(meta) => self.open_add_bt_dialog_with(input, &meta),
+                Err(_) => self.open_error_window("无法读取种子文件"),
+            },
+            Err(_) => self.open_error_window("无法读取种子文件"),
+        }
+    }
+
+    fn open_magnet_link(&mut self, raw: &str) {
+        match crate::bt::magnet::parse(raw) {
+            crate::bt::magnet::MagnetParse::Valid(link) => self.open_magnet_meta(&link),
+            crate::bt::magnet::MagnetParse::Invalid => self.open_error_window("无效的磁力链"),
         }
     }
 
@@ -139,20 +238,7 @@ impl App {
             .map(|(i, _)| i + 1)
             .unwrap_or(0);
         let token = &before[start..];
-        if token.is_empty() {
-            return;
-        }
-        if token.starts_with("http://") || token.starts_with("https://") {
-            // URL 不是文件路径，补全不响应：
-            // 输入保持原样、不弹任何提示；判定与 Enter 确认分流的 URL 臂同源。
-            return;
-        }
-        let path_like = token.starts_with('/')
-            || token.starts_with("./")
-            || token.starts_with("../")
-            || token.starts_with('~')
-            || token.contains('/');
-        if !path_like {
+        if cmd_completion_skip(token) {
             return;
         }
 
@@ -161,56 +247,16 @@ impl App {
             None => (String::new(), token.to_string()),
         };
 
-        let expanded = if let Some(rest) = token.strip_prefix('~') {
-            let home = crate::model::config::home_dir()
-                .unwrap_or_else(|| std::path::PathBuf::from("/"))
-                .to_string_lossy()
-                .into_owned();
-            format!("{home}{rest}")
-        } else {
-            token.to_string()
-        };
-        let scan_dir = match expanded.rsplit_once('/') {
-            Some(("", _)) => "/".to_string(),
-            Some((d, _)) => d.to_string(),
-            None => ".".to_string(),
-        };
+        let expanded = cmd_expand_token(token);
+        let scan_dir = cmd_scan_dir_of(&expanded);
 
-        let show_hidden = prefix.starts_with('.');
-        let mut cands: Vec<(String, bool)> = Vec::new();
-        if let Ok(rd) = std::fs::read_dir(&scan_dir) {
-            for entry in rd.flatten() {
-                let name = entry.file_name().to_string_lossy().to_string();
-                if !show_hidden && name.starts_with('.') {
-                    continue;
-                }
-                if name.starts_with(prefix.as_str()) {
-                    let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
-                    cands.push((name, is_dir));
-                }
-            }
-        }
-        cands.sort_by(|a, b| a.0.cmp(&b.0));
+        let cands = cmd_scan_candidates(&scan_dir, &prefix);
         if cands.is_empty() {
             self.set_toast(format!("无匹配：{token}"));
             return;
         }
 
-        let lcp = cands
-            .iter()
-            .skip(1)
-            .fold(cands[0].0.clone(), |acc, (n, _)| {
-                let mut l = 0usize;
-                for (a, b) in acc.chars().zip(n.chars()) {
-                    if a == b {
-                        l += 1;
-                    } else {
-                        break;
-                    }
-                }
-                acc.chars().take(l).collect()
-            });
-
+        let lcp = cmd_common_prefix(&cands);
         let mut file_part = lcp;
         let unique = cands.len() == 1;
         if unique && cands[0].1 {
@@ -228,22 +274,8 @@ impl App {
         self.cmd.lines[cur].set_cursor(new_before.chars().count());
         self.cmd.follow = true;
 
-        if unique {
-            if cands[0].1 {
-                self.set_toast(format!("补全目录：{tok_dir}{file_part}"));
-            }
-        } else {
-            let names: Vec<String> = cands.iter().take(5).map(|(n, _)| n.clone()).collect();
-            let more = cands.len() - names.len();
-            let suffix = if more > 0 {
-                format!(" 等 {} 项", cands.len())
-            } else {
-                String::new()
-            };
-            self.set_toast(format!("{}{}", names.join("  "), suffix));
-        }
+        cmd_completion_toast(self, &tok_dir, &file_part, unique, &cands);
     }
-
     pub(crate) fn cmd_paste(&mut self, text: &str) {
         self.cmd.insert_str(text);
     }
@@ -260,6 +292,25 @@ impl App {
             }
             KeyCode::Enter => self.cmd_enter_key(mods),
             KeyCode::Tab | KeyCode::BackTab => self.cmd_tab_key(code),
+            KeyCode::Left
+            | KeyCode::Right
+            | KeyCode::Up
+            | KeyCode::Down
+            | KeyCode::Home
+            | KeyCode::End
+            | KeyCode::Backspace
+            | KeyCode::Delete => {
+                self.cmd_nav_key(code);
+            }
+            KeyCode::Char(c) if self.cmd_focus == 0 && !c.is_control() => {
+                self.cmd.insert_char(c);
+            }
+            _ => {}
+        }
+    }
+
+    fn cmd_nav_key(&mut self, code: KeyCode) -> bool {
+        match code {
             KeyCode::Left => self.cmd.left(),
             KeyCode::Right => self.cmd.right(),
             KeyCode::Up => self.cmd.up(),
@@ -268,11 +319,9 @@ impl App {
             KeyCode::End => self.cmd.to_last(),
             KeyCode::Backspace => self.cmd.backspace(),
             KeyCode::Delete => self.cmd.delete(),
-            KeyCode::Char(c) if self.cmd_focus == 0 && !c.is_control() => {
-                self.cmd.insert_char(c);
-            }
             _ => {}
         }
+        true
     }
 
     fn cmd_ctrl_key(&mut self, code: KeyCode, mods: KeyModifiers) -> bool {

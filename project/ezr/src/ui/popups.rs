@@ -24,8 +24,6 @@ const TRACKERS_COL_PEERS: usize = 62;
 const TRACKERS_COL_SEEDS: usize = 69;
 const TRACKERS_COL_MSG: usize = 76;
 
-type TrackerStatusView = Option<(bool, Option<u32>, Option<u32>, Option<Instant>)>;
-
 fn wrap_by_width(s: &str, max: usize) -> Vec<String> {
     if max == 0 {
         return vec![s.to_string()];
@@ -305,6 +303,54 @@ pub(super) fn draw_trackers(f: &mut Frame, app: &mut App, area: Rect) {
         },
     );
 
+    f.render_widget(
+        Paragraph::new(Line::from(trackers_header_spans())),
+        Rect {
+            x: content_x,
+            y: inner.y + 2,
+            width: content_w as u16,
+            height: 1,
+        },
+    );
+
+    let msg_budget = content_w.saturating_sub(TRACKERS_COL_MSG);
+    let now = Instant::now();
+    let mut flat: Vec<Vec<Span<'static>>> = Vec::new();
+    push_sticky_rows(&mut flat, app, id, msg_budget);
+    if !trackers.is_empty() {
+        flat.push(vec![Span::styled(
+            "─".repeat(content_w),
+            Style::default().fg(BORDER),
+        )]);
+    }
+    push_tracker_rows(
+        &mut flat, app, id, &trackers, running, now, msg_budget, content_w,
+    );
+
+    let total = flat.len();
+    app.trackers_scroll = app.trackers_scroll.min(total.saturating_sub(vis));
+    let start = app.trackers_scroll;
+    let end = (start + vis).min(total);
+    let lines: Vec<Line> = flat[start..end]
+        .iter()
+        .map(|sp| Line::from(sp.clone()))
+        .collect();
+    f.render_widget(
+        Paragraph::new(lines),
+        Rect {
+            x: content_x,
+            y: inner.y + 3,
+            width: content_w as u16,
+            height: vis as u16,
+        },
+    );
+
+    sb.vertical(total, vis, start);
+    app.trackers_sb = sb.render_bars(f, rect).vertical;
+    app.trackers_max_scroll = total.saturating_sub(vis);
+}
+
+fn trackers_header_spans() -> Vec<Span<'static>> {
     let mut header: Vec<Span<'static>> = Vec::new();
     let mut cur = 0usize;
     let hs = Style::default().fg(DIM2);
@@ -344,27 +390,46 @@ pub(super) fn draw_trackers(f: &mut Frame, app: &mut App, area: Rect) {
         "消息".to_string(),
         hs,
     );
-    f.render_widget(
-        Paragraph::new(Line::from(header)),
-        Rect {
-            x: content_x,
-            y: inner.y + 2,
-            width: content_w as u16,
-            height: 1,
-        },
-    );
+    header
+}
 
-    let msg_budget = content_w.saturating_sub(TRACKERS_COL_MSG);
-    let now = Instant::now();
-    let status_of = |url: &str| -> TrackerStatusView {
-        app.trackers_status
-            .get(&id)
-            .and_then(|rows| rows.iter().find(|r| r.url == url))
-            .map(|r| (r.working, r.peers, r.seeds, r.next_at))
-    };
+fn sticky_row_fields(
+    enabled: bool,
+    private: bool,
+    leech: usize,
+    seeds: usize,
+) -> (String, Color, String, String, String, Color) {
+    if private {
+        (
+            "不适用".to_string(),
+            DIM2,
+            "0".to_string(),
+            "0".to_string(),
+            "私有种子".to_string(),
+            DIM,
+        )
+    } else if enabled {
+        (
+            "工作中".to_string(),
+            GREEN,
+            leech.to_string(),
+            seeds.to_string(),
+            String::new(),
+            DIM2,
+        )
+    } else {
+        (
+            "停用".to_string(),
+            DIM2,
+            "0".to_string(),
+            "0".to_string(),
+            String::new(),
+            DIM2,
+        )
+    }
+}
 
-    let mut flat: Vec<Vec<Span<'static>>> = Vec::new();
-
+fn push_sticky_rows(flat: &mut Vec<Vec<Span<'static>>>, app: &App, id: u32, msg_budget: usize) {
     let task_private = {
         app.sel_task()
             .map(|t| t.bt.as_ref().map(|b| b.private).unwrap_or(false))
@@ -396,43 +461,17 @@ pub(super) fn draw_trackers(f: &mut Frame, app: &mut App, area: Rect) {
             task_private,
         ),
     ];
-    for (si, (label, enabled, leech, seeds, private)) in sticky_rows.iter().enumerate() {
+    for (label, enabled, leech, seeds, private) in sticky_rows {
         let mut row: Vec<Span<'static>> = Vec::new();
         let mut cur = 0usize;
-        let (status, status_color, peers_s, seeds_s, msg, msg_color) = if *private {
-            (
-                "不适用".to_string(),
-                DIM2,
-                "0".to_string(),
-                "0".to_string(),
-                "私有种子".to_string(),
-                DIM,
-            )
-        } else if *enabled {
-            (
-                "工作中".to_string(),
-                GREEN,
-                leech.to_string(),
-                seeds.to_string(),
-                String::new(),
-                DIM2,
-            )
-        } else {
-            (
-                "停用".to_string(),
-                DIM2,
-                "0".to_string(),
-                "0".to_string(),
-                String::new(),
-                DIM2,
-            )
-        };
+        let (status, status_color, peers_s, seeds_s, msg, msg_color) =
+            sticky_row_fields(enabled, private, leech, seeds);
         let dim_st = Style::default().fg(DIM);
         push_col_spans(
             &mut row,
             &mut cur,
             TRACKERS_COL_URL,
-            vec![Span::styled((*label).to_string(), dim_st)],
+            vec![Span::styled(label.to_string(), dim_st)],
             w(label),
         );
         push_col(
@@ -447,14 +486,14 @@ pub(super) fn draw_trackers(f: &mut Frame, app: &mut App, area: Rect) {
             &mut cur,
             TRACKERS_COL_PEERS,
             pad_left(&peers_s, 4),
-            Style::default().fg(if *private || !*enabled { DIM2 } else { FG }),
+            Style::default().fg(if private || !enabled { DIM2 } else { FG }),
         );
         push_col(
             &mut row,
             &mut cur,
             TRACKERS_COL_SEEDS,
             pad_left(&seeds_s, 4),
-            Style::default().fg(if *private || !*enabled { DIM2 } else { FG }),
+            Style::default().fg(if private || !enabled { DIM2 } else { FG }),
         );
         if msg_budget > 0 {
             push_col(
@@ -465,118 +504,165 @@ pub(super) fn draw_trackers(f: &mut Frame, app: &mut App, area: Rect) {
                 Style::default().fg(msg_color),
             );
         }
-        let _ = si;
         flat.push(row);
     }
-    if !trackers.is_empty() {
-        flat.push(vec![Span::styled(
-            "─".repeat(content_w),
-            Style::default().fg(BORDER),
-        )]);
-    }
+}
 
-    let url_style = Style::default().fg(FG);
-    for (i, tr) in trackers.iter().enumerate() {
-        let url_lines = wrap_by_width(tr, TRACKERS_URL_WRAP);
-        let (status, status_color, peers_s, seeds_s, msg, msg_color) = if !running {
+fn tracker_status_view(
+    app: &App,
+    id: u32,
+    url: &str,
+    running: bool,
+    now: Instant,
+) -> (String, Color, String, String, String, Color) {
+    if !running {
+        return (
+            "待 announce".to_string(),
+            DIM2,
+            "—".to_string(),
+            "—".to_string(),
+            "—".to_string(),
+            DIM2,
+        );
+    }
+    match app
+        .trackers_status
+        .get(&id)
+        .and_then(|rows| rows.iter().find(|r| r.url == url))
+        .map(|r| (r.working, r.peers, r.seeds, r.next_at))
+    {
+        Some((true, peers, seeds, next_at)) => {
+            let remaining = next_at
+                .map(|t| t.saturating_duration_since(now).as_secs())
+                .unwrap_or(0);
             (
-                "待 announce".to_string(),
-                DIM2,
-                "—".to_string(),
-                "—".to_string(),
-                "—".to_string(),
-                DIM2,
+                "工作中".to_string(),
+                GREEN,
+                peers.map_or_else(|| "—".to_string(), |v| v.to_string()),
+                seeds.map_or_else(|| "—".to_string(), |v| v.to_string()),
+                format!("下轮 {remaining}s"),
+                DIM,
             )
-        } else {
-            match status_of(tr) {
-                Some((true, peers, seeds, next_at)) => {
-                    let remaining = next_at
-                        .map(|t| t.saturating_duration_since(now).as_secs())
-                        .unwrap_or(0);
-                    (
-                        "工作中".to_string(),
-                        GREEN,
-                        peers.map_or_else(|| "—".to_string(), |v| v.to_string()),
-                        seeds.map_or_else(|| "—".to_string(), |v| v.to_string()),
-                        format!("下轮 {remaining}s"),
-                        DIM,
-                    )
-                }
-                Some((false, _, _, next_at)) => {
-                    let remaining = next_at
-                        .map(|t| t.saturating_duration_since(now).as_secs())
-                        .unwrap_or(0);
-                    (
-                        "失败".to_string(),
-                        RED,
-                        "—".to_string(),
-                        "—".to_string(),
-                        format!("重试 {remaining}s"),
-                        YELLOW,
-                    )
-                }
-                None => (
-                    "待 announce".to_string(),
-                    DIM2,
-                    "—".to_string(),
-                    "—".to_string(),
-                    "—".to_string(),
-                    DIM2,
-                ),
-            }
-        };
-        for (li, ul) in url_lines.iter().enumerate() {
-            let mut row: Vec<Span<'static>> = Vec::new();
-            let mut cur = 0usize;
-            if li == 0 {
-                push_col(
-                    &mut row,
-                    &mut cur,
-                    0,
-                    pad_left(&format!("{}", i + 1), 2),
-                    Style::default().fg(DIM2),
-                );
-            }
-            push_col_spans(
+        }
+        Some((false, _, _, next_at)) => {
+            let remaining = next_at
+                .map(|t| t.saturating_duration_since(now).as_secs())
+                .unwrap_or(0);
+            (
+                "失败".to_string(),
+                RED,
+                "—".to_string(),
+                "—".to_string(),
+                format!("重试 {remaining}s"),
+                YELLOW,
+            )
+        }
+        None => (
+            "待 announce".to_string(),
+            DIM2,
+            "—".to_string(),
+            "—".to_string(),
+            "—".to_string(),
+            DIM2,
+        ),
+    }
+}
+
+fn tracker_line_spans(
+    index: usize,
+    first_line: bool,
+    url_line: &str,
+    status: &str,
+    status_color: Color,
+    peers_s: &str,
+    seeds_s: &str,
+    msg: &str,
+    msg_color: Color,
+    running: bool,
+    msg_budget: usize,
+) -> Vec<Span<'static>> {
+    let mut row: Vec<Span<'static>> = Vec::new();
+    let mut cur = 0usize;
+    if first_line {
+        push_col(
+            &mut row,
+            &mut cur,
+            0,
+            pad_left(&format!("{}", index + 1), 2),
+            Style::default().fg(DIM2),
+        );
+    }
+    let url_style = Style::default().fg(FG);
+    push_col_spans(
+        &mut row,
+        &mut cur,
+        TRACKERS_COL_URL,
+        link_break_spans(&break_links(url_line), url_style),
+        w(url_line),
+    );
+    if first_line {
+        push_col(
+            &mut row,
+            &mut cur,
+            TRACKERS_COL_STATUS,
+            status.to_string(),
+            Style::default().fg(status_color),
+        );
+        push_col(
+            &mut row,
+            &mut cur,
+            TRACKERS_COL_PEERS,
+            pad_left(peers_s, 4),
+            Style::default().fg(if running { FG } else { DIM2 }),
+        );
+        push_col(
+            &mut row,
+            &mut cur,
+            TRACKERS_COL_SEEDS,
+            pad_left(seeds_s, 4),
+            Style::default().fg(if running { FG } else { DIM2 }),
+        );
+        if msg_budget > 0 {
+            push_col(
                 &mut row,
                 &mut cur,
-                TRACKERS_COL_URL,
-                link_break_spans(&break_links(ul), url_style),
-                w(ul),
+                TRACKERS_COL_MSG,
+                truncate(msg, msg_budget),
+                Style::default().fg(msg_color),
             );
-            if li == 0 {
-                push_col(
-                    &mut row,
-                    &mut cur,
-                    TRACKERS_COL_STATUS,
-                    status.clone(),
-                    Style::default().fg(status_color),
-                );
-                push_col(
-                    &mut row,
-                    &mut cur,
-                    TRACKERS_COL_PEERS,
-                    pad_left(&peers_s, 4),
-                    Style::default().fg(if running { FG } else { DIM2 }),
-                );
-                push_col(
-                    &mut row,
-                    &mut cur,
-                    TRACKERS_COL_SEEDS,
-                    pad_left(&seeds_s, 4),
-                    Style::default().fg(if running { FG } else { DIM2 }),
-                );
-                if msg_budget > 0 {
-                    push_col(
-                        &mut row,
-                        &mut cur,
-                        TRACKERS_COL_MSG,
-                        truncate(&msg, msg_budget),
-                        Style::default().fg(msg_color),
-                    );
-                }
-            }
-            flat.push(row);
+        }
+    }
+    row
+}
+
+fn push_tracker_rows(
+    flat: &mut Vec<Vec<Span<'static>>>,
+    app: &App,
+    id: u32,
+    trackers: &[String],
+    running: bool,
+    now: Instant,
+    msg_budget: usize,
+    content_w: usize,
+) {
+    for (i, tr) in trackers.iter().enumerate() {
+        let url_lines = wrap_by_width(tr, TRACKERS_URL_WRAP);
+        let (status, status_color, peers_s, seeds_s, msg, msg_color) =
+            tracker_status_view(app, id, tr, running, now);
+        for (li, ul) in url_lines.iter().enumerate() {
+            flat.push(tracker_line_spans(
+                i,
+                li == 0,
+                ul,
+                &status,
+                status_color,
+                &peers_s,
+                &seeds_s,
+                &msg,
+                msg_color,
+                running,
+                msg_budget,
+            ));
             if li + 1 == url_lines.len() && i + 1 < trackers.len() {
                 flat.push(vec![Span::styled(
                     "─".repeat(content_w),
@@ -585,44 +671,6 @@ pub(super) fn draw_trackers(f: &mut Frame, app: &mut App, area: Rect) {
             }
         }
     }
-    let _ = task_private;
-
-    let total = flat.len();
-    app.trackers_scroll = app.trackers_scroll.min(total.saturating_sub(vis));
-    let start = app.trackers_scroll;
-    if trackers.is_empty() && false {
-        f.render_widget(
-            Paragraph::new(Line::from(Span::styled(
-                "（无 trackers）",
-                Style::default().fg(DIM2),
-            ))),
-            Rect {
-                x: content_x,
-                y: inner.y + 3,
-                width: content_w as u16,
-                height: 1,
-            },
-        );
-    } else {
-        let end = (start + vis).min(total);
-        let lines: Vec<Line> = flat[start..end]
-            .iter()
-            .map(|sp| Line::from(sp.clone()))
-            .collect();
-        f.render_widget(
-            Paragraph::new(lines),
-            Rect {
-                x: content_x,
-                y: inner.y + 3,
-                width: content_w as u16,
-                height: vis as u16,
-            },
-        );
-    }
-
-    sb.vertical(total, vis, start);
-    app.trackers_sb = sb.render_bars(f, rect).vertical;
-    app.trackers_max_scroll = total.saturating_sub(vis);
 }
 
 #[cfg(test)]

@@ -98,94 +98,103 @@ pub(super) fn draw_header(f: &mut Frame, app: &mut App, area: Rect, with_chart: 
         );
     }
 
-    if inner.height >= 3 {
-        let counts = app.tab_counts();
-        let row_y = inner.y + 2;
-        let mut spans: Vec<Span> = Vec::new();
-        let mut tabs_w: u16 = 0;
-        let tab_active = !overlay_open(app) && app.focus == crate::app::Panel::List;
-        app.tab_rects.clear();
-        for (i, label) in FILTERS.iter().enumerate() {
-            let text = format!(" {} ({}) ", label, counts[i]);
-            let tab_x = inner.x + 1 + tabs_w;
-            let text_w = Span::raw(text.as_str()).width() as u16;
-            let span = Span::styled(
-                text.clone(),
-                if i == app.filter {
-                    if tab_active {
-                        Style::default()
-                            .fg(Color::Black)
-                            .bg(ACCENT)
-                            .add_modifier(Modifier::BOLD)
-                    } else {
-                        Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)
-                    }
+    draw_header_tabs(f, app, inner, fields_w);
+    draw_header_chart(f, app, inner, fields_w, chart_w);
+}
+
+fn draw_header_tabs(f: &mut Frame, app: &mut App, inner: Rect, fields_w: u16) {
+    if inner.height < 3 {
+        return;
+    }
+    let counts = app.tab_counts();
+    let row_y = inner.y + 2;
+    let mut spans: Vec<Span> = Vec::new();
+    let mut tabs_w: u16 = 0;
+    let tab_active = !overlay_open(app) && app.focus == crate::app::Panel::List;
+    app.tab_rects.clear();
+    for (i, label) in FILTERS.iter().enumerate() {
+        let text = format!(" {} ({}) ", label, counts[i]);
+        let tab_x = inner.x + 1 + tabs_w;
+        let text_w = Span::raw(text.as_str()).width() as u16;
+        let span = Span::styled(
+            text.clone(),
+            if i == app.filter {
+                if tab_active {
+                    Style::default()
+                        .fg(Color::Black)
+                        .bg(ACCENT)
+                        .add_modifier(Modifier::BOLD)
                 } else {
-                    Style::default().fg(FG)
-                },
-            );
-            tabs_w += text_w;
-            spans.push(span);
-            app.tab_rects.push((
-                Rect {
-                    x: tab_x,
-                    y: row_y,
-                    width: text_w,
-                    height: 1,
-                },
-                i,
-            ));
-            if i + 1 < FILTERS.len() {
-                let dv = Span::styled("│", Style::default().fg(DIM2));
-                tabs_w += dv.width() as u16;
-                spans.push(dv);
-            }
-        }
-        let slots = app.used_slots();
-        let slots_full = slots >= app.max_slots;
-        let slot = Span::styled(
-            format!(" 下载槽位 {}/{}", slots, app.max_slots),
-            Style::default()
-                .fg(if slots_full { YELLOW } else { DIM })
-                .add_modifier(if slots_full {
-                    Modifier::BOLD
-                } else {
-                    Modifier::empty()
-                }),
+                    Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)
+                }
+            } else {
+                Style::default().fg(FG)
+            },
         );
-        if fields_w as usize >= tabs_w as usize + 1 + slot.width() {
-            spans.push(Span::styled("│", Style::default().fg(DIM2)));
-            spans.push(slot);
-        }
-        f.render_widget(
-            Paragraph::new(Line::from(spans)),
+        tabs_w += text_w;
+        spans.push(span);
+        app.tab_rects.push((
             Rect {
-                x: inner.x + 1,
+                x: tab_x,
                 y: row_y,
-                width: fields_w.saturating_sub(1),
+                width: text_w,
+                height: 1,
+            },
+            i,
+        ));
+        if i + 1 < FILTERS.len() {
+            let dv = Span::styled("│", Style::default().fg(DIM2));
+            tabs_w += dv.width() as u16;
+            spans.push(dv);
+        }
+    }
+    let slots = app.used_slots();
+    let slots_full = slots >= app.max_slots;
+    let slot = Span::styled(
+        format!(" 下载槽位 {}/{}", slots, app.max_slots),
+        Style::default()
+            .fg(if slots_full { YELLOW } else { DIM })
+            .add_modifier(if slots_full {
+                Modifier::BOLD
+            } else {
+                Modifier::empty()
+            }),
+    );
+    if fields_w as usize >= tabs_w as usize + 1 + slot.width() {
+        spans.push(Span::styled("│", Style::default().fg(DIM2)));
+        spans.push(slot);
+    }
+    f.render_widget(
+        Paragraph::new(Line::from(spans)),
+        Rect {
+            x: inner.x + 1,
+            y: row_y,
+            width: fields_w.saturating_sub(1),
+            height: 1,
+        },
+    );
+}
+
+fn draw_header_chart(f: &mut Frame, app: &mut App, inner: Rect, fields_w: u16, chart_w: u16) {
+    if chart_w == 0 {
+        return;
+    }
+    let sep_x = inner.x + fields_w;
+    for y in 0..inner.height {
+        f.render_widget(
+            Paragraph::new(Span::styled("│", Style::default().fg(BORDER))),
+            Rect {
+                x: sep_x,
+                y: inner.y + y,
+                width: 1,
                 height: 1,
             },
         );
     }
-
-    if chart_w > 0 {
-        let sep_x = inner.x + fields_w;
-        for y in 0..inner.height {
-            f.render_widget(
-                Paragraph::new(Span::styled("│", Style::default().fg(BORDER))),
-                Rect {
-                    x: sep_x,
-                    y: inner.y + y,
-                    width: 1,
-                    height: 1,
-                },
-            );
-        }
-        let chart_area = Rect {
-            x: inner.x + fields_w + 1,
-            width: chart_w,
-            ..inner
-        };
-        draw_chart(f, app, chart_area);
-    }
+    let chart_area = Rect {
+        x: inner.x + fields_w + 1,
+        width: chart_w,
+        ..inner
+    };
+    draw_chart(f, app, chart_area);
 }

@@ -167,6 +167,196 @@ struct Row {
     placeholder: String,
     kind: RowKind,
 }
+fn task_dialog_rows(
+    is_add: bool,
+    url: TextInput,
+    dir: TextInput,
+    conns: TextInput,
+    down_limit: TextInput,
+    ck_value: TextInput,
+) -> Vec<Row> {
+    let mut rows: Vec<Row> = Vec::new();
+    if is_add {
+        rows.push(Row {
+            label: "URL",
+            input: url,
+            placeholder: String::new(),
+            kind: RowKind::Text,
+        });
+        rows.push(Row {
+            label: "保存到",
+            input: dir,
+            placeholder: "/srv/downloads".to_string(),
+            kind: RowKind::Text,
+        });
+    }
+    rows.push(Row {
+        label: "并发",
+        input: conns,
+        placeholder: "4".to_string(),
+        kind: RowKind::Text,
+    });
+    rows.push(Row {
+        label: "下载限速",
+        input: down_limit,
+        placeholder: String::new(),
+        kind: RowKind::Text,
+    });
+    rows.push(Row {
+        label: "校验",
+        input: TextInput::new(),
+        placeholder: String::new(),
+        kind: RowKind::CkSel,
+    });
+    rows.push(Row {
+        label: "校验码",
+        input: ck_value,
+        placeholder: String::new(),
+        kind: RowKind::Text,
+    });
+    rows.push(Row {
+        label: "代理",
+        input: TextInput::new(),
+        placeholder: String::new(),
+        kind: RowKind::ProxySel,
+    });
+    rows
+}
+
+fn render_task_dialog_rows(
+    f: &mut Frame,
+    app: &mut App,
+    inner: Rect,
+    rows: &[Row],
+    focus: usize,
+    algo_name: &str,
+    proxy_label: &str,
+) -> (u16, u16) {
+    let avail_base = (inner.width as usize).saturating_sub(13);
+    let mut ck_row_y = inner.y;
+    let mut proxy_row_y = inner.y;
+    for (i, row) in rows.iter().enumerate() {
+        let focused = focus == i;
+        let row_y = inner.y + 1 + i as u16;
+        match row.kind {
+            RowKind::CkSel => ck_row_y = row_y,
+            RowKind::ProxySel => proxy_row_y = row_y,
+            RowKind::Text => {}
+        }
+        let label_cols = w(row.label).max(7);
+        let avail = avail_base.saturating_sub(label_cols - 7);
+        let mut spans = vec![
+            Span::styled(
+                pad_right(row.label, 7),
+                Style::default().fg(if focused { ACCENT } else { DIM }),
+            ),
+            Span::styled("> ".to_string(), Style::default().fg(DIM2)),
+        ];
+        let mut text_win: Option<FieldWin> = None;
+        let mut pre_cols = 0u16;
+        match row.kind {
+            RowKind::CkSel => {
+                push_selector_spans(&mut spans, algo_name, focused);
+            }
+            RowKind::ProxySel => {
+                push_selector_spans(&mut spans, proxy_label, focused);
+            }
+            RowKind::Text => {
+                let fd = row.input.field_window(&row.placeholder, avail, focused);
+                let base = Style::default().fg(if row.input.is_empty() {
+                    DIM2
+                } else {
+                    Color::White
+                });
+                if focused {
+                    pre_cols = w(&fd.pre) as u16;
+                    spans.push(Span::styled(fd.pre, base));
+                    spans.push(Span::styled(fd.post, base));
+                } else {
+                    spans.push(Span::styled(format!("{}{}", fd.pre, fd.post), base));
+                }
+                text_win = Some(fd.win);
+            }
+        }
+        let rect = Rect {
+            x: inner.x + 2,
+            y: row_y,
+            width: inner.width.saturating_sub(4),
+            height: 1,
+        };
+        f.render_widget(Paragraph::new(Line::from(spans)), rect);
+        let mut win = text_win.take();
+        if let Some(w0) = win.as_mut() {
+            w0.value_x = rect.x + 2 + label_cols as u16;
+            if focused {
+                app.dlg_cursor_screen = Some((rect.x + 2 + label_cols as u16 + pre_cols, row_y));
+            }
+        }
+        app.dlg_field_rects.push((rect, i));
+        app.dlg_field_wins.push(win);
+    }
+    (ck_row_y, proxy_row_y)
+}
+
+fn draw_task_dialog_dropdowns(
+    f: &mut Frame,
+    app: &mut App,
+    area: Rect,
+    inner: Rect,
+    ck_open: bool,
+    proxy_open: bool,
+    ck_row_y: u16,
+    proxy_row_y: u16,
+    ck_sel: usize,
+    proxy_sel: usize,
+) {
+    if ck_open {
+        let items: Vec<(String, Option<String>)> = checksum_dropdown()
+            .iter()
+            .map(|(name, need)| {
+                (
+                    pad_right(name, 9),
+                    Some(if *need == 0 {
+                        "—".to_string()
+                    } else {
+                        format!("{need} 位")
+                    }),
+                )
+            })
+            .collect();
+        draw_dropdown(
+            f,
+            area,
+            inner,
+            ck_row_y,
+            24,
+            " 校验算法 ",
+            ck_sel,
+            &items,
+            &mut app.dlg_ck_rects,
+        );
+    }
+
+    if proxy_open {
+        let pw = 26u16;
+        let items: Vec<(String, Option<String>)> = app
+            .proxy_labels
+            .iter()
+            .map(|name| (truncate(name, (pw as usize).saturating_sub(6)), None))
+            .collect();
+        draw_dropdown(
+            f,
+            area,
+            inner,
+            proxy_row_y,
+            pw,
+            " 选择代理 ",
+            proxy_sel,
+            &items,
+            &mut app.dlg_proxy_rects,
+        );
+    }
+}
 
 fn draw_task_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: DialogKind) {
     let is_add = kind == DialogKind::Add;
@@ -217,115 +407,10 @@ fn draw_task_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: DialogKind) 
         .cloned()
         .unwrap_or_else(|| "直连".to_string());
 
-    let mut rows: Vec<Row> = Vec::new();
-    if is_add {
-        rows.push(Row {
-            label: "URL",
-            input: url,
-            placeholder: String::new(),
-            kind: RowKind::Text,
-        });
-        rows.push(Row {
-            label: "保存到",
-            input: dir,
-            placeholder: "/srv/downloads".to_string(),
-            kind: RowKind::Text,
-        });
-    }
-    rows.push(Row {
-        label: "并发",
-        input: conns,
-        placeholder: "4".to_string(),
-        kind: RowKind::Text,
-    });
-    rows.push(Row {
-        label: "下载限速",
-        input: down_limit,
-        placeholder: String::new(),
-        kind: RowKind::Text,
-    });
-    rows.push(Row {
-        label: "校验",
-        input: TextInput::new(),
-        placeholder: String::new(),
-        kind: RowKind::CkSel,
-    });
-    rows.push(Row {
-        label: "校验码",
-        input: ck_value,
-        placeholder: String::new(),
-        kind: RowKind::Text,
-    });
-    rows.push(Row {
-        label: "代理",
-        input: TextInput::new(),
-        placeholder: String::new(),
-        kind: RowKind::ProxySel,
-    });
+    let rows = task_dialog_rows(is_add, url, dir, conns, down_limit, ck_value);
 
-    let avail_base = (inner.width as usize).saturating_sub(13);
-    let mut ck_row_y = inner.y;
-    let mut proxy_row_y = inner.y;
-    for (i, row) in rows.iter().enumerate() {
-        let focused = focus == i;
-        let row_y = inner.y + 1 + i as u16;
-        match row.kind {
-            RowKind::CkSel => ck_row_y = row_y,
-            RowKind::ProxySel => proxy_row_y = row_y,
-            RowKind::Text => {}
-        }
-        let label_cols = w(row.label).max(7);
-        let avail = avail_base.saturating_sub(label_cols - 7);
-        let mut spans = vec![
-            Span::styled(
-                pad_right(row.label, 7),
-                Style::default().fg(if focused { ACCENT } else { DIM }),
-            ),
-            Span::styled("> ".to_string(), Style::default().fg(DIM2)),
-        ];
-        let mut text_win: Option<FieldWin> = None;
-        let mut pre_cols = 0u16;
-        match row.kind {
-            RowKind::CkSel => {
-                push_selector_spans(&mut spans, algo_name, focused);
-            }
-            RowKind::ProxySel => {
-                push_selector_spans(&mut spans, &proxy_label, focused);
-            }
-            RowKind::Text => {
-                let fd = row.input.field_window(&row.placeholder, avail, focused);
-                let base = Style::default().fg(if row.input.is_empty() {
-                    DIM2
-                } else {
-                    Color::White
-                });
-                if focused {
-                    pre_cols = w(&fd.pre) as u16;
-                    spans.push(Span::styled(fd.pre, base));
-                    spans.push(Span::styled(fd.post, base));
-                } else {
-                    spans.push(Span::styled(format!("{}{}", fd.pre, fd.post), base));
-                }
-                text_win = Some(fd.win);
-            }
-        }
-        let rect = Rect {
-            x: inner.x + 2,
-            y: row_y,
-            width: inner.width.saturating_sub(4),
-            height: 1,
-        };
-        f.render_widget(Paragraph::new(Line::from(spans)), rect);
-        let mut win = text_win.take();
-        if let Some(w0) = win.as_mut() {
-            w0.value_x = rect.x + 2 + label_cols as u16;
-            if focused {
-                app.dlg_cursor_screen = Some((rect.x + 2 + label_cols as u16 + pre_cols, row_y));
-            }
-        }
-        app.dlg_field_rects.push((rect, i));
-        app.dlg_field_wins.push(win);
-    }
+    let (ck_row_y, proxy_row_y) =
+        render_task_dialog_rows(f, app, inner, &rows, focus, algo_name, &proxy_label);
 
     let n_rows = rows.len() as u16;
 
@@ -368,52 +453,18 @@ fn draw_task_dialog(f: &mut Frame, app: &mut App, area: Rect, kind: DialogKind) 
     };
     draw_button_row(f, app, inner, btn_row, &buttons, focus);
 
-    if ck_open {
-        let items: Vec<(String, Option<String>)> = checksum_dropdown()
-            .iter()
-            .map(|(name, need)| {
-                (
-                    pad_right(name, 9),
-                    Some(if *need == 0 {
-                        "—".to_string()
-                    } else {
-                        format!("{need} 位")
-                    }),
-                )
-            })
-            .collect();
-        draw_dropdown(
-            f,
-            area,
-            inner,
-            ck_row_y,
-            24,
-            " 校验算法 ",
-            ck_sel,
-            &items,
-            &mut app.dlg_ck_rects,
-        );
-    }
-
-    if proxy_open {
-        let pw = 26u16;
-        let items: Vec<(String, Option<String>)> = app
-            .proxy_labels
-            .iter()
-            .map(|name| (truncate(name, (pw as usize).saturating_sub(6)), None))
-            .collect();
-        draw_dropdown(
-            f,
-            area,
-            inner,
-            proxy_row_y,
-            pw,
-            " 选择代理 ",
-            proxy_sel,
-            &items,
-            &mut app.dlg_proxy_rects,
-        );
-    }
+    draw_task_dialog_dropdowns(
+        f,
+        app,
+        area,
+        inner,
+        ck_open,
+        proxy_open,
+        ck_row_y,
+        proxy_row_y,
+        ck_sel,
+        proxy_sel,
+    );
 }
 
 #[cfg(test)]

@@ -251,43 +251,8 @@ pub(super) async fn request(
     let status = resp.status();
     let head = resp.headers().clone();
     let len = resp.content_length();
-    if status.is_success() && !hub.web_page_ok && is_web_page(&head) {
-        return Err(Fault::GotWebPage);
-    }
-    if status.as_u16() == 200 && unproven_copy(hub, sent.as_ref(), &head, len) {
-        await_digest(hub, task_stop).await?;
-    }
-    enum Verdict {
-        Body(Response),
-        Fail(Fault),
-    }
-    let verdict = match status.as_u16() {
-        206 if !digest_agrees(hub, sent.is_some(), &head) => Verdict::Fail(Fault::FileChanged),
-        206 => {
-            hub.learn_ranges(true).await;
-            Verdict::Body(resp)
-        }
-        200 if per_node_etag(hub, sent.as_ref(), &head, len) => {
-            Verdict::Fail(Fault::RangesUnavailable)
-        }
-        200 if copy_by_digest(hub, sent.as_ref(), &head, len) => {
-            Verdict::Fail(Fault::RangesUnavailable)
-        }
-        200 if hub.ranges.load(Ordering::SeqCst) == fault::RANGES_YES => {
-            if same_file(hub, &head, len) {
-                Verdict::Fail(Fault::RangesUnavailable)
-            } else {
-                Verdict::Fail(Fault::FileChanged)
-            }
-        }
-        200 if other_version(hub, &head) => Verdict::Fail(Fault::FileChanged),
-        200 => {
-            hub.learn_ranges(false).await;
-            Verdict::Fail(Fault::NoRanges)
-        }
-        429 | 503 => Verdict::Fail(Fault::Throttled(status, retry_after_of(&head))),
-        _ => Verdict::Fail(Fault::Status(status)),
-    };
+    check_head_phase(hub, status, &head, sent.as_ref(), len, task_stop).await?;
+    let verdict = classify_status(hub, status, sent.as_ref(), &head, len, resp).await;
     match verdict {
         Verdict::Fail(e) => Err(e),
         Verdict::Body(resp) => {
@@ -300,6 +265,66 @@ pub(super) async fn request(
             }
             Ok((resp, body_ep))
         }
+    }
+}
+
+enum Verdict {
+    Body(Response),
+    Fail(Fault),
+}
+
+async fn check_head_phase(
+    hub: &Hub,
+    status: reqwest::StatusCode,
+    head: &reqwest::header::HeaderMap,
+    sent: Option<&String>,
+    len: Option<u64>,
+    task_stop: &StopTok,
+) -> Result<(), Fault> {
+    if status.is_success() && !hub.web_page_ok && is_web_page(head) {
+        return Err(Fault::GotWebPage);
+    }
+    if status.as_u16() == 200 && unproven_copy(hub, sent, head, len) {
+        await_digest(hub, task_stop).await?;
+    }
+    Ok(())
+}
+
+async fn classify_status(
+    hub: &Hub,
+    status: reqwest::StatusCode,
+    sent: Option<&String>,
+    head: &reqwest::header::HeaderMap,
+    len: Option<u64>,
+    resp: Response,
+) -> Verdict {
+    match status.as_u16() {
+        206 if !digest_agrees(hub, sent.is_some(), head) => Verdict::Fail(Fault::FileChanged),
+        206 => {
+            hub.learn_ranges(true).await;
+            Verdict::Body(resp)
+        }
+        200 if per_node_etag(hub, sent, head, len) || copy_by_digest(hub, sent, head, len) => {
+            Verdict::Fail(Fault::RangesUnavailable)
+        }
+        200 if hub.ranges.load(Ordering::SeqCst) == fault::RANGES_YES => {
+            Verdict::Fail(range_verdict(hub, head, len))
+        }
+        200 if other_version(hub, head) => Verdict::Fail(Fault::FileChanged),
+        200 => {
+            hub.learn_ranges(false).await;
+            Verdict::Fail(Fault::NoRanges)
+        }
+        429 | 503 => Verdict::Fail(Fault::Throttled(status, retry_after_of(head))),
+        _ => Verdict::Fail(Fault::Status(status)),
+    }
+}
+
+fn range_verdict(hub: &Hub, head: &reqwest::header::HeaderMap, len: Option<u64>) -> Fault {
+    if same_file(hub, head, len) {
+        Fault::RangesUnavailable
+    } else {
+        Fault::FileChanged
     }
 }
 

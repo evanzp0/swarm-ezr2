@@ -116,18 +116,9 @@ pub(super) fn draw_detail(f: &mut Frame, app: &mut App, area: Rect) {
     let val = |s: String| Span::styled(s, Style::default().fg(FG));
 
     let hoverable = !app.overlay_open();
-    let val_rect = |idx: usize, vw: usize| -> Option<Rect> {
-        let y = inner.y + idx as u16;
-        (y < inner.y + inner.height).then(|| Rect {
-            x: inner.x + 11,
-            y,
-            width: vw.min(inner.width.saturating_sub(11) as usize) as u16,
-            height: 1,
-        })
-    };
     let mut val_rects: Vec<(Rect, DetailField)> = Vec::new();
     let mut val_hover = |idx: usize, vw: usize, field: DetailField| -> bool {
-        match val_rect(idx, vw) {
+        match detail_val_rect(inner, idx, vw) {
             Some(r) => {
                 let hv = hoverable
                     && app.pointer.is_some_and(|(px, py)| {
@@ -154,15 +145,7 @@ pub(super) fn draw_detail(f: &mut Frame, app: &mut App, area: Rect) {
         ),
     ]));
     if t.state == TaskState::Queued {
-        let vtxt = queued_value(app.queue_pos_of(t.id), app.used_slots(), app.max_slots);
-        lines.push(Line::from(vec![
-            Span::raw("  "),
-            dim_label("排队"),
-            Span::styled(
-                truncate(&vtxt, (inner.width as usize).saturating_sub(13)),
-                Style::default().fg(YELLOW),
-            ),
-        ]));
+        lines.push(detail_queued_line(app, t, inner.width as usize));
     }
     lines.push(Line::from(vec![
         Span::raw("  "),
@@ -181,83 +164,35 @@ pub(super) fn draw_detail(f: &mut Frame, app: &mut App, area: Rect) {
             t.protocol.label().to_string(),
             Style::default().fg(YELLOW).add_modifier(Modifier::BOLD),
         ),
-        {
-            let resume_txt = if t.protocol.is_bt() || t.resumable {
-                "支持断点续传"
-            } else {
-                "不支持断点续传"
-            };
-            val(format!(" · {resume_txt}"))
-        },
+        detail_resume_span(t),
     ]));
     let mut ck_line_idx: Option<usize> = None;
     if let Some(ck) = t.checksum.as_ref().filter(|_| !t.protocol.is_bt()) {
-        let vshort = checksum_value_short(&ck.value);
-        let (st, stc) = verify_status(t.verify_ok, t.state);
         ck_line_idx = Some(lines.len());
-        let vw = w(ck.algo) + 3 + w(&vshort) + w(st);
+        let (vshort, st, stc, vw) = detail_ck_summary(&ck.value, ck.algo, t);
         let hv = val_hover(lines.len(), vw, DetailField::Checksum);
-        let mut ck_line = vec![Span::raw("  ")];
-        ck_line.extend(link_label("校验"));
-        ck_line.push(Span::styled(
-            ck.algo.to_string(),
-            with_underline(Style::default().fg(YELLOW).add_modifier(Modifier::BOLD), hv),
-        ));
-        ck_line.push(Span::styled(
-            format!(" · {vshort}"),
-            with_underline(Style::default().fg(FG), hv),
-        ));
-        ck_line.push(Span::styled(
-            st,
-            with_underline(Style::default().fg(stc), hv),
-        ));
-        lines.push(Line::from(ck_line));
+        lines.push(detail_ck_line(ck.algo, &vshort, st, stc, hv));
     }
     lines.push(Line::from(vec![
         Span::raw("  "),
         dim_label("大小"),
-        val(if t.size_known() {
-            format!("{} / {}", fmt_size(t.downloaded), fmt_size(t.total))
-        } else {
-            format!("{} / ? B", fmt_size(t.downloaded))
-        }),
+        val(detail_size_text(t)),
     ]));
     let mut fail_line_idx: Option<usize> = None;
     if t.state == TaskState::Failed {
         fail_line_idx = Some(lines.len());
-        let err_s = truncate(
-            t.error.as_deref().unwrap_or("未知错误"),
-            (inner.width as usize).saturating_sub(13),
-        );
-        let hv = val_hover(lines.len(), w(&err_s), DetailField::Failed);
-        let mut fail_line = vec![Span::raw("  ")];
-        fail_line.extend(link_label("失败"));
-        fail_line.push(Span::styled(
-            err_s,
-            with_underline(Style::default().fg(RED), hv),
-        ));
-        lines.push(Line::from(fail_line));
+        let (err_s, vw) = detail_fail_summary(t, inner.width as usize);
+        let hv = val_hover(lines.len(), vw, DetailField::Failed);
+        lines.push(detail_fail_line(&err_s, hv));
     }
     let save_line_idx = lines.len();
-    let save_s = truncate(&t.target_path(), (inner.width as usize).saturating_sub(13));
-    let hv = val_hover(save_line_idx, w(&save_s), DetailField::SavePath);
-    let mut save_line = vec![Span::raw("  ")];
-    save_line.extend(link_label("路径"));
-    save_line.push(Span::styled(
-        save_s,
-        with_underline(Style::default().fg(FG), hv),
-    ));
-    lines.push(Line::from(save_line));
+    let (save_s, vw) = detail_save_summary(t, inner.width as usize);
+    let hv = val_hover(save_line_idx, vw, DetailField::SavePath);
+    lines.push(detail_save_line(&save_s, hv));
     let url_line_idx = lines.len();
-    let url_s = break_links_deep(&truncate(&t.url, (inner.width as usize).saturating_sub(13)));
-    let hv = val_hover(url_line_idx, w(&url_s), DetailField::Url);
-    let mut url_line = vec![Span::raw("  ")];
-    url_line.extend(link_label("URL"));
-    url_line.extend(link_break_spans(
-        &url_s,
-        with_underline(Style::default().fg(FG), hv),
-    ));
-    lines.push(Line::from(url_line));
+    let (url_s, vw) = detail_url_summary(t, inner.width as usize);
+    let hv = val_hover(url_line_idx, vw, DetailField::Url);
+    lines.push(detail_url_line(&url_s, hv));
 
     lines.push(Line::from(chunk_row(t)));
 
@@ -277,6 +212,121 @@ pub(super) fn draw_detail(f: &mut Frame, app: &mut App, area: Rect) {
     app.detail_fail_rect = fail_line_idx.and_then(hot);
     app.detail_save_rect = hot(save_line_idx);
     app.detail_val_rects = val_rects;
+}
+
+fn detail_val_rect(inner: Rect, idx: usize, vw: usize) -> Option<Rect> {
+    let y = inner.y + idx as u16;
+    (y < inner.y + inner.height).then(|| Rect {
+        x: inner.x + 11,
+        y,
+        width: vw.min(inner.width.saturating_sub(11) as usize) as u16,
+        height: 1,
+    })
+}
+
+fn detail_queued_line(app: &App, t: &Task, width: usize) -> Line<'static> {
+    let vtxt = queued_value(app.queue_pos_of(t.id), app.used_slots(), app.max_slots);
+    Line::from(vec![
+        Span::raw("  "),
+        dim_label("排队"),
+        Span::styled(
+            truncate(&vtxt, width.saturating_sub(13)),
+            Style::default().fg(YELLOW),
+        ),
+    ])
+}
+
+fn detail_resume_span(t: &Task) -> Span<'static> {
+    let resume_txt = if t.protocol.is_bt() || t.resumable {
+        "支持断点续传"
+    } else {
+        "不支持断点续传"
+    };
+    Span::styled(format!(" · {resume_txt}"), Style::default().fg(FG))
+}
+
+fn detail_ck_summary(value: &str, algo: &str, t: &Task) -> (String, &'static str, Color, usize) {
+    let vshort = checksum_value_short(value);
+    let (st, stc) = verify_status(t.verify_ok, t.state);
+    let vw = w(algo) + 3 + w(&vshort) + w(st);
+    (vshort, st, stc, vw)
+}
+
+fn detail_ck_line(algo: &str, vshort: &str, st: &str, stc: Color, hv: bool) -> Line<'static> {
+    let mut ck_line = vec![Span::raw("  ")];
+    ck_line.extend(link_label("校验"));
+    ck_line.push(Span::styled(
+        algo.to_string(),
+        with_underline(Style::default().fg(YELLOW).add_modifier(Modifier::BOLD), hv),
+    ));
+    ck_line.push(Span::styled(
+        format!(" · {vshort}"),
+        with_underline(Style::default().fg(FG), hv),
+    ));
+    ck_line.push(Span::styled(
+        st.to_string(),
+        with_underline(Style::default().fg(stc), hv),
+    ));
+    Line::from(ck_line)
+}
+
+fn detail_size_text(t: &Task) -> String {
+    if t.size_known() {
+        format!("{} / {}", fmt_size(t.downloaded), fmt_size(t.total))
+    } else {
+        format!("{} / ? B", fmt_size(t.downloaded))
+    }
+}
+
+fn detail_fail_summary(t: &Task, width: usize) -> (String, usize) {
+    let err_s = truncate(
+        t.error.as_deref().unwrap_or("未知错误"),
+        width.saturating_sub(13),
+    );
+    let vw = w(&err_s);
+    (err_s, vw)
+}
+
+fn detail_fail_line(err_s: &str, hv: bool) -> Line<'static> {
+    let mut fail_line = vec![Span::raw("  ")];
+    fail_line.extend(link_label("失败"));
+    fail_line.push(Span::styled(
+        err_s.to_string(),
+        with_underline(Style::default().fg(RED), hv),
+    ));
+    Line::from(fail_line)
+}
+
+fn detail_save_summary(t: &Task, width: usize) -> (String, usize) {
+    let save_s = truncate(&t.target_path(), width.saturating_sub(13));
+    let vw = w(&save_s);
+    (save_s, vw)
+}
+
+fn detail_save_line(save_s: &str, hv: bool) -> Line<'static> {
+    let mut save_line = vec![Span::raw("  ")];
+    save_line.extend(link_label("路径"));
+    save_line.push(Span::styled(
+        save_s.to_string(),
+        with_underline(Style::default().fg(FG), hv),
+    ));
+    Line::from(save_line)
+}
+
+fn detail_url_summary(t: &Task, width: usize) -> (String, usize) {
+    let url_s = break_links_deep(&truncate(&t.url, width.saturating_sub(13)));
+    let vw = w(&url_s);
+    (url_s, vw)
+}
+
+fn detail_url_line(url_s: &str, hv: bool) -> Line<'static> {
+    let mut url_line = vec![Span::raw("  ")];
+    url_line.extend(link_label("URL"));
+    url_line.extend(link_break_spans(
+        url_s,
+        with_underline(Style::default().fg(FG), hv),
+    ));
+    Line::from(url_line)
 }
 
 #[cfg(test)]

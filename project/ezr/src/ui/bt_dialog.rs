@@ -94,69 +94,7 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect) {
         let max = d.bt_row_count().saturating_sub(list_rows.max(1));
         d.bt_scroll = d.bt_scroll.min(max);
     }
-    let (tree_rows, bt_cursor, bt_scroll, sel_cnt, sel_bytes) = {
-        let d = app.dialog.as_ref().unwrap();
-        // 修改对话框树行携带「下载进度」列值（FR-02-03 v1.17/D109）：文件行 = bt_progress_map 按路径取该文件真实已落盘
-        // 字节（done piece ∩ 文件字节范围）÷ 文件大小；目录行 = 子树选中文件
-        // 已下载合计 ÷ 子树选中文件 size 合计（D109⑤ 第二条 bug 指令改判 +
-        // qBittorrent recalculateProgress 口径：未选文件剔出分子分母，选中全满
-        // 目录 = 100%；分母 0 → 100% 空臂；size 列仍显子树全部合计）；列值 =
-        // 磁盘态（对话框内勾选为待确认编辑态不影响）；添加对话框无任务进度语
-        // 义不渲染该列（progress = None）
-        let prog_map = if is_add {
-            Vec::new()
-        } else {
-            d.bt_progress_map(&app.tasks)
-        };
-        let dir_dl = |path: &str| -> u64 {
-            let prefix = format!("{path}/");
-            prog_map
-                .iter()
-                .filter(|(p, _)| p.starts_with(&prefix))
-                .map(|(_, v)| *v)
-                .sum()
-        };
-        let file_dl = |path: &str| -> u64 {
-            prog_map
-                .iter()
-                .find(|(p, _)| p == path)
-                .map(|(_, v)| *v)
-                .unwrap_or(0)
-        };
-        let rows: Vec<TreeRow> = d
-            .bt_rows()
-            .iter()
-            .map(|(_, n)| {
-                let progress = if is_add {
-                    None
-                } else {
-                    let (dl, den) = if n.is_dir {
-                        (dir_dl(&n.path), d.bt_dir_selected_size(&n.path))
-                    } else {
-                        (file_dl(&n.path), n.size)
-                    };
-                    Some(if den > 0 {
-                        (dl as f64 / den as f64).clamp(0.0, 1.0)
-                    } else {
-                        1.0
-                    })
-                };
-                TreeRow {
-                    depth: n.depth,
-                    is_dir: n.is_dir,
-                    name: n.name.clone(),
-                    size: n.size,
-                    selected: n.selected,
-                    partial: n.partial,
-                    expanded: n.expanded,
-                    progress,
-                }
-            })
-            .collect();
-        let sel = d.bt_counts().0;
-        let bytes = d.bt_selected_bytes();
-        (rows, d.bt_cursor, d.bt_scroll, sel, bytes)
-    };
+    let (tree_rows, bt_cursor, bt_scroll, sel_cnt, sel_bytes) = bt_dialog_tree(app, is_add);
     let list_focused = focus == list_focus;
     let tree_title = " 选择下载文件 ";
     let tree_caption = format!("已选 {} 个文件，共 {}", sel_cnt, fmt_size(sel_bytes));
@@ -181,231 +119,59 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect) {
     app.dlg_btfile_rects = tree.row_rects;
     field_rects[list_focus] = Some(box_rect);
 
-    {
-        let right = box_rect.x + box_rect.width.saturating_sub(1);
-        let none_x = right.saturating_sub(8);
-        let all_x = none_x.saturating_sub(1 + 6);
-        for (txt, bx, bw, idx) in [
-            ("全选", all_x, 6u16, 0usize),
-            ("全不选", none_x, 8u16, 1usize),
-        ] {
-            let r = Rect {
-                x: bx,
-                y: box_rect.y,
-                width: bw,
-                height: 1,
-            };
-            let hot = app.pointer.is_some_and(|(px, py)| {
-                px >= r.x
-                    && px < r.x.saturating_add(r.width)
-                    && py >= r.y
-                    && py < r.y.saturating_add(r.height)
-            });
-            let st = if hot {
-                Style::default().fg(YELLOW).add_modifier(Modifier::BOLD)
-            } else if list_focused {
-                Style::default().fg(DIM)
-            } else {
-                Style::default().fg(DIM2)
-            };
-            f.render_widget(
-                Paragraph::new(Line::from(vec![
-                    Span::styled("[", st),
-                    Span::styled(txt.to_string(), st),
-                    Span::styled("]", st),
-                ])),
-                r,
-            );
-            app.dlg_btbtn_rects.push((r, idx));
-        }
-    }
+    bt_all_none_buttons(f, app, box_rect, list_focused);
 
     if is_add {
-        field_rects[0] = Some(row_rect(inner.y + 1));
-        field_wins[0] = bt_text_row(
+        bt_add_fields(
             f,
             app,
             focus,
-            0,
-            "种子",
+            inner,
             &torrent,
-            "",
-            row_rect(inner.y + 1),
-            avail,
-        );
-        field_rects[1] = Some(row_rect(inner.y + 2));
-        field_wins[1] = bt_text_row(
-            f,
-            app,
-            focus,
-            1,
-            "保存到",
             &dir,
-            "/srv/downloads",
-            row_rect(inner.y + 2),
-            avail,
-        );
-        field_rects[3] = Some(row_rect(list_y + box_rect.height));
-        field_wins[3] = bt_text_row(
-            f,
-            app,
-            focus,
-            3,
-            "并发",
             &conns,
-            "20",
-            row_rect(list_y + box_rect.height),
-            avail,
-        );
-        field_rects[4] = Some(row_rect(list_y + box_rect.height + 1));
-        field_wins[4] = bt_text_row(
-            f,
-            app,
-            focus,
-            4,
-            "下载限速",
             &down_limit,
-            "0",
-            row_rect(list_y + box_rect.height + 1),
-            avail,
-        );
-        field_rects[5] = Some(row_rect(list_y + box_rect.height + 2));
-        field_wins[5] = bt_text_row(
-            f,
-            app,
-            focus,
-            5,
-            "上传限速",
             &up_limit,
-            "0",
-            row_rect(list_y + box_rect.height + 2),
-            avail,
-        );
-        field_rects[6] = Some(row_rect(list_y + box_rect.height + 3));
-        bt_dropdown_row(
-            f,
-            focus,
-            6,
-            "代理",
             &proxy_label,
-            row_rect(list_y + box_rect.height + 3),
-        );
-        field_rects[7] = Some(row_rect(list_y + box_rect.height + 4));
-        bt_checkbox_row(
-            f,
-            focus,
-            7,
-            "按顺序下载",
             seq_checked,
-            row_rect(list_y + box_rect.height + 4),
+            &row_rect,
+            avail,
+            list_y,
+            box_rect.height,
+            &mut field_rects,
+            &mut field_wins,
         );
     } else {
-        let name_rect = Rect {
-            x: inner.x + 2,
-            y: inner.y + 1,
-            width: inner.width.saturating_sub(4),
-            height: 1,
-        };
-        f.render_widget(
-            Paragraph::new(Line::from(vec![
-                Span::styled("任务 ", Style::default().fg(DIM)),
-                Span::styled(
-                    truncate(&task_name, (name_rect.width as usize).saturating_sub(10)),
-                    Style::default()
-                        .fg(Color::White)
-                        .add_modifier(Modifier::BOLD),
-                ),
-            ])),
-            name_rect,
-        );
-        field_rects[1] = Some(row_rect(list_y + box_rect.height));
-        field_wins[1] = bt_text_row(
+        bt_modify_fields(
             f,
             app,
             focus,
-            1,
-            "并发",
+            inner,
+            &task_name,
             &conns,
-            "20",
-            row_rect(list_y + box_rect.height),
-            avail,
-        );
-        field_rects[2] = Some(row_rect(list_y + box_rect.height + 1));
-        field_wins[2] = bt_text_row(
-            f,
-            app,
-            focus,
-            2,
-            "下载限速",
             &down_limit,
-            "0",
-            row_rect(list_y + box_rect.height + 1),
-            avail,
-        );
-        field_rects[3] = Some(row_rect(list_y + box_rect.height + 2));
-        field_wins[3] = bt_text_row(
-            f,
-            app,
-            focus,
-            3,
-            "上传限速",
             &up_limit,
-            "0",
-            row_rect(list_y + box_rect.height + 2),
-            avail,
-        );
-        field_rects[4] = Some(row_rect(list_y + box_rect.height + 3));
-        bt_dropdown_row(
-            f,
-            focus,
-            4,
-            "代理",
             &proxy_label,
-            row_rect(list_y + box_rect.height + 3),
-        );
-        field_rects[5] = Some(row_rect(list_y + box_rect.height + 4));
-        bt_checkbox_row(
-            f,
-            focus,
-            5,
-            "按顺序下载",
             seq_checked,
-            row_rect(list_y + box_rect.height + 4),
+            &row_rect,
+            avail,
+            list_y,
+            box_rect.height,
+            &mut field_rects,
+            &mut field_wins,
         );
     }
 
-    let trackers_rect = Rect {
-        x: inner.x + 2,
-        y: list_y + box_rect.height + 5,
-        width: inner.width.saturating_sub(4),
-        height: 7,
-    };
-    let trackers_focused = focus == trackers_focus;
-    let trackers_hint = "可输入多行 traker，使用 ALT+ENTER 换行";
-    let trackers_pressed_v = app.sb_arrow_pressed(SbKey::BtTrackers);
-    let trackers_pressed_h = app.sb_arrow_pressed(SbKey::BtTrackersH);
-    let tr = {
-        let d = app.dialog.as_mut().unwrap();
-        draw_multi_line_input(
-            f,
-            trackers_rect,
-            Some(" trackers "),
-            trackers_hint,
-            trackers_focused,
-            trackers_pressed_v,
-            trackers_pressed_h,
-            false,
-            true,
-            &mut d.trackers,
-        )
-    };
-    app.dlg_trackers_sb = tr.sb;
-    app.dlg_trackers_h_sb = tr.h_sb;
-    app.dlg_trackers_area = Some(tr.inner);
-    if let Some((cx, cy)) = tr.cursor {
-        app.dlg_cursor_screen = Some((cx, cy));
-    }
-    field_rects[trackers_focus] = Some(trackers_rect);
+    bt_trackers_panel(
+        f,
+        app,
+        focus,
+        trackers_focus,
+        inner,
+        list_y,
+        box_rect.height,
+        &mut field_rects,
+    );
 
     for i in 0..nfocus {
         if let Some(r) = field_rects[i] {
@@ -440,6 +206,353 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect) {
             &mut app.dlg_proxy_rects,
         );
     }
+}
+
+fn bt_dialog_tree(app: &App, is_add: bool) -> (Vec<TreeRow>, usize, usize, usize, u64) {
+    let d = app.dialog.as_ref().unwrap();
+    // 修改对话框树行携带「下载进度」列值（FR-02-03 v1.17/D109）：文件行 = bt_progress_map 按路径取该文件真实已落盘
+    // 字节（done piece ∩ 文件字节范围）÷ 文件大小；目录行 = 子树选中文件
+    // 已下载合计 ÷ 子树选中文件 size 合计（D109⑤ 第二条 bug 指令改判 +
+    // qBittorrent recalculateProgress 口径：未选文件剔出分子分母，选中全满
+    // 目录 = 100%；分母 0 → 100% 空臂；size 列仍显子树全部合计）；列值 =
+    // 磁盘态（对话框内勾选为待确认编辑态不影响）；添加对话框无任务进度语
+    // 义不渲染该列（progress = None）
+    let prog_map = if is_add {
+        Vec::new()
+    } else {
+        d.bt_progress_map(&app.tasks)
+    };
+    let dir_dl = |path: &str| -> u64 {
+        let prefix = format!("{path}/");
+        prog_map
+            .iter()
+            .filter(|(p, _)| p.starts_with(&prefix))
+            .map(|(_, v)| *v)
+            .sum()
+    };
+    let file_dl = |path: &str| -> u64 {
+        prog_map
+            .iter()
+            .find(|(p, _)| p == path)
+            .map(|(_, v)| *v)
+            .unwrap_or(0)
+    };
+    let rows: Vec<TreeRow> = d
+        .bt_rows()
+        .iter()
+        .map(|(_, n)| {
+            let progress = if is_add {
+                None
+            } else {
+                let (dl, den) = if n.is_dir {
+                    (dir_dl(&n.path), d.bt_dir_selected_size(&n.path))
+                } else {
+                    (file_dl(&n.path), n.size)
+                };
+                Some(if den > 0 {
+                    (dl as f64 / den as f64).clamp(0.0, 1.0)
+                } else {
+                    1.0
+                })
+            };
+            TreeRow {
+                depth: n.depth,
+                is_dir: n.is_dir,
+                name: n.name.clone(),
+                size: n.size,
+                selected: n.selected,
+                partial: n.partial,
+                expanded: n.expanded,
+                progress,
+            }
+        })
+        .collect();
+    let sel = d.bt_counts().0;
+    let bytes = d.bt_selected_bytes();
+    (rows, d.bt_cursor, d.bt_scroll, sel, bytes)
+}
+
+fn bt_all_none_buttons(f: &mut Frame, app: &mut App, box_rect: Rect, list_focused: bool) {
+    let right = box_rect.x + box_rect.width.saturating_sub(1);
+    let none_x = right.saturating_sub(8);
+    let all_x = none_x.saturating_sub(1 + 6);
+    for (txt, bx, bw, idx) in [
+        ("全选", all_x, 6u16, 0usize),
+        ("全不选", none_x, 8u16, 1usize),
+    ] {
+        let r = Rect {
+            x: bx,
+            y: box_rect.y,
+            width: bw,
+            height: 1,
+        };
+        let hot = app.pointer.is_some_and(|(px, py)| {
+            px >= r.x
+                && px < r.x.saturating_add(r.width)
+                && py >= r.y
+                && py < r.y.saturating_add(r.height)
+        });
+        let st = if hot {
+            Style::default().fg(YELLOW).add_modifier(Modifier::BOLD)
+        } else if list_focused {
+            Style::default().fg(DIM)
+        } else {
+            Style::default().fg(DIM2)
+        };
+        f.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled("[", st),
+                Span::styled(txt.to_string(), st),
+                Span::styled("]", st),
+            ])),
+            r,
+        );
+        app.dlg_btbtn_rects.push((r, idx));
+    }
+}
+
+fn bt_add_fields(
+    f: &mut Frame,
+    app: &mut App,
+    focus: usize,
+    inner: Rect,
+    torrent: &TextInput,
+    dir: &TextInput,
+    conns: &TextInput,
+    down_limit: &TextInput,
+    up_limit: &TextInput,
+    proxy_label: &str,
+    seq_checked: bool,
+    row_rect: &impl Fn(u16) -> Rect,
+    avail: usize,
+    list_y: u16,
+    box_h: u16,
+    field_rects: &mut [Option<Rect>],
+    field_wins: &mut [Option<FieldWin>],
+) {
+    field_rects[0] = Some(row_rect(inner.y + 1));
+    field_wins[0] = bt_text_row(
+        f,
+        app,
+        focus,
+        0,
+        "种子",
+        torrent,
+        "",
+        row_rect(inner.y + 1),
+        avail,
+    );
+    field_rects[1] = Some(row_rect(inner.y + 2));
+    field_wins[1] = bt_text_row(
+        f,
+        app,
+        focus,
+        1,
+        "保存到",
+        dir,
+        "/srv/downloads",
+        row_rect(inner.y + 2),
+        avail,
+    );
+    bt_common_rows(
+        f,
+        app,
+        focus,
+        3,
+        conns,
+        down_limit,
+        up_limit,
+        proxy_label,
+        seq_checked,
+        row_rect,
+        avail,
+        list_y,
+        box_h,
+        field_rects,
+        field_wins,
+    );
+    field_rects[7] = Some(row_rect(list_y + box_h + 4));
+    bt_checkbox_row(
+        f,
+        focus,
+        7,
+        "按顺序下载",
+        seq_checked,
+        row_rect(list_y + box_h + 4),
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn bt_common_rows(
+    f: &mut Frame,
+    app: &mut App,
+    focus: usize,
+    base: usize,
+    conns: &TextInput,
+    down_limit: &TextInput,
+    up_limit: &TextInput,
+    proxy_label: &str,
+    seq_checked: bool,
+    row_rect: &impl Fn(u16) -> Rect,
+    avail: usize,
+    list_y: u16,
+    box_h: u16,
+    field_rects: &mut [Option<Rect>],
+    field_wins: &mut [Option<FieldWin>],
+) {
+    field_rects[base] = Some(row_rect(list_y + box_h));
+    field_wins[base] = bt_text_row(
+        f,
+        app,
+        focus,
+        base,
+        "并发",
+        conns,
+        "20",
+        row_rect(list_y + box_h),
+        avail,
+    );
+    field_rects[base + 1] = Some(row_rect(list_y + box_h + 1));
+    field_wins[base + 1] = bt_text_row(
+        f,
+        app,
+        focus,
+        base + 1,
+        "下载限速",
+        down_limit,
+        "0",
+        row_rect(list_y + box_h + 1),
+        avail,
+    );
+    field_rects[base + 2] = Some(row_rect(list_y + box_h + 2));
+    field_wins[base + 2] = bt_text_row(
+        f,
+        app,
+        focus,
+        base + 2,
+        "上传限速",
+        up_limit,
+        "0",
+        row_rect(list_y + box_h + 2),
+        avail,
+    );
+    field_rects[base + 3] = Some(row_rect(list_y + box_h + 3));
+    bt_dropdown_row(
+        f,
+        focus,
+        base + 3,
+        "代理",
+        proxy_label,
+        row_rect(list_y + box_h + 3),
+    );
+    field_rects[base + 4] = Some(row_rect(list_y + box_h + 4));
+    bt_checkbox_row(
+        f,
+        focus,
+        base + 4,
+        "按顺序下载",
+        seq_checked,
+        row_rect(list_y + box_h + 4),
+    );
+}
+
+fn bt_modify_fields(
+    f: &mut Frame,
+    app: &mut App,
+    focus: usize,
+    inner: Rect,
+    task_name: &str,
+    conns: &TextInput,
+    down_limit: &TextInput,
+    up_limit: &TextInput,
+    proxy_label: &str,
+    seq_checked: bool,
+    row_rect: &impl Fn(u16) -> Rect,
+    avail: usize,
+    list_y: u16,
+    box_h: u16,
+    field_rects: &mut [Option<Rect>],
+    field_wins: &mut [Option<FieldWin>],
+) {
+    let name_rect = Rect {
+        x: inner.x + 2,
+        y: inner.y + 1,
+        width: inner.width.saturating_sub(4),
+        height: 1,
+    };
+    f.render_widget(
+        Paragraph::new(Line::from(vec![
+            Span::styled("任务 ", Style::default().fg(DIM)),
+            Span::styled(
+                truncate(task_name, (name_rect.width as usize).saturating_sub(10)),
+                Style::default()
+                    .fg(Color::White)
+                    .add_modifier(Modifier::BOLD),
+            ),
+        ])),
+        name_rect,
+    );
+    bt_common_rows(
+        f,
+        app,
+        focus,
+        1,
+        conns,
+        down_limit,
+        up_limit,
+        proxy_label,
+        seq_checked,
+        row_rect,
+        avail,
+        list_y,
+        box_h,
+        field_rects,
+        field_wins,
+    );
+}
+
+fn bt_trackers_panel(
+    f: &mut Frame,
+    app: &mut App,
+    focus: usize,
+    trackers_focus: usize,
+    inner: Rect,
+    list_y: u16,
+    box_h: u16,
+    field_rects: &mut [Option<Rect>],
+) {
+    let trackers_rect = Rect {
+        x: inner.x + 2,
+        y: list_y + box_h + 5,
+        width: inner.width.saturating_sub(4),
+        height: 7,
+    };
+    let trackers_focused = focus == trackers_focus;
+    let trackers_hint = "可输入多行 traker，使用 ALT+ENTER 换行";
+    let trackers_pressed_v = app.sb_arrow_pressed(SbKey::BtTrackers);
+    let trackers_pressed_h = app.sb_arrow_pressed(SbKey::BtTrackersH);
+    let tr = {
+        let d = app.dialog.as_mut().unwrap();
+        draw_multi_line_input(
+            f,
+            trackers_rect,
+            Some(" trackers "),
+            trackers_hint,
+            trackers_focused,
+            trackers_pressed_v,
+            trackers_pressed_h,
+            false,
+            true,
+            &mut d.trackers,
+        )
+    };
+    app.dlg_trackers_sb = tr.sb;
+    app.dlg_trackers_h_sb = tr.h_sb;
+    app.dlg_trackers_area = Some(tr.inner);
+    if let Some((cx, cy)) = tr.cursor {
+        app.dlg_cursor_screen = Some((cx, cy));
+    }
+    field_rects[trackers_focus] = Some(trackers_rect);
 }
 
 fn bt_text_row(

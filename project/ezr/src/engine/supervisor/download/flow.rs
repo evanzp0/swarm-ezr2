@@ -273,56 +273,18 @@ pub(super) async fn seg_to_flow(
 
 pub(super) async fn fresh(launch: &mut Launch) -> Flow {
     let passthrough = launch.sidecar_pair();
-    let ((resp, probe_ep), ttfb) = {
-        let fut = probe_once(
-            launch.task_stop.clone(),
-            Arc::clone(&launch.shared),
-            launch.ep_rx.clone(),
-            launch.spec.url.clone(),
-            launch.spec.cookies.clone(),
-            None,
-        );
-        match probe_with_cmds(fut, &mut launch.cmd_rx, &launch.tuners, &launch.task_stop).await {
-            Ok(got) => got,
-            Err(ProbeGate::Interrupted) => return Flow::Cancelled,
-            Err(ProbeGate::Failed(e)) => {
-                return Flow::Failed(to_failure(&e), false, passthrough);
-            }
-        }
+    let (resp, probe_ep, ttfb) = match fresh_probe(launch).await {
+        Ok(got) => got,
+        Err(flow) => return flow,
     };
     let final_url = resp.url().to_string();
     let head = head_of(&resp);
-    if (head.status == 200 || head.status == 206) && mime_is_page(head.content_type.as_deref()) {
+    if fresh_webpage_blocked(&head) {
         return Flow::Failed(to_failure(&Fault::GotWebPage), false, passthrough);
     }
-    let size = match head.status {
-        200 => head.len,
-        206 => match parse_content_range(resp.headers()) {
-            Ok((0, _, total)) => total,
-            Ok((start, ..)) => {
-                return Flow::Failed(
-                    EngineFailure::network(format!(
-                        "服务器发送了异常区间（probe started at {start}）"
-                    )),
-                    false,
-                    passthrough,
-                );
-            }
-            Err(_) => {
-                return Flow::Failed(
-                    EngineFailure::network("服务器发送了异常区间（探测应答缺少 Content-Range）"),
-                    false,
-                    passthrough,
-                );
-            }
-        },
-        s => {
-            return Flow::Failed(
-                EngineFailure::http(s, head.retry_after.map(|d| d.as_secs_f64())),
-                false,
-                passthrough,
-            );
-        }
+    let size = match fresh_size_of(&head, &resp, &passthrough) {
+        Ok(got) => got,
+        Err(flow) => return flow,
     };
     let advertised = head.status == 206 || head.accept_ranges;
     let name = name_for(launch, &head, &final_url);
@@ -350,45 +312,13 @@ pub(super) async fn fresh(launch: &mut Launch) -> Flow {
         return Flow::Cancelled;
     }
     let dir = std::path::PathBuf::from(&launch.spec.save_dir);
-    if tokio::fs::create_dir_all(&dir).await.is_err() {
-        return Flow::Failed(
-            EngineFailure::fatal(format!("目标目录不可用（{}）", dir.display())),
-            false,
-            passthrough,
-        );
+    if let Err(flow) = fresh_dir_ready(&dir, size, &passthrough).await {
+        return flow;
     }
-    if let Some(sz) = size {
-        if let Err(e) = crate::engine::supervisor::disk::preflight(&dir, sz).await {
-            return Flow::Failed(to_failure(&e), false, passthrough);
-        }
-    }
-    let dl_path = dir.join(format!("{name}{DOWNLOADING_EXT}"));
-    let std_file = match tokio::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(&dl_path)
-        .await
-    {
-        Ok(f) => f.into_std().await,
-        Err(e) => {
-            return Flow::Failed(
-                EngineFailure::fatal(format!("无法创建目标文件（{e}）")),
-                false,
-                None,
-            );
-        }
+    let std_file = match fresh_open_file(&dir, &name, size).await {
+        Ok(f) => f,
+        Err(flow) => return flow,
     };
-    if let Some(size) = size {
-        if let Err(e) = crate::engine::supervisor::sparse::preallocate(&std_file, &dl_path, size) {
-            return Flow::Failed(
-                EngineFailure::fatal(format!("无法预分配文件（{e}）")),
-                false,
-                None,
-            );
-        }
-    }
     let host_of_final = url::Url::parse(&final_url)
         .ok()
         .and_then(|u| u.host_str().map(str::to_owned));
@@ -420,6 +350,120 @@ pub(super) async fn fresh(launch: &mut Launch) -> Flow {
     }
     let seg = run_segmented(hub.clone(), launch, Some((resp, probe_ep)), None).await;
     seg_to_flow(launch, hub, seg, size, true).await
+}
+
+type ProbeGot = (Response, SharedEndpoint, std::time::Duration);
+
+#[allow(clippy::result_large_err)]
+async fn fresh_probe(launch: &mut Launch) -> Result<ProbeGot, Flow> {
+    let fut = probe_once(
+        launch.task_stop.clone(),
+        Arc::clone(&launch.shared),
+        launch.ep_rx.clone(),
+        launch.spec.url.clone(),
+        launch.spec.cookies.clone(),
+        None,
+    );
+    match probe_with_cmds(fut, &mut launch.cmd_rx, &launch.tuners, &launch.task_stop).await {
+        Ok(got) => {
+            let ttfb = got.1;
+            Ok((got.0 .0, got.0 .1, ttfb))
+        }
+        Err(ProbeGate::Interrupted) => Err(Flow::Cancelled),
+        Err(ProbeGate::Failed(e)) => {
+            Err(Flow::Failed(to_failure(&e), false, launch.sidecar_pair()))
+        }
+    }
+}
+
+fn fresh_webpage_blocked(head: &Head) -> bool {
+    (head.status == 200 || head.status == 206) && mime_is_page(head.content_type.as_deref())
+}
+
+#[allow(clippy::result_large_err)]
+fn fresh_size_of(
+    head: &Head,
+    resp: &Response,
+    passthrough: &Option<(Sidecar, String)>,
+) -> Result<Option<u64>, Flow> {
+    match head.status {
+        200 => Ok(head.len),
+        206 => match parse_content_range(resp.headers()) {
+            Ok((0, _, total)) => Ok(total),
+            Ok((start, ..)) => Err(Flow::Failed(
+                EngineFailure::network(format!("服务器发送了异常区间（probe started at {start}）")),
+                false,
+                passthrough.clone(),
+            )),
+            Err(_) => Err(Flow::Failed(
+                EngineFailure::network("服务器发送了异常区间（探测应答缺少 Content-Range）"),
+                false,
+                passthrough.clone(),
+            )),
+        },
+        s => Err(Flow::Failed(
+            EngineFailure::http(s, head.retry_after.map(|d| d.as_secs_f64())),
+            false,
+            passthrough.clone(),
+        )),
+    }
+}
+
+#[allow(clippy::result_large_err)]
+async fn fresh_dir_ready(
+    dir: &std::path::Path,
+    size: Option<u64>,
+    passthrough: &Option<(Sidecar, String)>,
+) -> Result<(), Flow> {
+    if tokio::fs::create_dir_all(dir).await.is_err() {
+        return Err(Flow::Failed(
+            EngineFailure::fatal(format!("目标目录不可用（{}）", dir.display())),
+            false,
+            passthrough.clone(),
+        ));
+    }
+    if let Some(sz) = size {
+        if let Err(e) = crate::engine::supervisor::disk::preflight(dir, sz).await {
+            return Err(Flow::Failed(to_failure(&e), false, passthrough.clone()));
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::result_large_err)]
+async fn fresh_open_file(
+    dir: &std::path::Path,
+    name: &str,
+    size: Option<u64>,
+) -> Result<std::fs::File, Flow> {
+    let dl_path = dir.join(format!("{name}{DOWNLOADING_EXT}"));
+    let std_file = match tokio::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&dl_path)
+        .await
+    {
+        Ok(f) => f.into_std().await,
+        Err(e) => {
+            return Err(Flow::Failed(
+                EngineFailure::fatal(format!("无法创建目标文件（{e}）")),
+                false,
+                None,
+            ));
+        }
+    };
+    if let Some(size) = size {
+        if let Err(e) = crate::engine::supervisor::sparse::preallocate(&std_file, &dl_path, size) {
+            return Err(Flow::Failed(
+                EngineFailure::fatal(format!("无法预分配文件（{e}）")),
+                false,
+                None,
+            ));
+        }
+    }
+    Ok(std_file)
 }
 
 pub(super) async fn run_single(launch: &mut Launch, hub: Arc<Hub>, body: Response) -> Flow {
