@@ -1,0 +1,20 @@
+  [09-bt-engine] QA-BE-01: P (6.5s)
+/home/z/my-project/swarm-ezr2/project/qa/runners/suite_bt_engine.py:104: DeprecationWarning: add_torrent(dict) is deprecated
+  self.handle = self.session.add_torrent(
+  [09-bt-engine] QA-BE-02: P (12.9s)
+  [09-bt-engine] QA-BE-03: P (13.9s)
+  [09-bt-engine] QA-BE-05: P (7.6s)
+  [09-bt-engine] QA-BE-06: P (8.2s)
+  [09-bt-engine] QA-BE-08: P (9.2s)
+  [09-bt-engine] QA-BE-09: P (2.3s)
+  [09-bt-engine] QA-BE-10: P (8.7s)
+  [09-bt-engine] QA-BE-11: P (10.0s)
+  [09-bt-engine] QA-BE-12: P (8.8s)
+  [09-bt-engine] QA-BE-13: P (70.4s)
+  [09-bt-engine] QA-BE-14: P (3.0s)
+  [09-bt-engine] QA-BE-15: P (13.7s)
+  [09-bt-engine] QA-BE-16: P (12.3s)
+  [09-bt-engine] QA-BE-04: P (39.3s)
+  [09-bt-engine] QA-BE-07: P (9.2s)
+
+[09-bt-engine] P=16 F=0 S=0

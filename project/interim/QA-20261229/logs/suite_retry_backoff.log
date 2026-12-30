@@ -1,0 +1,10 @@
+  [01-retry-backoff] QA-RB-01: P (19.3s)
+  [01-retry-backoff] QA-RB-02: P (7.3s)
+  [01-retry-backoff] QA-RB-03: P (27.3s)
+  [01-retry-backoff] QA-RB-04: P (223.6s)
+  [01-retry-backoff] QA-RB-05: P (10.2s)
+  [01-retry-backoff] QA-RB-06: P (3.4s)
+  [01-retry-backoff] QA-RB-07: P (6.7s)
+  [01-retry-backoff] QA-RB-08: P (9.7s)
+  [01-retry-backoff] QA-RB-10: P (20.6s)
+== 01-retry-backoff: P=9 F=0 S=0 ==

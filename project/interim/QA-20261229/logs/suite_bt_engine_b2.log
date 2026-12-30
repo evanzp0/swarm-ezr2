@@ -1,0 +1,34 @@
+/home/z/my-project/swarm-ezr2/project/qa/runners/suite_bt_engine.py:104: DeprecationWarning: add_torrent(dict) is deprecated
+  self.handle = self.session.add_torrent(
+  [09-bt-engine] QA-BE-21: P (13.1s)
+  [09-bt-engine] QA-BE-22: P (9.2s)
+  [09-bt-engine] QA-BE-23: P (19.7s)
+  [BE-17 dbg] opens=[]
+  [BE-17 dbg] opens=[]
+  [BE-17 dbg] opens=[]
+  [BE-17 dbg] opens=[]
+  [QA-BE-17] ③重校验窗实测：立即再暂停后 partial 块保留（窗口未命中），重下请求 88 笔
+  [09-bt-engine] QA-BE-17: P (58.9s)
+  [09-bt-engine] QA-BE-18: P (96.1s)
+  [BE-20 dbg] state jsons=['/.ezr/state/registry.json']
+  [BE-20 dbg] registry head='{\n  "version": 1,\n  "tasks": [\n    {\n      "id": 2169346050,\n      "name": "root",\n      "protocol": "Bt",\n      "url": "/home/z/my-project/swarm-ezr2/.work/tmp/qa-run/qa-fix-3i4zvzbp/m-ws19.torrent",'
+  [BE-20 dbg] leecher cfg head='[common]\ndownload_dir = "/home/z/my-project/swarm-ezr2/.work/tmp/qa-run/qa-fix-3i4zvzbp/leecher-tcp/dl"\ntask_max_download_speed = 262144\n\n[bt]\ntrackers = ["ws://127.0.0.1:45230/announce"]\npeer_connection_protocol = ["tcp'
+  [BE-20 dbg] done at t+7s file-age=[('w00.bin', 0.9), ('w01.bin', 2.7), ('w02.bin', 2.4), ('w03.bin', 0.2)] base='/home/z/my-project/swarm-ezr2/.work/tmp/qa-run/qa-fix-3i4zvzbp/leecher-tcp/dl' sidecar_removed=True
+  [BE-20 dbg] state jsons=['/.ezr/state/registry.json']
+  [BE-20 dbg] registry head='{\n  "version": 1,\n  "tasks": [\n    {\n      "id": 3474089992,\n      "name": "root",\n      "protocol": "Bt",\n      "url": "/home/z/my-project/swarm-ezr2/.work/tmp/qa-run/qa-fix-3i4zvzbp/m-ws19.torrent",'
+  [BE-20 dbg] leecher cfg head='[common]\ndownload_dir = "/home/z/my-project/swarm-ezr2/.work/tmp/qa-run/qa-fix-3i4zvzbp/leecher-webrtc/dl"\ntask_max_download_speed = 262144\n\n[bt]\ntrackers = ["ws://127.0.0.1:45230/announce"]\npeer_connection_protocol = ["'
+  [BE-20 dbg] done at t+29s file-age=[('w00.bin', 2.2), ('w01.bin', 1.2), ('w02.bin', 2.4), ('w03.bin', 0.2)] base='/home/z/my-project/swarm-ezr2/.work/tmp/qa-run/qa-fix-3i4zvzbp/leecher-webrtc/dl' sidecar_removed=True
+  [BE-20 dbg] state jsons=['/.ezr/state/registry.json']
+  [BE-20 dbg] registry head='{\n  "version": 1,\n  "tasks": [\n    {\n      "id": 2357372389,\n      "name": "root",\n      "protocol": "Bt",\n      "url": "/home/z/my-project/swarm-ezr2/.work/tmp/qa-run/qa-fix-3i4zvzbp/m-ws19.torrent",'
+  [BE-20 dbg] leecher cfg head='[common]\ndownload_dir = "/home/z/my-project/swarm-ezr2/.work/tmp/qa-run/qa-fix-3i4zvzbp/leecher-mixed/dl"\ntask_max_download_speed = 10240\n\n[bt]\ntrackers = ["ws://127.0.0.1:45230/announce"]\npeer_connection_protocol = ["tc'
+  [BE-20 dbg] state jsons=['/.ezr/state/registry.json']
+  [BE-20 dbg] registry head='{\n  "version": 1,\n  "tasks": [\n    {\n      "id": 2234836137,\n      "name": "root",\n      "protocol": "Bt",\n      "url": "/home/z/my-project/swarm-ezr2/.work/tmp/qa-run/qa-fix-3i4zvzbp/m-ws19.torrent",'
+  [BE-20 dbg] done at t+138s file-age=[('w00.bin', 86.3), ('w01.bin', 0.0), ('w02.bin', 28.0), ('w03.bin', 114.4)] base='/home/z/my-project/swarm-ezr2/.work/tmp/qa-run/qa-fix-3i4zvzbp/leecher-mixed/dl' sidecar_removed=True
+  [BE-20 dbg] state jsons=['/.ezr/state/registry.json']
+  [BE-20 dbg] registry head='{\n  "version": 1,\n  "tasks": [\n    {\n      "id": 1753296990,\n      "name": "root",\n      "protocol": "Bt",\n      "url": "/home/z/my-project/swarm-ezr2/.work/tmp/qa-run/qa-fix-3i4zvzbp/m-ws19.torrent",'
+  [BE-20 dbg] leecher cfg head='[common]\ndownload_dir = "/home/z/my-project/swarm-ezr2/.work/tmp/qa-run/qa-fix-3i4zvzbp/leecher-upper/dl"\ntask_max_download_speed = 262144\n\n[bt]\ntrackers = ["ws://127.0.0.1:45230/announce"]\npeer_connection_protocol = ["W'
+  [BE-20 dbg] done at t+7s file-age=[('w00.bin', 0.4), ('w01.bin', 3.0), ('w02.bin', 2.8), ('w03.bin', 0.2)] base='/home/z/my-project/swarm-ezr2/.work/tmp/qa-run/qa-fix-3i4zvzbp/leecher-upper/dl' sidecar_removed=True
+  [09-bt-engine] QA-BE-19: P (324.7s)
+  [BE-20 dbg] state jsons=['/.ezr/state/registry.json']
+  [BE-20 dbg] registry head='{\n  "version": 1,\n  "tasks": [\n    {\n      "id": 3941972172,\n      "name": "root",\n      "protocol": "Bt",\n      "url": "/home/z/my-project/swarm-ezr2/.work/tmp/qa-run/qa-fix-idj5k_b5/m-ws.torrent",\n '
+  [BE-20 dbg] leecher cfg head='[common]\ndownload_dir = "/home/z/my-project/swarm-ezr2/.work/tmp/qa-run/qa-fix-idj5k_b5/leecher-home/dl"\ntask_max_download_speed = 262144\n\n[bt]\ntrackers = ["ws://127.0.0.1:45244/announce"]\npeer_connection_protocol = ["we'

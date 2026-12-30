@@ -1,0 +1,16 @@
+  [BE-20 dbg] state jsons=['/.ezr/state/registry.json']
+  [BE-20 dbg] registry head='{\n  "version": 1,\n  "tasks": [\n    {\n      "id": 3339051637,\n      "name": "root",\n      "protocol": "Bt",\n      "url": "/home/z/my-project/swarm-ezr2/.work/tmp/qa-run/qa-fix-iwujwd7v/m-ws.torrent",\n '
+  [BE-20 dbg] leecher cfg head='[common]\ndownload_dir = "/home/z/my-project/swarm-ezr2/.work/tmp/qa-run/qa-fix-iwujwd7v/leecher-home/dl"\ntask_max_download_speed = 262144\n\n[bt]\ntrackers = ["ws://127.0.0.1:45202/announce"]\npeer_connection_protocol = ["we'
+  [BE-20 dbg] done at t+48s file-age=[('w00.bin', 10.8), ('w01.bin', 12.3), ('w02.bin', 12.2), ('w03.bin', 0.1)] base='/home/z/my-project/swarm-ezr2/.work/tmp/qa-run/qa-fix-iwujwd7v/leecher-home/dl' sidecar_removed=True
+  [BE-20 dbg] state jsons=['/.ezr/state/registry.json']
+  [BE-20 dbg] registry head='{\n  "version": 1,\n  "tasks": [\n    {\n      "id": 3954241945,\n      "name": "root",\n      "protocol": "Bt",\n      "url": "/home/z/my-project/swarm-ezr2/.work/tmp/qa-run/qa-fix-iwujwd7v/m-wss.torrent",\n'
+  [BE-20 dbg] leecher cfg head='[common]\ndownload_dir = "/home/z/my-project/swarm-ezr2/.work/tmp/qa-run/qa-fix-iwujwd7v/leecher-home2/dl"\ntask_max_download_speed = 262144\n\n[bt]\ntrackers = ["wss://127.0.0.1:45203/announce"]\npeer_connection_protocol = ["'
+  [BE-20 dbg] done at t+67s file-age=[('w00.bin', 10.7), ('w01.bin', 0.2), ('w02.bin', 12.3), ('w03.bin', 11.0)] base='/home/z/my-project/swarm-ezr2/.work/tmp/qa-run/qa-fix-iwujwd7v/leecher-home2/dl' sidecar_removed=True
+  [09-bt-engine] QA-BE-20: P (142.4s)
+  [BE-24 dbg] seeder reqs=128 sent=128 log=[{'t': 1798559787.918, 'ev': 'handshake', 'peer': '127.0.0.1:59256', 'infohash': '3c1989230ba172db'}, {'t': 1798559787.919, 'ev': 'interested', 'peer': '127.0.0.1:59256'}, {'t': 1798559787.919, 'ev': 'req', 'peer': '127.0.0.1:59256', 'piece': 0, 'begin': 0, 'length': 16384}, {'t': 1798559787.921, 'ev': 'piece-out', 'peer': '127.0.0.1:59256', 'piece': 0, 'begin': 0, 'length': 16384}, {'t': 1798559787.921, 'ev': 'req', 'peer': '127.0.0.1:59256', 'piece': 0, 'begin': 16384, 'length': 16384}, {'t': 1798559787.921, 'ev': 'piece-out', 'peer': '127.0.0.1:59256', 'piece': 0, 'begin': 16384, 'length': 16384}]
+  [09-bt-engine] QA-BE-24: P (8.0s)
+/home/z/my-project/swarm-ezr2/project/qa/runners/suite_bt_engine.py:104: DeprecationWarning: add_torrent(dict) is deprecated
+  self.handle = self.session.add_torrent(
+  [09-bt-engine] QA-BE-25: P (38.8s)
+
+[09-bt-engine] P=3 F=0 S=0

@@ -1,0 +1,42 @@
+  [01-download-engine] QA-DE-01: P (3.4s)
+  [01-download-engine] QA-DE-02: P (7.8s)
+  [01-download-engine] QA-DE-03: P (13.8s)
+  [01-download-engine] QA-DE-04: P (10.7s)
+  [01-download-engine] QA-DE-05: P (11.3s)
+  [01-download-engine] QA-DE-06: P (10.9s)
+  [01-download-engine] QA-DE-07: P (5.6s)
+  [01-download-engine] QA-DE-08: P (4.6s)
+  [01-download-engine] QA-DE-09: P (3.3s)
+  [01-download-engine] QA-DE-10: P (3.5s)
+  [01-download-engine] QA-DE-11: P (22.8s)
+----------------------------------------
+Exception occurred during processing of request from ('127.0.0.1', 47942)
+Traceback (most recent call last):
+  File "/home/z/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/socketserver.py", line 697, in process_request_thread
+    self.finish_request(request, client_address)
+  File "/home/z/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/socketserver.py", line 362, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+  File "/home/z/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/socketserver.py", line 766, in __init__
+    self.handle()
+  File "/home/z/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/http/server.py", line 440, in handle
+    self.handle_one_request()
+  File "/home/z/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/http/server.py", line 428, in handle_one_request
+    method()
+  File "/home/z/my-project/swarm-ezr2/project/qa/runners/suite_download_engine.py", line 635, in do_GET
+    self.wfile.write(body[i:i + 64 * 1024])
+  File "/home/z/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/socketserver.py", line 845, in write
+    self._sock.sendall(b)
+  File "/home/z/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/ssl.py", line 1235, in sendall
+    v = self.send(byte_view[count:])
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/z/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/ssl.py", line 1204, in send
+    return self._sslobj.write(data)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+BrokenPipeError: [Errno 32] Broken pipe
+----------------------------------------
+  [01-download-engine] QA-DE-12: P (13.3s)
+  [01-download-engine] QA-DE-13: P (3.1s)
+  [01-download-engine] QA-DE-14: P (14.1s)
+  [01-download-engine] QA-DE-15: P (16.3s)
+  [01-download-engine] QA-DE-16: P (3.6s)
+== 01-download-engine: P=16 F=0 S=0 ==

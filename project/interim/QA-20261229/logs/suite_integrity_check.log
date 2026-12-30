@@ -1,0 +1,13 @@
+  [01-integrity-check] QA-IC-01: P (24.2s)
+  [01-integrity-check] QA-IC-02: P (3.6s)
+  [01-integrity-check] QA-IC-03: P (38.8s)
+  [01-integrity-check] QA-IC-04: P (11.2s)
+  [01-integrity-check] QA-IC-05: P (3.4s)
+  [01-integrity-check] QA-IC-06: P (4.0s)
+  [01-integrity-check] QA-IC-07: P (6.9s)
+  [01-integrity-check] QA-IC-08: P (4.2s)
+  [01-integrity-check] QA-IC-09: P (5.8s)
+  [01-integrity-check] QA-IC-10: P (4.8s)
+  [01-integrity-check] QA-IC-11: P (7.9s)
+  [01-integrity-check] QA-IC-12: P (13.9s)
+== 01-integrity-check: P=12 F=0 S=0 ==

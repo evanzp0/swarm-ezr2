@@ -206,3 +206,22 @@
   开着 conns_panel 返回空串）或任务未选中（面板显示「未选中」无行）皆可吞掉整个限速下载窗；
   三证法处置 = 仅此一例红 + 单例复跑绿 + 改动零接触面 → 环境性假红登记，不加宽断言
   不追产品根因。
+
+## QA 全量回归轮锚（20261229-QA 追加）
+
+- **27 套件整跑窗 570s 的分块画像**：24 套整跑可容（最慢 http_turbo 448s）；必超窗三套 =
+  throttle_proxy（TP-01..03 各 100-200s）、bt_engine（25 例 ~400-500s）、bt_anti_leech
+  （单例 100-230s）——按 QA_ONLY 完整用例号 2-3 块分跑；**常驻 skip（如 AL-07 的 skip()
+  注册）不受 QA_ONLY 过滤**，每块 summary 恒 S=1——套件总账 = 各块 P 并集 + S 只计一次，
+  不按块 summary 求和（否则 S 双计）。be10/magnet 的 fixture 线程 ConnectionResetError 与
+  download_engine https 桩 BrokenPipeError 为沙箱拆连噪声，对应用例全 P 即不追。
+- **CRAP/DRY 账户轮登记纪律**：账户随轮登记工具版本号（PMD 组数对版本漂移敏感；本轮
+  PMD 7.16.0 / nightly-2026-12-20 1e69bab43）；REG(cov=1) 锚在锚轮后产品/测试有变更时
+  ±1 属合法漂移（FN 分段级漂移条款实证），处置 = 核心规范集锚（config.rs:613 comp=55 等
+  高 comp 满格表）在位即可采信，登记本轮实测为新基线（REG=37 / ACTIONABLE=63 / 行覆盖
+  97.0%，bin 单目标口径）；产品源克隆面与测试面克隆分区计数（cfg(test) 首行划界 +
+  src/tests/ 文件属测试面）——src-only 总组数上升但产品源克隆稳定在个位数时，增量归测试面。
+- **插桩子进程 profraw 泄漏面**：LLVM_PROFILE_FILE 显式注入主进程后，测试内
+  Command::new(current_exe) 族子进程仍会在其 cwd 撒 default_*.profraw（本轮 39 个落
+  project/ezr）——收尾清单加 `find project -name "*.profraw" -delete` 并以
+  `git status --short ??` 清零复核，仅凭主进程注入不闭环。
