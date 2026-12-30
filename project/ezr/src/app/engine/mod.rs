@@ -23,6 +23,21 @@ fn conn_from_view(c: &crate::engine::ConnView) -> crate::model::Connection {
     }
 }
 
+fn push_conn_window(
+    conn_windows: &mut HashMap<ConnKey, SpeedWindow>,
+    conn_cum: &HashMap<ConnKey, u64>,
+    key: ConnKey,
+    now: Instant,
+) {
+    let w = conn_windows.entry(key).or_default();
+    if w.last_push()
+        .is_some_and(|t| now.duration_since(t) > WINDOW)
+    {
+        *w = SpeedWindow::new();
+    }
+    w.push(now, conn_cum.get(&key).copied().unwrap_or(0));
+}
+
 type ConnKey = (u32, usize);
 type ConnObs = (u32, u64);
 
@@ -49,13 +64,7 @@ fn update_conn_stats(
             *conn_cum.entry(key).or_insert(0) += delta;
         }
         if active {
-            let w = conn_windows.entry(key).or_default();
-            if w.last_push()
-                .is_some_and(|t| now.duration_since(t) > WINDOW)
-            {
-                *w = SpeedWindow::new();
-            }
-            w.push(now, conn_cum.get(&key).copied().unwrap_or(0));
+            push_conn_window(conn_windows, conn_cum, key, now);
         }
     }
 }

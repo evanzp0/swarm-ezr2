@@ -47,6 +47,14 @@ pub struct ScrollablePanel {
     pressed_h: Option<Arrow>,
 }
 
+fn overflown(state: Option<ScrollState>) -> Option<ScrollState> {
+    let s = state?;
+    if s.page == 0 || s.total <= s.page {
+        return None;
+    }
+    Some(s)
+}
+
 impl ScrollablePanel {
     #[must_use]
     pub fn new(mode: ScrollbarMode) -> Self {
@@ -106,32 +114,38 @@ impl ScrollablePanel {
         }
     }
 
-    fn draw_axis(&self, f: &mut Frame, area: Rect, vertical: bool) -> Option<Bar> {
-        let enabled = if vertical {
+    fn axis_enabled(&self, vertical: bool) -> bool {
+        if vertical {
             self.mode.has_vertical()
         } else {
             self.mode.has_horizontal()
-        };
+        }
+    }
+
+    fn axis_pressed(&self, vertical: bool) -> Option<Arrow> {
+        if vertical {
+            self.pressed_v
+        } else {
+            self.pressed_h
+        }
+    }
+
+    fn axis_bar(&self, area: Rect, vertical: bool) -> Option<Bar> {
         let state = if vertical { self.v } else { self.h };
-        let s = if enabled { state? } else { return None };
-        if s.page == 0 || s.total <= s.page {
+        if !self.axis_enabled(vertical) {
             return None;
         }
-        let bar = if vertical {
+        let s = overflown(state)?;
+        Some(if vertical {
             Bar::vertical(area, s.total, s.page, s.position)
         } else {
             Bar::horizontal(area, s.total, s.page, s.position)
-        };
-        scrollbar::render(
-            f,
-            &bar,
-            self.thumb,
-            if vertical {
-                self.pressed_v
-            } else {
-                self.pressed_h
-            },
-        );
+        })
+    }
+
+    fn draw_axis(&self, f: &mut Frame, area: Rect, vertical: bool) -> Option<Bar> {
+        let bar = self.axis_bar(area, vertical)?;
+        scrollbar::render(f, &bar, self.thumb, self.axis_pressed(vertical));
         Some(bar)
     }
 }

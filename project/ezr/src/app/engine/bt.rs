@@ -152,15 +152,7 @@ impl App {
             TaskState::Downloading
         };
         if seeding {
-            if t.seed_left <= 0.0 {
-                t.seed_left = rule_left;
-                if rule_reset {
-                    t.seed_elapsed = 0.0;
-                }
-            }
-            if let Some(b) = t.bt.as_mut() {
-                b.upload_paused = false;
-            }
+            Self::apply_verified_seeding(t, rule_left, rule_reset);
             self.bt_conns.remove(&id);
             self.clear_bt_conn_stats(id);
         } else {
@@ -169,6 +161,18 @@ impl App {
             self.set_toast(format!(
                 "⚠ 校验发现缺损（{ok}/{total} 块完整），转入下载补差: {name}"
             ));
+        }
+    }
+
+    fn apply_verified_seeding(t: &mut Task, rule_left: f64, rule_reset: bool) {
+        if t.seed_left <= 0.0 {
+            t.seed_left = rule_left;
+            if rule_reset {
+                t.seed_elapsed = 0.0;
+            }
+        }
+        if let Some(b) = t.bt.as_mut() {
+            b.upload_paused = false;
         }
     }
 }

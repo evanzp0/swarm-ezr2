@@ -143,14 +143,9 @@ pub(super) async fn worker(
                 let (working, receiving) =
                     hub.with_planner(|p| (p.active_workers(), p.receiving_workers()));
                 let others = working > 0;
-                if e.refused() && others && !hub.reroute_guard_hot() {
-                    let host = hub.host.clone().unwrap_or_default();
-                    let cap = hub.host_limits.refused(&host, receiving as u32);
-                    let capped = matches!(cap, Some(cap) if working as u32 >= cap);
-                    if capped {
-                        hub.drop_conn(id);
-                        return Ok(());
-                    }
+                if refused_capped(&hub, &e, others, working, receiving) {
+                    hub.drop_conn(id);
+                    return Ok(());
                 }
                 if e.link_dead() {
                     return retire(&hub, id, others, e);
@@ -167,15 +162,7 @@ pub(super) async fn worker(
                 }
                 let reason = to_failure(&e).reason;
                 hub.conn(id, |c| c.activity = ConnActivity::Retrying(reason));
-                if let Some(delay) = fault::retry_wait(failures, &e) {
-                    tokio::select! {
-                        out = cancellable(&task_stop, tokio::time::sleep(delay)) => {
-                            out?;
-                        }
-                        _ = ep_wake.changed() => {}
-                    }
-                }
-                ep_wake = hub.ep_wake_receiver();
+                retry_backoff(&hub, &task_stop, &mut ep_wake, failures, &e).await?;
             }
         }
     }
@@ -242,11 +229,11 @@ pub(super) async fn request(
         .if_range(hub.host.as_deref());
     let body_ep = hub.ep_snapshot();
     let client = hub.client();
-    let mut req = identity_get(&client, &hub.url, &hub.cookies)
-        .header(RANGE, format!("bytes={from}-{}", to - 1));
-    if let Some(v) = &sent {
-        req = req.header(IF_RANGE, v.clone());
-    }
+    let req = with_if_range(
+        identity_get(&client, &hub.url, &hub.cookies)
+            .header(RANGE, format!("bytes={from}-{}", to - 1)),
+        sent.as_ref(),
+    );
     let resp = cancellable(task_stop, req.send()).await??;
     let status = resp.status();
     let head = resp.headers().clone();
@@ -256,16 +243,26 @@ pub(super) async fn request(
     match verdict {
         Verdict::Fail(e) => Err(e),
         Verdict::Body(resp) => {
-            let (start, _, total) = parse_content_range(&head)?;
-            if start != from || total.is_some_and(|t| t != hub.size) {
-                return Err(Fault::BadRange(format!(
-                    "asked {from}-{}, got {start}..",
-                    to - 1
-                )));
-            }
+            range_reply_ok(from, to, &head, hub.size)?;
             Ok((resp, body_ep))
         }
     }
+}
+
+fn range_reply_ok(
+    from: u64,
+    to: u64,
+    head: &reqwest::header::HeaderMap,
+    expected_total: u64,
+) -> Result<(), Fault> {
+    let (start, _, total) = parse_content_range(head)?;
+    if start != from || total.is_some_and(|t| t != expected_total) {
+        return Err(Fault::BadRange(format!(
+            "asked {from}-{}, got {start}..",
+            to - 1
+        )));
+    }
+    Ok(())
 }
 
 enum Verdict {
@@ -281,13 +278,34 @@ async fn check_head_phase(
     len: Option<u64>,
     task_stop: &StopTok,
 ) -> Result<(), Fault> {
-    if status.is_success() && !hub.web_page_ok && is_web_page(head) {
+    if got_web_page(hub, status, head) {
         return Err(Fault::GotWebPage);
     }
-    if status.as_u16() == 200 && unproven_copy(hub, sent, head, len) {
+    if unproven_copy_needed(hub, status, sent, head, len) {
         await_digest(hub, task_stop).await?;
     }
     Ok(())
+}
+
+fn got_web_page(hub: &Hub, status: reqwest::StatusCode, head: &reqwest::header::HeaderMap) -> bool {
+    status.is_success() && !hub.web_page_ok && is_web_page(head)
+}
+
+fn unproven_copy_needed(
+    hub: &Hub,
+    status: reqwest::StatusCode,
+    sent: Option<&String>,
+    head: &reqwest::header::HeaderMap,
+    len: Option<u64>,
+) -> bool {
+    status.as_u16() == 200 && unproven_copy(hub, sent, head, len)
+}
+
+fn with_if_range(req: reqwest::RequestBuilder, sent: Option<&String>) -> reqwest::RequestBuilder {
+    match sent {
+        Some(v) => req.header(IF_RANGE, v.clone()),
+        None => req,
+    }
 }
 
 async fn classify_status(
@@ -304,20 +322,34 @@ async fn classify_status(
             hub.learn_ranges(true).await;
             Verdict::Body(resp)
         }
-        200 if per_node_etag(hub, sent, head, len) || copy_by_digest(hub, sent, head, len) => {
-            Verdict::Fail(Fault::RangesUnavailable)
-        }
-        200 if hub.ranges.load(Ordering::SeqCst) == fault::RANGES_YES => {
-            Verdict::Fail(range_verdict(hub, head, len))
-        }
-        200 if other_version(hub, head) => Verdict::Fail(Fault::FileChanged),
-        200 => {
-            hub.learn_ranges(false).await;
-            Verdict::Fail(Fault::NoRanges)
-        }
+        200 => match copy_status_verdict(hub, sent, head, len).await {
+            Some(v) => v,
+            None => {
+                hub.learn_ranges(false).await;
+                Verdict::Fail(Fault::NoRanges)
+            }
+        },
         429 | 503 => Verdict::Fail(Fault::Throttled(status, retry_after_of(head))),
         _ => Verdict::Fail(Fault::Status(status)),
     }
+}
+
+async fn copy_status_verdict(
+    hub: &Hub,
+    sent: Option<&String>,
+    head: &reqwest::header::HeaderMap,
+    len: Option<u64>,
+) -> Option<Verdict> {
+    if per_node_etag(hub, sent, head, len) || copy_by_digest(hub, sent, head, len) {
+        return Some(Verdict::Fail(Fault::RangesUnavailable));
+    }
+    if hub.ranges.load(Ordering::SeqCst) == fault::RANGES_YES {
+        return Some(Verdict::Fail(range_verdict(hub, head, len)));
+    }
+    if other_version(hub, head) {
+        return Some(Verdict::Fail(Fault::FileChanged));
+    }
+    None
 }
 
 fn range_verdict(hub: &Hub, head: &reqwest::header::HeaderMap, len: Option<u64>) -> Fault {
@@ -326,6 +358,141 @@ fn range_verdict(hub: &Hub, head: &reqwest::header::HeaderMap, len: Option<u64>)
     } else {
         Fault::FileChanged
     }
+}
+
+enum Gate {
+    Chunk(Result<Option<bytes::Bytes>, reqwest::Error>),
+    Skip,
+    Quota,
+    Stop,
+    Ep,
+}
+
+fn refused_capped(hub: &Hub, e: &Fault, others: bool, working: usize, receiving: usize) -> bool {
+    if !(e.refused() && others && !hub.reroute_guard_hot()) {
+        return false;
+    }
+    let host = hub.host.clone().unwrap_or_default();
+    let cap = hub.host_limits.refused(&host, receiving as u32);
+    matches!(cap, Some(cap) if working as u32 >= cap)
+}
+
+async fn retry_backoff(
+    hub: &Hub,
+    task_stop: &StopTok,
+    ep_wake: &mut watch::Receiver<SharedEndpoint>,
+    failures: u32,
+    e: &Fault,
+) -> Result<(), Fault> {
+    if let Some(delay) = fault::retry_wait(failures, e) {
+        tokio::select! {
+            out = cancellable(task_stop, tokio::time::sleep(delay)) => {
+                out?;
+            }
+            _ = ep_wake.changed() => {}
+        }
+    }
+    *ep_wake = hub.ep_wake_receiver();
+    Ok(())
+}
+
+async fn recv_gate(
+    hub: &Hub,
+    id: WorkerId,
+    body: &mut Response,
+    body_ep: &SharedEndpoint,
+    quota_rx: &mut watch::Receiver<usize>,
+    net_stop: &StopTok,
+    task_stop: &StopTok,
+) -> Gate {
+    tokio::select! {
+        _ = either_stop(net_stop, task_stop) => Gate::Stop,
+        _ = quota_rx.changed() => {
+            if id as usize > hub.quota_now() {
+                Gate::Quota
+            } else {
+                Gate::Skip
+            }
+        }
+        _ = ep_reroute(&hub.ep, body_ep) => Gate::Ep,
+        n = body.chunk() => Gate::Chunk(n),
+    }
+}
+
+enum VerifyOutcome {
+    Sliced(bytes::Bytes, u64),
+    Changed,
+    Io(Fault),
+}
+
+async fn verify_chunk(hub: &Hub, chunk: bytes::Bytes, from: u64, verify: u64) -> VerifyOutcome {
+    if verify == 0 {
+        return VerifyOutcome::Sliced(chunk, verify);
+    }
+    let k = verify.min(chunk.len() as u64);
+    let (file, at) = (hub.file.clone(), from - verify);
+    let disk = match tokio::task::spawn_blocking(move || read_at(&file, at, k as usize))
+        .await
+        .expect("reader panicked")
+    {
+        Ok(d) => d,
+        Err(e) => return VerifyOutcome::Io(Fault::from(e)),
+    };
+    if disk[..] != chunk[..k as usize] {
+        return VerifyOutcome::Changed;
+    }
+    VerifyOutcome::Sliced(chunk.slice(k as usize..), verify - k)
+}
+
+enum Halt {
+    Stop,
+    Quota,
+    Paid,
+}
+
+async fn pay_for_chunk(
+    hub: &Hub,
+    id: WorkerId,
+    quota_rx: &mut watch::Receiver<usize>,
+    want: u64,
+    net_stop: &StopTok,
+    task_stop: &StopTok,
+) -> Halt {
+    let paid = async {
+        hub.task_dl.acquire(want).await;
+        hub.global_dl.acquire(want).await;
+    };
+    tokio::select! {
+        _ = either_stop(net_stop, task_stop) => Halt::Stop,
+        _ = quota_rx.changed(), if id as usize > hub.quota_now() => Halt::Quota,
+        _ = paid => Halt::Paid,
+    }
+}
+
+fn claim_span(
+    hub: &Hub,
+    id: WorkerId,
+    at: u64,
+    want: u64,
+    keep_reading: bool,
+) -> Option<(u64, bool)> {
+    hub.with_planner(|p| {
+        let Claim::Granted(mut n) = p.claim(id, at, want) else {
+            return None;
+        };
+        while keep_reading && n < want && p.absorb_next(id) {
+            match p.claim(id, at + n, want - n) {
+                Claim::Granted(m) => n += m,
+                Claim::Lost => break,
+            }
+        }
+        let full = room_full(p, id, at + n, keep_reading);
+        Some((n, full))
+    })
+}
+
+fn room_full(p: &mut Planner, id: WorkerId, end: u64, keep_reading: bool) -> bool {
+    p.room(id, end) == Some(0) && !(keep_reading && p.absorb_next(id))
 }
 
 pub(super) async fn receive(
@@ -346,25 +513,18 @@ pub(super) async fn receive(
     let mut checked = Instant::now();
     let mut quota_rx = hub.quota.clone();
     loop {
-        enum Gate {
-            Chunk(Result<Option<bytes::Bytes>, reqwest::Error>),
-            Quota,
-            Stop,
-            Ep,
-        }
-        let gate = tokio::select! {
-            _ = either_stop(net_stop, task_stop) => Gate::Stop,
-            _ = quota_rx.changed() => {
-                if id as usize > hub.quota_now() {
-                    Gate::Quota
-                } else {
-                    continue;
-                }
-            }
-            _ = ep_reroute(&hub.ep, &body_ep) => Gate::Ep,
-            n = body.chunk() => Gate::Chunk(n),
-        };
+        let gate = recv_gate(
+            hub,
+            id,
+            &mut body,
+            &body_ep,
+            &mut quota_rx,
+            net_stop,
+            task_stop,
+        )
+        .await;
         let next = match gate {
+            Gate::Skip => continue,
             Gate::Quota => {
                 drop(body);
                 out.finish(&mut pace).await?;
@@ -385,62 +545,35 @@ pub(super) async fn receive(
         };
         let (ended, err, complete) = match next {
             Ok(Some(mut chunk)) => {
-                if verify > 0 {
-                    let k = verify.min(chunk.len() as u64);
-                    let (file, at) = (hub.file.clone(), from - verify);
-                    let disk = tokio::task::spawn_blocking(move || read_at(&file, at, k as usize))
-                        .await
-                        .expect("reader panicked")?;
-                    if disk[..] != chunk[..k as usize] {
+                match verify_chunk(hub, chunk, from, verify).await {
+                    VerifyOutcome::Sliced(sliced, used) => {
+                        verify = used;
+                        chunk = sliced;
+                    }
+                    VerifyOutcome::Changed => {
                         out.finish(&mut pace).await?;
                         return Err(Fault::FileChanged);
                     }
-                    verify -= k;
-                    chunk = chunk.slice(k as usize..);
+                    VerifyOutcome::Io(e) => return Err(e),
                 }
                 let want = chunk.len() as u64;
-                let paid = async {
-                    hub.task_dl.acquire(want).await;
-                    hub.global_dl.acquire(want).await;
-                };
-                enum Halt {
-                    Stop,
-                    Quota,
-                }
-                let halt = tokio::select! {
-                    _ = either_stop(net_stop, task_stop) => Some(Halt::Stop),
-                    _ = quota_rx.changed(), if id as usize > hub.quota_now() => Some(Halt::Quota),
-                    _ = paid => None,
-                };
+                let halt = pay_for_chunk(hub, id, &mut quota_rx, want, net_stop, task_stop).await;
                 match halt {
-                    Some(Halt::Quota) => {
+                    Halt::Quota => {
                         drop(body);
                         out.finish(&mut pace).await?;
                         return Ok(Received::Lost);
                     }
-                    Some(Halt::Stop) => {
+                    Halt::Stop => {
                         drop(body);
                         out.finish(&mut pace).await?;
                         return Err(Fault::Cancelled);
                     }
-                    None => {}
+                    Halt::Paid => {}
                 }
                 let at = out.next();
                 let keep_reading = whole && hub.ranges.load(Ordering::SeqCst) != fault::RANGES_YES;
-                let claimed = hub.with_planner(|p| {
-                    let Claim::Granted(mut n) = p.claim(id, at, want) else {
-                        return None;
-                    };
-                    while keep_reading && n < want && p.absorb_next(id) {
-                        match p.claim(id, at + n, want - n) {
-                            Claim::Granted(m) => n += m,
-                            Claim::Lost => break,
-                        }
-                    }
-                    let full =
-                        p.room(id, at + n) == Some(0) && !(keep_reading && p.absorb_next(id));
-                    Some((n, full))
-                });
+                let claimed = claim_span(hub, id, at, want, keep_reading);
                 let refund = |n: u64| {
                     hub.task_dl.refund(n);
                     hub.global_dl.refund(n);

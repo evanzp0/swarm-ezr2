@@ -93,6 +93,33 @@ impl App {
         }
     }
 
+    fn cmd_scroll_by(&mut self, delta: i32) {
+        if delta < 0 {
+            self.cmd.scroll_up(delta.unsigned_abs() as usize);
+        } else {
+            self.cmd.scroll_down(delta as usize);
+        }
+    }
+
+    fn sb_scroll_dialog(&mut self, key: SbKey, delta: i32, clamp: impl Fn(i64) -> usize) {
+        let Some(d) = self.dialog.as_mut() else {
+            return;
+        };
+        match key {
+            SbKey::BtFiles => d.bt_scroll = clamp(d.bt_scroll as i64 + delta as i64),
+            SbKey::BtTrackers => {
+                if delta < 0 {
+                    d.trackers.scroll_up(delta.unsigned_abs() as usize);
+                } else {
+                    d.trackers.scroll_down(delta as usize);
+                }
+            }
+            SbKey::BtTrackersH => d.trackers.scroll_by_x(delta),
+            SbKey::DlgCookies => d.cookies.scroll_by(delta),
+            _ => {}
+        }
+    }
+
     pub(super) fn sb_scroll(&mut self, key: SbKey, delta: i32) {
         let max = self.sb_max(key);
         let clamp = |v: i64| v.clamp(0, max as i64) as usize;
@@ -104,36 +131,9 @@ impl App {
             SbKey::Trackers => self.trackers_scroll_by(delta),
             SbKey::Help => self.help_scroll = clamp(self.help_scroll as i64 + delta as i64),
             SbKey::Val => self.val_scroll = clamp(self.val_scroll as i64 + delta as i64),
-            SbKey::CmdText => {
-                if delta < 0 {
-                    self.cmd.scroll_up(delta.unsigned_abs() as usize);
-                } else {
-                    self.cmd.scroll_down(delta as usize);
-                }
-            }
-            SbKey::BtFiles => {
-                if let Some(d) = self.dialog.as_mut() {
-                    d.bt_scroll = clamp(d.bt_scroll as i64 + delta as i64);
-                }
-            }
-            SbKey::BtTrackers => {
-                if let Some(d) = self.dialog.as_mut() {
-                    if delta < 0 {
-                        d.trackers.scroll_up(delta.unsigned_abs() as usize);
-                    } else {
-                        d.trackers.scroll_down(delta as usize);
-                    }
-                }
-            }
-            SbKey::BtTrackersH => {
-                if let Some(d) = self.dialog.as_mut() {
-                    d.trackers.scroll_by_x(delta);
-                }
-            }
-            SbKey::DlgCookies => {
-                if let Some(d) = self.dialog.as_mut() {
-                    d.cookies.scroll_by(delta);
-                }
+            SbKey::CmdText => self.cmd_scroll_by(delta),
+            SbKey::BtFiles | SbKey::BtTrackers | SbKey::BtTrackersH | SbKey::DlgCookies => {
+                self.sb_scroll_dialog(key, delta, clamp);
             }
         }
     }

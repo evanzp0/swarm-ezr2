@@ -71,16 +71,10 @@ fn push_col_spans(
     *cur = if text_w > 0 { off + text_w } else { off };
 }
 
-pub(super) fn draw_magnet_meta(f: &mut Frame, app: &mut App, area: Rect) {
+fn meta_rect(app: &mut App, area: Rect) -> Rect {
     const META_W: u16 = 69;
     const META_H: u16 = 9;
-    const META_SEED_ROWS: usize = 2;
-    let magnet = app.meta_magnet.clone();
-    let conns = app.meta_conns;
-    let pieces = app.meta_pieces;
-    let total = app.meta_total;
-
-    let rect = match app.meta_pos {
+    match app.meta_pos {
         Some((px, py)) => {
             let dw = META_W.min(area.width);
             let dh = META_H.min(area.height);
@@ -96,7 +90,47 @@ pub(super) fn draw_magnet_meta(f: &mut Frame, app: &mut App, area: Rect) {
             app.meta_pos = Some((r.x, r.y));
             r
         }
-    };
+    }
+}
+
+fn magnet_seed_rows(magnet: &str, content_w: usize) -> Vec<String> {
+    const META_SEED_ROWS: usize = 2;
+    let mut seed_rows = wrap_by_width(magnet, content_w.max(1));
+    if seed_rows.len() > META_SEED_ROWS {
+        seed_rows.truncate(META_SEED_ROWS);
+        let last = &mut seed_rows[META_SEED_ROWS - 1];
+        *last = truncate(last, content_w.max(1));
+    }
+    seed_rows.resize(META_SEED_ROWS, String::new());
+    seed_rows
+}
+
+fn meta_status_line(conns: usize, pieces: usize, n_pieces: usize) -> String {
+    if conns == 0 {
+        "正在发现并连接 peer…".to_string()
+    } else {
+        format!("连接 peer {conns} 个 · 元数据 {pieces}/{n_pieces} 分片")
+    }
+}
+
+fn meta_progress_filled(bar_w: usize, pieces: usize, n_pieces: usize) -> usize {
+    if n_pieces > 0 {
+        bar_w
+            .saturating_mul(pieces.min(n_pieces))
+            .checked_div(n_pieces)
+            .unwrap_or(0)
+    } else {
+        0
+    }
+}
+
+pub(super) fn draw_magnet_meta(f: &mut Frame, app: &mut App, area: Rect) {
+    let magnet = app.meta_magnet.clone();
+    let conns = app.meta_conns;
+    let pieces = app.meta_pieces;
+    let total = app.meta_total;
+
+    let rect = meta_rect(app, area);
     f.render_widget(Clear, rect);
     clip_wide_at_edges(f, rect);
     let block = panel_block(" 获取元数据 ", true);
@@ -112,13 +146,7 @@ pub(super) fn draw_magnet_meta(f: &mut Frame, app: &mut App, area: Rect) {
     let content_x = inner.x + 2;
     let content_w = (inner.width as usize).saturating_sub(4);
 
-    let mut seed_rows = wrap_by_width(&magnet, content_w.max(1));
-    if seed_rows.len() > META_SEED_ROWS {
-        seed_rows.truncate(META_SEED_ROWS);
-        let last = &mut seed_rows[META_SEED_ROWS - 1];
-        *last = truncate(last, content_w.max(1));
-    }
-    seed_rows.resize(META_SEED_ROWS, String::new());
+    let seed_rows = magnet_seed_rows(&magnet, content_w);
     for (i, row) in seed_rows.iter().enumerate() {
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
@@ -135,11 +163,7 @@ pub(super) fn draw_magnet_meta(f: &mut Frame, app: &mut App, area: Rect) {
     }
 
     let n_pieces = total.div_ceil(crate::bt::metasession::METADATA_PIECE_LEN);
-    let status = if conns == 0 {
-        "正在发现并连接 peer…".to_string()
-    } else {
-        format!("连接 peer {conns} 个 · 元数据 {pieces}/{n_pieces} 分片")
-    };
+    let status = meta_status_line(conns, pieces, n_pieces);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(status, Style::default().fg(FG)))),
         Rect {
@@ -151,14 +175,7 @@ pub(super) fn draw_magnet_meta(f: &mut Frame, app: &mut App, area: Rect) {
     );
 
     let bar_w = content_w;
-    let filled = if n_pieces > 0 {
-        bar_w
-            .saturating_mul(pieces.min(n_pieces))
-            .checked_div(n_pieces)
-            .unwrap_or(0)
-    } else {
-        0
-    };
+    let filled = meta_progress_filled(bar_w, pieces, n_pieces);
     let bar = Line::from(vec![
         Span::styled("█".repeat(filled), Style::default().fg(LIGHT_BLUE)),
         Span::styled("░".repeat(bar_w - filled), Style::default().fg(EMPTY)),
@@ -429,6 +446,14 @@ fn sticky_row_fields(
     }
 }
 
+fn sticky_peer_color(private: bool, enabled: bool) -> Color {
+    if private || !enabled {
+        DIM2
+    } else {
+        FG
+    }
+}
+
 fn push_sticky_rows(flat: &mut Vec<Vec<Span<'static>>>, app: &App, id: u32, msg_budget: usize) {
     let task_private = {
         app.sel_task()
@@ -486,14 +511,14 @@ fn push_sticky_rows(flat: &mut Vec<Vec<Span<'static>>>, app: &App, id: u32, msg_
             &mut cur,
             TRACKERS_COL_PEERS,
             pad_left(&peers_s, 4),
-            Style::default().fg(if private || !enabled { DIM2 } else { FG }),
+            Style::default().fg(sticky_peer_color(private, enabled)),
         );
         push_col(
             &mut row,
             &mut cur,
             TRACKERS_COL_SEEDS,
             pad_left(&seeds_s, 4),
-            Style::default().fg(if private || !enabled { DIM2 } else { FG }),
+            Style::default().fg(sticky_peer_color(private, enabled)),
         );
         if msg_budget > 0 {
             push_col(

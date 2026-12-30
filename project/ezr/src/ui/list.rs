@@ -33,6 +33,26 @@ pub(super) fn render_task(
     f.render_widget(para, area);
 }
 
+fn empty_state_msg(idxs_empty: bool) -> &'static str {
+    if idxs_empty {
+        "（此页签下没有任务，按 A 打开命令窗口添加任务）"
+    } else {
+        "（区域过小）"
+    }
+}
+
+fn clamp_selection_and_scroll(idxs: &[usize], rows: usize, app: &mut App) -> usize {
+    if app.selected >= idxs.len() {
+        app.selected = idxs.len() - 1;
+        app.scroll_to_selection();
+    }
+    let max_scroll = idxs.len().saturating_sub(rows);
+    if app.scroll > max_scroll {
+        app.scroll = max_scroll;
+    }
+    rows.min(idxs.len().saturating_sub(app.scroll))
+}
+
 pub(super) fn draw_list(f: &mut Frame, app: &mut App, area: Rect) {
     let focused = app.focus == Panel::List && !app.overlay_open();
     let block = ratatui::widgets::Block::default()
@@ -59,11 +79,7 @@ pub(super) fn draw_list(f: &mut Frame, app: &mut App, area: Rect) {
     let rows = inner.height as usize / ITEM_HEIGHT as usize;
 
     if rows == 0 || idxs.is_empty() {
-        let msg = if idxs.is_empty() {
-            "（此页签下没有任务，按 A 打开命令窗口添加任务）"
-        } else {
-            "（区域过小）"
-        };
+        let msg = empty_state_msg(idxs.is_empty());
         f.render_widget(
             Paragraph::new(Span::styled(msg, Style::default().fg(DIM)))
                 .alignment(Alignment::Center),
@@ -74,15 +90,7 @@ pub(super) fn draw_list(f: &mut Frame, app: &mut App, area: Rect) {
         return;
     }
 
-    if app.selected >= idxs.len() {
-        app.selected = idxs.len() - 1;
-        app.scroll_to_selection();
-    }
-    let max_scroll = idxs.len().saturating_sub(rows);
-    if app.scroll > max_scroll {
-        app.scroll = max_scroll;
-    }
-    let max_items = rows.min(idxs.len().saturating_sub(app.scroll));
+    let max_items = clamp_selection_and_scroll(&idxs, rows, app);
     let qpos = slots::queue_positions(&app.tasks, &idxs);
     for vi in 0..max_items {
         let ti = app.scroll + vi;

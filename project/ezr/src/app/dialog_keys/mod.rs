@@ -394,29 +394,47 @@ impl super::App {
     }
 
     fn modify_dialog_char(&mut self, focus: usize, c: char) {
-        if focus < 2 {
-            if !c.is_control() {
-                if let Some(d) = self.dialog.as_mut() {
-                    text_char(DialogKind::Modify, d, focus, c);
-                }
-            }
-        } else if focus == 2 {
-            if c == ' ' {
-                let d = self.dialog.as_mut().unwrap();
-                d.ck_open = true;
-                d.ck_sel = d.ck_type;
-            }
-        } else if focus == 3 {
+        match focus {
+            0 | 1 => self.modify_text_char(focus, c),
+            2 => self.modify_ck_open_on_space(c),
+            3 => self.modify_hex_char(c),
+            5 => self.modify_cookie_char(c),
+            _ => self.modify_space_fallback(focus, c),
+        }
+    }
+
+    fn modify_text_char(&mut self, focus: usize, c: char) {
+        if !c.is_control() {
             if let Some(d) = self.dialog.as_mut() {
-                push_hex_capped(d, c);
+                text_char(DialogKind::Modify, d, focus, c);
             }
-        } else if focus == 5 {
-            if !c.is_control() {
-                if let Some(d) = self.dialog.as_mut() {
-                    d.cookies.insert_char(c);
-                }
+        }
+    }
+
+    fn modify_ck_open_on_space(&mut self, c: char) {
+        if c == ' ' {
+            let d = self.dialog.as_mut().unwrap();
+            d.ck_open = true;
+            d.ck_sel = d.ck_type;
+        }
+    }
+
+    fn modify_hex_char(&mut self, c: char) {
+        if let Some(d) = self.dialog.as_mut() {
+            push_hex_capped(d, c);
+        }
+    }
+
+    fn modify_cookie_char(&mut self, c: char) {
+        if !c.is_control() {
+            if let Some(d) = self.dialog.as_mut() {
+                d.cookies.insert_char(c);
             }
-        } else if c == ' ' {
+        }
+    }
+
+    fn modify_space_fallback(&mut self, focus: usize, c: char) {
+        if c == ' ' {
             if focus == 4 {
                 let d = self.dialog.as_mut().unwrap();
                 d.proxy_open = true;

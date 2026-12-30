@@ -13,6 +13,79 @@ use crate::ui::text::{fmt_size, pad_right, truncate, w};
 use crate::ui::tree::{draw_tree_panel, TreeRow};
 use crate::ui::{popup_frame, PopupSlot, ACCENT, DIM, DIM2, GREEN, YELLOW};
 
+fn bt_dialog_frame(is_add: bool) -> (&'static str, u16, u16, u16) {
+    if is_add {
+        (" 添加任务：BT ", 78, 29, 21)
+    } else {
+        (" 修改任务：BT ", 78, 27, 20)
+    }
+}
+
+fn bt_dialog_focus_counts(is_add: bool) -> (usize, usize, usize) {
+    if is_add {
+        (12, 2, 8)
+    } else {
+        (9, 0, 6)
+    }
+}
+
+fn bt_dialog_too_small(inner: Rect, min_h: u16) -> bool {
+    inner.width < 30 || inner.height < min_h
+}
+
+fn bt_list_rows(inner_height: u16, is_add: bool) -> usize {
+    let reserve = if is_add { 20 } else { 19 };
+    let cap = if is_add { 7 } else { 6 };
+    (inner_height as usize)
+        .saturating_sub(reserve)
+        .min(cap)
+        .max(1)
+}
+
+fn clamp_bt_scroll(app: &mut App, list_rows: usize) {
+    let d = app.dialog.as_mut().unwrap();
+    if d.bt_follow {
+        d.bt_scroll_follow(list_rows);
+        d.bt_follow = false;
+    }
+    let max = d.bt_row_count().saturating_sub(list_rows.max(1));
+    d.bt_scroll = d.bt_scroll.min(max);
+}
+
+fn bt_button_row(is_add: bool) -> Vec<(&'static str, usize)> {
+    if is_add {
+        vec![("立即下载", 9), ("仅添加", 10), ("取消", 11)]
+    } else {
+        vec![("确定", 7), ("取消", 8)]
+    }
+}
+
+fn draw_bt_proxy_dropdown(
+    f: &mut Frame,
+    app: &mut App,
+    area: Rect,
+    inner: Rect,
+    y: u16,
+    proxy_sel: usize,
+) {
+    let items: Vec<(String, Option<String>)> = app
+        .proxy_labels
+        .iter()
+        .map(|name| (truncate(name, 20), None))
+        .collect();
+    draw_dropdown(
+        f,
+        area,
+        inner,
+        y,
+        26,
+        " 选择代理 ",
+        proxy_sel,
+        &items,
+        &mut app.dlg_proxy_rects,
+    );
+}
+
 pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect) {
     let kind = app
         .dialog
@@ -20,14 +93,8 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect) {
         .map(|d| d.kind)
         .unwrap_or(DialogKind::AddBt);
     let is_add = kind == DialogKind::AddBt;
-    let (title, dw, dh) = if is_add {
-        (" 添加任务：BT ", 78u16, 29u16)
-    } else {
-        (" 修改任务：BT ", 78, 27)
-    };
-    let nfocus = if is_add { 12usize } else { 9usize };
-    let list_focus = if is_add { 2usize } else { 0usize };
-    let trackers_focus = if is_add { 8usize } else { 6usize };
+    let (title, dw, dh, min_h) = bt_dialog_frame(is_add);
+    let (nfocus, list_focus, trackers_focus) = bt_dialog_focus_counts(is_add);
 
     app.dlg_btfile_rects.clear();
     app.dlg_btbtn_rects.clear();
@@ -38,8 +105,7 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect) {
     app.dlg_trackers_area = None;
 
     let inner = popup_frame(f, app, area, dw, dh, title, PopupSlot::Dialog);
-    let min_h = if is_add { 21 } else { 20 };
-    if inner.width < 30 || inner.height < min_h {
+    if bt_dialog_too_small(inner, min_h) {
         return;
     }
 
@@ -76,24 +142,14 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect) {
     let seq_checked = app.dialog.as_ref().is_some_and(|d| d.sequential);
 
     let list_y = if is_add { inner.y + 3 } else { inner.y + 2 };
-    let list_rows = ((inner.height as usize).saturating_sub(if is_add { 20 } else { 19 }))
-        .min(if is_add { 7 } else { 6 })
-        .max(1);
+    let list_rows = bt_list_rows(inner.height, is_add);
     let box_rect = Rect {
         x: inner.x + 2,
         y: list_y,
         width: inner.width.saturating_sub(4),
         height: (list_rows + 2) as u16,
     };
-    {
-        let d = app.dialog.as_mut().unwrap();
-        if d.bt_follow {
-            d.bt_scroll_follow(list_rows);
-            d.bt_follow = false;
-        }
-        let max = d.bt_row_count().saturating_sub(list_rows.max(1));
-        d.bt_scroll = d.bt_scroll.min(max);
-    }
+    clamp_bt_scroll(app, list_rows);
     let (tree_rows, bt_cursor, bt_scroll, sel_cnt, sel_bytes) = bt_dialog_tree(app, is_add);
     let list_focused = focus == list_focus;
     let tree_title = " 选择下载文件 ";
@@ -181,30 +237,11 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect) {
     }
 
     let btn_row = inner.y + inner.height - 2;
-    let buttons: Vec<(&str, usize)> = if is_add {
-        vec![("立即下载", 9), ("仅添加", 10), ("取消", 11)]
-    } else {
-        vec![("确定", 7), ("取消", 8)]
-    };
+    let buttons = bt_button_row(is_add);
     draw_button_row(f, app, inner, btn_row, &buttons, focus);
 
     if proxy_open {
-        let items: Vec<(String, Option<String>)> = app
-            .proxy_labels
-            .iter()
-            .map(|name| (truncate(name, 20), None))
-            .collect();
-        draw_dropdown(
-            f,
-            area,
-            inner,
-            list_y + box_rect.height + 1,
-            26,
-            " 选择代理 ",
-            proxy_sel,
-            &items,
-            &mut app.dlg_proxy_rects,
-        );
+        draw_bt_proxy_dropdown(f, app, area, inner, list_y + box_rect.height + 1, proxy_sel);
     }
 }
 

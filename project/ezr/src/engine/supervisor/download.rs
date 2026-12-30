@@ -250,30 +250,33 @@ impl Hub {
     }
 }
 
-fn to_failure(e: &Fault) -> EngineFailure {
-    fn chain(h: &Arc<reqwest::Error>) -> String {
-        let mut msg = h.to_string();
-        let mut src = std::error::Error::source(h.as_ref());
-        while let Some(s) = src {
-            msg.push_str(&format!(": {s}"));
-            src = s.source();
-        }
-        fault::strip_os_error_code(&msg)
+fn error_chain(h: &Arc<reqwest::Error>) -> String {
+    let mut msg = h.to_string();
+    let mut src = std::error::Error::source(h.as_ref());
+    while let Some(s) = src {
+        msg.push_str(&format!(": {s}"));
+        src = s.source();
     }
+    fault::strip_os_error_code(&msg)
+}
+
+fn http_failure(h: &Arc<reqwest::Error>) -> EngineFailure {
+    if h.is_timeout() {
+        EngineFailure::network("连接超时")
+    } else if h.is_connect() {
+        EngineFailure::network(format!("连接失败（{}）", error_chain(h)))
+    } else if h.is_body() || h.is_decode() {
+        EngineFailure::network(format!("传输中断（{}）", error_chain(h)))
+    } else if h.is_redirect() {
+        EngineFailure::fatal("重定向次数超限")
+    } else {
+        EngineFailure::network(format!("网络错误（{}）", error_chain(h)))
+    }
+}
+
+fn to_failure(e: &Fault) -> EngineFailure {
     match e {
-        Fault::Http(h) => {
-            if h.is_timeout() {
-                EngineFailure::network("连接超时")
-            } else if h.is_connect() {
-                EngineFailure::network(format!("连接失败（{}）", chain(h)))
-            } else if h.is_body() || h.is_decode() {
-                EngineFailure::network(format!("传输中断（{}）", chain(h)))
-            } else if h.is_redirect() {
-                EngineFailure::fatal("重定向次数超限")
-            } else {
-                EngineFailure::network(format!("网络错误（{}）", chain(h)))
-            }
-        }
+        Fault::Http(h) => http_failure(h),
         Fault::Status(s) => EngineFailure::http(s.as_u16(), None),
         Fault::Throttled(s, after) => {
             EngineFailure::http(s.as_u16(), after.map(|d| d.as_secs_f64()))
@@ -336,15 +339,26 @@ where
         };
         match out {
             Ok(got) => return Ok((got, asked.elapsed())),
-            Err(e) if e.transient() && failures < fault::MAX_RETRIES => {
-                failures += 1;
-                if let Some(delay) = fault::retry_wait(failures, &e) {
-                    cancellable(stop, tokio::time::sleep(delay)).await?;
+            Err(e) => {
+                if !retryable(&e, failures) {
+                    return Err(e);
                 }
+                failures += 1;
+                retry_sleep(stop, failures, &e).await?;
             }
-            Err(e) => return Err(e),
         }
     }
+}
+
+fn retryable(e: &Fault, failures: u32) -> bool {
+    e.transient() && failures < fault::MAX_RETRIES
+}
+
+async fn retry_sleep(stop: &StopTok, failures: u32, e: &Fault) -> Result<(), Fault> {
+    if let Some(delay) = fault::retry_wait(failures, e) {
+        cancellable(stop, tokio::time::sleep(delay)).await?;
+    }
+    Ok(())
 }
 
 #[derive(Clone)]
@@ -631,18 +645,15 @@ async fn supervise(
             learned_cap.min(planner::initial_connections(size, learned_cap))
         };
         if set.len() < cap as usize && hub.with_planner(|p| p.can_grow()) {
-            while !task_stop.stopped() && !net_stop.stopped() && set.len() < cap as usize {
-                let Some(id) = take_id(&mut free, &mut next_id, cap as usize) else {
-                    break;
-                };
-                set.spawn(spawn_worker(
-                    hub.clone(),
-                    id,
-                    None,
-                    net_stop.clone(),
-                    task_stop.clone(),
-                ));
-            }
+            spawn_up_to(
+                &mut set,
+                hub.clone(),
+                &mut free,
+                &mut next_id,
+                cap as usize,
+                &net_stop,
+                &task_stop,
+            );
         }
         let joined = tokio::select! {
             j = set.join_next() => match j {
@@ -702,6 +713,29 @@ async fn supervise(
 }
 
 /// 包一层把 worker 的身份带回来（退出身份回收复用，见 supervise 注释）。
+fn spawn_up_to(
+    set: &mut tokio::task::JoinSet<(WorkerId, Result<(), Fault>)>,
+    hub: Arc<Hub>,
+    free: &mut Vec<WorkerId>,
+    next_id: &mut WorkerId,
+    cap: usize,
+    net_stop: &StopTok,
+    task_stop: &StopTok,
+) {
+    while !task_stop.stopped() && !net_stop.stopped() && set.len() < cap {
+        let Some(id) = take_id(free, next_id, cap) else {
+            break;
+        };
+        set.spawn(spawn_worker(
+            hub.clone(),
+            id,
+            None,
+            net_stop.clone(),
+            task_stop.clone(),
+        ));
+    }
+}
+
 async fn spawn_worker(
     hub: Arc<Hub>,
     id: WorkerId,

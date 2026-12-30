@@ -119,6 +119,50 @@ pub struct Task {
     pub bt: Option<super::bt::BtTaskData>,
 }
 
+fn mark_cells(
+    v: &mut [PieceState],
+    idxs: &[u32],
+    covered: &[u32],
+    allowed: impl Fn(PieceState) -> bool,
+    val: PieceState,
+) {
+    for &i in idxs {
+        if let Ok(k) = covered.binary_search(&i) {
+            if allowed(v[k]) {
+                v[k] = val;
+            }
+        }
+    }
+}
+
+fn bt_pieces(
+    covered: &[u32],
+    done: &[u32],
+    active: &[u32],
+    partial: &[u32],
+    downloading: bool,
+) -> Vec<PieceState> {
+    let mut v = vec![PieceState::Empty; covered.len()];
+    mark_cells(&mut v, done, covered, |_| true, PieceState::Done);
+    if downloading {
+        mark_cells(
+            &mut v,
+            active,
+            covered,
+            |s| s != PieceState::Done,
+            PieceState::Active,
+        );
+    }
+    mark_cells(
+        &mut v,
+        partial,
+        covered,
+        |s| s == PieceState::Empty,
+        PieceState::Partial,
+    );
+    v
+}
+
 impl Task {
     #[must_use]
     pub fn new_queued(
@@ -289,31 +333,13 @@ impl Task {
     #[must_use]
     pub fn pieces(&self) -> Vec<PieceState> {
         if let Some(bt) = &self.bt {
-            let covered = bt.covered_pieces();
-            let mut v = vec![PieceState::Empty; covered.len()];
-            let cell = |p: u32| covered.binary_search(&p).ok();
-            for &i in &self.done_blocks {
-                if let Some(k) = cell(i) {
-                    v[k] = PieceState::Done;
-                }
-            }
-            if self.state == TaskState::Downloading {
-                for &i in &self.active_blocks {
-                    if let Some(k) = cell(i) {
-                        if v[k] != PieceState::Done {
-                            v[k] = PieceState::Active;
-                        }
-                    }
-                }
-            }
-            for &i in &self.partial_blocks {
-                if let Some(k) = cell(i) {
-                    if v[k] == PieceState::Empty {
-                        v[k] = PieceState::Partial;
-                    }
-                }
-            }
-            return v;
+            return bt_pieces(
+                &bt.covered_pieces(),
+                &self.done_blocks,
+                &self.active_blocks,
+                &self.partial_blocks,
+                self.state == TaskState::Downloading,
+            );
         }
         let cb = self.block_size;
         let n = chunk_total(self.total, cb);

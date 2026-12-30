@@ -485,110 +485,64 @@ impl App {
         false
     }
 
-    pub(crate) fn dlg_confirm_add_bt(&mut self, paused: bool) {
-        let Some(d) = self.dialog.as_ref() else {
-            return;
-        };
-        let raw_input = d.torrent.value.trim().to_string();
-        if raw_input.is_empty() {
-            self.set_toast("⚠ 请输入种子文件路径");
-            if let Some(d) = self.dialog.as_mut() {
-                d.focus_field(0);
-            }
-            return;
+    fn bt_add_reject_input(&mut self) {
+        self.set_toast("⚠ 请输入种子文件路径");
+        if let Some(d) = self.dialog.as_mut() {
+            d.focus_field(0);
         }
-        let magnet_state = d
-            .bt_magnet
+    }
+
+    fn bt_add_reject_empty_files(&mut self) {
+        self.set_toast("⚠ 请至少选择一个要下载的文件（空格勾选）");
+        if let Some(d) = self.dialog.as_mut() {
+            d.focus = Dialog::bt_list_focus(DialogKind::AddBt);
+        }
+    }
+
+    fn bt_add_input(&mut self, raw_input: &str) -> Option<(Option<MagnetDialogState>, String)> {
+        if raw_input.is_empty() {
+            self.bt_add_reject_input();
+            return None;
+        }
+        let magnet_state = self
+            .dialog
             .as_ref()
-            .filter(|ms| magnet_same_target(ms, &raw_input))
+            .and_then(|d| d.bt_magnet.as_ref())
+            .filter(|ms| magnet_same_target(ms, raw_input))
             .cloned();
         if magnet_state.is_none() && raw_input.to_ascii_lowercase().starts_with("magnet:?") {
-            self.set_toast("⚠ 请输入种子文件路径");
-            if let Some(d) = self.dialog.as_mut() {
-                d.focus_field(0);
-            }
-            return;
+            self.bt_add_reject_input();
+            return None;
         }
         let source = if magnet_state.is_some() {
-            raw_input.clone()
+            raw_input.to_string()
         } else {
-            crate::model::config::normalize_save_dir(&raw_input)
+            crate::model::config::normalize_save_dir(raw_input)
         };
-        let (sel_cnt, total_files) = d.bt_counts();
-        if sel_cnt == 0 {
-            self.set_toast("⚠ 请至少选择一个要下载的文件（空格勾选）");
-            if let Some(d) = self.dialog.as_mut() {
-                d.focus = Dialog::bt_list_focus(DialogKind::AddBt);
-            }
-            return;
+        Some((magnet_state, source))
+    }
+
+    fn read_bt_meta(magnet_state: Option<&MagnetDialogState>, source: &str) -> Option<TorrentMeta> {
+        if let Some(ms) = magnet_state {
+            return TorrentMeta::from_info_bytes(&ms.info_bytes).ok();
         }
-        let files_tree_order = d.bt_flatten();
-        let seq_flag = d.sequential;
-        let dir_raw = d.dir.value.trim().to_string();
-        let conns_raw = d.conns.value.trim().to_string();
-        let proxy_sel = d.proxy_sel.min(self.proxy_options.len() - 1);
+        let bytes = std::fs::read(source).ok()?;
+        TorrentMeta::parse(&bytes).ok()
+    }
 
-        let dir = self.resolve_confirm_dir(&dir_raw);
-
-        if self.url_task_exists(&source) {
-            self.open_error_window("该链接的任务已存在");
-            return;
+    fn unique_task_name(&self, base: &str, dir: &str) -> String {
+        let mut seq = 1u32;
+        let mut n = base.to_string();
+        while self.tasks.iter().any(|t| t.name == n && t.save_dir == dir) {
+            n = format!("{base}.{seq}");
+            seq += 1;
         }
+        n
+    }
 
-        let meta = if let Some(ms) = magnet_state.as_ref() {
-            let Ok(m) = TorrentMeta::from_info_bytes(&ms.info_bytes) else {
-                self.set_toast("⚠ 无法读取种子文件");
-                return;
-            };
-            m
-        } else {
-            let Ok(bytes) = std::fs::read(&source) else {
-                self.set_toast("⚠ 无法读取种子文件");
-                return;
-            };
-            let Ok(m) = TorrentMeta::parse(&bytes) else {
-                self.set_toast("⚠ 无法读取种子文件");
-                return;
-            };
-            m
-        };
-        let files = files_in_metainfo_order(&meta.files, &files_tree_order);
-
-        if let Some(ms) = magnet_state.as_ref() {
-            if self.btih_task_exists(&ms.link.btih_hex) {
-                self.open_error_window("该链接的任务已存在");
-                return;
-            }
-        }
-
-        let base_name = meta.name.clone();
-        let name = {
-            let mut seq = 1u32;
-            let mut n = base_name.clone();
-            while self.tasks.iter().any(|t| t.name == n && t.save_dir == dir) {
-                n = format!("{base_name}.{seq}");
-                seq += 1;
-            }
-            n
-        };
-
-        let conns = conns_raw
-            .parse::<usize>()
-            .map(|v| v.clamp(1, 64))
-            .unwrap_or(self.cfg.bt_concurrency);
-
-        let edited = Self::dedup_keep_order(d.trackers.trim_lines());
-        let down_prefill = d.down_prefill;
-        let up_prefill = d.up_prefill;
-        let down_raw = d.down_limit.value.clone();
-        let up_raw = d.up_limit.value.clone();
-        if !self.reject_bad_trackers(&edited, Dialog::trackers_focus_of(DialogKind::AddBt)) {
-            return;
-        }
-        let max_down = super::dialogs::parse_speed_limit(&down_raw).unwrap_or(down_prefill);
-        let max_up = super::dialogs::parse_speed_limit(&up_raw).unwrap_or(up_prefill);
-        let trackers = if edited.is_empty() {
-            let (merged, ignored) = Self::merge_trackers(&self.cfg.trackers, &meta, &[]);
+    fn effective_trackers(&mut self, edited: Vec<String>, meta: &TorrentMeta) -> Vec<String> {
+        if edited.is_empty() {
+            let (merged, ignored) = Self::merge_trackers(&self.cfg.trackers, meta, &[]);
             if let Some(bad) = ignored.first() {
                 let short: String = bad.chars().take(44).collect();
                 self.set_toast(format!(
@@ -598,7 +552,111 @@ impl App {
             merged
         } else {
             edited
+        }
+    }
+
+    fn bt_add_reject_dup_btih(&mut self, magnet_state: Option<&MagnetDialogState>) -> bool {
+        if let Some(ms) = magnet_state {
+            if self.btih_task_exists(&ms.link.btih_hex) {
+                self.open_error_window("该链接的任务已存在");
+                return true;
+            }
+        }
+        false
+    }
+
+    fn bt_add_done_toast(
+        paused: bool,
+        id: u32,
+        name: &str,
+        sel_cnt: usize,
+        total_files: usize,
+    ) -> String {
+        if paused {
+            format!("⏸ 已添加任务 #{id}: {name}（BT，{sel_cnt}/{total_files} 文件，已暂停，按空格开始）")
+        } else {
+            format!("✓ 已添加任务 #{id}: {name}（BT，已选 {sel_cnt}/{total_files} 文件）")
+        }
+    }
+
+    pub(crate) fn dlg_confirm_add_bt(&mut self, paused: bool) {
+        let raw_input = {
+            let Some(d) = self.dialog.as_ref() else {
+                return;
+            };
+            d.torrent.value.trim().to_string()
         };
+        let Some((magnet_state, source)) = self.bt_add_input(&raw_input) else {
+            return;
+        };
+        let (
+            sel_cnt,
+            total_files,
+            files_tree_order,
+            seq_flag,
+            dir_raw,
+            conns_raw,
+            edited,
+            down_prefill,
+            up_prefill,
+            down_raw,
+            up_raw,
+            proxy_sel,
+        ) = {
+            let Some(d) = self.dialog.as_ref() else {
+                return;
+            };
+            let (sel_cnt, total_files) = d.bt_counts();
+            (
+                sel_cnt,
+                total_files,
+                d.bt_flatten(),
+                d.sequential,
+                d.dir.value.trim().to_string(),
+                d.conns.value.trim().to_string(),
+                Self::dedup_keep_order(d.trackers.trim_lines()),
+                d.down_prefill,
+                d.up_prefill,
+                d.down_limit.value.clone(),
+                d.up_limit.value.clone(),
+                d.proxy_sel.min(self.proxy_options.len() - 1),
+            )
+        };
+        if sel_cnt == 0 {
+            self.bt_add_reject_empty_files();
+            return;
+        }
+
+        let dir = self.resolve_confirm_dir(&dir_raw);
+
+        if self.url_task_exists(&source) {
+            self.open_error_window("该链接的任务已存在");
+            return;
+        }
+
+        let Some(meta) = Self::read_bt_meta(magnet_state.as_ref(), &source) else {
+            self.set_toast("⚠ 无法读取种子文件");
+            return;
+        };
+        let files = files_in_metainfo_order(&meta.files, &files_tree_order);
+
+        if self.bt_add_reject_dup_btih(magnet_state.as_ref()) {
+            return;
+        }
+
+        let name = self.unique_task_name(&meta.name, &dir);
+
+        let conns = conns_raw
+            .parse::<usize>()
+            .map(|v| v.clamp(1, 64))
+            .unwrap_or(self.cfg.bt_concurrency);
+
+        if !self.reject_bad_trackers(&edited, Dialog::trackers_focus_of(DialogKind::AddBt)) {
+            return;
+        }
+        let max_down = super::dialogs::parse_speed_limit(&down_raw).unwrap_or(down_prefill);
+        let max_up = super::dialogs::parse_speed_limit(&up_raw).unwrap_or(up_prefill);
+        let trackers = self.effective_trackers(edited, &meta);
 
         let id = self.alloc_task_id();
         let proxy = self.proxy_options[proxy_sel].clone();
@@ -660,15 +718,8 @@ impl App {
         t.max_upload_speed = max_up;
         self.register_new_task(t);
 
-        if paused {
-            self.set_toast(format!(
-                "⏸ 已添加任务 #{id}: {name}（BT，{sel_cnt}/{total_files} 文件，已暂停，按空格开始）"
-            ));
-        } else {
-            self.set_toast(format!(
-                "✓ 已添加任务 #{id}: {name}（BT，已选 {sel_cnt}/{total_files} 文件）"
-            ));
-        }
+        let toast = Self::bt_add_done_toast(paused, id, &name, sel_cnt, total_files);
+        self.set_toast(toast);
         self.save_registry();
     }
 
@@ -801,37 +852,30 @@ impl App {
         } else {
             conns_raw.parse::<usize>().unwrap_or(0).clamp(1, 64)
         };
-        let cfg_down = self.cfg.task_max_download_speed;
-        let cfg_up = self.cfg.task_max_upload_speed;
-        let new_down = if down_raw.is_empty() {
-            cfg_down
-        } else {
-            match super::dialogs::parse_speed_limit(down_raw) {
-                Some(v) => v,
-                None => {
-                    self.set_toast("⚠ 限速值非法（整数 B/s 或单位字符串，如 512 KiB/s）");
-                    if let Some(d) = self.dialog.as_mut() {
-                        d.focus_field(2);
-                    }
-                    return None;
-                }
-            }
-        };
-        let new_up = if up_raw.is_empty() {
-            cfg_up
-        } else {
-            match super::dialogs::parse_speed_limit(up_raw) {
-                Some(v) => v,
-                None => {
-                    self.set_toast("⚠ 限速值非法（整数 B/s 或单位字符串，如 512 KiB/s）");
-                    if let Some(d) = self.dialog.as_mut() {
-                        d.focus_field(3);
-                    }
-                    return None;
-                }
-            }
-        };
+        let new_down = self.parse_limit_field(down_raw, self.cfg.task_max_download_speed, 2)?;
+        let new_up = self.parse_limit_field(up_raw, self.cfg.task_max_upload_speed, 3)?;
         Some((concurrency, new_down, new_up))
+    }
+
+    pub(super) fn parse_limit_field(
+        &mut self,
+        raw: &str,
+        fallback: u64,
+        focus: usize,
+    ) -> Option<u64> {
+        if raw.is_empty() {
+            return Some(fallback);
+        }
+        match super::dialogs::parse_speed_limit(raw) {
+            Some(v) => Some(v),
+            None => {
+                self.set_toast("⚠ 限速值非法（整数 B/s 或单位字符串，如 512 KiB/s）");
+                if let Some(d) = self.dialog.as_mut() {
+                    d.focus_field(focus);
+                }
+                None
+            }
+        }
     }
 
     fn bt_modify_apply_fields(

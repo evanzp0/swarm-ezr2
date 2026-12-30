@@ -162,29 +162,42 @@ fn pos_url(s: &str) -> Result<String, String> {
     Ok(s.to_string())
 }
 
+fn opt_checksum(it: &mut std::slice::Iter<'_, String>) -> Result<(usize, String), String> {
+    let v = it.next().ok_or("-x 需要 <算法>=<校验码> 参数")?;
+    checksum::parse_cli_x(v)
+}
+
+fn cli_value_opt(
+    cli: &mut Cli,
+    flag: &str,
+    it: &mut std::slice::Iter<'_, String>,
+) -> Result<bool, String> {
+    match flag {
+        "-h" | "--help" => cli.help = true,
+        "-V" | "--version" => cli.version = true,
+        "-d" | "--dir" => {
+            cli.dir = Some(it.next().ok_or("-d 需要目录参数")?.clone());
+        }
+        "-c" | "--concurrency" => {
+            cli.conns = Some(opt_conns(it.next())?);
+        }
+        "-x" | "--checksum" => {
+            cli.x = Some(opt_checksum(it)?);
+        }
+        "--max-speed" => {
+            cli.max_speed = Some(opt_speed(it.next())?);
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
 fn parse_cli(args: &[String]) -> Result<Cli, String> {
     let mut cli = Cli::default();
     let mut it = args.iter();
     while let Some(a) = it.next() {
-        match a.as_str() {
-            "-h" | "--help" => cli.help = true,
-            "-V" | "--version" => cli.version = true,
-            "-d" | "--dir" => {
-                cli.dir = Some(it.next().ok_or("-d 需要目录参数")?.clone());
-            }
-            "-c" | "--concurrency" => {
-                cli.conns = Some(opt_conns(it.next())?);
-            }
-            "-x" | "--checksum" => {
-                let v = it.next().ok_or("-x 需要 <算法>=<校验码> 参数")?;
-                cli.x = Some(checksum::parse_cli_x(v)?);
-            }
-            "--max-speed" => {
-                cli.max_speed = Some(opt_speed(it.next())?);
-            }
-            other => {
-                cli.urls.push(pos_url(other)?);
-            }
+        if !cli_value_opt(&mut cli, a.as_str(), &mut it)? {
+            cli.urls.push(pos_url(a.as_str())?);
         }
     }
     Ok(cli)
@@ -255,26 +268,30 @@ fn main() -> std::io::Result<()> {
     result
 }
 
-async fn ezr_main() -> std::io::Result<()> {
-    setup_panic_hook();
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let cli = match parse_cli(&args) {
+fn parse_cli_or_exit(args: &[String]) -> Cli {
+    match parse_cli(args) {
         Ok(c) => c,
         Err(e) => {
             eprintln!("ezr: {e}");
             std::process::exit(2);
         }
-    };
+    }
+}
+
+fn help_version_exit(cli: &Cli) -> bool {
     if cli.help {
         print_help();
-        return Ok(());
+        return true;
     }
     if cli.version {
         println!("ezr v{VERSION}");
-        return Ok(());
+        return true;
     }
+    false
+}
 
-    let _lock = match acquire_instance_lock() {
+fn acquire_instance_lock_or_exit() -> std::fs::File {
+    match acquire_instance_lock() {
         Ok(Some(f)) => f,
         Ok(None) => {
             eprintln!("ezr 已在运行");
@@ -284,12 +301,13 @@ async fn ezr_main() -> std::io::Result<()> {
             eprintln!("ezr: 无法创建实例锁（{e}）");
             std::process::exit(1);
         }
-    };
+    }
+}
 
+fn load_cli_config(cli: &Cli) -> Config {
     if let Some(p) = config_path() {
         let _ = ensure_default_config(&p);
     }
-
     let mut cfg = match config_path() {
         Some(p) => match Config::try_load(&p) {
             Ok(c) => c,
@@ -303,6 +321,20 @@ async fn ezr_main() -> std::io::Result<()> {
     if let Some(ms) = cli.max_speed {
         cfg.global_max_download_speed = ms;
     }
+    cfg
+}
+
+async fn ezr_main() -> std::io::Result<()> {
+    setup_panic_hook();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let cli = parse_cli_or_exit(&args);
+    if help_version_exit(&cli) {
+        return Ok(());
+    }
+
+    let _lock = acquire_instance_lock_or_exit();
+
+    let cfg = load_cli_config(&cli);
     let registry_path: String = state_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join("registry.json")

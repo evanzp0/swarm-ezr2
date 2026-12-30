@@ -290,6 +290,29 @@ fn window_for(widths: &[usize], anchor: usize, b: usize) -> (usize, usize, usize
     (lo, hi, acc)
 }
 
+fn need_of(lo: usize, hi: usize, len: usize) -> usize {
+    usize::from(lo > 0) + usize::from(hi < len)
+}
+
+fn settled_window(
+    lo: usize,
+    hi: usize,
+    acc: usize,
+    len: usize,
+    budget: usize,
+    reserve: usize,
+    seen: &[(usize, usize)],
+) -> Option<(usize, usize)> {
+    let need = need_of(lo, hi, len);
+    if need == reserve || budget < 3 {
+        return Some((lo, hi));
+    }
+    if acc + need <= budget && seen.contains(&(lo, hi)) {
+        return Some((lo, hi));
+    }
+    None
+}
+
 fn fit_window(widths: &[usize], anchor: usize, budget: usize) -> (usize, usize) {
     let mut reserve = 0usize;
     let mut seen: Vec<(usize, usize)> = Vec::new();
@@ -298,15 +321,11 @@ fn fit_window(widths: &[usize], anchor: usize, budget: usize) -> (usize, usize) 
         steps += 1;
         let b = budget.saturating_sub(reserve).max(1);
         let (lo, hi, acc) = window_for(widths, anchor, b);
-        let need = usize::from(lo > 0) + usize::from(hi < widths.len());
-        if need == reserve || budget < 3 {
-            break (lo, hi);
-        }
-        if acc + need <= budget && seen.contains(&(lo, hi)) {
-            break (lo, hi);
+        if let Some(win) = settled_window(lo, hi, acc, widths.len(), budget, reserve, &seen) {
+            break win;
         }
         seen.push((lo, hi));
-        reserve = need;
+        reserve = need_of(lo, hi, widths.len());
         if steps > 8 {
             let (lo, hi, _) = window_for(widths, anchor, budget.saturating_sub(2).max(1));
             break (lo, hi);
@@ -345,13 +364,41 @@ fn window_texts(
     (pre, post)
 }
 
-#[must_use]
-pub fn wrap_segments(line: &str, width: usize) -> Vec<(usize, usize)> {
-    let width = width.max(1);
-    let chars: Vec<char> = line.chars().collect();
-    if chars.is_empty() {
-        return vec![(0, 0)];
+enum OverWidth {
+    ContinueAt(usize, usize),
+    Fallthrough,
+}
+
+fn skip_spaces(chars: &[char], mut j: usize) -> usize {
+    while j < chars.len() && chars[j] == ' ' {
+        j += 1;
     }
+    j
+}
+
+fn handle_over_width(
+    chars: &[char],
+    segs: &mut Vec<(usize, usize)>,
+    start: usize,
+    i: usize,
+    brk: Option<usize>,
+) -> OverWidth {
+    if let Some(b) = brk {
+        if b > start {
+            segs.push((start, b - start));
+            let j = skip_spaces(chars, b + 1);
+            return OverWidth::ContinueAt(j, j);
+        }
+    }
+    if i == start {
+        segs.push((start, 1));
+        return OverWidth::ContinueAt(start + 1, i + 1);
+    }
+    segs.push((start, i - start));
+    OverWidth::Fallthrough
+}
+
+fn wrap_loop(chars: &[char], width: usize) -> Vec<(usize, usize)> {
     let mut segs: Vec<(usize, usize)> = Vec::new();
     let mut start = 0usize;
     let mut acc = 0usize;
@@ -360,32 +407,20 @@ pub fn wrap_segments(line: &str, width: usize) -> Vec<(usize, usize)> {
     while i < chars.len() {
         let cwid = w(&chars[i].to_string());
         if acc + cwid > width {
-            if let Some(b) = brk {
-                if b > start {
-                    segs.push((start, b - start));
-                    let mut j = b + 1;
-                    while j < chars.len() && chars[j] == ' ' {
-                        j += 1;
-                    }
-                    start = j;
+            match handle_over_width(chars, &mut segs, start, i, brk) {
+                OverWidth::ContinueAt(s, next) => {
+                    start = s;
                     acc = 0;
                     brk = None;
-                    i = j;
+                    i = next;
                     continue;
                 }
+                OverWidth::Fallthrough => {
+                    start = i;
+                    acc = 0;
+                    brk = None;
+                }
             }
-            if i == start {
-                segs.push((start, 1));
-                start += 1;
-                acc = 0;
-                brk = None;
-                i += 1;
-                continue;
-            }
-            segs.push((start, i - start));
-            start = i;
-            acc = 0;
-            brk = None;
         }
         if chars[i] == ' ' {
             brk = Some(i);
@@ -397,6 +432,16 @@ pub fn wrap_segments(line: &str, width: usize) -> Vec<(usize, usize)> {
         segs.push((start, chars.len() - start));
     }
     segs
+}
+
+#[must_use]
+pub fn wrap_segments(line: &str, width: usize) -> Vec<(usize, usize)> {
+    let width = width.max(1);
+    let chars: Vec<char> = line.chars().collect();
+    if chars.is_empty() {
+        return vec![(0, 0)];
+    }
+    wrap_loop(&chars, width)
 }
 
 #[must_use]

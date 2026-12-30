@@ -8,21 +8,37 @@ pub enum PieceState {
     Active,
 }
 
-#[must_use]
-pub fn fmt_block_size(bytes: u64) -> String {
-    const KB: u64 = 1024;
+fn fmt_named_sizes(bytes: u64) -> Option<String> {
     const MB: u64 = 1024 * 1024;
     if bytes == MB {
-        "1 MB".to_string()
-    } else if bytes == BT_CHUNK_SIZE {
-        "256 KB".to_string()
-    } else if bytes >= MB && bytes.is_multiple_of(MB) {
-        format!("{} MB", bytes / MB)
-    } else if bytes >= KB && bytes.is_multiple_of(KB) {
-        format!("{} KB", bytes / KB)
-    } else {
-        format!("{bytes} B")
+        return Some("1 MB".to_string());
     }
+    if bytes == BT_CHUNK_SIZE {
+        return Some("256 KB".to_string());
+    }
+    None
+}
+
+fn fmt_multiple_unit(bytes: u64, unit: u64, suffix: &str) -> Option<String> {
+    if bytes >= unit && bytes.is_multiple_of(unit) {
+        Some(format!("{} {}", bytes / unit, suffix))
+    } else {
+        None
+    }
+}
+
+#[must_use]
+pub fn fmt_block_size(bytes: u64) -> String {
+    if let Some(s) = fmt_named_sizes(bytes) {
+        return s;
+    }
+    if let Some(s) = fmt_multiple_unit(bytes, 1024 * 1024, "MB") {
+        return s;
+    }
+    if let Some(s) = fmt_multiple_unit(bytes, 1024, "KB") {
+        return s;
+    }
+    format!("{bytes} B")
 }
 
 #[must_use]
@@ -78,19 +94,16 @@ fn http_block_covered(merged: &[(u64, u64)], total: u64, k: u64, cb: u64) -> boo
     merged.iter().any(|&(lo, hi)| lo <= a && hi >= b)
 }
 
-#[must_use]
-pub fn http_chunk_state(
-    segs: &[(u64, u64, u64)],
-    total: u64,
-    downloading: bool,
-    k: u64,
-    cb: u64,
-) -> PieceState {
+fn chunk_bounds(total: u64, k: u64, cb: u64) -> Option<(u64, u64)> {
     let a = k * cb;
     let b = (a + cb).min(total);
     if b <= a {
-        return PieceState::Empty;
+        return None;
     }
+    Some((a, b))
+}
+
+fn seg_progress(segs: &[(u64, u64, u64)], a: u64, b: u64, cb: u64, k: u64) -> (u64, bool) {
     let mut done = 0u64;
     let mut inflight = false;
     for &(start, cursor, reserved) in segs {
@@ -104,6 +117,21 @@ pub fn http_chunk_state(
             inflight = true;
         }
     }
+    (done, inflight)
+}
+
+#[must_use]
+pub fn http_chunk_state(
+    segs: &[(u64, u64, u64)],
+    total: u64,
+    downloading: bool,
+    k: u64,
+    cb: u64,
+) -> PieceState {
+    let Some((a, b)) = chunk_bounds(total, k, cb) else {
+        return PieceState::Empty;
+    };
+    let (done, inflight) = seg_progress(segs, a, b, cb, k);
     if done >= b - a {
         PieceState::Done
     } else if inflight && downloading {

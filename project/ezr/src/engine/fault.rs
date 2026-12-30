@@ -148,8 +148,8 @@ pub(crate) fn retry_wait(failures: u32, e: &Error) -> Option<Duration> {
     }
 }
 
-fn describe_http(e: &reqwest::Error) -> String {
-    let what = if e.is_timeout() {
+fn http_error_kind(e: &reqwest::Error) -> &'static str {
+    if e.is_timeout() {
         "the server did not answer in time"
     } else if e.is_connect() {
         "cannot connect to the server"
@@ -159,7 +159,11 @@ fn describe_http(e: &reqwest::Error) -> String {
         "too many redirects"
     } else {
         "network error"
-    };
+    }
+}
+
+fn describe_http(e: &reqwest::Error) -> String {
+    let what = http_error_kind(e);
     let mut cause = None;
     let mut source = std::error::Error::source(e);
     while let Some(s) = source {

@@ -55,6 +55,29 @@ fn dropdown_frame(
     pinner
 }
 
+fn dropdown_main_span(main: String, selected: bool, bg: Color) -> Span<'static> {
+    Span::styled(
+        main,
+        Style::default()
+            .fg(if selected { Color::White } else { FG })
+            .bg(bg)
+            .add_modifier(if selected {
+                Modifier::BOLD
+            } else {
+                Modifier::empty()
+            }),
+    )
+}
+
+fn dropdown_suffix_span(sfx: String, selected: bool, bg: Color) -> Span<'static> {
+    Span::styled(
+        sfx,
+        Style::default()
+            .fg(if selected { ACCENT } else { DIM2 })
+            .bg(bg),
+    )
+}
+
 fn dropdown_item(
     f: &mut Frame,
     pinner: Rect,
@@ -77,25 +100,10 @@ fn dropdown_item(
                 .fg(if selected { ACCENT } else { DIM2 })
                 .bg(bg),
         ),
-        Span::styled(
-            main,
-            Style::default()
-                .fg(if selected { Color::White } else { FG })
-                .bg(bg)
-                .add_modifier(if selected {
-                    Modifier::BOLD
-                } else {
-                    Modifier::empty()
-                }),
-        ),
+        dropdown_main_span(main, selected, bg),
     ];
     if let Some(sfx) = suffix {
-        spans.push(Span::styled(
-            sfx,
-            Style::default()
-                .fg(if selected { ACCENT } else { DIM2 })
-                .bg(bg),
-        ));
+        spans.push(dropdown_suffix_span(sfx, selected, bg));
     }
     let irect = Rect {
         x: pinner.x,
@@ -223,6 +231,49 @@ fn task_dialog_rows(
     rows
 }
 
+fn task_row_spans(
+    row: &Row,
+    algo_name: &str,
+    proxy_label: &str,
+    avail: usize,
+    focused: bool,
+) -> (Vec<Span<'static>>, Option<FieldWin>, u16) {
+    let mut spans = vec![
+        Span::styled(
+            pad_right(row.label, 7),
+            Style::default().fg(if focused { ACCENT } else { DIM }),
+        ),
+        Span::styled("> ".to_string(), Style::default().fg(DIM2)),
+    ];
+    let mut text_win: Option<FieldWin> = None;
+    let mut pre_cols = 0u16;
+    match row.kind {
+        RowKind::CkSel => {
+            push_selector_spans(&mut spans, algo_name, focused);
+        }
+        RowKind::ProxySel => {
+            push_selector_spans(&mut spans, proxy_label, focused);
+        }
+        RowKind::Text => {
+            let fd = row.input.field_window(&row.placeholder, avail, focused);
+            let base = Style::default().fg(if row.input.is_empty() {
+                DIM2
+            } else {
+                Color::White
+            });
+            if focused {
+                pre_cols = w(&fd.pre) as u16;
+                spans.push(Span::styled(fd.pre, base));
+                spans.push(Span::styled(fd.post, base));
+            } else {
+                spans.push(Span::styled(format!("{}{}", fd.pre, fd.post), base));
+            }
+            text_win = Some(fd.win);
+        }
+    }
+    (spans, text_win, pre_cols)
+}
+
 fn render_task_dialog_rows(
     f: &mut Frame,
     app: &mut App,
@@ -245,39 +296,8 @@ fn render_task_dialog_rows(
         }
         let label_cols = w(row.label).max(7);
         let avail = avail_base.saturating_sub(label_cols - 7);
-        let mut spans = vec![
-            Span::styled(
-                pad_right(row.label, 7),
-                Style::default().fg(if focused { ACCENT } else { DIM }),
-            ),
-            Span::styled("> ".to_string(), Style::default().fg(DIM2)),
-        ];
-        let mut text_win: Option<FieldWin> = None;
-        let mut pre_cols = 0u16;
-        match row.kind {
-            RowKind::CkSel => {
-                push_selector_spans(&mut spans, algo_name, focused);
-            }
-            RowKind::ProxySel => {
-                push_selector_spans(&mut spans, proxy_label, focused);
-            }
-            RowKind::Text => {
-                let fd = row.input.field_window(&row.placeholder, avail, focused);
-                let base = Style::default().fg(if row.input.is_empty() {
-                    DIM2
-                } else {
-                    Color::White
-                });
-                if focused {
-                    pre_cols = w(&fd.pre) as u16;
-                    spans.push(Span::styled(fd.pre, base));
-                    spans.push(Span::styled(fd.post, base));
-                } else {
-                    spans.push(Span::styled(format!("{}{}", fd.pre, fd.post), base));
-                }
-                text_win = Some(fd.win);
-            }
-        }
+        let (spans, mut text_win, pre_cols) =
+            task_row_spans(row, algo_name, proxy_label, avail, focused);
         let rect = Rect {
             x: inner.x + 2,
             y: row_y,

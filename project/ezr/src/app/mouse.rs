@@ -116,23 +116,25 @@ impl App {
         }
     }
 
+    fn help_down(&mut self, m: &MouseEvent) {
+        if self.popup_down_x(m) {
+            return;
+        }
+        if self.sb_down_hit(m, SbKey::Help) {
+            return;
+        }
+        if pointer_in(&self.help_area, m.column, m.row) {
+            self.help_drag = area_drag_origin(self.help_area, m.column, m.row);
+        }
+    }
+
     fn on_mouse_help(&mut self, m: MouseEvent) {
         match m.kind {
             MouseEventKind::ScrollUp => {
                 self.help_scroll = self.help_scroll.saturating_sub(1);
             }
             MouseEventKind::ScrollDown => self.help_scroll += 1,
-            MouseEventKind::Down(MouseButton::Left) => {
-                if self.popup_down_x(&m) {
-                    return;
-                }
-                if self.sb_down_hit(&m, SbKey::Help) {
-                    return;
-                }
-                if pointer_in(&self.help_area, m.column, m.row) {
-                    self.help_drag = area_drag_origin(self.help_area, m.column, m.row);
-                }
-            }
+            MouseEventKind::Down(MouseButton::Left) => self.help_down(&m),
             MouseEventKind::Drag(MouseButton::Left) => {
                 if !self.sb_drag_active(&m) {
                     if let Some(pos) = Self::drag_origin_to_pos(self.help_drag, m.column, m.row) {
@@ -149,21 +151,23 @@ impl App {
         }
     }
 
+    fn pieces_down(&mut self, m: &MouseEvent) {
+        if self.popup_down_x(m) {
+            return;
+        }
+        if self.sb_down_hit(m, SbKey::Pieces) {
+            return;
+        }
+        if pointer_in(&self.pieces_area, m.column, m.row) {
+            self.pieces_drag = area_drag_origin(self.pieces_area, m.column, m.row);
+        }
+    }
+
     fn on_mouse_pieces(&mut self, m: MouseEvent) {
         match m.kind {
             MouseEventKind::ScrollUp => self.pieces_scroll_by(-2),
             MouseEventKind::ScrollDown => self.pieces_scroll_by(2),
-            MouseEventKind::Down(MouseButton::Left) => {
-                if self.popup_down_x(&m) {
-                    return;
-                }
-                if self.sb_down_hit(&m, SbKey::Pieces) {
-                    return;
-                }
-                if pointer_in(&self.pieces_area, m.column, m.row) {
-                    self.pieces_drag = area_drag_origin(self.pieces_area, m.column, m.row);
-                }
-            }
+            MouseEventKind::Down(MouseButton::Left) => self.pieces_down(&m),
             MouseEventKind::Drag(MouseButton::Left) => {
                 if !self.sb_drag_active(&m) {
                     if let Some(pos) = Self::drag_origin_to_pos(self.pieces_drag, m.column, m.row) {
@@ -248,21 +252,23 @@ impl App {
         }
     }
 
+    fn val_down(&mut self, m: &MouseEvent) {
+        if self.sb_down_hit(m, SbKey::Val) {
+            return;
+        }
+        if self.popup_down_x(m) {
+            return;
+        }
+        if pointer_in(&self.val_area, m.column, m.row) {
+            self.val_drag = area_drag_origin(self.val_area, m.column, m.row);
+        }
+    }
+
     fn on_mouse_val(&mut self, m: MouseEvent) {
         match m.kind {
             MouseEventKind::ScrollUp => self.sb_scroll(SbKey::Val, -1),
             MouseEventKind::ScrollDown => self.sb_scroll(SbKey::Val, 1),
-            MouseEventKind::Down(MouseButton::Left) => {
-                if self.sb_down_hit(&m, SbKey::Val) {
-                    return;
-                }
-                if self.popup_down_x(&m) {
-                    return;
-                }
-                if pointer_in(&self.val_area, m.column, m.row) {
-                    self.val_drag = area_drag_origin(self.val_area, m.column, m.row);
-                }
-            }
+            MouseEventKind::Down(MouseButton::Left) => self.val_down(&m),
             MouseEventKind::Drag(MouseButton::Left) => {
                 if !self.sb_drag_active(&m) {
                     if let Some(pos) = Self::drag_origin_to_pos(self.val_drag, m.column, m.row) {
@@ -791,23 +797,31 @@ impl App {
         }
     }
 
+    fn rect_hit(a: Rect, m: &MouseEvent) -> bool {
+        let in_x = m.column >= a.x && m.column < a.x.saturating_add(a.width);
+        let in_y = m.row >= a.y && m.row < a.y.saturating_add(a.height);
+        in_x && in_y
+    }
+
+    fn conns_click_select(&mut self, a: Rect, m: &MouseEvent) {
+        let data_top = a.y + 1;
+        if m.row >= data_top {
+            let idx = (m.row - data_top) as usize;
+            if idx < self.visible_conns_rows {
+                let n = self.conn_count();
+                let ci = self.conns_scroll + idx;
+                if ci < n {
+                    self.conns_sel = ci;
+                }
+            }
+        }
+    }
+
     fn main_down_conns(&mut self, m: &MouseEvent) -> bool {
         if let Some(a) = self.conns_area {
-            let in_x = m.column >= a.x && m.column < a.x.saturating_add(a.width);
-            let in_y = m.row >= a.y && m.row < a.y.saturating_add(a.height);
-            if in_x && in_y {
+            if Self::rect_hit(a, m) {
                 self.focus = Panel::Conns;
-                let data_top = a.y + 1;
-                if m.row >= data_top {
-                    let idx = (m.row - data_top) as usize;
-                    if idx < self.visible_conns_rows {
-                        let n = self.conn_count();
-                        let ci = self.conns_scroll + idx;
-                        if ci < n {
-                            self.conns_sel = ci;
-                        }
-                    }
-                }
+                self.conns_click_select(a, m);
                 return true;
             }
         }
@@ -816,9 +830,7 @@ impl App {
 
     fn main_down_list(&mut self, m: &MouseEvent) {
         if let Some(a) = self.list_area {
-            let in_x = m.column >= a.x && m.column < a.x.saturating_add(a.width);
-            let in_y = m.row >= a.y && m.row < a.y.saturating_add(a.height);
-            if in_x && in_y {
+            if Self::rect_hit(a, m) {
                 self.focus = Panel::List;
                 let idx = (m.row - a.y) as usize / ITEM_HEIGHT as usize;
                 let ti = self.scroll + idx;

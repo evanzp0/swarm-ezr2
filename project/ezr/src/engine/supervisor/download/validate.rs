@@ -79,8 +79,7 @@ pub(super) fn per_node_etag(
     let mut v = hub.validators.lock().expect("validators 锁");
     let sent_etag = sent.is_some_and(|s| s.starts_with('"'));
     let theirs = header_str(h, ETAG);
-    let other_node =
-        hub.advertised || (theirs.is_some() && theirs.as_deref() != sent.map(String::as_str));
+    let other_node = etag_other_node(hub, sent, theirs.as_deref());
     let same = sent_etag
         && other_node
         && len == Some(hub.size)
@@ -91,6 +90,10 @@ pub(super) fn per_node_etag(
         v.etag_host = None;
     }
     same
+}
+
+fn etag_other_node(hub: &Hub, sent: Option<&String>, theirs: Option<&str>) -> bool {
+    hub.advertised || (theirs.is_some() && theirs != sent.map(String::as_str))
 }
 
 pub(super) fn copy_by_digest(

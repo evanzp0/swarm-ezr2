@@ -2,8 +2,8 @@ use std::path::Path;
 
 use super::App;
 use crate::engine::Cmd;
-use crate::model::config::{Config, ProxyChoice};
-use crate::model::TaskState;
+use crate::model::config::{Config, ProxyChoice, ProxyEndpoint};
+use crate::model::{Task, TaskState};
 
 pub(crate) const TOAST_RELOADED: &str = "✓ 配置已重新加载";
 pub(crate) const TOAST_NO_CONFIG: &str = "无配置文件";
@@ -50,31 +50,15 @@ impl App {
         let mut rewrites = 0usize;
         let mut reconfigs: Vec<Cmd> = Vec::new();
         for t in &mut self.tasks {
-            let mut vanished_switch = false;
-            let old_choice = t.proxy.clone();
-            if let ProxyChoice::Named(n) = &old_choice {
-                if vanished.iter().any(|v| v == n) {
-                    t.proxy = ProxyChoice::Direct;
-                    rewrites += 1;
-                    vanished_switch = true;
-                }
-            }
-            if matches!(t.state, TaskState::Downloading | TaskState::Seeding) {
-                let old_ep = old_cfg.resolve_proxy(&old_choice).0;
-                let new_ep = self.cfg.resolve_proxy(&t.proxy).0;
-                if old_ep != new_ep {
-                    if vanished_switch && !t.protocol.is_bt() {
-                        // 引用消失直连切换（FR-01-119⑤/12-reload-config-06/14）：
-                        // 优雅暂停（sidecar 落盘）后自动重排——新 download 以
-                        // 直连端点重拨（新连接经 fixture 直连来源在案，任务级
-                        // 不中断不失败），存量经代理连接不做端点内热切
-                        self.redial_resume.insert(t.id);
-                        reconfigs.push(Cmd::Pause { id: t.id });
-                    } else {
-                        reconfigs.push(reconfigure_cmd(t, new_ep));
-                    }
-                }
-            }
+            reload_adjust_task(
+                &self.cfg,
+                &old_cfg,
+                &mut self.redial_resume,
+                t,
+                &vanished,
+                &mut rewrites,
+                &mut reconfigs,
+            );
         }
         if rewrites > 0 {
             self.save_registry();
@@ -121,6 +105,54 @@ impl App {
 
         // 成功反馈（v1.57/D81②）：恒为单条固定文案，不追加任何可选段。
         self.set_toast(TOAST_RELOADED);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn reload_adjust_task(
+    cfg: &Config,
+    old_cfg: &Config,
+    redial_resume: &mut std::collections::HashSet<u32>,
+    t: &mut Task,
+    vanished: &[String],
+    rewrites: &mut usize,
+    reconfigs: &mut Vec<Cmd>,
+) {
+    let mut vanished_switch = false;
+    let old_choice = t.proxy.clone();
+    if let ProxyChoice::Named(n) = &old_choice {
+        if vanished.iter().any(|v| v == n) {
+            t.proxy = ProxyChoice::Direct;
+            *rewrites += 1;
+            vanished_switch = true;
+        }
+    }
+    if matches!(t.state, TaskState::Downloading | TaskState::Seeding) {
+        let old_ep = old_cfg.resolve_proxy(&old_choice).0;
+        let new_ep = cfg.resolve_proxy(&t.proxy).0;
+        if old_ep != new_ep {
+            reload_task_reconfig(t, redial_resume, reconfigs, vanished_switch, new_ep);
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn reload_task_reconfig(
+    t: &mut Task,
+    redial_resume: &mut std::collections::HashSet<u32>,
+    reconfigs: &mut Vec<Cmd>,
+    vanished_switch: bool,
+    new_ep: Option<ProxyEndpoint>,
+) {
+    if vanished_switch && !t.protocol.is_bt() {
+        // 引用消失直连切换（FR-01-119⑤/12-reload-config-06/14）：
+        // 优雅暂停（sidecar 落盘）后自动重排——新 download 以
+        // 直连端点重拨（新连接经 fixture 直连来源在案，任务级
+        // 不中断不失败），存量经代理连接不做端点内热切
+        redial_resume.insert(t.id);
+        reconfigs.push(Cmd::Pause { id: t.id });
+    } else {
+        reconfigs.push(reconfigure_cmd(t, new_ep));
     }
 }
 

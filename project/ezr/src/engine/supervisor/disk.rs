@@ -59,23 +59,31 @@ pub(crate) async fn preflight(path: &Path, size: u64) -> Result<(), Fault> {
 }
 
 #[cfg(target_os = "linux")]
+fn mount_entry(line: &str) -> Option<(String, String)> {
+    let mut fields = line.split_whitespace();
+    let _dev = fields.next()?;
+    let mount = fields.next()?;
+    let fs_type = fields.next()?;
+    Some((unescape_mount(mount), fs_type.to_owned()))
+}
+
+fn better_mount(best: &mut Option<(usize, String)>, dir: &Path, mount: &str, fs_type: &str) {
+    let m = std::path::PathBuf::from(mount);
+    if dir.starts_with(&m) {
+        let len = mount.len();
+        if best.as_ref().is_none_or(|(l, _)| len > *l) {
+            *best = Some((len, fs_type.to_owned()));
+        }
+    }
+}
+
 fn file_system_of(dir: &Path) -> Option<String> {
     let mounts = std::fs::read_to_string("/proc/mounts").ok()?;
     let dir = std::path::absolute(dir).ok()?;
     let mut best: Option<(usize, String)> = None;
     for line in mounts.lines() {
-        let mut fields = line.split_whitespace();
-        let _dev = fields.next()?;
-        let mount = fields.next()?;
-        let fs_type = fields.next()?;
-        let mount = unescape_mount(mount);
-        let m = std::path::PathBuf::from(&mount);
-        if dir.starts_with(&m) {
-            let len = mount.len();
-            if best.as_ref().is_none_or(|(l, _)| len > *l) {
-                best = Some((len, fs_type.to_owned()));
-            }
-        }
+        let (mount, fs_type) = mount_entry(line)?;
+        better_mount(&mut best, &dir, &mount, &fs_type);
     }
     best.map(|(_, fs)| fs)
 }

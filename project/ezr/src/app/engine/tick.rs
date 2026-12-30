@@ -341,6 +341,14 @@ impl App {
             self.sample_bt_conn_speed_display();
         }
         let global_dl = self.global_dl_speed();
+        let gained = self.fold_session_gained();
+        self.session_bytes += gained;
+        if speed_due {
+            self.push_hist(global_dl, 0.0);
+        }
+    }
+
+    fn fold_session_gained(&mut self) -> u64 {
         let mut gained: u64 = 0;
         for t in self.tasks.iter() {
             match self.session_seen.get(&t.id).copied() {
@@ -354,14 +362,10 @@ impl App {
                 Some(_) => {}
             }
         }
-        self.session_bytes += gained;
-        if speed_due {
-            self.push_hist(global_dl, 0.0);
-        }
+        gained
     }
 
-    pub(super) fn sample_conn_speed_display(&mut self) {
-        let mut totals: HashMap<u32, f64> = HashMap::new();
+    fn zero_idle_conn_speeds(&mut self) {
         for t in &self.tasks {
             if t.state != TaskState::Downloading {
                 for ((tid, _), d) in self.conn_speed.iter_mut() {
@@ -369,6 +373,23 @@ impl App {
                         d.zero();
                     }
                 }
+            }
+        }
+    }
+
+    fn apply_conn_speed_totals(&mut self, totals: &HashMap<u32, f64>) {
+        for t in self.tasks.iter_mut() {
+            if t.state == TaskState::Downloading {
+                t.speed = totals.get(&t.id).copied().unwrap_or(0.0);
+            }
+        }
+    }
+
+    pub(super) fn sample_conn_speed_display(&mut self) {
+        self.zero_idle_conn_speeds();
+        let mut totals: HashMap<u32, f64> = HashMap::new();
+        for t in &self.tasks {
+            if t.state != TaskState::Downloading {
                 continue;
             }
             let mut sum = 0.0f64;
@@ -390,11 +411,7 @@ impl App {
             }
             totals.insert(t.id, sum);
         }
-        for t in self.tasks.iter_mut() {
-            if t.state == TaskState::Downloading {
-                t.speed = totals.get(&t.id).copied().unwrap_or(0.0);
-            }
-        }
+        self.apply_conn_speed_totals(&totals);
     }
 
     pub(super) fn sample_bt_conn_speed_display(&mut self) {
@@ -466,28 +483,32 @@ impl App {
         }
     }
 
-    fn tick_clamp_selection(&mut self, now: Instant) {
-        let flen = self.filtered().len();
+    fn clamp_list_selection(&mut self, flen: usize) {
         if flen == 0 {
             self.selected = 0;
             self.scroll = 0;
-        } else {
-            if self.selected >= flen {
-                self.selected = flen - 1;
-            }
-            let selection_changed = self.last_selected != self.selected;
-            let vis = self.visible_rows.max(1);
-            if selection_changed {
-                if self.scroll > self.selected {
-                    self.scroll = self.selected;
-                }
-                if self.selected >= self.scroll + vis {
-                    self.scroll = self.selected + 1 - vis;
-                }
-            }
-            let max_scroll = flen.saturating_sub(vis);
-            self.scroll = self.scroll.min(max_scroll);
+            return;
         }
+        if self.selected >= flen {
+            self.selected = flen - 1;
+        }
+        let selection_changed = self.last_selected != self.selected;
+        let vis = self.visible_rows.max(1);
+        if selection_changed {
+            if self.scroll > self.selected {
+                self.scroll = self.selected;
+            }
+            if self.selected >= self.scroll + vis {
+                self.scroll = self.selected + 1 - vis;
+            }
+        }
+        let max_scroll = flen.saturating_sub(vis);
+        self.scroll = self.scroll.min(max_scroll);
+    }
+
+    fn tick_clamp_selection(&mut self, now: Instant) {
+        let flen = self.filtered().len();
+        self.clamp_list_selection(flen);
         self.last_selected = self.selected;
         if self.conns_scroll_for != self.selected {
             self.conns_scroll_for = self.selected;

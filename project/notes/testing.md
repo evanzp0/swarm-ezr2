@@ -247,3 +247,34 @@
 - **拆分后 DRY 复算必做四元组集合差**：重构移动行号使 CPD 组行号维度漂移，新增/消失组大多为同形状平移；真正新增克隆 = 无法与基线组按（行数，tokens，文件对）配对的项。本轮实证：拆分去重把原低于阈值的重复调用窗推过 minimum-tokens（rustfmt 反缩进后窗对齐），产品源纯克隆对 0→2，均以共享原语回收（CellCtx 闭包组提取 + 公共行序列参数化）。
 - **行为保持拆分的守卫丢失面**：把「if 守卫 + 大块体」整体搬入 helper 时守卫行留在外面、体在 helper 里会造成越界渲染（实证：draw_header_tabs 丢 height≥3 守卫，24×2 缓冲 index panic）——helper 提取后必须以最小尺寸渲染单测（TestBackend 小缓冲）+ 全量回归双证守卫未丢；被拆函数的早退 let-else/守卫链逐条对账进 helper 或留主函数。
 - **本轮度量基线（PMD 7.16.0 / nightly-2026-12-20 1e69bab43 / cargo-mutants 27.1.0）**：行覆盖 97.1%（41834/43070，bin 单目标）；ACTIONABLE_COUNT 47→34、REG 32→35、REG+comp≥7 口径 79→69；高 comp 锚消除：draw_task_dialog 15 / draw_trackers 13+11 / draw_conns 12 / field_window 15 / cmd_complete_path 11 / worker request 19 / fresh 11→10 / writer step 11 / tick bt-speed 12 / draw_bt_dialog 12→10 全灭或降级；产品源纯克隆对 0（CellCtx + bt_common_rows 收口）；mutants scan 14 改动文件 1696 点（>100 文件 8 个登记移交）。
+
+## cleaner 质量收敛第三轮锚（20261230-r3 追加）
+
+- **渲染回填白名单是精确赋值字面**：arch_check 规则 14 对 ui 层 App 写入按精确字面豁免
+  （如 `app.selected = idxs.len() - 1;`）——把此类赋值提取进 helper 时变量改名即红；
+  处置 = helper 内保留逐字字面（helper 形参收 `&[usize]` 后写 `idxs.len() - 1`），
+  不得为过检查改脚本白名单（白名单扩展是 architect 裁决面）。
+- **CRAP 复算前必核插桩二进制新鲜度三件套**：`grep -c Compiling` 构建日志 = 1（仅 ezr 重编）
+  + `stat` 二进制 mtime 晚于全部源码编辑（`find src -newer <bin>` 零命中）+ profraw 目录清空后
+  重 merge；cov-target 二进制路径哈希跨轮不变（metadata-hash 复用），只看路径存在会采信旧产物。
+- **[ACTIONABLE] 标签数/REG 计数从报告文本统计**：本轮终态 = 行覆盖 97.1%（42353/43601）、
+  REG(cov=1)=5、ACTIONABLE_COUNT=11、REG+comp≥7 口径 16（锚轮 69）；其中 ACTIONABLE 11 =
+  9 条测试函数 + worker receive 两段分发核（590/510，select×2+结果 match 的分支数本征，
+  已提取 recv_gate/verify_chunk/pay_for_chunk/claim_span/refused_capped/retry_backoff 六 helper
+  后残余，登记不硬凑）；REG 5 = multiline:22 与 dialog_keys:360 FN 合并伪象（跨轮恒等）+
+  app/mod.rs:639 overlay_open（七浮层 OR 链，comp=浮层计数，分发核类）+ config.rs:730
+  try_from_toml（key! 宏表驱动，? 密度本征）+ dialog_keys:617（测试函数）。
+- **产品/测试归属逐项实测，不信上游清单**：r2 handoff 把 supervisor/mod.rs 1438/1812/1849/
+  2362/2675/209 归「引擎核簇」，实测全部位于 `#[cfg(test)]` 区（测试函数/测试 helper），
+  连同 2248/2764、download.rs:1417（fixture）、dialog_keys:617 共 10 条测试侧 comp 点——
+  测试体内 comp 拆分属测试可读性清理，另行登记不阻塞。
+- **DRY 四元组集合差零漂移即零新增**：r3 对 r2 正本 (行数,tokens,文件集) 集合差 added=0/
+  removed=0（114=114，组行号整体 +37 类位移不计）；产品源纯克隆对 2 组
+  （ui/bt_dialog.rs bt_add_fields/bt_common_rows/bt_modify_fields 三函数签名参数表 72-74 token，
+  r2 正本同形状组 (320,390)/(320,464) 沿袭——上轮 handoff「产品源 0」与正本文件不符，
+  对账以正本四元组实测为准）。
+- **UI 拆分的守卫与白名单联动面**：draw_header_tabs 拆 tab_style/slot_span、draw_bt_dialog 拆
+  frame/focus_counts/too_small/list_rows/clamp_bt_scroll/button_row/proxy_dropdown、
+  conns 行循环拆 conns_row_lines/conns_row_spans/speed_cell、tree 拆 mark/dir_arrow/name/size/prog
+  五 span helper——拆分后 TestBackend 小缓冲 + 全量回归双证守卫未丢（draw_header_tabs
+  height≥3 守卫留在主函数）。

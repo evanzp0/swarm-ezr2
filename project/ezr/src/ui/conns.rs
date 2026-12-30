@@ -169,16 +169,16 @@ pub(super) fn draw_conns(f: &mut Frame, app: &mut App, area: Rect) {
     let content_w = conns_content_w(is_bt, client_w);
     let hscroll = conns_hscroll(app, is_bt, content_w, vw);
 
-    let mut lines = vec![Line::from(slice_spans(&head, hscroll))];
-
-    for i in start..end {
-        let sel = show_sel && i == app.conns_sel;
-        let spans = match &rows {
-            Rows::Bt(v) => bt_row_spans(&v[i], sel, client_w),
-            Rows::Http(v) => http_row_spans(&v[i], sel),
-        };
-        lines.push(Line::from(slice_spans(&spans, hscroll)));
-    }
+    let lines = conns_row_lines(
+        &head,
+        &rows,
+        start,
+        end,
+        client_w,
+        show_sel,
+        app.conns_sel,
+        hscroll,
+    );
 
     app.visible_conns_rows = data_rows;
     f.render_widget(Paragraph::new(lines), view);
@@ -188,6 +188,44 @@ pub(super) fn draw_conns(f: &mut Frame, app: &mut App, area: Rect) {
     let bars = sb.render_bars(f, area);
     app.conns_v_scrollbar = bars.vertical;
     app.conns_h_scrollbar = bars.horizontal;
+}
+
+fn conns_row_spans(rows: &Rows, i: usize, sel: bool, client_w: usize) -> Vec<Span<'static>> {
+    match rows {
+        Rows::Bt(v) => bt_row_spans(&v[i], sel, client_w),
+        Rows::Http(v) => http_row_spans(&v[i], sel),
+    }
+}
+
+fn conns_row_lines(
+    head: &[Span<'static>],
+    rows: &Rows,
+    start: usize,
+    end: usize,
+    client_w: usize,
+    show_sel: bool,
+    sel: usize,
+    hscroll: usize,
+) -> Vec<Line<'static>> {
+    let mut lines = vec![Line::from(slice_spans(head, hscroll))];
+    for i in start..end {
+        let row_sel = show_sel && i == sel;
+        let spans = conns_row_spans(rows, i, row_sel, client_w);
+        lines.push(Line::from(slice_spans(&spans, hscroll)));
+    }
+    lines
+}
+
+fn speed_cell(cx: &CellCtx, on: bool, speed: f64, wd: usize, on_color: Color) -> Span<'static> {
+    cx.cell(
+        if on {
+            fmt_speed(speed)
+        } else {
+            "-".to_string()
+        },
+        wd,
+        if on { on_color } else { DIM2 },
+    )
 }
 
 fn conns_placeholder(f: &mut Frame, app: &mut App, inner: Rect, msg: &str) {
@@ -371,25 +409,9 @@ fn bt_row_spans(c: &BtRowCells, sel: bool, client_w: usize) -> Vec<Span<'static>
         cx.sep(),
         cx.cell_left(flags.clone(), BT_COLW[1], DIM),
         cx.sep(),
-        cx.cell(
-            if dl_on {
-                fmt_speed(*down)
-            } else {
-                "-".to_string()
-            },
-            BT_COLW[2],
-            if dl_on { LIGHT_BLUE } else { DIM2 },
-        ),
+        speed_cell(&cx, dl_on, *down, BT_COLW[2], LIGHT_BLUE),
         cx.sep(),
-        cx.cell(
-            if up_on {
-                fmt_speed(*up)
-            } else {
-                "-".to_string()
-            },
-            BT_COLW[3],
-            if up_on { MAGENTA } else { DIM2 },
-        ),
+        speed_cell(&cx, up_on, *up, BT_COLW[3], MAGENTA),
         cx.sep(),
         cx.cell(fmt_size(*cum_down), BT_COLW[4], FG),
         cx.sep(),
@@ -413,15 +435,7 @@ fn http_row_spans(c: &(usize, f64, u64, bool, String), sel: bool) -> Vec<Span<'s
             if sel { Color::White } else { FG },
         ),
         cx.sep(),
-        cx.cell(
-            if *transferring {
-                fmt_speed(*speed)
-            } else {
-                "-".to_string()
-            },
-            HTTP_COLW[1],
-            if *transferring { LIGHT_BLUE } else { DIM2 },
-        ),
+        speed_cell(&cx, *transferring, *speed, HTTP_COLW[1], LIGHT_BLUE),
         cx.sep(),
         cx.cell(fmt_size(*cum), HTTP_COLW[2], FG),
         cx.sep(),

@@ -273,42 +273,21 @@ pub(super) async fn seg_to_flow(
 
 pub(super) async fn fresh(launch: &mut Launch) -> Flow {
     let passthrough = launch.sidecar_pair();
-    let (resp, probe_ep, ttfb) = match fresh_probe(launch).await {
+    let (resp, probe_ep, ttfb, head) = match fresh_probe(launch).await {
         Ok(got) => got,
         Err(flow) => return flow,
     };
     let final_url = resp.url().to_string();
-    let head = head_of(&resp);
-    if fresh_webpage_blocked(&head) {
-        return Flow::Failed(to_failure(&Fault::GotWebPage), false, passthrough);
-    }
     let size = match fresh_size_of(&head, &resp, &passthrough) {
         Ok(got) => got,
         Err(flow) => return flow,
     };
-    let advertised = head.status == 206 || head.accept_ranges;
+    let advertised = probe_advertised(&head);
     let name = name_for(launch, &head, &final_url);
     let sc_path = sidecar_path(&launch.spec.save_dir, &name);
     launch.sc_path = sc_path.clone();
-    let ranges = if head.status == 206 {
-        fault::RANGES_YES
-    } else {
-        fault::RANGES_UNKNOWN
-    };
-    if !emit(
-        &launch.evt,
-        Evt::Probed {
-            id: launch.spec.id,
-            name: name.clone(),
-            total: size.unwrap_or(0),
-            resumable: advertised && size.is_some(),
-            etag: head.etag.clone(),
-            last_modified: head.last_modified.clone(),
-            dynamic: true,
-        },
-    )
-    .await
-    {
+    let ranges = probe_ranges(head.status);
+    if !emit_probed(launch, &name, size, advertised, &head).await {
         return Flow::Cancelled;
     }
     let dir = std::path::PathBuf::from(&launch.spec.save_dir);
@@ -352,7 +331,7 @@ pub(super) async fn fresh(launch: &mut Launch) -> Flow {
     seg_to_flow(launch, hub, seg, size, true).await
 }
 
-type ProbeGot = (Response, SharedEndpoint, std::time::Duration);
+type ProbeGot = (Response, SharedEndpoint, std::time::Duration, Head);
 
 #[allow(clippy::result_large_err)]
 async fn fresh_probe(launch: &mut Launch) -> Result<ProbeGot, Flow> {
@@ -367,13 +346,56 @@ async fn fresh_probe(launch: &mut Launch) -> Result<ProbeGot, Flow> {
     match probe_with_cmds(fut, &mut launch.cmd_rx, &launch.tuners, &launch.task_stop).await {
         Ok(got) => {
             let ttfb = got.1;
-            Ok((got.0 .0, got.0 .1, ttfb))
+            let resp = got.0 .0;
+            let head = head_of(&resp);
+            if fresh_webpage_blocked(&head) {
+                return Err(Flow::Failed(
+                    to_failure(&Fault::GotWebPage),
+                    false,
+                    launch.sidecar_pair(),
+                ));
+            }
+            Ok((resp, got.0 .1, ttfb, head))
         }
         Err(ProbeGate::Interrupted) => Err(Flow::Cancelled),
         Err(ProbeGate::Failed(e)) => {
             Err(Flow::Failed(to_failure(&e), false, launch.sidecar_pair()))
         }
     }
+}
+
+fn probe_advertised(head: &Head) -> bool {
+    head.status == 206 || head.accept_ranges
+}
+
+fn probe_ranges(status: u16) -> u8 {
+    if status == 206 {
+        fault::RANGES_YES
+    } else {
+        fault::RANGES_UNKNOWN
+    }
+}
+
+async fn emit_probed(
+    launch: &mut Launch,
+    name: &str,
+    size: Option<u64>,
+    advertised: bool,
+    head: &Head,
+) -> bool {
+    emit(
+        &launch.evt,
+        Evt::Probed {
+            id: launch.spec.id,
+            name: name.to_string(),
+            total: size.unwrap_or(0),
+            resumable: advertised && size.is_some(),
+            etag: head.etag.clone(),
+            last_modified: head.last_modified.clone(),
+            dynamic: true,
+        },
+    )
+    .await
 }
 
 fn fresh_webpage_blocked(head: &Head) -> bool {

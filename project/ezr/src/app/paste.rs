@@ -6,11 +6,18 @@ use super::{App, Dialog, DialogKind};
 use crate::model::checksum::CK_NONE;
 
 impl App {
-    pub fn on_paste(&mut self, text: &str) {
+    fn paste_to_cmd(&mut self, text: &str) -> bool {
         if self.cmd_open {
             if self.cmd_focus == 0 {
                 self.cmd_paste(text);
             }
+            return true;
+        }
+        false
+    }
+
+    pub fn on_paste(&mut self, text: &str) {
+        if self.paste_to_cmd(text) {
             return;
         }
         let Some(d) = self.dialog.as_mut() else {
@@ -21,12 +28,7 @@ impl App {
         }
         let focus = d.focus;
         let kind = d.kind;
-        if d.trackers_focus() == Some(focus) {
-            d.trackers.insert_str(text);
-            return;
-        }
-        if d.cookies_focus() == Some(focus) {
-            d.cookies.insert_str(text);
+        if paste_dialog_text(d, focus, text) {
             return;
         }
         dlg_apply_paste(kind, d, focus, text);
@@ -34,6 +36,18 @@ impl App {
             self.sync_default_conns_after_url_change();
         }
     }
+}
+
+fn paste_dialog_text(d: &mut Dialog, focus: usize, text: &str) -> bool {
+    if d.trackers_focus() == Some(focus) {
+        d.trackers.insert_str(text);
+        return true;
+    }
+    if d.cookies_focus() == Some(focus) {
+        d.cookies.insert_str(text);
+        return true;
+    }
+    false
 }
 
 fn paste_accepts(kind: DialogKind, ck_open: bool, proxy_open: bool) -> bool {

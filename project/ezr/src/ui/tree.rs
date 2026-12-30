@@ -40,6 +40,63 @@ pub struct TreePanelRendered {
     pub row_rects: Vec<(Rect, usize)>,
 }
 
+fn tree_mark(snap: &TreeRow) -> (&'static str, Color) {
+    if snap.is_dir {
+        if snap.selected {
+            ("[x]", GREEN)
+        } else if snap.partial {
+            ("[-]", YELLOW)
+        } else {
+            ("[ ]", DIM2)
+        }
+    } else if snap.selected {
+        ("[x]", GREEN)
+    } else {
+        ("[ ]", DIM2)
+    }
+}
+
+fn tree_dir_arrow(snap: &TreeRow, is_cursor: bool) -> Option<Span<'static>> {
+    if !snap.is_dir {
+        return None;
+    }
+    Some(Span::styled(
+        if snap.expanded { "▾ " } else { "▸ " },
+        Style::default().fg(if is_cursor { Color::White } else { ACCENT }),
+    ))
+}
+
+fn tree_name_span(name: &str, is_dir: bool, is_cursor: bool) -> Span<'static> {
+    let bold = if is_dir || is_cursor {
+        Modifier::BOLD
+    } else {
+        Modifier::empty()
+    };
+    Span::styled(
+        name.to_string(),
+        Style::default()
+            .fg(if is_cursor { Color::White } else { FG })
+            .add_modifier(bold),
+    )
+}
+
+fn tree_size_span(size_str: &str, is_cursor: bool) -> Span<'static> {
+    Span::styled(
+        size_str.to_string(),
+        Style::default().fg(if is_cursor { Color::White } else { DIM }),
+    )
+}
+
+fn tree_prog_spans(prog: &str, is_cursor: bool) -> Vec<Span<'static>> {
+    vec![
+        Span::raw("  "),
+        Span::styled(
+            prog.to_string(),
+            Style::default().fg(if is_cursor { Color::White } else { DIM }),
+        ),
+    ]
+}
+
 pub(crate) fn draw_tree_panel(
     f: &mut Frame,
     rect: Rect,
@@ -95,19 +152,7 @@ pub(crate) fn draw_tree_panel(
         };
         let content_w = (row_rect.width as usize).saturating_sub(4);
         let indent = "  ".repeat(snap.depth.min(8));
-        let (mark, mark_color) = if snap.is_dir {
-            if snap.selected {
-                ("[x]", GREEN)
-            } else if snap.partial {
-                ("[-]", YELLOW)
-            } else {
-                ("[ ]", DIM2)
-            }
-        } else if snap.selected {
-            ("[x]", GREEN)
-        } else {
-            ("[ ]", DIM2)
-        };
+        let (mark, mark_color) = tree_mark(snap);
         let head_w = w(&indent) + 4 + 1 + usize::from(snap.is_dir) * 2;
         let size_str = fmt_size(snap.size);
         let prog_str = show_prog
@@ -139,32 +184,14 @@ pub(crate) fn draw_tree_panel(
             }),
         ));
         spans.push(Span::styled(" ", Style::default()));
-        if snap.is_dir {
-            spans.push(Span::styled(
-                if snap.expanded { "▾ " } else { "▸ " },
-                Style::default().fg(if is_cursor { Color::White } else { ACCENT }),
-            ));
+        if let Some(arrow) = tree_dir_arrow(snap, is_cursor) {
+            spans.push(arrow);
         }
-        spans.push(Span::styled(
-            name.clone(),
-            Style::default()
-                .fg(if is_cursor { Color::White } else { FG })
-                .add_modifier(if snap.is_dir || is_cursor {
-                    Modifier::BOLD
-                } else {
-                    Modifier::empty()
-                }),
-        ));
-        spans.push(Span::styled(
-            format!("{}{}", " ".repeat(pad), size_str),
-            Style::default().fg(if is_cursor { Color::White } else { DIM }),
-        ));
-        if let Some(ps) = prog_str {
-            spans.push(Span::raw("  "));
-            spans.push(Span::styled(
-                ps,
-                Style::default().fg(if is_cursor { Color::White } else { DIM }),
-            ));
+        spans.push(tree_name_span(&name, snap.is_dir, is_cursor));
+        let size_pad = format!("{}{}", " ".repeat(pad), size_str);
+        spans.push(tree_size_span(&size_pad, is_cursor));
+        if let Some(ps) = &prog_str {
+            spans.extend(tree_prog_spans(ps, is_cursor));
         }
         let mut para = Paragraph::new(Line::from(spans));
         if is_cursor {

@@ -5,13 +5,7 @@ use crate::textfield::TextInput;
 
 #[must_use]
 pub(crate) fn torrent_path_like(token: &str) -> bool {
-    token.ends_with(".torrent")
-        && (token.starts_with('/')
-            || token.starts_with("./")
-            || token.starts_with("../")
-            || token.starts_with("~/")
-            || token.starts_with('~')
-            || token.contains('/'))
+    token.ends_with(".torrent") && cmd_token_path_like(token)
 }
 
 fn cmd_completion_skip(token: &str) -> bool {

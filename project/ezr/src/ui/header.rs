@@ -102,6 +102,35 @@ pub(super) fn draw_header(f: &mut Frame, app: &mut App, area: Rect, with_chart: 
     draw_header_chart(f, app, inner, fields_w, chart_w);
 }
 
+fn tab_style(i: usize, filter: usize, tab_active: bool) -> Style {
+    if i == filter {
+        if tab_active {
+            Style::default()
+                .fg(Color::Black)
+                .bg(ACCENT)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)
+        }
+    } else {
+        Style::default().fg(FG)
+    }
+}
+
+fn slot_span(slots: usize, max_slots: usize) -> Span<'static> {
+    let slots_full = slots >= max_slots;
+    Span::styled(
+        format!(" 下载槽位 {}/{}", slots, max_slots),
+        Style::default()
+            .fg(if slots_full { YELLOW } else { DIM })
+            .add_modifier(if slots_full {
+                Modifier::BOLD
+            } else {
+                Modifier::empty()
+            }),
+    )
+}
+
 fn draw_header_tabs(f: &mut Frame, app: &mut App, inner: Rect, fields_w: u16) {
     if inner.height < 3 {
         return;
@@ -116,21 +145,7 @@ fn draw_header_tabs(f: &mut Frame, app: &mut App, inner: Rect, fields_w: u16) {
         let text = format!(" {} ({}) ", label, counts[i]);
         let tab_x = inner.x + 1 + tabs_w;
         let text_w = Span::raw(text.as_str()).width() as u16;
-        let span = Span::styled(
-            text.clone(),
-            if i == app.filter {
-                if tab_active {
-                    Style::default()
-                        .fg(Color::Black)
-                        .bg(ACCENT)
-                        .add_modifier(Modifier::BOLD)
-                } else {
-                    Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)
-                }
-            } else {
-                Style::default().fg(FG)
-            },
-        );
+        let span = Span::styled(text.clone(), tab_style(i, app.filter, tab_active));
         tabs_w += text_w;
         spans.push(span);
         app.tab_rects.push((
@@ -148,18 +163,7 @@ fn draw_header_tabs(f: &mut Frame, app: &mut App, inner: Rect, fields_w: u16) {
             spans.push(dv);
         }
     }
-    let slots = app.used_slots();
-    let slots_full = slots >= app.max_slots;
-    let slot = Span::styled(
-        format!(" 下载槽位 {}/{}", slots, app.max_slots),
-        Style::default()
-            .fg(if slots_full { YELLOW } else { DIM })
-            .add_modifier(if slots_full {
-                Modifier::BOLD
-            } else {
-                Modifier::empty()
-            }),
-    );
+    let slot = slot_span(app.used_slots(), app.max_slots);
     if fields_w as usize >= tabs_w as usize + 1 + slot.width() {
         spans.push(Span::styled("│", Style::default().fg(DIM2)));
         spans.push(slot);

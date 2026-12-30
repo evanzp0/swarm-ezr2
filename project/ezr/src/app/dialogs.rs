@@ -42,18 +42,7 @@ fn conns_from_input(raw: &str, fallback: usize) -> usize {
     }
 }
 
-#[must_use]
-pub fn parse_speed_raw(raw: &str) -> Option<(f64, &str, String)> {
-    let s = raw.trim();
-    if s.is_empty() {
-        return None;
-    }
-    let split = s
-        .char_indices()
-        .find(|(_, c)| !(c.is_ascii_digit() || *c == '.'))
-        .map(|(i, _)| i)
-        .unwrap_or(s.len());
-    let (num, unit) = s.split_at(split);
+fn parse_speed_num_token(num: &str) -> Option<f64> {
     if num.is_empty() || num.matches('.').count() > 1 {
         return None;
     }
@@ -61,8 +50,28 @@ pub fn parse_speed_raw(raw: &str) -> Option<(f64, &str, String)> {
     if !n.is_finite() || n < 0.0 {
         return None;
     }
+    Some(n)
+}
+
+fn parse_speed_number(s: &str) -> Option<(f64, &str, String)> {
+    let split = s
+        .char_indices()
+        .find(|(_, c)| !(c.is_ascii_digit() || *c == '.'))
+        .map(|(i, _)| i)
+        .unwrap_or(s.len());
+    let (num, unit) = s.split_at(split);
+    let n = parse_speed_num_token(num)?;
     let unit = unit.trim().trim_end_matches("/s").trim().to_lowercase();
     Some((n, num, unit))
+}
+
+#[must_use]
+pub fn parse_speed_raw(raw: &str) -> Option<(f64, &str, String)> {
+    let s = raw.trim();
+    if s.is_empty() {
+        return None;
+    }
+    parse_speed_number(s)
 }
 
 #[must_use]
@@ -277,19 +286,8 @@ impl App {
         };
 
         let cfg_down = self.cfg.task_max_download_speed;
-        let new_down = if down_raw.is_empty() {
-            cfg_down
-        } else {
-            match parse_speed_limit(&down_raw) {
-                Some(v) => v,
-                None => {
-                    self.set_toast("⚠ 限速值非法（整数 B/s 或单位字符串，如 512 KiB/s）");
-                    if let Some(d) = self.dialog.as_mut() {
-                        d.focus_field(1);
-                    }
-                    return;
-                }
-            }
+        let Some(new_down) = self.parse_limit_field(&down_raw, cfg_down, 1) else {
+            return;
         };
 
         let Some(checksum) = self.checksum_from_input(ck_type, &ck_raw, 3) else {

@@ -57,6 +57,10 @@ pub(crate) struct Planner {
     segs: Vec<Segment>,
 }
 
+fn saved_segment_ok(s: &SavedSegment, expect: u64) -> bool {
+    s.start == expect && s.cursor >= s.start && s.cursor <= s.end && s.end > s.start
+}
+
 impl Planner {
     pub(crate) fn new(size: u64, min_split: u64) -> Self {
         let segs = if size == 0 {
@@ -72,6 +76,20 @@ impl Planner {
         }
     }
 
+    fn validate_saved(saved: &[SavedSegment], size: u64) -> Result<(), InvalidState> {
+        let mut expect = 0;
+        for s in saved {
+            if !saved_segment_ok(s, expect) {
+                return Err(InvalidState);
+            }
+            expect = s.end;
+        }
+        if expect != size {
+            return Err(InvalidState);
+        }
+        Ok(())
+    }
+
     pub(crate) fn set_preempt_after(&mut self, d: Duration) {
         self.preempt_after = d;
     }
@@ -81,16 +99,7 @@ impl Planner {
         min_split: u64,
         saved: &[SavedSegment],
     ) -> Result<Self, InvalidState> {
-        let mut expect = 0;
-        for s in saved {
-            if s.start != expect || s.cursor < s.start || s.cursor > s.end || s.end <= s.start {
-                return Err(InvalidState);
-            }
-            expect = s.end;
-        }
-        if expect != size {
-            return Err(InvalidState);
-        }
+        Self::validate_saved(saved, size)?;
         let segs = saved
             .iter()
             .map(|s| Segment {

@@ -212,36 +212,46 @@ pub(super) fn hold_cap(hub: &Hub) -> u64 {
     HOLD_MAX / hub.quota_now().max(1) as u64
 }
 
-pub(super) fn read_at(file: &std::fs::File, mut at: u64, len: usize) -> io::Result<Vec<u8>> {
+#[cfg(windows)]
+fn read_at_windows(file: &std::fs::File, mut at: u64, len: usize) -> io::Result<Vec<u8>> {
+    use std::os::windows::fs::FileExt;
+    let mut buf = vec![0u8; len];
+    let mut got = 0usize;
+    while got < len {
+        let n = file.seek_read(&mut buf[got..], at)?;
+        if n == 0 {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        got += n;
+        at += n as u64;
+    }
+    Ok(buf)
+}
+
+#[cfg(unix)]
+fn read_at_unix(file: &std::fs::File, mut at: u64, len: usize) -> io::Result<Vec<u8>> {
+    use std::os::unix::fs::FileExt;
+    let mut buf = vec![0u8; len];
+    let mut got = 0usize;
+    while got < len {
+        let n = file.read_at(&mut buf[got..], at)?;
+        if n == 0 {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        got += n;
+        at += n as u64;
+    }
+    Ok(buf)
+}
+
+pub(super) fn read_at(file: &std::fs::File, at: u64, len: usize) -> io::Result<Vec<u8>> {
     #[cfg(windows)]
     {
-        use std::os::windows::fs::FileExt;
-        let mut buf = vec![0u8; len];
-        let mut got = 0usize;
-        while got < len {
-            let n = file.seek_read(&mut buf[got..], at)?;
-            if n == 0 {
-                return Err(io::ErrorKind::UnexpectedEof.into());
-            }
-            got += n;
-            at += n as u64;
-        }
-        Ok(buf)
+        read_at_windows(file, at, len)
     }
     #[cfg(unix)]
     {
-        use std::os::unix::fs::FileExt;
-        let mut buf = vec![0u8; len];
-        let mut got = 0usize;
-        while got < len {
-            let n = file.read_at(&mut buf[got..], at)?;
-            if n == 0 {
-                return Err(io::ErrorKind::UnexpectedEof.into());
-            }
-            got += n;
-            at += n as u64;
-        }
-        Ok(buf)
+        read_at_unix(file, at, len)
     }
 }
 
@@ -257,31 +267,41 @@ pub(super) fn write_batches(
     Ok(())
 }
 
-pub(super) fn write_all_at(file: &std::fs::File, mut at: u64, mut data: &[u8]) -> io::Result<()> {
+#[cfg(windows)]
+fn write_all_at_windows(file: &std::fs::File, mut at: u64, mut data: &[u8]) -> io::Result<()> {
+    use std::os::windows::fs::FileExt;
+    while !data.is_empty() {
+        let n = file.seek_write(data, at)?;
+        if n == 0 {
+            return Err(io::ErrorKind::WriteZero.into());
+        }
+        at += n as u64;
+        data = &data[n..];
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn write_all_at_unix(file: &std::fs::File, mut at: u64, mut data: &[u8]) -> io::Result<()> {
+    use std::os::unix::fs::FileExt;
+    while !data.is_empty() {
+        let n = file.write_at(data, at)?;
+        if n == 0 {
+            return Err(io::ErrorKind::WriteZero.into());
+        }
+        at += n as u64;
+        data = &data[n..];
+    }
+    Ok(())
+}
+
+pub(super) fn write_all_at(file: &std::fs::File, at: u64, data: &[u8]) -> io::Result<()> {
     #[cfg(windows)]
     {
-        use std::os::windows::fs::FileExt;
-        while !data.is_empty() {
-            let n = file.seek_write(data, at)?;
-            if n == 0 {
-                return Err(io::ErrorKind::WriteZero.into());
-            }
-            at += n as u64;
-            data = &data[n..];
-        }
-        Ok(())
+        write_all_at_windows(file, at, data)
     }
     #[cfg(unix)]
     {
-        use std::os::unix::fs::FileExt;
-        while !data.is_empty() {
-            let n = file.write_at(data, at)?;
-            if n == 0 {
-                return Err(io::ErrorKind::WriteZero.into());
-            }
-            at += n as u64;
-            data = &data[n..];
-        }
-        Ok(())
+        write_all_at_unix(file, at, data)
     }
 }
