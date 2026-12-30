@@ -534,6 +534,172 @@ fn peer_connection_protocol_val(
     Ok(out)
 }
 
+fn proxies_from_raw(common_proxy: Vec<ProxyRaw>, warnings: &mut Vec<String>) -> Vec<ProxyConfig> {
+    let mut proxies = Vec::new();
+    for p in common_proxy {
+        if let Some(cfg) = proxy_entry_valid(p, &proxies, warnings) {
+            proxies.push(cfg);
+        }
+    }
+    proxies
+}
+
+fn proxy_entry_valid(
+    p: ProxyRaw,
+    existing: &[ProxyConfig],
+    warnings: &mut Vec<String>,
+) -> Option<ProxyConfig> {
+    let name = p.name.clone().unwrap_or_default().trim().to_string();
+    if name.is_empty() {
+        warnings.push("已忽略无效代理条目：name 为空".to_string());
+        return None;
+    }
+    if existing.iter().any(|x| x.name == name) {
+        warnings.push(format!("已忽略重复代理条目：{name}（重名）"));
+        return None;
+    }
+    proxy_entry_fields(p, name, warnings)
+}
+
+fn proxy_entry_fields(
+    p: ProxyRaw,
+    name: String,
+    warnings: &mut Vec<String>,
+) -> Option<ProxyConfig> {
+    let kind = proxy_kind_valid(&p, &name, warnings)?;
+    let ip = proxy_ip_valid(&p, &name, warnings)?;
+    let port = proxy_port_valid(&p, &name, warnings)?;
+    let username = p
+        .username
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let password = p
+        .password
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    if !proxy_credentials_valid(kind, &username, &password, &name, warnings) {
+        return None;
+    }
+    Some(ProxyConfig {
+        name,
+        kind,
+        ip,
+        port,
+        username,
+        password,
+    })
+}
+
+fn proxy_kind_valid(p: &ProxyRaw, name: &str, warnings: &mut Vec<String>) -> Option<ProxyKind> {
+    let type_raw = p.kind.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let Some(kind) = type_raw.and_then(ProxyKind::from_label) else {
+        let why = if type_raw.is_some() {
+            "未知"
+        } else {
+            "缺失"
+        };
+        warnings.push(format!(
+            "已忽略无效代理条目「{name}」：type {why}（应为 http / https / socks5 三值之一）"
+        ));
+        return None;
+    };
+    Some(kind)
+}
+
+fn proxy_ip_valid(p: &ProxyRaw, name: &str, warnings: &mut Vec<String>) -> Option<String> {
+    let ip = p.ip.clone().unwrap_or_default().trim().to_string();
+    if ip.is_empty() {
+        warnings.push(format!(
+            "已忽略无效代理条目「{name}」：ip 缺失或空白（应为 IP 字面量或主机名）"
+        ));
+        return None;
+    }
+    Some(ip)
+}
+
+fn proxy_port_valid(p: &ProxyRaw, name: &str, warnings: &mut Vec<String>) -> Option<u16> {
+    let port = p.port.as_ref().and_then(|v| match v {
+        toml::Value::Integer(n) => u16::try_from(*n).ok().filter(|u| *u >= 1),
+        _ => None,
+    });
+    let Some(port) = port else {
+        warnings.push(format!(
+            "已忽略无效代理条目「{name}」：port 须为 1..=65535 内的整数（缺失、非整数或越界均作废）"
+        ));
+        return None;
+    };
+    Some(port)
+}
+
+fn proxy_credentials_valid(
+    kind: ProxyKind,
+    username: &Option<String>,
+    password: &Option<String>,
+    name: &str,
+    warnings: &mut Vec<String>,
+) -> bool {
+    match kind {
+        ProxyKind::Socks5 if username.is_none() || password.is_none() => {
+            warnings.push(format!(
+                "已忽略无效代理条目「{name}」：socks5 型代理 username 与 password 必填（不支持匿名 socks5），缺任一即作废"
+            ));
+            false
+        }
+        ProxyKind::Http | ProxyKind::Https if username.is_some() != password.is_some() => {
+            warnings.push(format!(
+                "已忽略无效代理条目「{name}」：{} 型代理 username 与 password 需成对配置（都缺省为匿名代理），只填其一即作废",
+                kind.label()
+            ));
+            false
+        }
+        _ => true,
+    }
+}
+
+fn seed_exit_rule_val(raw: Option<&SeedExitRuleRaw>) -> Result<Option<SeedExitRule>, String> {
+    let Some(raw) = raw else {
+        return Ok(None);
+    };
+    let share_ratio_gt = share_ratio_gt_val(&raw.share_ratio_gt)?;
+    let seeders_count_gt =
+        opt_min1_val(&raw.seeders_count_gt, "bt.seed_exit_rule.seeders_count_gt")?;
+    let seed_duration_m = opt_min1_val(&raw.seed_duration_m, "bt.seed_exit_rule.seed_duration_m")?;
+    let rule = SeedExitRule {
+        share_ratio_gt,
+        seeders_count_gt,
+        seed_duration_m,
+    };
+    Ok(rule.any_configured().then_some(rule))
+}
+
+fn share_ratio_gt_val(v: &Option<toml::Value>) -> Result<Option<f64>, String> {
+    let Some(v) = v else {
+        return Ok(None);
+    };
+    let f = match v {
+        toml::Value::Float(f) if f.is_finite() => Some(*f),
+        toml::Value::Integer(i) if *i > 0 => Some(*i as f64),
+        _ => None,
+    }
+    .filter(|f| *f > 0.0)
+    .ok_or_else(|| {
+        format!("键 bt.seed_exit_rule.share_ratio_gt：{v}（应为保留 1 位小数的正浮点，拒绝启动）")
+    })?;
+    if (f * 10.0).round() / 10.0 != f {
+        return Err(
+            "键 bt.seed_exit_rule.share_ratio_gt：应为保留 1 位小数的正浮点，拒绝启动".to_string(),
+        );
+    }
+    Ok(Some(f))
+}
+
+fn opt_min1_val(v: &Option<toml::Value>, key: &str) -> Result<Option<u64>, String> {
+    match v {
+        None => Ok(None),
+        Some(v) => Ok(Some(min1_val(Some(v), key, 1)?)),
+    }
+}
+
 impl Config {
     pub fn try_load(path: &Path) -> Result<Self, String> {
         let text = match std::fs::read_to_string(path) {
@@ -558,296 +724,244 @@ impl Config {
         let raw: ConfigRaw = toml::from_str(text).map_err(|e| format!("解析失败：{e}"))?;
         let d = Config::default();
         let mut warnings = Vec::new();
-        let mut proxies = Vec::new();
         let common_proxy = raw
             .common
             .as_ref()
             .and_then(|c| c.proxy.clone())
             .unwrap_or_default();
-        for p in common_proxy {
-            let name = p.name.unwrap_or_default().trim().to_string();
-            if name.is_empty() {
-                warnings.push("已忽略无效代理条目：name 为空".to_string());
-                continue;
-            }
-            if proxies.iter().any(|x: &ProxyConfig| x.name == name) {
-                warnings.push(format!("已忽略重复代理条目：{name}（重名）"));
-                continue;
-            }
-            let type_raw = p.kind.as_deref().map(str::trim).filter(|s| !s.is_empty());
-            let Some(kind) = type_raw.and_then(ProxyKind::from_label) else {
-                let why = if type_raw.is_some() {
-                    "未知"
-                } else {
-                    "缺失"
-                };
-                warnings.push(format!(
-                    "已忽略无效代理条目「{name}」：type {why}（应为 http / https / socks5 三值之一）"
-                ));
-                continue;
-            };
-            let ip = p.ip.unwrap_or_default().trim().to_string();
-            if ip.is_empty() {
-                warnings.push(format!(
-                    "已忽略无效代理条目「{name}」：ip 缺失或空白（应为 IP 字面量或主机名）"
-                ));
-                continue;
-            }
-            let port = p.port.and_then(|v| match v {
-                toml::Value::Integer(n) => u16::try_from(n).ok().filter(|u| *u >= 1),
-                _ => None,
-            });
-            let Some(port) = port else {
-                warnings.push(format!(
-                    "已忽略无效代理条目「{name}」：port 须为 1..=65535 内的整数（缺失、非整数或越界均作废）"
-                ));
-                continue;
-            };
-            let username = p
-                .username
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty());
-            let password = p
-                .password
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty());
-            match kind {
-                ProxyKind::Socks5 if username.is_none() || password.is_none() => {
-                    warnings.push(format!(
-                        "已忽略无效代理条目「{name}」：socks5 型代理 username 与 password 必填（不支持匿名 socks5），缺任一即作废"
-                    ));
-                    continue;
-                }
-                ProxyKind::Http | ProxyKind::Https if username.is_some() != password.is_some() => {
-                    warnings.push(format!(
-                        "已忽略无效代理条目「{name}」：{} 型代理 username 与 password 需成对配置（都缺省为匿名代理），只填其一即作废",
-                        kind.label()
-                    ));
-                    continue;
-                }
-                _ => {}
-            }
-            proxies.push(ProxyConfig {
-                name,
-                kind,
-                ip,
-                port,
-                username,
-                password,
-            });
-        }
+        let proxies = proxies_from_raw(common_proxy, &mut warnings);
         let common = raw.common.unwrap_or_default();
         let http = raw.http.unwrap_or_default();
         let bt = raw.bt.unwrap_or_default();
         http.check_retired()?;
-        let download_slots = min1_usize_val(
-            common.download_slots.as_ref(),
-            "common.download_slots",
-            d.download_slots,
-        )?;
-        let global_max_download_speed = speed_val(
-            common.global_max_download_speed.as_ref(),
-            "common.global_max_download_speed",
-        )?;
-        let global_max_upload_speed = speed_val(
-            common.global_max_upload_speed.as_ref(),
-            "common.global_max_upload_speed",
-        )?;
-        let task_max_download_speed = speed_val(
-            common.task_max_download_speed.as_ref(),
-            "common.task_max_download_speed",
-        )?;
-        let task_max_upload_speed = speed_val(
-            common.task_max_upload_speed.as_ref(),
-            "common.task_max_upload_speed",
-        )?;
-        let http_concurrency = range1_128_val(
-            http.http_concurrency.as_ref(),
-            "http.http_concurrency",
-            d.http_concurrency,
-        )?;
+        macro_rules! key {
+            ($var:ident = $call:expr) => {
+                let $var = $call?;
+            };
+        }
+        key!(
+            download_slots = min1_usize_val(
+                common.download_slots.as_ref(),
+                "common.download_slots",
+                d.download_slots,
+            )
+        );
+        key!(
+            global_max_download_speed = speed_val(
+                common.global_max_download_speed.as_ref(),
+                "common.global_max_download_speed",
+            )
+        );
+        key!(
+            global_max_upload_speed = speed_val(
+                common.global_max_upload_speed.as_ref(),
+                "common.global_max_upload_speed",
+            )
+        );
+        key!(
+            task_max_download_speed = speed_val(
+                common.task_max_download_speed.as_ref(),
+                "common.task_max_download_speed",
+            )
+        );
+        key!(
+            task_max_upload_speed = speed_val(
+                common.task_max_upload_speed.as_ref(),
+                "common.task_max_upload_speed",
+            )
+        );
+        key!(
+            http_concurrency = range1_128_val(
+                http.http_concurrency.as_ref(),
+                "http.http_concurrency",
+                d.http_concurrency,
+            )
+        );
         let max_retries =
             min1_u32_val(http.max_retries.as_ref(), "http.max_retries", d.max_retries)?;
-        let auto_retry = bool_val(http.auto_retry.as_ref(), "http.auto_retry", d.auto_retry)?;
-        let backoff_initial = pos_f64_val(
-            http.backoff_initial.as_ref(),
-            "http.backoff_initial",
-            d.backoff_initial,
-        )?;
+        key!(auto_retry = bool_val(http.auto_retry.as_ref(), "http.auto_retry", d.auto_retry));
+        key!(
+            backoff_initial = pos_f64_val(
+                http.backoff_initial.as_ref(),
+                "http.backoff_initial",
+                d.backoff_initial,
+            )
+        );
         let backoff_cap =
             pos_f64_val(http.backoff_cap.as_ref(), "http.backoff_cap", d.backoff_cap)?;
-        let progress_tick_ms = min1_val(
-            http.progress_tick_ms.as_ref(),
-            "http.progress_tick_ms",
-            d.progress_tick_ms,
-        )?;
-        let sidecar_flush_secs = min1_val(
-            http.sidecar_flush_secs.as_ref(),
-            "http.sidecar_flush_secs",
-            d.sidecar_flush_secs,
-        )?;
-        let min_split_kib = min1_val(
-            http.min_split_kib.as_ref(),
-            "http.min_split_kib",
-            d.min_split_kib,
-        )?;
-        let trackers = trackers_val(bt.trackers.as_ref(), "bt.trackers")?;
-        let bt_use_dht = bool_val(bt.use_dht.as_ref(), "bt.use_dht", true)?;
-        let bt_use_pex = bool_val(bt.use_pex.as_ref(), "bt.use_pex", true)?;
-        let bt_use_lsd = bool_val(bt.use_lsd.as_ref(), "bt.use_lsd", true)?;
-        let bt_super_seeding = bool_val(bt.super_seeding.as_ref(), "bt.super_seeding", false)?;
-        let bt_anonymous_mode = bool_val(bt.anonymous_mode.as_ref(), "bt.anonymous_mode", false)?;
-        let bt_upnp = bool_val(bt.upnp.as_ref(), "bt.upnp", false)?;
-        let bt_natpmp = bool_val(bt.natpmp.as_ref(), "bt.natpmp", false)?;
-        let dht_entries = dht_entries_val(bt.dht_entries.as_ref(), "bt.dht_entries")?;
-        let peer_connection_protocol = peer_connection_protocol_val(
-            bt.peer_connection_protocol.as_ref(),
-            "bt.peer_connection_protocol",
-        )?;
-        let bt_concurrency = range1_64_val(
-            bt.bt_concurrency.as_ref(),
-            "bt.bt_concurrency",
-            d.bt_concurrency,
-        )?;
-        let peer_pipeline = min1_usize_val(
-            bt.peer_pipeline.as_ref(),
-            "bt.peer_pipeline",
-            d.peer_pipeline,
-        )?;
+        key!(
+            progress_tick_ms = min1_val(
+                http.progress_tick_ms.as_ref(),
+                "http.progress_tick_ms",
+                d.progress_tick_ms,
+            )
+        );
+        key!(
+            sidecar_flush_secs = min1_val(
+                http.sidecar_flush_secs.as_ref(),
+                "http.sidecar_flush_secs",
+                d.sidecar_flush_secs,
+            )
+        );
+        key!(
+            min_split_kib = min1_val(
+                http.min_split_kib.as_ref(),
+                "http.min_split_kib",
+                d.min_split_kib,
+            )
+        );
+        key!(trackers = trackers_val(bt.trackers.as_ref(), "bt.trackers"));
+        key!(bt_use_dht = bool_val(bt.use_dht.as_ref(), "bt.use_dht", true));
+        key!(bt_use_pex = bool_val(bt.use_pex.as_ref(), "bt.use_pex", true));
+        key!(bt_use_lsd = bool_val(bt.use_lsd.as_ref(), "bt.use_lsd", true));
+        key!(bt_super_seeding = bool_val(bt.super_seeding.as_ref(), "bt.super_seeding", false));
+        key!(bt_anonymous_mode = bool_val(bt.anonymous_mode.as_ref(), "bt.anonymous_mode", false));
+        key!(bt_upnp = bool_val(bt.upnp.as_ref(), "bt.upnp", false));
+        key!(bt_natpmp = bool_val(bt.natpmp.as_ref(), "bt.natpmp", false));
+        key!(dht_entries = dht_entries_val(bt.dht_entries.as_ref(), "bt.dht_entries"));
+        key!(
+            peer_connection_protocol = peer_connection_protocol_val(
+                bt.peer_connection_protocol.as_ref(),
+                "bt.peer_connection_protocol",
+            )
+        );
+        key!(
+            bt_concurrency = range1_64_val(
+                bt.bt_concurrency.as_ref(),
+                "bt.bt_concurrency",
+                d.bt_concurrency,
+            )
+        );
+        key!(
+            peer_pipeline = min1_usize_val(
+                bt.peer_pipeline.as_ref(),
+                "bt.peer_pipeline",
+                d.peer_pipeline,
+            )
+        );
         let upload_slots =
             min1_usize_val(bt.upload_slots.as_ref(), "bt.upload_slots", d.upload_slots)?;
-        let upload_read_concurrency = min1_usize_val(
-            bt.upload_read_concurrency.as_ref(),
-            "bt.upload_read_concurrency",
-            d.upload_read_concurrency,
-        )?;
-        let idle_eviction_secs = min1_val(
-            bt.idle_eviction_secs.as_ref(),
-            "bt.idle_eviction_secs",
-            d.idle_eviction_secs,
-        )?;
-        let connect_timeout_secs = min1_val(
-            bt.connect_timeout_secs.as_ref(),
-            "bt.connect_timeout_secs",
-            d.connect_timeout_secs,
-        )?;
-        let handshake_timeout_secs = min1_val(
-            bt.handshake_timeout_secs.as_ref(),
-            "bt.handshake_timeout_secs",
-            d.handshake_timeout_secs,
-        )?;
-        let request_timeout_secs = min1_val(
-            bt.request_timeout_secs.as_ref(),
-            "bt.request_timeout_secs",
-            d.request_timeout_secs,
-        )?;
-        let requests_per_piece = min1_usize_val(
-            bt.requests_per_piece.as_ref(),
-            "bt.requests_per_piece",
-            d.requests_per_piece,
-        )?;
-        let rechoke_interval_secs = min1_val(
-            bt.rechoke_interval_secs.as_ref(),
-            "bt.rechoke_interval_secs",
-            d.rechoke_interval_secs,
-        )?;
-        let optimistic_interval_secs = min1_val(
-            bt.optimistic_interval_secs.as_ref(),
-            "bt.optimistic_interval_secs",
-            d.optimistic_interval_secs,
-        )?;
-        let progress_emit_min_interval_ms = min1_val(
-            bt.progress_emit_min_interval_ms.as_ref(),
-            "bt.progress_emit_min_interval_ms",
-            d.progress_emit_min_interval_ms,
-        )?;
-        let tracker_numwant = min1_u32_val(
-            bt.tracker_numwant.as_ref(),
-            "bt.tracker_numwant",
-            d.tracker_numwant,
-        )?;
-        let peer_retry_base_secs = min1_val(
-            bt.peer_retry_base_secs.as_ref(),
-            "bt.peer_retry_base_secs",
-            d.peer_retry_base_secs,
-        )?;
-        let peer_retry_cap_secs = min1_val(
-            bt.peer_retry_cap_secs.as_ref(),
-            "bt.peer_retry_cap_secs",
-            d.peer_retry_cap_secs,
-        )?;
-        let tracker_backoff_start_secs = min1_val(
-            bt.tracker_backoff_start_secs.as_ref(),
-            "bt.tracker_backoff_start_secs",
-            d.tracker_backoff_start_secs,
-        )?;
-        let tracker_backoff_cap_secs = min1_val(
-            bt.tracker_backoff_cap_secs.as_ref(),
-            "bt.tracker_backoff_cap_secs",
-            d.tracker_backoff_cap_secs,
-        )?;
-        let udp_base_timeout_secs = min1_val(
-            bt.udp_base_timeout_secs.as_ref(),
-            "bt.udp_base_timeout_secs",
-            d.udp_base_timeout_secs,
-        )?;
-        let udp_retries = min1_u32_val(bt.udp_retries.as_ref(), "bt.udp_retries", d.udp_retries)?;
-        let leech_ban_minutes = min1_val(
-            bt.leech_ban_minutes.as_ref(),
-            "bt.leech_ban_minutes",
-            d.leech_ban_minutes,
-        )?;
-        let default_seed_duration_m = min1_val(
-            bt.default_seed_duration_m.as_ref(),
-            "bt.default_seed_duration_m",
-            d.default_seed_duration_m,
-        )?;
-        let seed_exit_rule = match &bt.seed_exit_rule {
-            None => None,
-            Some(raw) => {
-                let share_ratio_gt = match &raw.share_ratio_gt {
-                    None => None,
-                    Some(v) => {
-                        let f = match v {
-                            toml::Value::Float(f) if f.is_finite() => Some(*f),
-                            toml::Value::Integer(i) if *i > 0 => Some(*i as f64),
-                            _ => None,
-                        }
-                        .filter(|f| *f > 0.0)
-                        .ok_or_else(|| {
-                            format!(
-                                "键 bt.seed_exit_rule.share_ratio_gt：{v}（应为保留 1 位小数的正浮点，拒绝启动）"
-                            )
-                        })?;
-                        if (f * 10.0).round() / 10.0 != f {
-                            return Err(
-                                "键 bt.seed_exit_rule.share_ratio_gt：应为保留 1 位小数的正浮点，拒绝启动"
-                                    .to_string(),
-                            );
-                        }
-                        Some(f)
-                    }
-                };
-                let seeders_count_gt = match &raw.seeders_count_gt {
-                    None => None,
-                    Some(v) => Some(min1_val(Some(v), "bt.seed_exit_rule.seeders_count_gt", 1)?),
-                };
-                let seed_duration_m = match &raw.seed_duration_m {
-                    None => None,
-                    Some(v) => Some(min1_val(Some(v), "bt.seed_exit_rule.seed_duration_m", 1)?),
-                };
-                let rule = SeedExitRule {
-                    share_ratio_gt,
-                    seeders_count_gt,
-                    seed_duration_m,
-                };
-                if rule.any_configured() {
-                    Some(rule)
-                } else {
-                    None
-                }
-            }
-        };
+        key!(
+            upload_read_concurrency = min1_usize_val(
+                bt.upload_read_concurrency.as_ref(),
+                "bt.upload_read_concurrency",
+                d.upload_read_concurrency,
+            )
+        );
+        key!(
+            idle_eviction_secs = min1_val(
+                bt.idle_eviction_secs.as_ref(),
+                "bt.idle_eviction_secs",
+                d.idle_eviction_secs,
+            )
+        );
+        key!(
+            connect_timeout_secs = min1_val(
+                bt.connect_timeout_secs.as_ref(),
+                "bt.connect_timeout_secs",
+                d.connect_timeout_secs,
+            )
+        );
+        key!(
+            handshake_timeout_secs = min1_val(
+                bt.handshake_timeout_secs.as_ref(),
+                "bt.handshake_timeout_secs",
+                d.handshake_timeout_secs,
+            )
+        );
+        key!(
+            request_timeout_secs = min1_val(
+                bt.request_timeout_secs.as_ref(),
+                "bt.request_timeout_secs",
+                d.request_timeout_secs,
+            )
+        );
+        key!(
+            requests_per_piece = min1_usize_val(
+                bt.requests_per_piece.as_ref(),
+                "bt.requests_per_piece",
+                d.requests_per_piece,
+            )
+        );
+        key!(
+            rechoke_interval_secs = min1_val(
+                bt.rechoke_interval_secs.as_ref(),
+                "bt.rechoke_interval_secs",
+                d.rechoke_interval_secs,
+            )
+        );
+        key!(
+            optimistic_interval_secs = min1_val(
+                bt.optimistic_interval_secs.as_ref(),
+                "bt.optimistic_interval_secs",
+                d.optimistic_interval_secs,
+            )
+        );
+        key!(
+            progress_emit_min_interval_ms = min1_val(
+                bt.progress_emit_min_interval_ms.as_ref(),
+                "bt.progress_emit_min_interval_ms",
+                d.progress_emit_min_interval_ms,
+            )
+        );
+        key!(
+            tracker_numwant = min1_u32_val(
+                bt.tracker_numwant.as_ref(),
+                "bt.tracker_numwant",
+                d.tracker_numwant,
+            )
+        );
+        key!(
+            peer_retry_base_secs = min1_val(
+                bt.peer_retry_base_secs.as_ref(),
+                "bt.peer_retry_base_secs",
+                d.peer_retry_base_secs,
+            )
+        );
+        key!(
+            peer_retry_cap_secs = min1_val(
+                bt.peer_retry_cap_secs.as_ref(),
+                "bt.peer_retry_cap_secs",
+                d.peer_retry_cap_secs,
+            )
+        );
+        key!(
+            tracker_backoff_start_secs = min1_val(
+                bt.tracker_backoff_start_secs.as_ref(),
+                "bt.tracker_backoff_start_secs",
+                d.tracker_backoff_start_secs,
+            )
+        );
+        key!(
+            tracker_backoff_cap_secs = min1_val(
+                bt.tracker_backoff_cap_secs.as_ref(),
+                "bt.tracker_backoff_cap_secs",
+                d.tracker_backoff_cap_secs,
+            )
+        );
+        key!(
+            udp_base_timeout_secs = min1_val(
+                bt.udp_base_timeout_secs.as_ref(),
+                "bt.udp_base_timeout_secs",
+                d.udp_base_timeout_secs,
+            )
+        );
+        key!(udp_retries = min1_u32_val(bt.udp_retries.as_ref(), "bt.udp_retries", d.udp_retries));
+        key!(
+            leech_ban_minutes = min1_val(
+                bt.leech_ban_minutes.as_ref(),
+                "bt.leech_ban_minutes",
+                d.leech_ban_minutes,
+            )
+        );
+        key!(
+            default_seed_duration_m = min1_val(
+                bt.default_seed_duration_m.as_ref(),
+                "bt.default_seed_duration_m",
+                d.default_seed_duration_m,
+            )
+        );
+        let seed_exit_rule = seed_exit_rule_val(bt.seed_exit_rule.as_ref())?;
         let bt_listen_port = listen_port_val(bt.listen_port.as_ref());
         Ok(Config {
             download_dir: common.download_dir.filter(|s| !s.trim().is_empty()),

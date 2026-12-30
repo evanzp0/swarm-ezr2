@@ -225,3 +225,17 @@
   Command::new(current_exe) 族子进程仍会在其 cwd 撒 default_*.profraw（本轮 39 个落
   project/ezr）——收尾清单加 `find project -name "*.profraw" -delete` 并以
   `git status --short ??` 清零复核，仅凭主进程注入不闭环。
+
+## cleaner 质量收敛轮锚（20261230 追加）
+
+- **CRAP 复算管线三坑（手工 llvm-cov 管线）**：①crap_calc.py 参数契约 = `<lcov...> <src_root>`
+  至少两参——单参数时 LCOVS=argv[1:-1] 为空集，ZeroDivisionError 而非报参数错；②lcov 格式
+  只在 `llvm-cov export --format lcov` 支持（`show` 报错）；③bin 单目标报告口径 = ezr/src
+  单 crate 面，不含 libtorrent 路径依赖——filter_lcov.py 的 keep 面宽于报告口径（含
+  libtorrent/src），直接喂全量过滤产物得 81.7% 假低覆盖与翻倍 ACTIONABLE（libtorrent 低 cov
+  函数混入），复算前先按 SF 前缀二裁。
+- **本轮度量基线（PMD 7.16.0 / nightly-2026-12-20 1e69bab43 / cargo-mutants 27.1.0）**：
+  行覆盖 97.1%（41338/42581，bin 单目标）；CRAP>6 = 79 函数（REG=32 + ACTIONABLE=47，
+  锚轮 100/37/63）；PMD src-only 112 组 = 测试面 112 恒等 + **产品源 0 组（5→0，去重全灭）**；
+  ui/multiline.rs:22 comp=22 与 app/dialog_keys/mod.rs add_dialog_enter 族 comp=14 为
+  FN 合并伪象跨轮恒等项（closure 与外层共享行区间，非真实函数复杂度）。

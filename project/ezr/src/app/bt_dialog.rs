@@ -119,16 +119,6 @@ impl App {
                     .clone()
                     .unwrap_or_else(crate::model::config::default_download_dir),
             ),
-            conns: TextInput::with_value(self.cfg.bt_concurrency.to_string()),
-            down_limit: TextInput::with_value(super::dialogs::fmt_speed_limit(
-                self.cfg.task_max_download_speed,
-            )),
-            up_limit: TextInput::with_value(super::dialogs::fmt_speed_limit(
-                self.cfg.task_max_upload_speed,
-            )),
-            down_prefill: self.cfg.task_max_download_speed,
-            up_prefill: self.cfg.task_max_upload_speed,
-            proxy_sel: self.default_proxy_sel,
             task_name: meta.name.clone(),
             torrent: TextInput::with_value(source),
             bt_tree: super::bt_tree::bt_build_tree(
@@ -139,7 +129,7 @@ impl App {
                     .collect::<Vec<_>>(),
             ),
             trackers: trackers_buf(&trackers_prefill),
-            ..Dialog::blank()
+            ..self.prefill_dialog(self.cfg.bt_concurrency)
         });
     }
 
@@ -320,72 +310,68 @@ impl App {
     }
 
     pub(super) fn add_bt_dialog_char(&mut self, focus: usize, c: char) {
-        if focus < 2 {
-            if !c.is_control() {
-                let d = self.dialog.as_mut().unwrap();
-                match focus {
-                    0 => {
-                        if d.bt_magnet.is_some() {
-                            return;
-                        }
-                        d.torrent.insert(&c.to_string(), CAP_TEXT);
-                    }
-                    1 => {
-                        d.dir.insert(&c.to_string(), CAP_TEXT);
-                    }
-                    _ => {}
+        match focus {
+            0 => self.bt_torrent_char(c),
+            1 => {
+                if !c.is_control() {
+                    let d = self.dialog.as_mut().unwrap();
+                    d.dir.insert(&c.to_string(), CAP_TEXT);
                 }
             }
-        } else if focus == 2 {
-            self.bt_list_char(c);
-        } else if focus == 3 {
-            let d = self.dialog.as_mut().unwrap();
-            super::dialog_keys::insert_conns_digit(d, c);
-        } else if focus == 4 || focus == 5 {
-            if !c.is_control() {
+            2 => self.bt_list_char(c),
+            3 => {
                 let d = self.dialog.as_mut().unwrap();
-                if focus == 4 {
-                    super::dialog_keys::insert_limit(&mut d.down_limit, c);
-                } else {
-                    super::dialog_keys::insert_limit(&mut d.up_limit, c);
-                }
+                super::dialog_keys::insert_conns_digit(d, c);
             }
-        } else if focus == 8 {
-            self.bt_trackers_char(c);
-        } else if c == ' ' {
-            if focus == 6 {
+            4 | 5 => self.bt_limit_char(4, focus, c),
+            8 => self.bt_trackers_char(c),
+            6 if c == ' ' => {
                 let d = self.dialog.as_mut().unwrap();
                 d.proxy_open = true;
-            } else {
-                self.dlg_activate_add_bt(focus);
             }
+            _ if c == ' ' => self.dlg_activate_add_bt(focus),
+            _ => {}
         }
     }
 
     pub(super) fn modify_bt_dialog_char(&mut self, focus: usize, c: char) {
-        if focus == 0 {
-            self.bt_list_char(c);
-        } else if focus == 1 {
-            let d = self.dialog.as_mut().unwrap();
-            super::dialog_keys::insert_conns_digit(d, c);
-        } else if focus == 2 || focus == 3 {
-            if !c.is_control() {
+        match focus {
+            0 => self.bt_list_char(c),
+            1 => {
                 let d = self.dialog.as_mut().unwrap();
-                if focus == 2 {
-                    super::dialog_keys::insert_limit(&mut d.down_limit, c);
-                } else {
-                    super::dialog_keys::insert_limit(&mut d.up_limit, c);
-                }
+                super::dialog_keys::insert_conns_digit(d, c);
             }
-        } else if focus == 6 {
-            self.bt_trackers_char(c);
-        } else if c == ' ' {
-            if focus == 4 {
+            2 | 3 => self.bt_limit_char(2, focus, c),
+            6 => self.bt_trackers_char(c),
+            4 if c == ' ' => {
                 let d = self.dialog.as_mut().unwrap();
                 d.proxy_open = true;
-            } else {
-                self.dlg_activate_modify_bt(focus);
             }
+            _ if c == ' ' => self.dlg_activate_modify_bt(focus),
+            _ => {}
+        }
+    }
+
+    fn bt_torrent_char(&mut self, c: char) {
+        if c.is_control() {
+            return;
+        }
+        let d = self.dialog.as_mut().unwrap();
+        if d.bt_magnet.is_some() {
+            return;
+        }
+        d.torrent.insert(&c.to_string(), CAP_TEXT);
+    }
+
+    fn bt_limit_char(&mut self, down_focus: usize, focus: usize, c: char) {
+        if c.is_control() {
+            return;
+        }
+        let d = self.dialog.as_mut().unwrap();
+        if focus == down_focus {
+            super::dialog_keys::insert_limit(&mut d.down_limit, c);
+        } else {
+            super::dialog_keys::insert_limit(&mut d.up_limit, c);
         }
     }
 
@@ -687,14 +673,13 @@ impl App {
     }
 
     pub(crate) fn dlg_confirm_modify_bt(&mut self) {
+        let Some(idx) = self.dialog_task_idx() else {
+            return;
+        };
         let Some(d) = self.dialog.as_ref() else {
             return;
         };
         let Some(id) = d.task_id else {
-            return;
-        };
-        let Some(idx) = self.tasks.iter().position(|t| t.id == id) else {
-            self.dialog = None;
             return;
         };
         let (sel_cnt, _total_files) = d.bt_counts();

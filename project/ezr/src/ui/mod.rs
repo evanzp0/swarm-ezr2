@@ -160,8 +160,46 @@ pub(super) fn bordered_block(fg: Color) -> Block<'static> {
         .border_style(Style::default().fg(fg))
 }
 
+type RenderLayer = (bool, fn(&mut Frame, &mut App, Rect));
+
 pub fn draw(f: &mut Frame, app: &mut App) {
     let area = f.area();
+    reset_hit_rects(app);
+    let outer = Layout::vertical([
+        Constraint::Length(5),
+        Constraint::Min(8),
+        Constraint::Length(4),
+    ])
+    .split(area);
+
+    let wide = area.width >= 100;
+    if !wide || !app.show_panes {
+        app.focus = crate::app::Panel::List;
+    }
+    draw_main_panes(f, app, outer[0], outer[1], wide);
+    draw_footer(f, app, outer[2]);
+
+    app.popup_close_rect = None;
+    let layers: [RenderLayer; 9] = [
+        (app.dialog.is_some(), draw_dialogs),
+        (app.cmd_open, cmd::draw_cmd),
+        (app.err_open, err::draw_err),
+        (app.pieces_open, draw_pieces),
+        (app.trackers_open, popups::draw_trackers),
+        (app.meta_open, popups::draw_magnet_meta),
+        (app.help_open, draw_help),
+        (app.about_open, draw_about),
+        (app.val_open, draw_val_popup),
+    ];
+    for (open, render) in layers {
+        if open {
+            render(f, app, area);
+        }
+    }
+    place_cursor(f, app);
+}
+
+fn reset_hit_rects(app: &mut App) {
     app.dlg_cursor_screen = None;
     app.list_scrollbar = None;
     app.conns_v_scrollbar = None;
@@ -179,103 +217,60 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     app.dlg_btfile_rects.clear();
     app.dlg_btbtn_rects.clear();
     app.cmd_cursor_screen = None;
-    let outer = Layout::vertical([
-        Constraint::Length(5),
-        Constraint::Min(8),
-        Constraint::Length(4),
-    ])
-    .split(area);
+}
 
-    let wide = area.width >= 100;
-    if !wide || !app.show_panes {
-        app.focus = crate::app::Panel::List;
+fn clear_detail_rects(app: &mut App) {
+    app.conns_area = None;
+    app.visible_conns_rows = 0;
+    app.detail_url_rect = None;
+    app.detail_ck_rect = None;
+    app.detail_fail_rect = None;
+    app.detail_save_rect = None;
+    app.detail_val_rects = Vec::new();
+    app.detail_area = None;
+}
+
+fn draw_main_panes(f: &mut Frame, app: &mut App, head: Rect, body: Rect, wide: bool) {
+    if !wide {
+        clear_detail_rects(app);
+        draw_header(f, app, head, false);
+        draw_list(f, app, body);
+        return;
     }
-    if wide {
-        draw_header(f, app, outer[0], true);
-
-        if app.show_panes {
-            let cols = Layout::horizontal([Constraint::Percentage(58), Constraint::Percentage(42)])
-                .split(outer[1]);
-            draw_list(f, app, cols[0]);
-            let right =
-                Layout::vertical([Constraint::Length(12), Constraint::Min(6)]).split(cols[1]);
-            draw_detail(f, app, right[0]);
-            draw_conns(f, app, right[1]);
-        } else {
-            app.conns_area = None;
-            app.visible_conns_rows = 0;
-            app.detail_url_rect = None;
-            app.detail_ck_rect = None;
-            app.detail_fail_rect = None;
-            app.detail_save_rect = None;
-            app.detail_val_rects = Vec::new();
-            app.detail_area = None;
-            draw_list(f, app, outer[1]);
-        }
+    draw_header(f, app, head, true);
+    if app.show_panes {
+        let cols = Layout::horizontal([Constraint::Percentage(58), Constraint::Percentage(42)])
+            .split(body);
+        draw_list(f, app, cols[0]);
+        let right = Layout::vertical([Constraint::Length(12), Constraint::Min(6)]).split(cols[1]);
+        draw_detail(f, app, right[0]);
+        draw_conns(f, app, right[1]);
     } else {
-        app.conns_area = None;
-        app.visible_conns_rows = 0;
-        app.detail_url_rect = None;
-        app.detail_ck_rect = None;
-        app.detail_fail_rect = None;
-        app.detail_save_rect = None;
-        app.detail_val_rects = Vec::new();
-        app.detail_area = None;
-        draw_header(f, app, outer[0], false);
-        draw_list(f, app, outer[1]);
+        clear_detail_rects(app);
+        draw_list(f, app, body);
     }
+}
 
-    draw_footer(f, app, outer[2]);
+fn dlg_cursor_visible(app: &App) -> bool {
+    app.dialog.is_some()
+        && [
+            app.pieces_open,
+            app.help_open,
+            app.about_open,
+            app.val_open,
+            app.cmd_open,
+            app.err_open,
+        ]
+        .iter()
+        .all(|open| !open)
+}
 
-    app.popup_close_rect = None;
-    if app.dialog.is_some() {
-        draw_dialogs(f, app, area);
-    }
-
-    if app.cmd_open {
-        cmd::draw_cmd(f, app, area);
-    }
-    if app.err_open {
-        err::draw_err(f, app, area);
-    }
-
-    if app.pieces_open {
-        draw_pieces(f, app, area);
-    }
-
-    if app.trackers_open {
-        popups::draw_trackers(f, app, area);
-    }
-
-    if app.meta_open {
-        popups::draw_magnet_meta(f, app, area);
-    }
-
-    if app.help_open {
-        draw_help(f, app, area);
-    }
-
-    if app.about_open {
-        draw_about(f, app, area);
-    }
-
-    if app.val_open {
-        draw_val_popup(f, app, area);
-    }
-
-    if app.dialog.is_some()
-        && !app.pieces_open
-        && !app.help_open
-        && !app.about_open
-        && !app.val_open
-        && !app.cmd_open
-        && !app.err_open
-    {
+fn place_cursor(f: &mut Frame, app: &mut App) {
+    if dlg_cursor_visible(app) {
         if let Some((x, y)) = app.dlg_cursor_screen {
             f.set_cursor_position(ratatui::layout::Position { x, y });
         }
     }
-
     if app.cmd_open {
         if let Some((x, y)) = app.cmd_cursor_screen {
             f.set_cursor_position(ratatui::layout::Position { x, y });

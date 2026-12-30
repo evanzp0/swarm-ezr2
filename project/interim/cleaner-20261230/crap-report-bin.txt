@@ -1,0 +1,165 @@
+== 行覆盖: 41338/42581 = 97.1%
+== CRAP > 6 的逻辑函数（comp, cov, 行数, 幻影, 文件:行, 名）==
+CRAP=   64.64 comp=  9 cov=0.118 lines=  34 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/main.rs:258 _
+CRAP=   33.40 comp=  6 cov=0.087 lines=  23 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/sentinel.rs:51 _
+CRAP=   26.31 comp= 17 cov=0.682 lines=  66 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:2248 _
+CRAP=   25.10 comp=  6 cov=0.190 lines=  21 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/main.rs:376 _
+CRAP=   22.56 comp=  5 cov=0.111 lines=  27 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/nat.rs:102 _
+CRAP=   22.00 comp= 22 cov=1.000 lines=  94 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/multiline.rs:22 _
+CRAP=   19.28 comp= 11 cov=0.591 lines=  22 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/cmd.rs:139 _
+CRAP=   19.04 comp= 19 cov=0.953 lines=  43 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/worker.rs:237 _
+CRAP=   18.23 comp= 18 cov=0.910 lines=  67 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:2764 _
+CRAP=   17.18 comp=  4 cov=0.062 lines=  16 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/nat.rs:45 _
+CRAP=   17.13 comp=  5 cov=0.214 lines=  14 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:219 _
+CRAP=   15.02 comp= 15 cov=0.959 lines=  49 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/textfield.rs:225 _
+CRAP=   15.00 comp= 15 cov=0.992 lines= 131 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/dialog.rs:218 _
+CRAP=   14.99 comp=  4 cov=0.118 lines=  17 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/main.rs:336 _
+CRAP=   14.72 comp=  4 cov=0.125 lines=   8 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/main.rs:307 _
+CRAP=   14.13 comp= 14 cov=0.912 lines=  34 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/worker.rs:432 _
+CRAP=   14.00 comp= 14 cov=1.000 lines=  33 ph=5 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialog_keys/mod.rs:360 _
+CRAP=   13.75 comp= 11 cov=0.717 lines=  60 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/flow.rs:321 _
+CRAP=   13.47 comp= 13 cov=0.860 lines= 114 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/popups.rs:370 _
+CRAP=   13.26 comp= 12 cov=0.794 lines=  34 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/tick.rs:412 _
+CRAP=   13.15 comp= 11 cov=0.739 lines=  23 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/writer.rs:76 _
+CRAP=   13.05 comp= 13 cov=0.933 lines=  30 ph=6 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialog_keys/mod.rs:396 _
+CRAP=   13.02 comp= 13 cov=0.953 lines=  43 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/bt_dialog.rs:771 _
+CRAP=   13.00 comp= 13 cov=0.992 lines= 120 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/header.rs:57 _
+CRAP=   13.00 comp= 13 cov=1.000 lines=  53 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/tree.rs:119 _
+CRAP=   12.19 comp=  4 cov=0.200 lines=  15 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/nat.rs:28 _
+CRAP=   12.19 comp=  4 cov=0.200 lines=  15 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/mod.rs:528 _
+CRAP=   12.06 comp= 12 cov=0.924 lines=  66 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download.rs:1387 _
+CRAP=   12.00 comp= 12 cov=0.967 lines= 215 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/bt_dialog.rs:198 _
+CRAP=   12.00 comp= 12 cov=0.985 lines=  67 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/conns.rs:307 _
+CRAP=   11.25 comp= 11 cov=0.872 lines=  94 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/popups.rs:507 _
+CRAP=   11.06 comp= 11 cov=0.922 lines=  51 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/bt_dialog.rs:503 _
+CRAP=   11.00 comp= 11 cov=1.000 lines=  50 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/textfield.rs:330 _
+CRAP=   11.00 comp= 11 cov=1.000 lines=  32 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/model/chunk/plan.rs:82 _
+CRAP=   10.72 comp=  3 cov=0.050 lines=  20 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/nat.rs:66 _
+CRAP=   10.15 comp=  4 cov=0.273 lines=  11 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/tick.rs:33 _
+CRAP=   10.00 comp= 10 cov=1.000 lines=  25 ph=4 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/model/task.rs:294 _
+CRAP=    9.95 comp=  8 cov=0.688 lines=  16 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/cmd.rs:166 _
+CRAP=    9.94 comp=  6 cov=0.522 lines=  23 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/cmd.rs:251 _
+CRAP=    9.32 comp=  3 cov=0.111 lines=   9 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/main.rs:363 _
+CRAP=    9.17 comp=  9 cov=0.872 lines=  47 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/bt_dialog.rs:703 _
+CRAP=    9.05 comp=  9 cov=0.918 lines=  85 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/footer.rs:11 _
+CRAP=    9.03 comp=  9 cov=0.926 lines=  27 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download.rs:633 _
+CRAP=    9.01 comp=  9 cov=0.950 lines=  40 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:1438 _
+CRAP=    9.00 comp=  9 cov=1.000 lines=  62 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/list.rs:36 _
+CRAP=    9.00 comp=  9 cov=1.000 lines=  55 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/conns.rs:227 _
+CRAP=    9.00 comp=  9 cov=1.000 lines=  32 ph=1 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/tick.rs:363 _
+CRAP=    9.00 comp=  9 cov=1.000 lines=  29 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/worker.rs:318 _
+CRAP=    9.00 comp=  9 cov=1.000 lines=  22 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:794 _
+CRAP=    9.00 comp=  9 cov=1.000 lines=  21 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/scrollable_panel.rs:109 _
+CRAP=    9.00 comp=  9 cov=1.000 lines=  21 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/worker.rs:144 _
+CRAP=    9.00 comp=  9 cov=1.000 lines=  15 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/main.rs:165 _
+CRAP=    8.97 comp=  5 cov=0.458 lines=  24 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download.rs:669 _
+CRAP=    8.38 comp=  8 cov=0.818 lines=  33 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:2675 _
+CRAP=    8.09 comp=  8 cov=0.889 lines=  27 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/scrollbar.rs:98 _
+CRAP=    8.09 comp=  8 cov=0.889 lines=  27 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/paste.rs:9 _
+CRAP=    8.07 comp=  8 cov=0.895 lines=  19 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download.rs:254 _
+CRAP=    8.05 comp=  8 cov=0.906 lines=  53 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/detail.rs:133 _
+CRAP=    8.03 comp=  8 cov=0.926 lines=  27 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/bt.rs:140 _
+CRAP=    8.02 comp=  8 cov=0.930 lines= 114 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/popups.rs:76 _
+CRAP=    8.02 comp=  8 cov=0.933 lines=  15 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download.rs:329 _
+CRAP=    8.01 comp=  8 cov=0.952 lines=  21 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/cmd.rs:85 _
+CRAP=    8.00 comp=  8 cov=0.973 lines=  37 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/bt_dialog.rs:20 _
+CRAP=    8.00 comp=  8 cov=1.000 lines=  46 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/dialog.rs:58 _
+CRAP=    8.00 comp=  8 cov=1.000 lines=  25 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/tick.rs:329 _
+CRAP=    8.00 comp=  8 cov=1.000 lines=  14 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/validate.rs:80 _
+CRAP=    8.00 comp=  8 cov=1.000 lines=  13 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/disk.rs:62 _
+CRAP=    8.00 comp=  8 cov=1.000 lines=  10 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mod.rs:639 _
+CRAP=    7.93 comp=  3 cov=0.182 lines=  11 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/main.rs:246 _
+CRAP=    7.59 comp=  7 cov=0.771 lines=  35 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/flow.rs:274 _
+CRAP=    7.49 comp=  6 cov=0.654 lines=  26 ph=4 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/scrollbar.rs:141 _
+CRAP=    7.45 comp=  7 cov=0.791 lines=  43 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialogs.rs:255 _
+CRAP=    7.18 comp=  4 cov=0.417 lines=  12 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/evt.rs:289 _
+CRAP=    7.06 comp=  7 cov=0.895 lines=  19 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:152 _
+CRAP=    7.05 comp=  7 cov=0.900 lines=  10 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/writer.rs:246 _
+CRAP=    7.05 comp=  7 cov=0.900 lines=  10 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/worker.rs:405 _
+CRAP=    7.05 comp=  7 cov=0.902 lines=  51 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:2362 _
+CRAP=    7.03 comp=  7 cov=0.917 lines=  12 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/writer.rs:201 _
+CRAP=    7.01 comp=  7 cov=0.935 lines=  31 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:1812 _
+CRAP=    7.01 comp=  7 cov=0.944 lines=  18 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:209 _
+CRAP=    7.01 comp=  7 cov=0.947 lines=  19 ph=3 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:119 _
+CRAP=    7.01 comp=  7 cov=0.947 lines=  19 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:251 _
+CRAP=    7.01 comp=  7 cov=0.952 lines=  42 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:1849 _
+CRAP=    7.00 comp=  7 cov=1.000 lines= 197 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/model/config.rs:730 _
+CRAP=    7.00 comp=  7 cov=1.000 lines=  52 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/conns.rs:161 _
+CRAP=    7.00 comp=  7 cov=1.000 lines=  29 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/tick.rs:476 _
+CRAP=    7.00 comp=  7 cov=1.000 lines=  26 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialog_keys/mod.rs:599 _
+CRAP=    7.00 comp=  7 cov=1.000 lines=  25 ph=1 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/cmd.rs:202 _
+CRAP=    7.00 comp=  7 cov=1.000 lines=  24 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/mod.rs:29 _
+CRAP=    7.00 comp=  7 cov=1.000 lines=  19 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/reload.rs:56 _
+CRAP=    7.00 comp=  7 cov=1.000 lines=  16 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/planner/mod.rs:79 _
+CRAP=    7.00 comp=  7 cov=1.000 lines=  15 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/fault.rs:151 _
+CRAP=    7.00 comp=  7 cov=1.000 lines=  14 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:817 _
+CRAP=    7.00 comp=  7 cov=1.000 lines=  13 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialogs.rs:53 _
+CRAP=    7.00 comp=  7 cov=1.000 lines=  11 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/model/chunk/plan.rs:12 _
+CRAP=    7.00 comp=  7 cov=1.000 lines=   9 ph=0 [REG(cov=1)] /home/z/my-project/swarm-ezr2/project/ezr/src/app/cmd.rs:7 _
+CRAP=    6.56 comp=  6 cov=0.750 lines=  32 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/bt.rs:85 _
+CRAP=    6.29 comp=  6 cov=0.800 lines=  20 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/main.rs:85 _
+CRAP=    6.25 comp=  6 cov=0.810 lines=  21 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/btn.rs:143 _
+CRAP=    6.20 comp=  5 cov=0.636 lines=  11 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/sentinel.rs:233 _
+CRAP=    6.17 comp=  6 cov=0.833 lines=  18 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/worker.rs:377 _
+CRAP=    6.14 comp=  5 cov=0.643 lines=  14 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialog_keys/mod.rs:328 _
+CRAP=    6.05 comp=  6 cov=0.889 lines=  27 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/keys/mod.rs:225 _
+CRAP=    6.04 comp=  6 cov=0.900 lines=  10 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/scrollbar.rs:272 _
+CRAP=    6.03 comp=  6 cov=0.906 lines=  32 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/tick.rs:135 _
+CRAP=    6.02 comp=  6 cov=0.917 lines=  24 ph=2 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/bt.rs:49 _
+CRAP=    6.02 comp=  6 cov=0.917 lines=  24 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialog_keys/mod.rs:61 _
+CRAP=    6.01 comp=  6 cov=0.929 lines=  28 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/ui/text.rs:76 _
+CRAP=    6.01 comp=  6 cov=0.929 lines=  14 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialog_keys/routing.rs:110 _
+CRAP=    6.01 comp=  6 cov=0.933 lines=  45 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/tasks.rs:25 _
+CRAP=    6.01 comp=  6 cov=0.938 lines=  16 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialog_keys/mod.rs:257 _
+CRAP=    6.01 comp=  6 cov=0.941 lines=  17 ph=1 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/dns.rs:250 _
+CRAP=    6.01 comp=  6 cov=0.944 lines=  18 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:711 _
+CRAP=    6.00 comp=  6 cov=0.956 lines=  45 ph=0 [ACTIONABLE] /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/worker.rs:64 _
+== comp>=7 且 cov<1.0 的 CRAP 可修点 ==
+CRAP=   64.64 comp=  9 cov=0.118 /home/z/my-project/swarm-ezr2/project/ezr/src/main.rs:258 _
+CRAP=   26.31 comp= 17 cov=0.682 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:2248 _
+CRAP=   19.28 comp= 11 cov=0.591 /home/z/my-project/swarm-ezr2/project/ezr/src/app/cmd.rs:139 _
+CRAP=   19.04 comp= 19 cov=0.953 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/worker.rs:237 _
+CRAP=   18.23 comp= 18 cov=0.910 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:2764 _
+CRAP=   15.02 comp= 15 cov=0.959 /home/z/my-project/swarm-ezr2/project/ezr/src/textfield.rs:225 _
+CRAP=   15.00 comp= 15 cov=0.992 /home/z/my-project/swarm-ezr2/project/ezr/src/ui/dialog.rs:218 _
+CRAP=   14.13 comp= 14 cov=0.912 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/worker.rs:432 _
+CRAP=   13.75 comp= 11 cov=0.717 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/flow.rs:321 _
+CRAP=   13.47 comp= 13 cov=0.860 /home/z/my-project/swarm-ezr2/project/ezr/src/ui/popups.rs:370 _
+CRAP=   13.26 comp= 12 cov=0.794 /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/tick.rs:412 _
+CRAP=   13.15 comp= 11 cov=0.739 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/writer.rs:76 _
+CRAP=   13.05 comp= 13 cov=0.933 /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialog_keys/mod.rs:396 _
+CRAP=   13.02 comp= 13 cov=0.953 /home/z/my-project/swarm-ezr2/project/ezr/src/app/bt_dialog.rs:771 _
+CRAP=   13.00 comp= 13 cov=0.992 /home/z/my-project/swarm-ezr2/project/ezr/src/ui/header.rs:57 _
+CRAP=   12.06 comp= 12 cov=0.924 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download.rs:1387 _
+CRAP=   12.00 comp= 12 cov=0.967 /home/z/my-project/swarm-ezr2/project/ezr/src/ui/bt_dialog.rs:198 _
+CRAP=   12.00 comp= 12 cov=0.985 /home/z/my-project/swarm-ezr2/project/ezr/src/ui/conns.rs:307 _
+CRAP=   11.25 comp= 11 cov=0.872 /home/z/my-project/swarm-ezr2/project/ezr/src/ui/popups.rs:507 _
+CRAP=   11.06 comp= 11 cov=0.922 /home/z/my-project/swarm-ezr2/project/ezr/src/app/bt_dialog.rs:503 _
+CRAP=    9.95 comp=  8 cov=0.688 /home/z/my-project/swarm-ezr2/project/ezr/src/app/cmd.rs:166 _
+CRAP=    9.17 comp=  9 cov=0.872 /home/z/my-project/swarm-ezr2/project/ezr/src/app/bt_dialog.rs:703 _
+CRAP=    9.05 comp=  9 cov=0.918 /home/z/my-project/swarm-ezr2/project/ezr/src/ui/footer.rs:11 _
+CRAP=    9.03 comp=  9 cov=0.926 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download.rs:633 _
+CRAP=    9.01 comp=  9 cov=0.950 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:1438 _
+CRAP=    8.38 comp=  8 cov=0.818 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:2675 _
+CRAP=    8.09 comp=  8 cov=0.889 /home/z/my-project/swarm-ezr2/project/ezr/src/app/scrollbar.rs:98 _
+CRAP=    8.09 comp=  8 cov=0.889 /home/z/my-project/swarm-ezr2/project/ezr/src/app/paste.rs:9 _
+CRAP=    8.07 comp=  8 cov=0.895 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download.rs:254 _
+CRAP=    8.05 comp=  8 cov=0.906 /home/z/my-project/swarm-ezr2/project/ezr/src/ui/detail.rs:133 _
+CRAP=    8.03 comp=  8 cov=0.926 /home/z/my-project/swarm-ezr2/project/ezr/src/app/engine/bt.rs:140 _
+CRAP=    8.02 comp=  8 cov=0.930 /home/z/my-project/swarm-ezr2/project/ezr/src/ui/popups.rs:76 _
+CRAP=    8.02 comp=  8 cov=0.933 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download.rs:329 _
+CRAP=    8.01 comp=  8 cov=0.952 /home/z/my-project/swarm-ezr2/project/ezr/src/app/cmd.rs:85 _
+CRAP=    8.00 comp=  8 cov=0.973 /home/z/my-project/swarm-ezr2/project/ezr/src/ui/bt_dialog.rs:20 _
+CRAP=    7.59 comp=  7 cov=0.771 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/flow.rs:274 _
+CRAP=    7.45 comp=  7 cov=0.791 /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialogs.rs:255 _
+CRAP=    7.06 comp=  7 cov=0.895 /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:152 _
+CRAP=    7.05 comp=  7 cov=0.900 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/writer.rs:246 _
+CRAP=    7.05 comp=  7 cov=0.900 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/worker.rs:405 _
+CRAP=    7.05 comp=  7 cov=0.902 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:2362 _
+CRAP=    7.03 comp=  7 cov=0.917 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/download/writer.rs:201 _
+CRAP=    7.01 comp=  7 cov=0.935 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:1812 _
+CRAP=    7.01 comp=  7 cov=0.944 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:209 _
+CRAP=    7.01 comp=  7 cov=0.947 /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:119 _
+CRAP=    7.01 comp=  7 cov=0.947 /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse.rs:251 _
+CRAP=    7.01 comp=  7 cov=0.952 /home/z/my-project/swarm-ezr2/project/ezr/src/engine/supervisor/mod.rs:1849 _
+ACTIONABLE_COUNT=47

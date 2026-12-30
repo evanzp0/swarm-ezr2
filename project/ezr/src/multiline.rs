@@ -298,23 +298,9 @@ impl MultiLineBuf {
     #[must_use]
     pub fn cursor_visual(&self, text_w: usize) -> (usize, u16) {
         let rows = self.wrap_rows(text_w);
-        let total = rows.len();
         let cur_line = self.row.min(self.lines.len() - 1);
         let cur_col = self.lines[cur_line].cursor;
-        let mut first_of_line = None;
-        let mut found = None;
-        for (ri, (li, s, n)) in rows.iter().enumerate() {
-            if *li == cur_line {
-                if first_of_line.is_none() {
-                    first_of_line = Some(ri);
-                }
-                let (s, n) = (*s, *n);
-                if cur_col >= s && cur_col <= s + n {
-                    found = Some(ri);
-                }
-            }
-        }
-        let ri = found.or(first_of_line).unwrap_or(total.saturating_sub(1));
+        let ri = self.cursor_row_index(&rows, cur_line, cur_col);
         let vcol = match rows.get(ri) {
             Some((_, s, n)) => {
                 let (s, n) = (*s, *n);
@@ -330,6 +316,29 @@ impl MultiLineBuf {
             None => 0,
         };
         (ri, vcol)
+    }
+
+    fn cursor_row_index(
+        &self,
+        rows: &[(usize, usize, usize)],
+        cur_line: usize,
+        cur_col: usize,
+    ) -> usize {
+        let mut first_of_line = None;
+        let mut found = None;
+        for (ri, (li, s, n)) in rows.iter().enumerate() {
+            if *li == cur_line {
+                if first_of_line.is_none() {
+                    first_of_line = Some(ri);
+                }
+                if cur_col >= *s && cur_col <= *s + *n {
+                    found = Some(ri);
+                }
+            }
+        }
+        found
+            .or(first_of_line)
+            .unwrap_or(rows.len().saturating_sub(1))
     }
 
     pub fn scroll_follow(&mut self, total_rows: usize, visible: usize, cursor_row: usize) {

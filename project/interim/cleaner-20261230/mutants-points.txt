@@ -1,0 +1,1660 @@
+src/multiline.rs:51:9: replace MultiLineBuf::reset with ()
+src/multiline.rs:63:9: replace MultiLineBuf::set_text with ()
+src/multiline.rs:72:9: replace MultiLineBuf::line -> &TextInput with Box::leak(Box::new(Default::default()))
+src/multiline.rs:72:51: replace - with + in MultiLineBuf::line
+src/multiline.rs:72:51: replace - with / in MultiLineBuf::line
+src/multiline.rs:76:9: replace MultiLineBuf::line_mut -> &mut TextInput with Box::leak(Box::new(Default::default()))
+src/multiline.rs:76:49: replace - with + in MultiLineBuf::line_mut
+src/multiline.rs:76:49: replace - with / in MultiLineBuf::line_mut
+src/multiline.rs:82:9: replace MultiLineBuf::is_buffer_empty -> bool with true
+src/multiline.rs:82:9: replace MultiLineBuf::is_buffer_empty -> bool with false
+src/multiline.rs:82:31: replace && with || in MultiLineBuf::is_buffer_empty
+src/multiline.rs:82:26: replace == with != in MultiLineBuf::is_buffer_empty
+src/multiline.rs:87:9: replace MultiLineBuf::text -> String with String::new()
+src/multiline.rs:87:9: replace MultiLineBuf::text -> String with "xyzzy".into()
+src/multiline.rs:96:9: replace MultiLineBuf::trim_lines -> Vec<String> with vec![]
+src/multiline.rs:96:9: replace MultiLineBuf::trim_lines -> Vec<String> with vec![String::new()]
+src/multiline.rs:96:9: replace MultiLineBuf::trim_lines -> Vec<String> with vec!["xyzzy".into()]
+src/multiline.rs:99:25: delete ! in MultiLineBuf::trim_lines
+src/multiline.rs:104:9: replace MultiLineBuf::newline -> bool with true
+src/multiline.rs:104:9: replace MultiLineBuf::newline -> bool with false
+src/multiline.rs:104:29: replace >= with < in MultiLineBuf::newline
+src/multiline.rs:108:36: replace + with - in MultiLineBuf::newline
+src/multiline.rs:108:36: replace + with * in MultiLineBuf::newline
+src/multiline.rs:109:18: replace += with -= in MultiLineBuf::newline
+src/multiline.rs:109:18: replace += with *= in MultiLineBuf::newline
+src/multiline.rs:115:9: replace MultiLineBuf::backspace with ()
+src/multiline.rs:121:21: replace == with != in MultiLineBuf::backspace
+src/multiline.rs:124:47: replace == with != in MultiLineBuf::backspace
+src/multiline.rs:127:26: replace -= with += in MultiLineBuf::backspace
+src/multiline.rs:127:26: replace -= with /= in MultiLineBuf::backspace
+src/multiline.rs:142:19: replace != with == in MultiLineBuf::backspace
+src/multiline.rs:148:9: replace MultiLineBuf::delete with ()
+src/multiline.rs:154:41: replace >= with < in MultiLineBuf::delete
+src/multiline.rs:155:19: replace && with || in MultiLineBuf::delete
+src/multiline.rs:155:35: replace < with == in MultiLineBuf::delete
+src/multiline.rs:155:35: replace < with > in MultiLineBuf::delete
+src/multiline.rs:155:35: replace < with <= in MultiLineBuf::delete
+src/multiline.rs:155:31: replace + with - in MultiLineBuf::delete
+src/multiline.rs:155:31: replace + with * in MultiLineBuf::delete
+src/multiline.rs:156:51: replace + with - in MultiLineBuf::delete
+src/multiline.rs:156:51: replace + with * in MultiLineBuf::delete
+src/multiline.rs:167:19: replace != with == in MultiLineBuf::delete
+src/multiline.rs:173:9: replace MultiLineBuf::left with ()
+src/multiline.rs:175:31: replace != with == in MultiLineBuf::left
+src/multiline.rs:181:9: replace MultiLineBuf::right with ()
+src/multiline.rs:183:31: replace != with == in MultiLineBuf::right
+src/multiline.rs:189:9: replace MultiLineBuf::up with ()
+src/multiline.rs:190:15: replace == with != in MultiLineBuf::up
+src/multiline.rs:194:43: replace - with + in MultiLineBuf::up
+src/multiline.rs:194:43: replace - with / in MultiLineBuf::up
+src/multiline.rs:198:9: replace MultiLineBuf::down with ()
+src/multiline.rs:199:19: replace >= with < in MultiLineBuf::down
+src/multiline.rs:199:15: replace + with - in MultiLineBuf::down
+src/multiline.rs:199:15: replace + with * in MultiLineBuf::down
+src/multiline.rs:203:43: replace + with - in MultiLineBuf::down
+src/multiline.rs:203:43: replace + with * in MultiLineBuf::down
+src/multiline.rs:207:9: replace MultiLineBuf::visual_pos -> VisualPos with Default::default()
+src/multiline.rs:220:9: replace MultiLineBuf::move_to_visual_row with ()
+src/multiline.rs:227:33: replace + with - in MultiLineBuf::move_to_visual_row
+src/multiline.rs:227:33: replace + with * in MultiLineBuf::move_to_visual_row
+src/multiline.rs:228:21: replace < with == in MultiLineBuf::move_to_visual_row
+src/multiline.rs:228:21: replace < with > in MultiLineBuf::move_to_visual_row
+src/multiline.rs:228:21: replace < with <= in MultiLineBuf::move_to_visual_row
+src/multiline.rs:228:27: replace + with - in MultiLineBuf::move_to_visual_row
+src/multiline.rs:228:27: replace + with * in MultiLineBuf::move_to_visual_row
+src/multiline.rs:232:17: replace += with -= in MultiLineBuf::move_to_visual_row
+src/multiline.rs:232:17: replace += with *= in MultiLineBuf::move_to_visual_row
+src/multiline.rs:233:21: replace + with - in MultiLineBuf::move_to_visual_row
+src/multiline.rs:233:21: replace + with * in MultiLineBuf::move_to_visual_row
+src/multiline.rs:236:37: replace + with - in MultiLineBuf::move_to_visual_row
+src/multiline.rs:236:37: replace + with * in MultiLineBuf::move_to_visual_row
+src/multiline.rs:241:9: replace MultiLineBuf::to_first with ()
+src/multiline.rs:241:35: replace || with && in MultiLineBuf::to_first
+src/multiline.rs:241:30: replace != with == in MultiLineBuf::to_first
+src/multiline.rs:241:57: replace != with == in MultiLineBuf::to_first
+src/multiline.rs:251:9: replace MultiLineBuf::to_last with ()
+src/multiline.rs:251:37: replace - with + in MultiLineBuf::to_last
+src/multiline.rs:251:37: replace - with / in MultiLineBuf::to_last
+src/multiline.rs:252:38: replace || with && in MultiLineBuf::to_last
+src/multiline.rs:252:30: replace != with == in MultiLineBuf::to_last
+src/multiline.rs:252:60: replace != with == in MultiLineBuf::to_last
+src/multiline.rs:261:9: replace MultiLineBuf::insert_char with ()
+src/multiline.rs:266:9: replace MultiLineBuf::insert_str with ()
+src/multiline.rs:270:16: delete ! in MultiLineBuf::insert_str
+src/multiline.rs:271:37: replace >= with < in MultiLineBuf::insert_str
+src/multiline.rs:275:44: replace + with - in MultiLineBuf::insert_str
+src/multiline.rs:275:44: replace + with * in MultiLineBuf::insert_str
+src/multiline.rs:276:26: replace += with -= in MultiLineBuf::insert_str
+src/multiline.rs:276:26: replace += with *= in MultiLineBuf::insert_str
+src/multiline.rs:278:56: delete ! in MultiLineBuf::insert_str
+src/multiline.rs:286:9: replace MultiLineBuf::wrap_rows -> Vec<(usize, usize, usize)> with vec![]
+src/multiline.rs:286:9: replace MultiLineBuf::wrap_rows -> Vec<(usize, usize, usize)> with vec![(0, 0, 0)]
+src/multiline.rs:286:9: replace MultiLineBuf::wrap_rows -> Vec<(usize, usize, usize)> with vec![(0, 0, 1)]
+src/multiline.rs:286:9: replace MultiLineBuf::wrap_rows -> Vec<(usize, usize, usize)> with vec![(0, 1, 0)]
+src/multiline.rs:286:9: replace MultiLineBuf::wrap_rows -> Vec<(usize, usize, usize)> with vec![(0, 1, 1)]
+src/multiline.rs:286:9: replace MultiLineBuf::wrap_rows -> Vec<(usize, usize, usize)> with vec![(1, 0, 0)]
+src/multiline.rs:286:9: replace MultiLineBuf::wrap_rows -> Vec<(usize, usize, usize)> with vec![(1, 0, 1)]
+src/multiline.rs:286:9: replace MultiLineBuf::wrap_rows -> Vec<(usize, usize, usize)> with vec![(1, 1, 0)]
+src/multiline.rs:286:9: replace MultiLineBuf::wrap_rows -> Vec<(usize, usize, usize)> with vec![(1, 1, 1)]
+src/multiline.rs:300:9: replace MultiLineBuf::cursor_visual -> (usize, u16) with (0, 0)
+src/multiline.rs:300:9: replace MultiLineBuf::cursor_visual -> (usize, u16) with (0, 1)
+src/multiline.rs:300:9: replace MultiLineBuf::cursor_visual -> (usize, u16) with (1, 0)
+src/multiline.rs:300:9: replace MultiLineBuf::cursor_visual -> (usize, u16) with (1, 1)
+src/multiline.rs:301:54: replace - with + in MultiLineBuf::cursor_visual
+src/multiline.rs:301:54: replace - with / in MultiLineBuf::cursor_visual
+src/multiline.rs:307:42: replace + with - in MultiLineBuf::cursor_visual
+src/multiline.rs:307:42: replace + with * in MultiLineBuf::cursor_visual
+src/multiline.rs:312:32: replace - with + in MultiLineBuf::cursor_visual
+src/multiline.rs:312:32: replace - with / in MultiLineBuf::cursor_visual
+src/multiline.rs:314:59: replace - with + in MultiLineBuf::cursor_visual
+src/multiline.rs:314:59: replace - with / in MultiLineBuf::cursor_visual
+src/multiline.rs:327:9: replace MultiLineBuf::cursor_row_index -> usize with 0
+src/multiline.rs:327:9: replace MultiLineBuf::cursor_row_index -> usize with 1
+src/multiline.rs:330:20: replace == with != in MultiLineBuf::cursor_row_index
+src/multiline.rs:334:34: replace && with || in MultiLineBuf::cursor_row_index
+src/multiline.rs:334:28: replace >= with < in MultiLineBuf::cursor_row_index
+src/multiline.rs:334:45: replace <= with > in MultiLineBuf::cursor_row_index
+src/multiline.rs:334:51: replace + with - in MultiLineBuf::cursor_row_index
+src/multiline.rs:334:51: replace + with * in MultiLineBuf::cursor_row_index
+src/multiline.rs:345:9: replace MultiLineBuf::scroll_follow with ()
+src/multiline.rs:346:23: replace < with == in MultiLineBuf::scroll_follow
+src/multiline.rs:346:23: replace < with > in MultiLineBuf::scroll_follow
+src/multiline.rs:346:23: replace < with <= in MultiLineBuf::scroll_follow
+src/multiline.rs:349:23: replace >= with < in MultiLineBuf::scroll_follow
+src/multiline.rs:349:36: replace + with - in MultiLineBuf::scroll_follow
+src/multiline.rs:349:36: replace + with * in MultiLineBuf::scroll_follow
+src/multiline.rs:350:40: replace - with + in MultiLineBuf::scroll_follow
+src/multiline.rs:350:40: replace - with / in MultiLineBuf::scroll_follow
+src/multiline.rs:350:36: replace + with - in MultiLineBuf::scroll_follow
+src/multiline.rs:350:36: replace + with * in MultiLineBuf::scroll_follow
+src/multiline.rs:357:9: replace MultiLineBuf::clamp_view with ()
+src/multiline.rs:362:9: replace MultiLineBuf::scroll_by with ()
+src/multiline.rs:364:39: replace + with - in MultiLineBuf::scroll_by
+src/multiline.rs:364:39: replace + with * in MultiLineBuf::scroll_by
+src/multiline.rs:368:9: replace MultiLineBuf::scroll_to with ()
+src/multiline.rs:373:9: replace MultiLineBuf::scroll_up with ()
+src/multiline.rs:373:24: delete - in MultiLineBuf::scroll_up
+src/multiline.rs:377:9: replace MultiLineBuf::scroll_down with ()
+src/multiline.rs:382:9: replace MultiLineBuf::nowrap_rows -> Vec<(usize, usize, usize)> with vec![]
+src/multiline.rs:382:9: replace MultiLineBuf::nowrap_rows -> Vec<(usize, usize, usize)> with vec![(0, 0, 0)]
+src/multiline.rs:382:9: replace MultiLineBuf::nowrap_rows -> Vec<(usize, usize, usize)> with vec![(0, 0, 1)]
+src/multiline.rs:382:9: replace MultiLineBuf::nowrap_rows -> Vec<(usize, usize, usize)> with vec![(0, 1, 0)]
+src/multiline.rs:382:9: replace MultiLineBuf::nowrap_rows -> Vec<(usize, usize, usize)> with vec![(0, 1, 1)]
+src/multiline.rs:382:9: replace MultiLineBuf::nowrap_rows -> Vec<(usize, usize, usize)> with vec![(1, 0, 0)]
+src/multiline.rs:382:9: replace MultiLineBuf::nowrap_rows -> Vec<(usize, usize, usize)> with vec![(1, 0, 1)]
+src/multiline.rs:382:9: replace MultiLineBuf::nowrap_rows -> Vec<(usize, usize, usize)> with vec![(1, 1, 0)]
+src/multiline.rs:382:9: replace MultiLineBuf::nowrap_rows -> Vec<(usize, usize, usize)> with vec![(1, 1, 1)]
+src/multiline.rs:391:9: replace MultiLineBuf::nowrap_content_w -> usize with 0
+src/multiline.rs:391:9: replace MultiLineBuf::nowrap_content_w -> usize with 1
+src/multiline.rs:396:9: replace MultiLineBuf::cursor_visual_nowrap -> (usize, usize) with (0, 0)
+src/multiline.rs:396:9: replace MultiLineBuf::cursor_visual_nowrap -> (usize, usize) with (0, 1)
+src/multiline.rs:396:9: replace MultiLineBuf::cursor_visual_nowrap -> (usize, usize) with (1, 0)
+src/multiline.rs:396:9: replace MultiLineBuf::cursor_visual_nowrap -> (usize, usize) with (1, 1)
+src/multiline.rs:396:49: replace - with + in MultiLineBuf::cursor_visual_nowrap
+src/multiline.rs:396:49: replace - with / in MultiLineBuf::cursor_visual_nowrap
+src/multiline.rs:413:9: replace MultiLineBuf::scroll_follow_nowrap with ()
+src/multiline.rs:414:23: replace < with == in MultiLineBuf::scroll_follow_nowrap
+src/multiline.rs:414:23: replace < with > in MultiLineBuf::scroll_follow_nowrap
+src/multiline.rs:414:23: replace < with <= in MultiLineBuf::scroll_follow_nowrap
+src/multiline.rs:417:23: replace >= with < in MultiLineBuf::scroll_follow_nowrap
+src/multiline.rs:417:36: replace + with - in MultiLineBuf::scroll_follow_nowrap
+src/multiline.rs:417:36: replace + with * in MultiLineBuf::scroll_follow_nowrap
+src/multiline.rs:418:40: replace - with + in MultiLineBuf::scroll_follow_nowrap
+src/multiline.rs:418:40: replace - with / in MultiLineBuf::scroll_follow_nowrap
+src/multiline.rs:418:36: replace + with - in MultiLineBuf::scroll_follow_nowrap
+src/multiline.rs:418:36: replace + with * in MultiLineBuf::scroll_follow_nowrap
+src/multiline.rs:423:23: replace < with == in MultiLineBuf::scroll_follow_nowrap
+src/multiline.rs:423:23: replace < with > in MultiLineBuf::scroll_follow_nowrap
+src/multiline.rs:423:23: replace < with <= in MultiLineBuf::scroll_follow_nowrap
+src/multiline.rs:426:23: replace >= with < in MultiLineBuf::scroll_follow_nowrap
+src/multiline.rs:426:38: replace + with - in MultiLineBuf::scroll_follow_nowrap
+src/multiline.rs:426:38: replace + with * in MultiLineBuf::scroll_follow_nowrap
+src/multiline.rs:427:42: replace - with + in MultiLineBuf::scroll_follow_nowrap
+src/multiline.rs:427:42: replace - with / in MultiLineBuf::scroll_follow_nowrap
+src/multiline.rs:427:38: replace + with - in MultiLineBuf::scroll_follow_nowrap
+src/multiline.rs:427:38: replace + with * in MultiLineBuf::scroll_follow_nowrap
+src/multiline.rs:433:9: replace MultiLineBuf::scroll_by_x with ()
+src/multiline.rs:435:43: replace + with - in MultiLineBuf::scroll_by_x
+src/multiline.rs:435:43: replace + with * in MultiLineBuf::scroll_by_x
+src/multiline.rs:439:9: replace MultiLineBuf::scroll_x_to with ()
+src/multiline.rs:444:9: replace MultiLineBuf::click_at_nowrap with ()
+src/multiline.rs:444:28: replace + with - in MultiLineBuf::click_at_nowrap
+src/multiline.rs:444:28: replace + with * in MultiLineBuf::click_at_nowrap
+src/multiline.rs:445:15: replace >= with < in MultiLineBuf::click_at_nowrap
+src/multiline.rs:450:52: replace - with + in MultiLineBuf::click_at_nowrap
+src/multiline.rs:450:52: replace - with / in MultiLineBuf::click_at_nowrap
+src/multiline.rs:450:39: replace + with - in MultiLineBuf::click_at_nowrap
+src/multiline.rs:450:39: replace + with * in MultiLineBuf::click_at_nowrap
+src/multiline.rs:455:21: replace < with == in MultiLineBuf::click_at_nowrap
+src/multiline.rs:455:21: replace < with > in MultiLineBuf::click_at_nowrap
+src/multiline.rs:455:21: replace < with <= in MultiLineBuf::click_at_nowrap
+src/multiline.rs:455:27: replace + with - in MultiLineBuf::click_at_nowrap
+src/multiline.rs:455:27: replace + with * in MultiLineBuf::click_at_nowrap
+src/multiline.rs:455:38: replace / with % in MultiLineBuf::click_at_nowrap
+src/multiline.rs:455:38: replace / with * in MultiLineBuf::click_at_nowrap
+src/multiline.rs:455:33: replace + with - in MultiLineBuf::click_at_nowrap
+src/multiline.rs:455:33: replace + with * in MultiLineBuf::click_at_nowrap
+src/multiline.rs:459:17: replace += with -= in MultiLineBuf::click_at_nowrap
+src/multiline.rs:459:17: replace += with *= in MultiLineBuf::click_at_nowrap
+src/multiline.rs:460:21: replace + with - in MultiLineBuf::click_at_nowrap
+src/multiline.rs:460:21: replace + with * in MultiLineBuf::click_at_nowrap
+src/multiline.rs:467:9: replace MultiLineBuf::click_at with ()
+src/multiline.rs:468:28: replace + with - in MultiLineBuf::click_at
+src/multiline.rs:468:28: replace + with * in MultiLineBuf::click_at
+src/multiline.rs:478:33: replace + with - in MultiLineBuf::click_at
+src/multiline.rs:478:33: replace + with * in MultiLineBuf::click_at
+src/multiline.rs:479:20: replace < with == in MultiLineBuf::click_at
+src/multiline.rs:479:20: replace < with > in MultiLineBuf::click_at
+src/multiline.rs:479:20: replace < with <= in MultiLineBuf::click_at
+src/multiline.rs:479:43: replace + with - in MultiLineBuf::click_at
+src/multiline.rs:479:43: replace + with * in MultiLineBuf::click_at
+src/multiline.rs:483:17: replace += with -= in MultiLineBuf::click_at
+src/multiline.rs:483:17: replace += with *= in MultiLineBuf::click_at
+src/multiline.rs:484:21: replace + with - in MultiLineBuf::click_at
+src/multiline.rs:484:21: replace + with * in MultiLineBuf::click_at
+src/multiline.rs:486:37: replace + with - in MultiLineBuf::click_at
+src/multiline.rs:486:37: replace + with * in MultiLineBuf::click_at
+src/ui/mod.rs:66:5: replace overlay_open -> bool with true
+src/ui/mod.rs:66:5: replace overlay_open -> bool with false
+src/ui/mod.rs:70:5: replace panel_block -> Block<'a> with Default::default()
+src/ui/mod.rs:78:5: replace panel_border_style -> Style with Default::default()
+src/ui/mod.rs:88:5: replace panel_title_style -> Style with Default::default()
+src/ui/mod.rs:111:5: replace popup_frame -> Rect with Default::default()
+src/ui/mod.rs:150:5: replace state_color -> Color with Default::default()
+src/ui/mod.rs:152:29: replace == with != in state_color
+src/ui/mod.rs:157:5: replace bordered_block -> Block<'static> with Default::default()
+src/ui/mod.rs:166:5: replace draw with ()
+src/ui/mod.rs:175:27: replace >= with < in draw
+src/ui/mod.rs:176:14: replace || with && in draw
+src/ui/mod.rs:176:8: delete ! in draw
+src/ui/mod.rs:176:17: delete ! in draw
+src/ui/mod.rs:203:5: replace reset_hit_rects with ()
+src/ui/mod.rs:223:5: replace clear_detail_rects with ()
+src/ui/mod.rs:234:5: replace draw_main_panes with ()
+src/ui/mod.rs:234:8: delete ! in draw_main_panes
+src/ui/mod.rs:255:5: replace dlg_cursor_visible -> bool with true
+src/ui/mod.rs:255:5: replace dlg_cursor_visible -> bool with false
+src/ui/mod.rs:256:9: replace && with || in dlg_cursor_visible
+src/ui/mod.rs:265:21: delete ! in dlg_cursor_visible
+src/ui/mod.rs:269:5: replace place_cursor with ()
+src/app/bt_dialog.rs:10:5: replace trackers_buf -> crate::multiline::MultiLineBuf with Default::default()
+src/app/bt_dialog.rs:16:5: replace magnet_same_target -> bool with true
+src/app/bt_dialog.rs:16:5: replace magnet_same_target -> bool with false
+src/app/bt_dialog.rs:16:20: replace == with != in magnet_same_target
+src/app/bt_dialog.rs:20:64: replace == with != in magnet_same_target
+src/app/bt_dialog.rs:33:9: replace Dialog::bt_progress_map -> Vec<(String, u64)> with vec![]
+src/app/bt_dialog.rs:33:9: replace Dialog::bt_progress_map -> Vec<(String, u64)> with vec![(String::new(), 0)]
+src/app/bt_dialog.rs:33:9: replace Dialog::bt_progress_map -> Vec<(String, u64)> with vec![(String::new(), 1)]
+src/app/bt_dialog.rs:33:9: replace Dialog::bt_progress_map -> Vec<(String, u64)> with vec![("xyzzy".into(), 0)]
+src/app/bt_dialog.rs:33:9: replace Dialog::bt_progress_map -> Vec<(String, u64)> with vec![("xyzzy".into(), 1)]
+src/app/bt_dialog.rs:36:50: replace == with != in Dialog::bt_progress_map
+src/app/bt_dialog.rs:43:63: replace && with || in Dialog::bt_progress_map
+src/app/bt_dialog.rs:43:35: replace == with != in Dialog::bt_progress_map
+src/app/bt_dialog.rs:43:66: delete ! in Dialog::bt_progress_map
+src/app/bt_dialog.rs:61:21: replace += with -= in Dialog::bt_progress_map
+src/app/bt_dialog.rs:61:21: replace += with *= in Dialog::bt_progress_map
+src/app/bt_dialog.rs:63:39: replace && with || in Dialog::bt_progress_map
+src/app/bt_dialog.rs:63:49: replace > with == in Dialog::bt_progress_map
+src/app/bt_dialog.rs:63:49: replace > with < in Dialog::bt_progress_map
+src/app/bt_dialog.rs:63:49: replace > with >= in Dialog::bt_progress_map
+src/app/bt_dialog.rs:64:37: replace / with % in Dialog::bt_progress_map
+src/app/bt_dialog.rs:64:37: replace / with * in Dialog::bt_progress_map
+src/app/bt_dialog.rs:65:41: replace / with % in Dialog::bt_progress_map
+src/app/bt_dialog.rs:65:41: replace / with * in Dialog::bt_progress_map
+src/app/bt_dialog.rs:65:36: replace - with + in Dialog::bt_progress_map
+src/app/bt_dialog.rs:65:36: replace - with / in Dialog::bt_progress_map
+src/app/bt_dialog.rs:66:58: replace < with == in Dialog::bt_progress_map
+src/app/bt_dialog.rs:66:58: replace < with > in Dialog::bt_progress_map
+src/app/bt_dialog.rs:66:58: replace < with <= in Dialog::bt_progress_map
+src/app/bt_dialog.rs:67:58: replace <= with > in Dialog::bt_progress_map
+src/app/bt_dialog.rs:71:51: replace * with + in Dialog::bt_progress_map
+src/app/bt_dialog.rs:71:51: replace * with / in Dialog::bt_progress_map
+src/app/bt_dialog.rs:72:33: replace + with - in Dialog::bt_progress_map
+src/app/bt_dialog.rs:72:33: replace + with * in Dialog::bt_progress_map
+src/app/bt_dialog.rs:91:9: replace Dialog::bt_dir_selected_size -> u64 with 0
+src/app/bt_dialog.rs:91:9: replace Dialog::bt_dir_selected_size -> u64 with 1
+src/app/bt_dialog.rs:94:36: replace && with || in Dialog::bt_dir_selected_size
+src/app/bt_dialog.rs:102:9: replace App::open_add_bt_dialog_with with ()
+src/app/bt_dialog.rs:115:13: delete field kind from struct Dialog expression in App::open_add_bt_dialog_with
+src/app/bt_dialog.rs:116:13: delete field dir from struct Dialog expression in App::open_add_bt_dialog_with
+src/app/bt_dialog.rs:122:13: delete field task_name from struct Dialog expression in App::open_add_bt_dialog_with
+src/app/bt_dialog.rs:123:13: delete field torrent from struct Dialog expression in App::open_add_bt_dialog_with
+src/app/bt_dialog.rs:124:13: delete field bt_tree from struct Dialog expression in App::open_add_bt_dialog_with
+src/app/bt_dialog.rs:131:13: delete field trackers from struct Dialog expression in App::open_add_bt_dialog_with
+src/app/bt_dialog.rs:127:33: delete ! in App::open_add_bt_dialog_with
+src/app/bt_dialog.rs:137:9: replace App::open_modify_bt_dialog with ()
+src/app/bt_dialog.rs:141:20: replace == with != in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:156:13: delete field kind from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:157:13: delete field conns from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:158:13: delete field down_limit from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:159:13: delete field up_limit from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:160:13: delete field down_prefill from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:161:13: delete field up_prefill from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:162:13: delete field proxy_sel from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:163:13: delete field sequential from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:164:13: delete field focus from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:165:13: delete field task_name from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:166:13: delete field task_id from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:167:13: delete field bt_tree from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:174:13: delete field bt_prog_files from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:175:13: delete field trackers from struct Dialog expression in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:170:33: delete ! in App::open_modify_bt_dialog
+src/app/bt_dialog.rs:181:9: replace App::modify_dialog_entry with ()
+src/app/bt_dialog.rs:183:49: replace && with || in App::modify_dialog_entry
+src/app/bt_dialog.rs:183:60: replace != with == in App::modify_dialog_entry
+src/app/bt_dialog.rs:198:9: replace App::make_bt_spec -> crate::engine::BtSpec with Default::default()
+src/app/bt_dialog.rs:234:46: replace && with || in App::make_bt_spec
+src/app/bt_dialog.rs:234:49: delete ! in App::make_bt_spec
+src/app/bt_dialog.rs:235:46: replace && with || in App::make_bt_spec
+src/app/bt_dialog.rs:235:49: delete ! in App::make_bt_spec
+src/app/bt_dialog.rs:236:46: replace && with || in App::make_bt_spec
+src/app/bt_dialog.rs:236:49: delete ! in App::make_bt_spec
+src/app/bt_dialog.rs:239:44: replace && with || in App::make_bt_spec
+src/app/bt_dialog.rs:239:47: delete ! in App::make_bt_spec
+src/app/bt_dialog.rs:240:48: replace && with || in App::make_bt_spec
+src/app/bt_dialog.rs:240:51: delete ! in App::make_bt_spec
+src/app/bt_dialog.rs:247:58: replace == with != in App::make_bt_spec
+src/app/bt_dialog.rs:252:58: replace == with != in App::make_bt_spec
+src/app/bt_dialog.rs:257:58: replace == with != in App::make_bt_spec
+src/app/bt_dialog.rs:268:9: replace App::bt_trackers_char with ()
+src/app/bt_dialog.rs:268:12: delete ! in App::bt_trackers_char
+src/app/bt_dialog.rs:276:9: replace App::bt_trackers_newline with ()
+src/app/bt_dialog.rs:276:12: delete ! in App::bt_trackers_newline
+src/app/bt_dialog.rs:285:9: replace App::add_bt_dialog_enter with ()
+src/app/bt_dialog.rs:285:18: replace == with != in App::add_bt_dialog_enter
+src/app/bt_dialog.rs:288:25: replace == with != in App::add_bt_dialog_enter
+src/app/bt_dialog.rs:290:25: replace == with != in App::add_bt_dialog_enter
+src/app/bt_dialog.rs:292:25: replace == with != in App::add_bt_dialog_enter
+src/app/bt_dialog.rs:300:9: replace App::modify_bt_dialog_enter with ()
+src/app/bt_dialog.rs:300:18: replace == with != in App::modify_bt_dialog_enter
+src/app/bt_dialog.rs:303:25: replace == with != in App::modify_bt_dialog_enter
+src/app/bt_dialog.rs:305:25: replace == with != in App::modify_bt_dialog_enter
+src/app/bt_dialog.rs:313:9: replace App::add_bt_dialog_char with ()
+src/app/bt_dialog.rs:314:13: delete match arm 0 in App::add_bt_dialog_char
+src/app/bt_dialog.rs:315:13: delete match arm 1 in App::add_bt_dialog_char
+src/app/bt_dialog.rs:321:13: delete match arm 2 in App::add_bt_dialog_char
+src/app/bt_dialog.rs:322:13: delete match arm 3 in App::add_bt_dialog_char
+src/app/bt_dialog.rs:326:13: delete match arm 4 | 5 in App::add_bt_dialog_char
+src/app/bt_dialog.rs:327:13: delete match arm 8 in App::add_bt_dialog_char
+src/app/bt_dialog.rs:328:18: replace match guard c == ' ' with true in App::add_bt_dialog_char
+src/app/bt_dialog.rs:328:18: replace match guard c == ' ' with false in App::add_bt_dialog_char
+src/app/bt_dialog.rs:332:18: replace match guard c == ' ' with true in App::add_bt_dialog_char
+src/app/bt_dialog.rs:332:18: replace match guard c == ' ' with false in App::add_bt_dialog_char
+src/app/bt_dialog.rs:316:20: delete ! in App::add_bt_dialog_char
+src/app/bt_dialog.rs:328:20: replace == with != in App::add_bt_dialog_char
+src/app/bt_dialog.rs:332:20: replace == with != in App::add_bt_dialog_char
+src/app/bt_dialog.rs:338:9: replace App::modify_bt_dialog_char with ()
+src/app/bt_dialog.rs:339:13: delete match arm 0 in App::modify_bt_dialog_char
+src/app/bt_dialog.rs:340:13: delete match arm 1 in App::modify_bt_dialog_char
+src/app/bt_dialog.rs:344:13: delete match arm 2 | 3 in App::modify_bt_dialog_char
+src/app/bt_dialog.rs:345:13: delete match arm 6 in App::modify_bt_dialog_char
+src/app/bt_dialog.rs:346:18: replace match guard c == ' ' with true in App::modify_bt_dialog_char
+src/app/bt_dialog.rs:346:18: replace match guard c == ' ' with false in App::modify_bt_dialog_char
+src/app/bt_dialog.rs:350:18: replace match guard c == ' ' with true in App::modify_bt_dialog_char
+src/app/bt_dialog.rs:350:18: replace match guard c == ' ' with false in App::modify_bt_dialog_char
+src/app/bt_dialog.rs:346:20: replace == with != in App::modify_bt_dialog_char
+src/app/bt_dialog.rs:350:20: replace == with != in App::modify_bt_dialog_char
+src/app/bt_dialog.rs:356:9: replace App::bt_torrent_char with ()
+src/app/bt_dialog.rs:367:9: replace App::bt_limit_char with ()
+src/app/bt_dialog.rs:371:18: replace == with != in App::bt_limit_char
+src/app/bt_dialog.rs:379:9: replace App::bt_list_char with ()
+src/app/bt_dialog.rs:383:13: delete match arm ' ' in App::bt_list_char
+src/app/bt_dialog.rs:384:13: delete match arm 'a' | 'A' in App::bt_list_char
+src/app/bt_dialog.rs:385:13: delete match arm 'n' | 'N' in App::bt_list_char
+src/app/bt_dialog.rs:386:13: delete match arm 'i' | 'I' in App::bt_list_char
+src/app/bt_dialog.rs:392:9: replace App::dlg_activate_add_bt with ()
+src/app/bt_dialog.rs:393:13: delete match arm 9 in App::dlg_activate_add_bt
+src/app/bt_dialog.rs:394:13: delete match arm 10 in App::dlg_activate_add_bt
+src/app/bt_dialog.rs:395:13: delete match arm 11 in App::dlg_activate_add_bt
+src/app/bt_dialog.rs:401:9: replace App::dlg_activate_modify_bt with ()
+src/app/bt_dialog.rs:402:13: delete match arm 7 in App::dlg_activate_modify_bt
+src/app/bt_dialog.rs:403:13: delete match arm 8 in App::dlg_activate_modify_bt
+src/app/bt_dialog.rs:415:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec![], vec![])
+src/app/bt_dialog.rs:415:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec![], vec![String::new()])
+src/app/bt_dialog.rs:415:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec![], vec!["xyzzy".into()])
+src/app/bt_dialog.rs:415:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec![String::new()], vec![])
+src/app/bt_dialog.rs:415:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec![String::new()], vec![String::new()])
+src/app/bt_dialog.rs:415:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec![String::new()], vec!["xyzzy".into()])
+src/app/bt_dialog.rs:415:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec!["xyzzy".into()], vec![])
+src/app/bt_dialog.rs:415:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec!["xyzzy".into()], vec![String::new()])
+src/app/bt_dialog.rs:415:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec!["xyzzy".into()], vec!["xyzzy".into()])
+src/app/bt_dialog.rs:433:9: replace App::merge_push with ()
+src/app/bt_dialog.rs:437:12: delete ! in App::merge_push
+src/app/bt_dialog.rs:438:16: delete ! in App::merge_push
+src/app/bt_dialog.rs:443:12: delete ! in App::merge_push
+src/app/bt_dialog.rs:449:9: replace App::dedup_keep_order -> Vec<String> with vec![]
+src/app/bt_dialog.rs:449:9: replace App::dedup_keep_order -> Vec<String> with vec![String::new()]
+src/app/bt_dialog.rs:449:9: replace App::dedup_keep_order -> Vec<String> with vec!["xyzzy".into()]
+src/app/bt_dialog.rs:451:16: delete ! in App::dedup_keep_order
+src/app/bt_dialog.rs:459:9: replace App::tracker_scheme_allowed -> bool with true
+src/app/bt_dialog.rs:459:9: replace App::tracker_scheme_allowed -> bool with false
+src/app/bt_dialog.rs:464:13: replace || with && in App::tracker_scheme_allowed
+src/app/bt_dialog.rs:463:13: replace || with && in App::tracker_scheme_allowed
+src/app/bt_dialog.rs:462:13: replace || with && in App::tracker_scheme_allowed
+src/app/bt_dialog.rs:461:13: replace || with && in App::tracker_scheme_allowed
+src/app/bt_dialog.rs:468:9: replace App::tracker_reject -> Option<String> with None
+src/app/bt_dialog.rs:468:9: replace App::tracker_reject -> Option<String> with Some(String::new())
+src/app/bt_dialog.rs:468:9: replace App::tracker_reject -> Option<String> with Some("xyzzy".into())
+src/app/bt_dialog.rs:470:23: delete ! in App::tracker_reject
+src/app/bt_dialog.rs:475:9: replace App::reject_bad_trackers -> bool with true
+src/app/bt_dialog.rs:475:9: replace App::reject_bad_trackers -> bool with false
+src/app/bt_dialog.rs:489:9: replace App::dlg_confirm_add_bt with ()
+src/app/bt_dialog.rs:505:35: replace && with || in App::dlg_confirm_add_bt
+src/app/bt_dialog.rs:518:20: replace == with != in App::dlg_confirm_add_bt
+src/app/bt_dialog.rs:529:66: replace - with + in App::dlg_confirm_add_bt
+src/app/bt_dialog.rs:529:66: replace - with / in App::dlg_confirm_add_bt
+src/app/bt_dialog.rs:568:57: replace && with || in App::dlg_confirm_add_bt
+src/app/bt_dialog.rs:568:52: replace == with != in App::dlg_confirm_add_bt
+src/app/bt_dialog.rs:568:71: replace == with != in App::dlg_confirm_add_bt
+src/app/bt_dialog.rs:570:21: replace += with -= in App::dlg_confirm_add_bt
+src/app/bt_dialog.rs:570:21: replace += with *= in App::dlg_confirm_add_bt
+src/app/bt_dialog.rs:585:12: delete ! in App::dlg_confirm_add_bt
+src/app/bt_dialog.rs:676:9: replace App::dlg_confirm_modify_bt with ()
+src/app/bt_dialog.rs:686:20: replace == with != in App::dlg_confirm_modify_bt
+src/app/bt_dialog.rs:718:12: delete ! in App::dlg_confirm_modify_bt
+src/app/bt_dialog.rs:783:20: delete ! in App::dlg_confirm_modify_bt
+src/app/bt_dialog.rs:793:28: replace match guard t.bt_file_bytes.len() == b.files.len() with true in App::dlg_confirm_modify_bt
+src/app/bt_dialog.rs:793:28: replace match guard t.bt_file_bytes.len() == b.files.len() with false in App::dlg_confirm_modify_bt
+src/app/bt_dialog.rs:793:50: replace == with != in App::dlg_confirm_modify_bt
+src/app/bt_dialog.rs:796:40: replace || with && in App::dlg_confirm_modify_bt
+src/app/bt_dialog.rs:796:28: delete ! in App::dlg_confirm_modify_bt
+src/app/bt_dialog.rs:796:50: replace == with != in App::dlg_confirm_modify_bt
+src/app/bt_dialog.rs:801:33: replace += with -= in App::dlg_confirm_modify_bt
+src/app/bt_dialog.rs:801:33: replace += with *= in App::dlg_confirm_modify_bt
+src/app/bt_dialog.rs:811:40: replace && with || in App::dlg_confirm_modify_bt
+src/app/bt_dialog.rs:811:18: replace == with != in App::dlg_confirm_modify_bt
+src/app/bt_dialog.rs:811:50: replace < with == in App::dlg_confirm_modify_bt
+src/app/bt_dialog.rs:811:50: replace < with > in App::dlg_confirm_modify_bt
+src/app/bt_dialog.rs:811:50: replace < with <= in App::dlg_confirm_modify_bt
+src/app/bt_dialog.rs:818:12: delete ! in App::dlg_confirm_modify_bt
+src/app/bt_dialog.rs:832:45: replace != with == in App::dlg_confirm_modify_bt
+src/app/bt_dialog.rs:866:29: replace && with || in App::dlg_confirm_modify_bt
+src/app/bt_dialog.rs:897:5: replace files_in_metainfo_order -> Vec<BtFile> with vec![]
+src/app/bt_dialog.rs:897:5: replace files_in_metainfo_order -> Vec<BtFile> with vec![Default::default()]
+src/app/bt_dialog.rs:916:5: replace new_total_of -> u64 with 0
+src/app/bt_dialog.rs:916:5: replace new_total_of -> u64 with 1
+src/app/cmd.rs:8:5: replace torrent_path_like -> bool with true
+src/app/cmd.rs:8:5: replace torrent_path_like -> bool with false
+src/app/cmd.rs:9:9: replace && with || in torrent_path_like
+src/app/cmd.rs:14:13: replace || with && in torrent_path_like
+src/app/cmd.rs:13:13: replace || with && in torrent_path_like
+src/app/cmd.rs:12:13: replace || with && in torrent_path_like
+src/app/cmd.rs:11:13: replace || with && in torrent_path_like
+src/app/cmd.rs:10:13: replace || with && in torrent_path_like
+src/app/cmd.rs:19:9: replace App::open_cmd_window with ()
+src/app/cmd.rs:28:9: replace App::close_cmd_window with ()
+src/app/cmd.rs:35:9: replace App::open_error_window with ()
+src/app/cmd.rs:44:9: replace App::close_error_window with ()
+src/app/cmd.rs:53:9: replace App::on_err_key with ()
+src/app/cmd.rs:54:13: delete match arm KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') | KeyCode::Char('Q') in App::on_err_key
+src/app/cmd.rs:62:9: replace App::open_add_dialog_with with ()
+src/app/cmd.rs:69:13: delete field kind from struct Dialog expression in App::open_add_dialog_with
+src/app/cmd.rs:70:13: delete field url from struct Dialog expression in App::open_add_dialog_with
+src/app/cmd.rs:71:13: delete field dir from struct Dialog expression in App::open_add_dialog_with
+src/app/cmd.rs:77:9: replace App::cmd_newline with ()
+src/app/cmd.rs:77:12: delete ! in App::cmd_newline
+src/app/cmd.rs:86:9: replace App::cmd_confirm with ()
+src/app/cmd.rs:91:24: replace > with == in App::cmd_confirm
+src/app/cmd.rs:91:24: replace > with < in App::cmd_confirm
+src/app/cmd.rs:91:24: replace > with >= in App::cmd_confirm
+src/app/cmd.rs:98:41: replace || with && in App::cmd_confirm
+src/app/cmd.rs:130:9: replace App::cmd_complete_path with ()
+src/app/cmd.rs:139:29: replace + with - in App::cmd_complete_path
+src/app/cmd.rs:139:29: replace + with * in App::cmd_complete_path
+src/app/cmd.rs:145:41: replace || with && in App::cmd_complete_path
+src/app/cmd.rs:154:13: replace || with && in App::cmd_complete_path
+src/app/cmd.rs:153:13: replace || with && in App::cmd_complete_path
+src/app/cmd.rs:152:13: replace || with && in App::cmd_complete_path
+src/app/cmd.rs:151:13: replace || with && in App::cmd_complete_path
+src/app/cmd.rs:155:12: delete ! in App::cmd_complete_path
+src/app/cmd.rs:184:33: replace && with || in App::cmd_complete_path
+src/app/cmd.rs:184:20: delete ! in App::cmd_complete_path
+src/app/cmd.rs:205:26: replace == with != in App::cmd_complete_path
+src/app/cmd.rs:206:27: replace += with -= in App::cmd_complete_path
+src/app/cmd.rs:206:27: replace += with *= in App::cmd_complete_path
+src/app/cmd.rs:215:34: replace == with != in App::cmd_complete_path
+src/app/cmd.rs:216:19: replace && with || in App::cmd_complete_path
+src/app/cmd.rs:237:36: replace - with + in App::cmd_complete_path
+src/app/cmd.rs:237:36: replace - with / in App::cmd_complete_path
+src/app/cmd.rs:238:34: replace > with == in App::cmd_complete_path
+src/app/cmd.rs:238:34: replace > with < in App::cmd_complete_path
+src/app/cmd.rs:238:34: replace > with >= in App::cmd_complete_path
+src/app/cmd.rs:248:9: replace App::cmd_paste with ()
+src/app/cmd.rs:252:9: replace App::on_cmd_key with ()
+src/app/cmd.rs:257:13: delete match arm KeyCode::Esc in App::on_cmd_key
+src/app/cmd.rs:261:13: delete match arm KeyCode::Enter in App::on_cmd_key
+src/app/cmd.rs:262:13: delete match arm KeyCode::Tab | KeyCode::BackTab in App::on_cmd_key
+src/app/cmd.rs:263:13: delete match arm KeyCode::Left in App::on_cmd_key
+src/app/cmd.rs:264:13: delete match arm KeyCode::Right in App::on_cmd_key
+src/app/cmd.rs:265:13: delete match arm KeyCode::Up in App::on_cmd_key
+src/app/cmd.rs:266:13: delete match arm KeyCode::Down in App::on_cmd_key
+src/app/cmd.rs:267:13: delete match arm KeyCode::Home in App::on_cmd_key
+src/app/cmd.rs:268:13: delete match arm KeyCode::End in App::on_cmd_key
+src/app/cmd.rs:269:13: delete match arm KeyCode::Backspace in App::on_cmd_key
+src/app/cmd.rs:270:13: delete match arm KeyCode::Delete in App::on_cmd_key
+src/app/cmd.rs:258:56: replace match guard self.cmd_focus != 0 with true in App::on_cmd_key
+src/app/cmd.rs:258:56: replace match guard self.cmd_focus != 0 with false in App::on_cmd_key
+src/app/cmd.rs:271:33: replace match guard self.cmd_focus == 0 && !c.is_control() with true in App::on_cmd_key
+src/app/cmd.rs:271:33: replace match guard self.cmd_focus == 0 && !c.is_control() with false in App::on_cmd_key
+src/app/cmd.rs:258:71: replace != with == in App::on_cmd_key
+src/app/cmd.rs:271:53: replace && with || in App::on_cmd_key
+src/app/cmd.rs:271:48: replace == with != in App::on_cmd_key
+src/app/cmd.rs:271:56: delete ! in App::on_cmd_key
+src/app/cmd.rs:279:9: replace App::cmd_ctrl_key -> bool with true
+src/app/cmd.rs:279:9: replace App::cmd_ctrl_key -> bool with false
+src/app/cmd.rs:279:49: replace && with || in App::cmd_ctrl_key
+src/app/cmd.rs:279:57: replace == with != in App::cmd_ctrl_key
+src/app/cmd.rs:284:13: replace && with || in App::cmd_ctrl_key
+src/app/cmd.rs:284:44: replace || with && in App::cmd_ctrl_key
+src/app/cmd.rs:284:22: replace == with != in App::cmd_ctrl_key
+src/app/cmd.rs:284:52: replace == with != in App::cmd_ctrl_key
+src/app/cmd.rs:293:9: replace App::cmd_enter_key with ()
+src/app/cmd.rs:293:47: replace || with && in App::cmd_enter_key
+src/app/cmd.rs:301:9: replace App::cmd_tab_key with ()
+src/app/cmd.rs:301:17: replace == with != in App::cmd_tab_key
+src/app/cmd.rs:302:51: replace % with / in App::cmd_tab_key
+src/app/cmd.rs:302:51: replace % with + in App::cmd_tab_key
+src/app/cmd.rs:302:46: replace + with - in App::cmd_tab_key
+src/app/cmd.rs:302:46: replace + with * in App::cmd_tab_key
+src/app/cmd.rs:303:31: replace == with != in App::cmd_tab_key
+src/app/cmd.rs:306:34: replace != with == in App::cmd_tab_key
+src/app/dialog_keys/mod.rs:25:5: replace multi_edit_focus -> Option<MultiEdit> with None
+src/app/dialog_keys/mod.rs:25:5: replace multi_edit_focus -> Option<MultiEdit> with Some(Default::default())
+src/app/dialog_keys/mod.rs:25:27: replace == with != in multi_edit_focus
+src/app/dialog_keys/mod.rs:27:33: replace == with != in multi_edit_focus
+src/app/dialog_keys/mod.rs:35:5: replace dialog_focus_count -> usize with 0
+src/app/dialog_keys/mod.rs:35:5: replace dialog_focus_count -> usize with 1
+src/app/dialog_keys/mod.rs:46:9: replace super::App::sync_default_conns_after_url_change with ()
+src/app/dialog_keys/mod.rs:62:9: replace super::App::on_dialog_key with ()
+src/app/dialog_keys/mod.rs:77:13: delete match arm KeyCode::Esc in super::App::on_dialog_key
+src/app/dialog_keys/mod.rs:78:13: delete match arm KeyCode::Tab | KeyCode::BackTab in super::App::on_dialog_key
+src/app/dialog_keys/mod.rs:79:13: delete match arm KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right in super::App::on_dialog_key
+src/app/dialog_keys/mod.rs:82:13: delete match arm KeyCode::Enter in super::App::on_dialog_key
+src/app/dialog_keys/mod.rs:83:13: delete match arm KeyCode::Backspace in super::App::on_dialog_key
+src/app/dialog_keys/mod.rs:84:13: delete match arm KeyCode::Delete | KeyCode::Home | KeyCode::End in super::App::on_dialog_key
+src/app/dialog_keys/mod.rs:85:13: delete match arm KeyCode::Char(c) in super::App::on_dialog_key
+src/app/dialog_keys/mod.rs:91:9: replace super::App::dlg_dropdown_keys -> bool with true
+src/app/dialog_keys/mod.rs:91:9: replace super::App::dlg_dropdown_keys -> bool with false
+src/app/dialog_keys/mod.rs:108:9: replace super::App::dlg_seq_toggle -> bool with true
+src/app/dialog_keys/mod.rs:108:9: replace super::App::dlg_seq_toggle -> bool with false
+src/app/dialog_keys/mod.rs:112:25: replace || with && in super::App::dlg_seq_toggle
+src/app/dialog_keys/mod.rs:112:12: delete ! in super::App::dlg_seq_toggle
+src/app/dialog_keys/mod.rs:112:28: delete ! in super::App::dlg_seq_toggle
+src/app/dialog_keys/mod.rs:116:28: delete ! in super::App::dlg_seq_toggle
+src/app/dialog_keys/mod.rs:127:9: replace super::App::dlg_alt_enter -> bool with true
+src/app/dialog_keys/mod.rs:127:9: replace super::App::dlg_alt_enter -> bool with false
+src/app/dialog_keys/mod.rs:127:17: replace != with == in super::App::dlg_alt_enter
+src/app/dialog_keys/mod.rs:131:13: replace && with || in super::App::dlg_alt_enter
+src/app/dialog_keys/mod.rs:130:12: delete ! in super::App::dlg_alt_enter
+src/app/dialog_keys/mod.rs:131:16: delete ! in super::App::dlg_alt_enter
+src/app/dialog_keys/mod.rs:140:9: replace super::App::dlg_alt_enter_key with ()
+src/app/dialog_keys/mod.rs:141:13: replace && with || in super::App::dlg_alt_enter_key
+src/app/dialog_keys/mod.rs:144:53: replace == with != in super::App::dlg_alt_enter_key
+src/app/dialog_keys/mod.rs:150:48: replace == with != in super::App::dlg_alt_enter_key
+src/app/dialog_keys/mod.rs:157:9: replace super::App::dlg_cookies_newline with ()
+src/app/dialog_keys/mod.rs:158:16: delete ! in super::App::dlg_cookies_newline
+src/app/dialog_keys/mod.rs:168:9: replace super::App::dlg_tab_key with ()
+src/app/dialog_keys/mod.rs:169:32: replace == with != in super::App::dlg_tab_key
+src/app/dialog_keys/mod.rs:169:68: replace - with + in super::App::dlg_tab_key
+src/app/dialog_keys/mod.rs:169:68: replace - with / in super::App::dlg_tab_key
+src/app/dialog_keys/mod.rs:170:44: replace % with / in super::App::dlg_tab_key
+src/app/dialog_keys/mod.rs:170:44: replace % with + in super::App::dlg_tab_key
+src/app/dialog_keys/mod.rs:170:36: replace + with - in super::App::dlg_tab_key
+src/app/dialog_keys/mod.rs:170:36: replace + with * in super::App::dlg_tab_key
+src/app/dialog_keys/mod.rs:175:9: replace super::App::dlg_arrow_key with ()
+src/app/dialog_keys/mod.rs:188:9: replace super::App::dlg_bt_list_arrow -> bool with true
+src/app/dialog_keys/mod.rs:188:9: replace super::App::dlg_bt_list_arrow -> bool with false
+src/app/dialog_keys/mod.rs:188:12: delete ! in super::App::dlg_bt_list_arrow
+src/app/dialog_keys/mod.rs:191:12: delete ! in super::App::dlg_bt_list_arrow
+src/app/dialog_keys/mod.rs:194:38: replace == with != in super::App::dlg_bt_list_arrow
+src/app/dialog_keys/mod.rs:200:17: delete match arm KeyCode::Up in super::App::dlg_bt_list_arrow
+src/app/dialog_keys/mod.rs:201:17: delete match arm KeyCode::Down in super::App::dlg_bt_list_arrow
+src/app/dialog_keys/mod.rs:202:17: delete match arm KeyCode::Left in super::App::dlg_bt_list_arrow
+src/app/dialog_keys/mod.rs:203:17: delete match arm KeyCode::Right in super::App::dlg_bt_list_arrow
+src/app/dialog_keys/mod.rs:200:47: delete - in super::App::dlg_bt_list_arrow
+src/app/dialog_keys/mod.rs:211:9: replace super::App::dlg_trackers_arrow -> bool with true
+src/app/dialog_keys/mod.rs:211:9: replace super::App::dlg_trackers_arrow -> bool with false
+src/app/dialog_keys/mod.rs:211:12: delete ! in super::App::dlg_trackers_arrow
+src/app/dialog_keys/mod.rs:214:12: delete ! in super::App::dlg_trackers_arrow
+src/app/dialog_keys/mod.rs:217:49: replace == with != in super::App::dlg_trackers_arrow
+src/app/dialog_keys/mod.rs:223:17: delete match arm KeyCode::Up in super::App::dlg_trackers_arrow
+src/app/dialog_keys/mod.rs:224:17: delete match arm KeyCode::Down in super::App::dlg_trackers_arrow
+src/app/dialog_keys/mod.rs:225:17: delete match arm KeyCode::Left in super::App::dlg_trackers_arrow
+src/app/dialog_keys/mod.rs:226:17: delete match arm KeyCode::Right in super::App::dlg_trackers_arrow
+src/app/dialog_keys/mod.rs:234:9: replace super::App::dlg_cookies_arrow -> bool with true
+src/app/dialog_keys/mod.rs:234:9: replace super::App::dlg_cookies_arrow -> bool with false
+src/app/dialog_keys/mod.rs:234:12: delete ! in super::App::dlg_cookies_arrow
+src/app/dialog_keys/mod.rs:237:48: replace == with != in super::App::dlg_cookies_arrow
+src/app/dialog_keys/mod.rs:243:17: delete match arm KeyCode::Up in super::App::dlg_cookies_arrow
+src/app/dialog_keys/mod.rs:244:17: delete match arm KeyCode::Down in super::App::dlg_cookies_arrow
+src/app/dialog_keys/mod.rs:245:17: delete match arm KeyCode::Left in super::App::dlg_cookies_arrow
+src/app/dialog_keys/mod.rs:246:17: delete match arm KeyCode::Right in super::App::dlg_cookies_arrow
+src/app/dialog_keys/mod.rs:254:9: replace super::App::dlg_text_or_focus_arrow with ()
+src/app/dialog_keys/mod.rs:262:21: delete match arm KeyCode::Left in super::App::dlg_text_or_focus_arrow
+src/app/dialog_keys/mod.rs:263:21: delete match arm KeyCode::Right in super::App::dlg_text_or_focus_arrow
+src/app/dialog_keys/mod.rs:264:21: delete match arm KeyCode::Up in super::App::dlg_text_or_focus_arrow
+src/app/dialog_keys/mod.rs:265:21: delete match arm KeyCode::Down in super::App::dlg_text_or_focus_arrow
+src/app/dialog_keys/mod.rs:269:51: replace || with && in super::App::dlg_text_or_focus_arrow
+src/app/dialog_keys/mod.rs:269:36: replace == with != in super::App::dlg_text_or_focus_arrow
+src/app/dialog_keys/mod.rs:269:59: replace == with != in super::App::dlg_text_or_focus_arrow
+src/app/dialog_keys/mod.rs:270:28: replace - with + in super::App::dlg_text_or_focus_arrow
+src/app/dialog_keys/mod.rs:270:28: replace - with / in super::App::dlg_text_or_focus_arrow
+src/app/dialog_keys/mod.rs:274:48: replace % with / in super::App::dlg_text_or_focus_arrow
+src/app/dialog_keys/mod.rs:274:48: replace % with + in super::App::dlg_text_or_focus_arrow
+src/app/dialog_keys/mod.rs:274:40: replace + with - in super::App::dlg_text_or_focus_arrow
+src/app/dialog_keys/mod.rs:274:40: replace + with * in super::App::dlg_text_or_focus_arrow
+src/app/dialog_keys/mod.rs:280:9: replace super::App::dlg_enter_key with ()
+src/app/dialog_keys/mod.rs:290:9: replace super::App::dlg_backspace_key with ()
+src/app/dialog_keys/mod.rs:293:36: replace && with || in super::App::dlg_backspace_key
+src/app/dialog_keys/mod.rs:293:17: replace == with != in super::App::dlg_backspace_key
+src/app/dialog_keys/mod.rs:293:45: replace == with != in super::App::dlg_backspace_key
+src/app/dialog_keys/mod.rs:299:9: replace super::App::dlg_multi_edit with ()
+src/app/dialog_keys/mod.rs:303:13: delete match arm (KeyCode::Delete, Some(MultiEdit::Trackers)) in super::App::dlg_multi_edit
+src/app/dialog_keys/mod.rs:304:13: delete match arm (KeyCode::Delete, Some(MultiEdit::Cookies)) in super::App::dlg_multi_edit
+src/app/dialog_keys/mod.rs:305:13: delete match arm (KeyCode::Home, Some(MultiEdit::Trackers)) in super::App::dlg_multi_edit
+src/app/dialog_keys/mod.rs:306:13: delete match arm (KeyCode::Home, Some(MultiEdit::Cookies)) in super::App::dlg_multi_edit
+src/app/dialog_keys/mod.rs:307:13: delete match arm (KeyCode::End, Some(MultiEdit::Trackers)) in super::App::dlg_multi_edit
+src/app/dialog_keys/mod.rs:308:13: delete match arm (KeyCode::End, Some(MultiEdit::Cookies)) in super::App::dlg_multi_edit
+src/app/dialog_keys/mod.rs:314:9: replace super::App::dlg_char_key with ()
+src/app/dialog_keys/mod.rs:320:17: delete match arm '1' in super::App::dlg_char_key
+src/app/dialog_keys/mod.rs:321:17: delete match arm '2' in super::App::dlg_char_key
+src/app/dialog_keys/mod.rs:322:17: delete match arm '3' | ' ' in super::App::dlg_char_key
+src/app/dialog_keys/mod.rs:329:9: replace super::App::add_dialog_enter with ()
+src/app/dialog_keys/mod.rs:329:18: replace == with != in super::App::add_dialog_enter
+src/app/dialog_keys/mod.rs:333:25: replace == with != in super::App::add_dialog_enter
+src/app/dialog_keys/mod.rs:336:25: replace == with != in super::App::add_dialog_enter
+src/app/dialog_keys/mod.rs:338:25: replace == with != in super::App::add_dialog_enter
+src/app/dialog_keys/mod.rs:346:9: replace super::App::modify_dialog_enter with ()
+src/app/dialog_keys/mod.rs:346:18: replace == with != in super::App::modify_dialog_enter
+src/app/dialog_keys/mod.rs:350:25: replace == with != in super::App::modify_dialog_enter
+src/app/dialog_keys/mod.rs:353:25: replace == with != in super::App::modify_dialog_enter
+src/app/dialog_keys/mod.rs:361:9: replace super::App::add_dialog_char with ()
+src/app/dialog_keys/mod.rs:361:18: replace < with == in super::App::add_dialog_char
+src/app/dialog_keys/mod.rs:361:18: replace < with > in super::App::add_dialog_char
+src/app/dialog_keys/mod.rs:361:18: replace < with <= in super::App::add_dialog_char
+src/app/dialog_keys/mod.rs:362:16: delete ! in super::App::add_dialog_char
+src/app/dialog_keys/mod.rs:367:22: replace == with != in super::App::add_dialog_char
+src/app/dialog_keys/mod.rs:370:25: replace == with != in super::App::add_dialog_char
+src/app/dialog_keys/mod.rs:371:18: replace == with != in super::App::add_dialog_char
+src/app/dialog_keys/mod.rs:376:25: replace == with != in super::App::add_dialog_char
+src/app/dialog_keys/mod.rs:380:25: replace == with != in super::App::add_dialog_char
+src/app/dialog_keys/mod.rs:381:16: delete ! in super::App::add_dialog_char
+src/app/dialog_keys/mod.rs:386:21: replace == with != in super::App::add_dialog_char
+src/app/dialog_keys/mod.rs:387:22: replace == with != in super::App::add_dialog_char
+src/app/dialog_keys/mod.rs:397:9: replace super::App::modify_dialog_char with ()
+src/app/dialog_keys/mod.rs:397:18: replace < with == in super::App::modify_dialog_char
+src/app/dialog_keys/mod.rs:397:18: replace < with > in super::App::modify_dialog_char
+src/app/dialog_keys/mod.rs:397:18: replace < with <= in super::App::modify_dialog_char
+src/app/dialog_keys/mod.rs:398:16: delete ! in super::App::modify_dialog_char
+src/app/dialog_keys/mod.rs:403:25: replace == with != in super::App::modify_dialog_char
+src/app/dialog_keys/mod.rs:404:18: replace == with != in super::App::modify_dialog_char
+src/app/dialog_keys/mod.rs:409:25: replace == with != in super::App::modify_dialog_char
+src/app/dialog_keys/mod.rs:413:25: replace == with != in super::App::modify_dialog_char
+src/app/dialog_keys/mod.rs:414:16: delete ! in super::App::modify_dialog_char
+src/app/dialog_keys/mod.rs:419:21: replace == with != in super::App::modify_dialog_char
+src/app/dialog_keys/mod.rs:420:22: replace == with != in super::App::modify_dialog_char
+src/app/dialogs.rs:13:5: replace cookies_buf -> MultiLineBuf with Default::default()
+src/app/dialogs.rs:14:8: delete ! in cookies_buf
+src/app/dialogs.rs:21:5: replace normalize_cookies -> String with String::new()
+src/app/dialogs.rs:21:5: replace normalize_cookies -> String with "xyzzy".into()
+src/app/dialogs.rs:23:21: delete ! in normalize_cookies
+src/app/dialogs.rs:29:5: replace validate_add_url -> Result<(), String> with Ok(())
+src/app/dialogs.rs:32:8: delete ! in validate_add_url
+src/app/dialogs.rs:39:5: replace conns_from_input -> usize with 0
+src/app/dialogs.rs:39:5: replace conns_from_input -> usize with 1
+src/app/dialogs.rs:40:18: replace match guard (1..=128).contains(&v) with true in conns_from_input
+src/app/dialogs.rs:40:18: replace match guard (1..=128).contains(&v) with false in conns_from_input
+src/app/dialogs.rs:47:5: replace parse_speed_raw -> Option<(f64, &str, String)> with None
+src/app/dialogs.rs:47:5: replace parse_speed_raw -> Option<(f64, &str, String)> with Some((0.0, "", String::new()))
+src/app/dialogs.rs:47:5: replace parse_speed_raw -> Option<(f64, &str, String)> with Some((0.0, "", "xyzzy".into()))
+src/app/dialogs.rs:47:5: replace parse_speed_raw -> Option<(f64, &str, String)> with Some((0.0, "xyzzy", String::new()))
+src/app/dialogs.rs:47:5: replace parse_speed_raw -> Option<(f64, &str, String)> with Some((0.0, "xyzzy", "xyzzy".into()))
+src/app/dialogs.rs:47:5: replace parse_speed_raw -> Option<(f64, &str, String)> with Some((1.0, "", String::new()))
+src/app/dialogs.rs:47:5: replace parse_speed_raw -> Option<(f64, &str, String)> with Some((1.0, "", "xyzzy".into()))
+src/app/dialogs.rs:47:5: replace parse_speed_raw -> Option<(f64, &str, String)> with Some((1.0, "xyzzy", String::new()))
+src/app/dialogs.rs:47:5: replace parse_speed_raw -> Option<(f64, &str, String)> with Some((1.0, "xyzzy", "xyzzy".into()))
+src/app/dialogs.rs:47:5: replace parse_speed_raw -> Option<(f64, &str, String)> with Some((-1.0, "", String::new()))
+src/app/dialogs.rs:47:5: replace parse_speed_raw -> Option<(f64, &str, String)> with Some((-1.0, "", "xyzzy".into()))
+src/app/dialogs.rs:47:5: replace parse_speed_raw -> Option<(f64, &str, String)> with Some((-1.0, "xyzzy", String::new()))
+src/app/dialogs.rs:47:5: replace parse_speed_raw -> Option<(f64, &str, String)> with Some((-1.0, "xyzzy", "xyzzy".into()))
+src/app/dialogs.rs:53:24: delete ! in parse_speed_raw
+src/app/dialogs.rs:53:45: replace || with && in parse_speed_raw
+src/app/dialogs.rs:53:51: replace == with != in parse_speed_raw
+src/app/dialogs.rs:57:23: replace || with && in parse_speed_raw
+src/app/dialogs.rs:57:51: replace > with == in parse_speed_raw
+src/app/dialogs.rs:57:51: replace > with < in parse_speed_raw
+src/app/dialogs.rs:57:51: replace > with >= in parse_speed_raw
+src/app/dialogs.rs:61:23: replace || with && in parse_speed_raw
+src/app/dialogs.rs:61:8: delete ! in parse_speed_raw
+src/app/dialogs.rs:61:28: replace < with == in parse_speed_raw
+src/app/dialogs.rs:61:28: replace < with > in parse_speed_raw
+src/app/dialogs.rs:61:28: replace < with <= in parse_speed_raw
+src/app/dialogs.rs:70:5: replace parse_speed_limit -> Option<u64> with None
+src/app/dialogs.rs:70:5: replace parse_speed_limit -> Option<u64> with Some(0)
+src/app/dialogs.rs:70:5: replace parse_speed_limit -> Option<u64> with Some(1)
+src/app/dialogs.rs:72:15: replace * with + in parse_speed_limit
+src/app/dialogs.rs:72:15: replace * with / in parse_speed_limit
+src/app/dialogs.rs:73:10: replace >= with < in parse_speed_limit
+src/app/dialogs.rs:80:5: replace fmt_speed_limit -> String with String::new()
+src/app/dialogs.rs:80:5: replace fmt_speed_limit -> String with "xyzzy".into()
+src/app/dialogs.rs:80:10: replace == with != in fmt_speed_limit
+src/app/dialogs.rs:97:9: replace App::proxy_selection_for -> usize with 0
+src/app/dialogs.rs:97:9: replace App::proxy_selection_for -> usize with 1
+src/app/dialogs.rs:97:56: replace == with != in App::proxy_selection_for
+src/app/dialogs.rs:104:42: replace - with + in App::proxy_selection_for
+src/app/dialogs.rs:104:42: replace - with / in App::proxy_selection_for
+src/app/dialogs.rs:109:9: replace App::set_dialog with ()
+src/app/dialogs.rs:118:9: replace App::resolve_confirm_dir -> String with String::new()
+src/app/dialogs.rs:118:9: replace App::resolve_confirm_dir -> String with "xyzzy".into()
+src/app/dialogs.rs:130:9: replace App::url_task_exists -> bool with true
+src/app/dialogs.rs:130:9: replace App::url_task_exists -> bool with false
+src/app/dialogs.rs:130:41: replace == with != in App::url_task_exists
+src/app/dialogs.rs:133:9: replace App::derive_add_task_name -> (String, bool) with (String::new(), true)
+src/app/dialogs.rs:133:9: replace App::derive_add_task_name -> (String, bool) with (String::new(), false)
+src/app/dialogs.rs:133:9: replace App::derive_add_task_name -> (String, bool) with ("xyzzy".into(), true)
+src/app/dialogs.rs:133:9: replace App::derive_add_task_name -> (String, bool) with ("xyzzy".into(), false)
+src/app/dialogs.rs:137:63: replace && with || in App::derive_add_task_name
+src/app/dialogs.rs:137:40: replace && with || in App::derive_add_task_name
+src/app/dialogs.rs:137:33: replace == with != in App::derive_add_task_name
+src/app/dialogs.rs:137:50: replace == with != in App::derive_add_task_name
+src/app/dialogs.rs:137:74: replace != with == in App::derive_add_task_name
+src/app/dialogs.rs:139:23: replace && with || in App::derive_add_task_name
+src/app/dialogs.rs:139:13: delete ! in App::derive_add_task_name
+src/app/dialogs.rs:146:21: replace || with && in App::derive_add_task_name
+src/app/dialogs.rs:145:50: replace && with || in App::derive_add_task_name
+src/app/dialogs.rs:145:45: replace == with != in App::derive_add_task_name
+src/app/dialogs.rs:145:64: replace == with != in App::derive_add_task_name
+src/app/dialogs.rs:153:9: replace App::register_new_task with ()
+src/app/dialogs.rs:157:17: replace > with == in App::register_new_task
+src/app/dialogs.rs:157:17: replace > with < in App::register_new_task
+src/app/dialogs.rs:157:17: replace > with >= in App::register_new_task
+src/app/dialogs.rs:158:34: replace - with + in App::register_new_task
+src/app/dialogs.rs:158:34: replace - with / in App::register_new_task
+src/app/dialogs.rs:163:9: replace App::announce_add_task with ()
+src/app/dialogs.rs:188:9: replace App::checksum_from_input -> Option<Option<Checksum>> with None
+src/app/dialogs.rs:188:9: replace App::checksum_from_input -> Option<Option<Checksum>> with Some(None)
+src/app/dialogs.rs:188:9: replace App::checksum_from_input -> Option<Option<Checksum>> with Some(Some(Default::default()))
+src/app/dialogs.rs:189:62: replace - with + in App::checksum_from_input
+src/app/dialogs.rs:189:62: replace - with / in App::checksum_from_input
+src/app/dialogs.rs:190:20: replace == with != in App::checksum_from_input
+src/app/dialogs.rs:200:32: replace - with + in App::checksum_from_input
+src/app/dialogs.rs:200:32: replace - with / in App::checksum_from_input
+src/app/dialogs.rs:218:9: replace App::dlg_activate_add with ()
+src/app/dialogs.rs:219:13: delete match arm 8 in App::dlg_activate_add
+src/app/dialogs.rs:220:13: delete match arm 9 in App::dlg_activate_add
+src/app/dialogs.rs:221:13: delete match arm 10 in App::dlg_activate_add
+src/app/dialogs.rs:227:9: replace App::dlg_activate_modify with ()
+src/app/dialogs.rs:228:13: delete match arm 6 in App::dlg_activate_modify
+src/app/dialogs.rs:229:13: delete match arm 7 in App::dlg_activate_modify
+src/app/dialogs.rs:235:9: replace App::dialog_task_idx -> Option<usize> with None
+src/app/dialogs.rs:235:9: replace App::dialog_task_idx -> Option<usize> with Some(0)
+src/app/dialogs.rs:235:9: replace App::dialog_task_idx -> Option<usize> with Some(1)
+src/app/dialogs.rs:236:61: replace == with != in App::dialog_task_idx
+src/app/dialogs.rs:244:9: replace App::prefill_dialog -> Dialog with Default::default()
+src/app/dialogs.rs:245:13: delete field conns from struct Dialog expression in App::prefill_dialog
+src/app/dialogs.rs:246:13: delete field down_limit from struct Dialog expression in App::prefill_dialog
+src/app/dialogs.rs:247:13: delete field up_limit from struct Dialog expression in App::prefill_dialog
+src/app/dialogs.rs:248:13: delete field down_prefill from struct Dialog expression in App::prefill_dialog
+src/app/dialogs.rs:249:13: delete field up_prefill from struct Dialog expression in App::prefill_dialog
+src/app/dialogs.rs:250:13: delete field proxy_sel from struct Dialog expression in App::prefill_dialog
+src/app/dialogs.rs:256:9: replace App::dlg_confirm_modify with ()
+src/app/dialogs.rs:331:9: replace App::dlg_confirm_add with ()
+src/app/dialogs.rs:335:9: replace App::dlg_add_only with ()
+src/app/dialogs.rs:339:9: replace App::dlg_finish_add with ()
+src/app/dialogs.rs:354:81: replace - with + in App::dlg_finish_add
+src/app/dialogs.rs:354:81: replace - with / in App::dlg_finish_add
+src/app/dialogs.rs:399:9: replace App::dlg_activate_delete with ()
+src/app/dialogs.rs:408:13: delete match arm 0 in App::dlg_activate_delete
+src/app/dialogs.rs:413:13: delete match arm 1 in App::dlg_activate_delete
+src/app/dialogs.rs:423:26: replace >= with < in App::dlg_activate_delete
+src/app/dialogs.rs:429:9: replace App::remove_task with ()
+src/app/dialogs.rs:434:48: replace != with == in App::remove_task
+src/app/dialogs.rs:449:9: replace App::delete_task_files with ()
+src/app/dialogs.rs:481:9: replace App::open_modify_dialog with ()
+src/app/dialogs.rs:485:20: replace == with != in App::open_modify_dialog
+src/app/dialogs.rs:501:68: replace + with - in App::open_modify_dialog
+src/app/dialogs.rs:501:68: replace + with * in App::open_modify_dialog
+src/app/dialogs.rs:505:13: delete field kind from struct Dialog expression in App::open_modify_dialog
+src/app/dialogs.rs:506:13: delete field conns from struct Dialog expression in App::open_modify_dialog
+src/app/dialogs.rs:507:13: delete field down_limit from struct Dialog expression in App::open_modify_dialog
+src/app/dialogs.rs:508:13: delete field up_limit from struct Dialog expression in App::open_modify_dialog
+src/app/dialogs.rs:509:13: delete field down_prefill from struct Dialog expression in App::open_modify_dialog
+src/app/dialogs.rs:510:13: delete field up_prefill from struct Dialog expression in App::open_modify_dialog
+src/app/dialogs.rs:511:13: delete field ck_type from struct Dialog expression in App::open_modify_dialog
+src/app/dialogs.rs:512:13: delete field ck_value from struct Dialog expression in App::open_modify_dialog
+src/app/dialogs.rs:513:13: delete field ck_sel from struct Dialog expression in App::open_modify_dialog
+src/app/dialogs.rs:514:13: delete field proxy_sel from struct Dialog expression in App::open_modify_dialog
+src/app/dialogs.rs:515:13: delete field task_name from struct Dialog expression in App::open_modify_dialog
+src/app/dialogs.rs:516:13: delete field task_id from struct Dialog expression in App::open_modify_dialog
+src/app/dialogs.rs:517:13: delete field cookies from struct Dialog expression in App::open_modify_dialog
+src/app/dialogs.rs:523:9: replace App::open_delete_dialog with ()
+src/app/dialogs.rs:528:13: delete field kind from struct Dialog expression in App::open_delete_dialog
+src/app/dialogs.rs:529:13: delete field task_name from struct Dialog expression in App::open_delete_dialog
+src/app/keys/mod.rs:23:9: replace App::on_key with ()
+src/app/keys/mod.rs:34:9: replace App::on_ctrl_key with ()
+src/app/keys/mod.rs:34:17: replace == with != in App::on_ctrl_key
+src/app/keys/mod.rs:38:17: replace == with != in App::on_ctrl_key
+src/app/keys/mod.rs:44:26: replace && with || in App::on_ctrl_key
+src/app/keys/mod.rs:44:57: replace || with && in App::on_ctrl_key
+src/app/keys/mod.rs:44:35: replace == with != in App::on_ctrl_key
+src/app/keys/mod.rs:44:65: replace == with != in App::on_ctrl_key
+src/app/keys/mod.rs:50:9: replace App::on_overlay_key -> bool with true
+src/app/keys/mod.rs:50:9: replace App::on_overlay_key -> bool with false
+src/app/keys/mod.rs:66:9: replace App::overlay_focus -> Option<Overlay> with None
+src/app/keys/mod.rs:66:9: replace App::overlay_focus -> Option<Overlay> with Some(Default::default())
+src/app/keys/mod.rs:81:9: replace App::on_main_key with ()
+src/app/keys/mod.rs:82:13: delete match arm KeyCode::Left | KeyCode::Right in App::on_main_key
+src/app/keys/mod.rs:83:13: delete match arm KeyCode::Down | KeyCode::Up | KeyCode::PageDown | KeyCode::PageUp | KeyCode::Home | KeyCode::End in App::on_main_key
+src/app/keys/mod.rs:89:13: delete match arm KeyCode::Char('q') | KeyCode::Char('Q') in App::on_main_key
+src/app/keys/mod.rs:90:13: delete match arm KeyCode::Tab in App::on_main_key
+src/app/keys/mod.rs:91:13: delete match arm KeyCode::BackTab in App::on_main_key
+src/app/keys/mod.rs:92:13: delete match arm KeyCode::Char('t') | KeyCode::Char('T') in App::on_main_key
+src/app/keys/mod.rs:93:13: delete match arm KeyCode::Char(']') | KeyCode::Char('}') in App::on_main_key
+src/app/keys/mod.rs:94:13: delete match arm KeyCode::Char('[') | KeyCode::Char('{') in App::on_main_key
+src/app/keys/mod.rs:95:13: delete match arm KeyCode::Char('h') | KeyCode::Char('H') in App::on_main_key
+src/app/keys/mod.rs:99:13: delete match arm KeyCode::Char('o') | KeyCode::Char('O') in App::on_main_key
+src/app/keys/mod.rs:100:13: delete match arm KeyCode::Char('g') | KeyCode::Char('G') in App::on_main_key
+src/app/keys/mod.rs:106:13: delete match arm KeyCode::Char('u') | KeyCode::Char('U') in App::on_main_key
+src/app/keys/mod.rs:107:13: delete match arm KeyCode::Char('j') | KeyCode::Char('J') in App::on_main_key
+src/app/keys/mod.rs:108:13: delete match arm KeyCode::Char('b') | KeyCode::Char('B') in App::on_main_key
+src/app/keys/mod.rs:109:13: delete match arm KeyCode::Char(' ') in App::on_main_key
+src/app/keys/mod.rs:110:13: delete match arm KeyCode::Char('r') | KeyCode::Char('R') in App::on_main_key
+src/app/keys/mod.rs:111:13: delete match arm KeyCode::Char('p') | KeyCode::Char('P') in App::on_main_key
+src/app/keys/mod.rs:112:13: delete match arm KeyCode::Char('a') | KeyCode::Char('A') in App::on_main_key
+src/app/keys/mod.rs:113:13: delete match arm KeyCode::Char('m') | KeyCode::Char('M') in App::on_main_key
+src/app/keys/mod.rs:114:13: delete match arm KeyCode::Char('d') | KeyCode::Char('D') in App::on_main_key
+src/app/keys/mod.rs:115:13: delete match arm KeyCode::Char('c') | KeyCode::Char('C') in App::on_main_key
+src/app/keys/mod.rs:94:74: delete - in App::on_main_key
+src/app/keys/mod.rs:101:35: delete ! in App::on_main_key
+src/app/keys/mod.rs:102:20: delete ! in App::on_main_key
+src/app/keys/mod.rs:106:71: delete - in App::on_main_key
+src/app/keys/mod.rs:121:9: replace App::on_hnav_key with ()
+src/app/keys/mod.rs:121:23: replace != with == in App::on_hnav_key
+src/app/keys/mod.rs:125:13: delete match arm KeyCode::Left in App::on_hnav_key
+src/app/keys/mod.rs:126:13: delete match arm KeyCode::Right in App::on_hnav_key
+src/app/keys/mod.rs:125:60: delete - in App::on_hnav_key
+src/app/keys/mod.rs:132:9: replace App::on_vnav_key with ()
+src/app/keys/mod.rs:133:13: delete match arm KeyCode::Down | KeyCode::Up in App::on_vnav_key
+src/app/keys/mod.rs:134:13: delete match arm KeyCode::PageDown | KeyCode::PageUp in App::on_vnav_key
+src/app/keys/mod.rs:135:13: delete match arm KeyCode::Home | KeyCode::End in App::on_vnav_key
+src/app/keys/mod.rs:141:9: replace App::on_arrow_key with ()
+src/app/keys/mod.rs:141:29: replace == with != in App::on_arrow_key
+src/app/keys/mod.rs:141:59: delete - in App::on_arrow_key
+src/app/keys/mod.rs:150:9: replace App::on_page_key with ()
+src/app/keys/mod.rs:151:29: replace == with != in App::on_page_key
+src/app/keys/mod.rs:154:13: delete - in App::on_page_key
+src/app/keys/mod.rs:157:13: delete match arm Panel::Conns in App::on_page_key
+src/app/keys/mod.rs:158:41: replace > with == in App::on_page_key
+src/app/keys/mod.rs:158:41: replace > with < in App::on_page_key
+src/app/keys/mod.rs:158:41: replace > with >= in App::on_page_key
+src/app/keys/mod.rs:158:58: delete - in App::on_page_key
+src/app/keys/mod.rs:163:9: replace App::on_home_end_key with ()
+src/app/keys/mod.rs:163:17: replace == with != in App::on_home_end_key
+src/app/keys/mod.rs:171:9: replace App::on_home_key with ()
+src/app/keys/mod.rs:172:13: delete match arm Panel::Conns in App::on_home_key
+src/app/keys/mod.rs:174:22: replace > with == in App::on_home_key
+src/app/keys/mod.rs:174:22: replace > with < in App::on_home_key
+src/app/keys/mod.rs:174:22: replace > with >= in App::on_home_key
+src/app/keys/mod.rs:175:40: delete - in App::on_home_key
+src/app/keys/mod.rs:183:9: replace App::on_end_key with ()
+src/app/keys/mod.rs:184:13: delete match arm Panel::Conns in App::on_end_key
+src/app/keys/mod.rs:186:22: replace > with == in App::on_end_key
+src/app/keys/mod.rs:186:22: replace > with < in App::on_end_key
+src/app/keys/mod.rs:186:22: replace > with >= in App::on_end_key
+src/app/keys/mod.rs:192:25: replace > with == in App::on_end_key
+src/app/keys/mod.rs:192:25: replace > with < in App::on_end_key
+src/app/keys/mod.rs:192:25: replace > with >= in App::on_end_key
+src/app/keys/mod.rs:193:42: replace - with + in App::on_end_key
+src/app/keys/mod.rs:193:42: replace - with / in App::on_end_key
+src/app/keys/mod.rs:200:9: replace App::move_sel with ()
+src/app/keys/mod.rs:201:17: replace == with != in App::move_sel
+src/app/keys/mod.rs:205:72: replace - with + in App::move_sel
+src/app/keys/mod.rs:205:72: replace - with / in App::move_sel
+src/app/keys/mod.rs:210:9: replace App::cycle_filter with ()
+src/app/keys/mod.rs:211:41: replace + with - in App::cycle_filter
+src/app/keys/mod.rs:211:41: replace + with * in App::cycle_filter
+src/app/keys/mod.rs:216:9: replace App::scroll_to_selection with ()
+src/app/keys/mod.rs:217:24: replace > with == in App::scroll_to_selection
+src/app/keys/mod.rs:217:24: replace > with < in App::scroll_to_selection
+src/app/keys/mod.rs:217:24: replace > with >= in App::scroll_to_selection
+src/app/keys/mod.rs:220:26: replace >= with < in App::scroll_to_selection
+src/app/keys/mod.rs:220:41: replace + with - in App::scroll_to_selection
+src/app/keys/mod.rs:220:41: replace + with * in App::scroll_to_selection
+src/app/keys/mod.rs:221:45: replace - with + in App::scroll_to_selection
+src/app/keys/mod.rs:221:45: replace - with / in App::scroll_to_selection
+src/app/keys/mod.rs:221:41: replace + with - in App::scroll_to_selection
+src/app/keys/mod.rs:221:41: replace + with * in App::scroll_to_selection
+src/app/keys/mod.rs:226:9: replace App::move_task with ()
+src/app/keys/mod.rs:230:40: replace + with - in App::move_task
+src/app/keys/mod.rs:230:40: replace + with * in App::move_task
+src/app/keys/mod.rs:231:16: replace < with == in App::move_task
+src/app/keys/mod.rs:231:16: replace < with > in App::move_task
+src/app/keys/mod.rs:231:16: replace < with <= in App::move_task
+src/app/keys/mod.rs:235:16: replace >= with < in App::move_task
+src/app/keys/mod.rs:241:14: replace != with == in App::move_task
+src/app/meta.rs:17:9: replace App::btih_task_exists -> bool with true
+src/app/meta.rs:17:9: replace App::btih_task_exists -> bool with false
+src/app/meta.rs:20:36: replace == with != in App::btih_task_exists
+src/app/meta.rs:25:9: replace App::magnet_session_active -> bool with true
+src/app/meta.rs:25:9: replace App::magnet_session_active -> bool with false
+src/app/meta.rs:27:13: replace && with || in App::magnet_session_active
+src/app/meta.rs:26:13: replace && with || in App::magnet_session_active
+src/app/meta.rs:27:63: replace == with != in App::magnet_session_active
+src/app/meta.rs:31:9: replace App::open_magnet_meta with ()
+src/app/meta.rs:33:13: replace || with && in App::open_magnet_meta
+src/app/meta.rs:35:50: replace == with != in App::open_magnet_meta
+src/app/meta.rs:62:16: delete ! in App::open_magnet_meta
+src/app/meta.rs:83:9: replace App::close_magnet_meta with ()
+src/app/meta.rs:97:9: replace App::open_magnet_confirm_dialog with ()
+src/app/meta.rs:110:13: delete field kind from struct Dialog expression in App::open_magnet_confirm_dialog
+src/app/meta.rs:111:13: delete field dir from struct Dialog expression in App::open_magnet_confirm_dialog
+src/app/meta.rs:117:13: delete field task_name from struct Dialog expression in App::open_magnet_confirm_dialog
+src/app/meta.rs:118:13: delete field torrent from struct Dialog expression in App::open_magnet_confirm_dialog
+src/app/meta.rs:119:13: delete field bt_magnet from struct Dialog expression in App::open_magnet_confirm_dialog
+src/app/meta.rs:120:13: delete field bt_tree from struct Dialog expression in App::open_magnet_confirm_dialog
+src/app/meta.rs:121:13: delete field trackers from struct Dialog expression in App::open_magnet_confirm_dialog
+src/app/meta.rs:127:9: replace App::on_meta_key with ()
+src/app/meta.rs:128:13: delete match arm crossterm::event::KeyCode::Esc in App::on_meta_key
+src/app/meta.rs:129:13: delete match arm crossterm::event::KeyCode::Char('q') | crossterm::event::KeyCode::Char('Q') in App::on_meta_key
+src/app/meta.rs:138:5: replace trackers_buf_from -> crate::multiline::MultiLineBuf with Default::default()
+src/app/meta.rs:144:5: replace parse_trs -> Vec<String> with vec![]
+src/app/meta.rs:144:5: replace parse_trs -> Vec<String> with vec![String::new()]
+src/app/meta.rs:144:5: replace parse_trs -> Vec<String> with vec!["xyzzy".into()]
+src/app/meta.rs:156:5: replace magnet_dialog_state -> Option<MagnetDialogState> with None
+src/app/meta.rs:156:5: replace magnet_dialog_state -> Option<MagnetDialogState> with Some(Default::default())
+src/app/mouse.rs:15:9: replace App::on_mouse with ()
+src/app/mouse.rs:40:9: replace App::popup_down_x -> bool with true
+src/app/mouse.rs:40:9: replace App::popup_down_x -> bool with false
+src/app/mouse.rs:49:9: replace App::sb_down_hit -> bool with true
+src/app/mouse.rs:49:9: replace App::sb_down_hit -> bool with false
+src/app/mouse.rs:59:9: replace App::x_press_drag -> bool with true
+src/app/mouse.rs:59:9: replace App::x_press_drag -> bool with false
+src/app/mouse.rs:67:9: replace App::x_press_release -> Option<bool> with None
+src/app/mouse.rs:67:9: replace App::x_press_release -> Option<bool> with Some(true)
+src/app/mouse.rs:67:9: replace App::x_press_release -> Option<bool> with Some(false)
+src/app/mouse.rs:75:9: replace App::sb_drag_active -> bool with true
+src/app/mouse.rs:75:9: replace App::sb_drag_active -> bool with false
+src/app/mouse.rs:84:9: replace App::drag_origin_to_pos -> Option<(u16, u16)> with None
+src/app/mouse.rs:84:9: replace App::drag_origin_to_pos -> Option<(u16, u16)> with Some((0, 0))
+src/app/mouse.rs:84:9: replace App::drag_origin_to_pos -> Option<(u16, u16)> with Some((0, 1))
+src/app/mouse.rs:84:9: replace App::drag_origin_to_pos -> Option<(u16, u16)> with Some((1, 0))
+src/app/mouse.rs:84:9: replace App::drag_origin_to_pos -> Option<(u16, u16)> with Some((1, 1))
+src/app/mouse.rs:88:9: replace App::popup_up with ()
+src/app/mouse.rs:96:9: replace App::on_mouse_about with ()
+src/app/mouse.rs:97:13: delete match arm MouseEventKind::Down(MouseButton::Left) in App::on_mouse_about
+src/app/mouse.rs:105:13: delete match arm MouseEventKind::Drag(MouseButton::Left) in App::on_mouse_about
+src/app/mouse.rs:110:13: delete match arm MouseEventKind::Up(MouseButton::Left) in App::on_mouse_about
+src/app/mouse.rs:120:9: replace App::on_mouse_help with ()
+src/app/mouse.rs:121:13: delete match arm MouseEventKind::ScrollUp in App::on_mouse_help
+src/app/mouse.rs:124:13: delete match arm MouseEventKind::ScrollDown in App::on_mouse_help
+src/app/mouse.rs:125:13: delete match arm MouseEventKind::Down(MouseButton::Left) in App::on_mouse_help
+src/app/mouse.rs:136:13: delete match arm MouseEventKind::Drag(MouseButton::Left) in App::on_mouse_help
+src/app/mouse.rs:143:13: delete match arm MouseEventKind::Up(MouseButton::Left) in App::on_mouse_help
+src/app/mouse.rs:124:60: replace += with -= in App::on_mouse_help
+src/app/mouse.rs:124:60: replace += with *= in App::on_mouse_help
+src/app/mouse.rs:137:20: delete ! in App::on_mouse_help
+src/app/mouse.rs:153:9: replace App::on_mouse_pieces with ()
+src/app/mouse.rs:154:13: delete match arm MouseEventKind::ScrollUp in App::on_mouse_pieces
+src/app/mouse.rs:155:13: delete match arm MouseEventKind::ScrollDown in App::on_mouse_pieces
+src/app/mouse.rs:156:13: delete match arm MouseEventKind::Down(MouseButton::Left) in App::on_mouse_pieces
+src/app/mouse.rs:167:13: delete match arm MouseEventKind::Drag(MouseButton::Left) in App::on_mouse_pieces
+src/app/mouse.rs:174:13: delete match arm MouseEventKind::Up(MouseButton::Left) in App::on_mouse_pieces
+src/app/mouse.rs:154:63: delete - in App::on_mouse_pieces
+src/app/mouse.rs:168:20: delete ! in App::on_mouse_pieces
+src/app/mouse.rs:184:9: replace App::on_mouse_trackers with ()
+src/app/mouse.rs:185:13: delete match arm MouseEventKind::ScrollUp in App::on_mouse_trackers
+src/app/mouse.rs:186:13: delete match arm MouseEventKind::ScrollDown in App::on_mouse_trackers
+src/app/mouse.rs:187:13: delete match arm MouseEventKind::Down(MouseButton::Left) in App::on_mouse_trackers
+src/app/mouse.rs:198:13: delete match arm MouseEventKind::Drag(MouseButton::Left) in App::on_mouse_trackers
+src/app/mouse.rs:199:13: delete match arm MouseEventKind::Up(MouseButton::Left) in App::on_mouse_trackers
+src/app/mouse.rs:185:65: delete - in App::on_mouse_trackers
+src/app/mouse.rs:209:9: replace App::trackers_drag_arm with ()
+src/app/mouse.rs:212:12: delete ! in App::trackers_drag_arm
+src/app/mouse.rs:220:9: replace App::on_mouse_meta with ()
+src/app/mouse.rs:221:13: delete match arm MouseEventKind::Down(MouseButton::Left) in App::on_mouse_meta
+src/app/mouse.rs:233:13: delete match arm MouseEventKind::Drag(MouseButton::Left) in App::on_mouse_meta
+src/app/mouse.rs:234:13: delete match arm MouseEventKind::Up(MouseButton::Left) in App::on_mouse_meta
+src/app/mouse.rs:243:9: replace App::meta_drag_arm with ()
+src/app/mouse.rs:252:9: replace App::on_mouse_val with ()
+src/app/mouse.rs:253:13: delete match arm MouseEventKind::ScrollUp in App::on_mouse_val
+src/app/mouse.rs:254:13: delete match arm MouseEventKind::ScrollDown in App::on_mouse_val
+src/app/mouse.rs:255:13: delete match arm MouseEventKind::Down(MouseButton::Left) in App::on_mouse_val
+src/app/mouse.rs:266:13: delete match arm MouseEventKind::Drag(MouseButton::Left) in App::on_mouse_val
+src/app/mouse.rs:273:13: delete match arm MouseEventKind::Up(MouseButton::Left) in App::on_mouse_val
+src/app/mouse.rs:253:68: delete - in App::on_mouse_val
+src/app/mouse.rs:267:20: delete ! in App::on_mouse_val
+src/app/mouse.rs:283:9: replace App::on_mouse_cmd with ()
+src/app/mouse.rs:284:13: delete match arm MouseEventKind::ScrollUp in App::on_mouse_cmd
+src/app/mouse.rs:285:13: delete match arm MouseEventKind::ScrollDown in App::on_mouse_cmd
+src/app/mouse.rs:286:13: delete match arm MouseEventKind::Down(MouseButton::Left) in App::on_mouse_cmd
+src/app/mouse.rs:287:13: delete match arm MouseEventKind::Drag(MouseButton::Left) in App::on_mouse_cmd
+src/app/mouse.rs:288:13: delete match arm MouseEventKind::Up(MouseButton::Left) in App::on_mouse_cmd
+src/app/mouse.rs:284:72: delete - in App::on_mouse_cmd
+src/app/mouse.rs:294:9: replace App::cmd_mouse_down with ()
+src/app/mouse.rs:309:9: replace App::cmd_mouse_drag with ()
+src/app/mouse.rs:318:29: replace != with == in App::cmd_mouse_drag
+src/app/mouse.rs:326:9: replace App::cmd_mouse_up with ()
+src/app/mouse.rs:329:20: replace == with != in App::cmd_mouse_up
+src/app/mouse.rs:339:16: delete ! in App::cmd_mouse_up
+src/app/mouse.rs:346:9: replace App::cmd_click_target with ()
+src/app/mouse.rs:353:56: replace - with + in App::cmd_click_target
+src/app/mouse.rs:353:56: replace - with / in App::cmd_click_target
+src/app/mouse.rs:359:9: replace App::on_mouse_err with ()
+src/app/mouse.rs:360:13: delete match arm MouseEventKind::Down(MouseButton::Left) in App::on_mouse_err
+src/app/mouse.rs:372:13: delete match arm MouseEventKind::Drag(MouseButton::Left) in App::on_mouse_err
+src/app/mouse.rs:373:13: delete match arm MouseEventKind::Up(MouseButton::Left) in App::on_mouse_err
+src/app/mouse.rs:382:9: replace App::err_drag_arm with ()
+src/app/mouse.rs:391:9: replace App::on_mouse_dialog with ()
+src/app/mouse.rs:392:13: delete match arm MouseEventKind::ScrollUp in App::on_mouse_dialog
+src/app/mouse.rs:393:13: delete match arm MouseEventKind::ScrollDown in App::on_mouse_dialog
+src/app/mouse.rs:394:13: delete match arm MouseEventKind::ScrollLeft in App::on_mouse_dialog
+src/app/mouse.rs:395:13: delete match arm MouseEventKind::ScrollRight in App::on_mouse_dialog
+src/app/mouse.rs:396:13: delete match arm MouseEventKind::Down(MouseButton::Left) in App::on_mouse_dialog
+src/app/mouse.rs:397:13: delete match arm MouseEventKind::Drag(MouseButton::Left) in App::on_mouse_dialog
+src/app/mouse.rs:398:13: delete match arm MouseEventKind::Up(MouseButton::Left) in App::on_mouse_dialog
+src/app/mouse.rs:392:66: delete - in App::on_mouse_dialog
+src/app/mouse.rs:394:69: delete - in App::on_mouse_dialog
+src/app/mouse.rs:404:9: replace App::dlg_scroll_vert with ()
+src/app/mouse.rs:421:9: replace App::dlg_scroll_horiz with ()
+src/app/mouse.rs:427:9: replace App::dlg_mouse_down with ()
+src/app/mouse.rs:445:9: replace App::dlg_popup_down_x -> bool with true
+src/app/mouse.rs:445:9: replace App::dlg_popup_down_x -> bool with false
+src/app/mouse.rs:447:24: replace || with && in App::dlg_popup_down_x
+src/app/mouse.rs:461:9: replace App::dlg_ck_down with ()
+src/app/mouse.rs:466:26: replace == with != in App::dlg_ck_down
+src/app/mouse.rs:476:9: replace App::dlg_proxy_down with ()
+src/app/mouse.rs:487:9: replace App::dlg_body_down with ()
+src/app/mouse.rs:500:9: replace App::dlg_sb_down -> bool with true
+src/app/mouse.rs:500:9: replace App::dlg_sb_down -> bool with false
+src/app/mouse.rs:517:9: replace App::dlg_bt_buttons_down -> bool with true
+src/app/mouse.rs:517:9: replace App::dlg_bt_buttons_down -> bool with false
+src/app/mouse.rs:522:21: delete match arm 0 in App::dlg_bt_buttons_down
+src/app/mouse.rs:523:21: delete match arm 1 in App::dlg_bt_buttons_down
+src/app/mouse.rs:533:9: replace App::dlg_bt_tree_down -> bool with true
+src/app/mouse.rs:533:9: replace App::dlg_bt_tree_down -> bool with false
+src/app/mouse.rs:541:34: replace == with != in App::dlg_bt_tree_down
+src/app/mouse.rs:555:36: replace + with - in App::dlg_bt_tree_down
+src/app/mouse.rs:555:36: replace + with * in App::dlg_bt_tree_down
+src/app/mouse.rs:555:32: replace + with - in App::dlg_bt_tree_down
+src/app/mouse.rs:555:32: replace + with * in App::dlg_bt_tree_down
+src/app/mouse.rs:555:52: replace * with + in App::dlg_bt_tree_down
+src/app/mouse.rs:555:52: replace * with / in App::dlg_bt_tree_down
+src/app/mouse.rs:557:49: replace && with || in App::dlg_bt_tree_down
+src/app/mouse.rs:557:40: replace >= with < in App::dlg_bt_tree_down
+src/app/mouse.rs:557:61: replace < with == in App::dlg_bt_tree_down
+src/app/mouse.rs:557:61: replace < with > in App::dlg_bt_tree_down
+src/app/mouse.rs:557:61: replace < with <= in App::dlg_bt_tree_down
+src/app/mouse.rs:558:23: replace && with || in App::dlg_bt_tree_down
+src/app/mouse.rs:558:26: delete ! in App::dlg_bt_tree_down
+src/app/mouse.rs:568:9: replace App::dlg_hits_down with ()
+src/app/mouse.rs:582:9: replace App::dlg_field_down -> bool with true
+src/app/mouse.rs:582:9: replace App::dlg_field_down -> bool with false
+src/app/mouse.rs:591:9: replace App::dlg_field_focus with ()
+src/app/mouse.rs:594:48: replace == with != in App::dlg_field_focus
+src/app/mouse.rs:599:49: replace == with != in App::dlg_field_focus
+src/app/mouse.rs:617:9: replace App::cookies_area_click with ()
+src/app/mouse.rs:618:25: replace && with || in App::cookies_area_click
+src/app/mouse.rs:618:18: replace >= with < in App::cookies_area_click
+src/app/mouse.rs:618:34: replace < with == in App::cookies_area_click
+src/app/mouse.rs:618:34: replace < with > in App::cookies_area_click
+src/app/mouse.rs:618:34: replace < with <= in App::cookies_area_click
+src/app/mouse.rs:621:38: replace - with + in App::cookies_area_click
+src/app/mouse.rs:621:38: replace - with / in App::cookies_area_click
+src/app/mouse.rs:626:9: replace App::trackers_area_click with ()
+src/app/mouse.rs:627:25: replace && with || in App::trackers_area_click
+src/app/mouse.rs:627:18: replace >= with < in App::trackers_area_click
+src/app/mouse.rs:627:34: replace < with == in App::trackers_area_click
+src/app/mouse.rs:627:34: replace < with > in App::trackers_area_click
+src/app/mouse.rs:627:34: replace < with <= in App::trackers_area_click
+src/app/mouse.rs:629:41: replace - with + in App::trackers_area_click
+src/app/mouse.rs:629:41: replace - with / in App::trackers_area_click
+src/app/mouse.rs:634:9: replace App::dlg_field_targets -> [usize; 3] with [0; 3]
+src/app/mouse.rs:634:9: replace App::dlg_field_targets -> [usize; 3] with [1; 3]
+src/app/mouse.rs:635:13: delete match arm Some(DialogKind::Add) in App::dlg_field_targets
+src/app/mouse.rs:636:13: delete match arm Some(DialogKind::Modify) in App::dlg_field_targets
+src/app/mouse.rs:637:13: delete match arm Some(DialogKind::AddBt) in App::dlg_field_targets
+src/app/mouse.rs:638:13: delete match arm Some(DialogKind::ModifyBt) in App::dlg_field_targets
+src/app/mouse.rs:644:9: replace App::dlg_field_toggle with ()
+src/app/mouse.rs:645:14: replace == with != in App::dlg_field_toggle
+src/app/mouse.rs:648:21: replace == with != in App::dlg_field_toggle
+src/app/mouse.rs:650:21: replace == with != in App::dlg_field_toggle
+src/app/mouse.rs:651:28: delete ! in App::dlg_field_toggle
+src/app/mouse.rs:656:9: replace App::dlg_buttons_down -> bool with true
+src/app/mouse.rs:656:9: replace App::dlg_buttons_down -> bool with false
+src/app/mouse.rs:675:9: replace App::dlg_mouse_drag with ()
+src/app/mouse.rs:687:9: replace App::dlg_mouse_up with ()
+src/app/mouse.rs:690:16: replace == with != in App::dlg_mouse_up
+src/app/mouse.rs:696:9: replace App::on_mouse_main with ()
+src/app/mouse.rs:698:13: delete match arm MouseEventKind::Down(MouseButton::Left) in App::on_mouse_main
+src/app/mouse.rs:699:13: delete match arm MouseEventKind::Up(MouseButton::Left) in App::on_mouse_main
+src/app/mouse.rs:700:13: delete match arm MouseEventKind::ScrollUp | MouseEventKind::ScrollDown in App::on_mouse_main
+src/app/mouse.rs:703:13: delete match arm MouseEventKind::Drag(MouseButton::Left) in App::on_mouse_main
+src/app/mouse.rs:712:9: replace App::on_mouse_main_down with ()
+src/app/mouse.rs:731:9: replace App::main_down_footer -> bool with true
+src/app/mouse.rs:731:9: replace App::main_down_footer -> bool with false
+src/app/mouse.rs:733:57: replace + with - in App::main_down_footer
+src/app/mouse.rs:733:57: replace + with * in App::main_down_footer
+src/app/mouse.rs:741:9: replace App::main_down_tab -> bool with true
+src/app/mouse.rs:741:9: replace App::main_down_tab -> bool with false
+src/app/mouse.rs:751:9: replace App::main_down_detail_hits -> bool with true
+src/app/mouse.rs:751:9: replace App::main_down_detail_hits -> bool with false
+src/app/mouse.rs:787:9: replace App::copy_detail_value with ()
+src/app/mouse.rs:795:9: replace App::main_down_conns -> bool with true
+src/app/mouse.rs:795:9: replace App::main_down_conns -> bool with false
+src/app/mouse.rs:796:40: replace && with || in App::main_down_conns
+src/app/mouse.rs:796:33: replace >= with < in App::main_down_conns
+src/app/mouse.rs:796:52: replace < with == in App::main_down_conns
+src/app/mouse.rs:796:52: replace < with > in App::main_down_conns
+src/app/mouse.rs:796:52: replace < with <= in App::main_down_conns
+src/app/mouse.rs:797:37: replace && with || in App::main_down_conns
+src/app/mouse.rs:797:30: replace >= with < in App::main_down_conns
+src/app/mouse.rs:797:46: replace < with == in App::main_down_conns
+src/app/mouse.rs:797:46: replace < with > in App::main_down_conns
+src/app/mouse.rs:797:46: replace < with <= in App::main_down_conns
+src/app/mouse.rs:798:21: replace && with || in App::main_down_conns
+src/app/mouse.rs:800:36: replace + with - in App::main_down_conns
+src/app/mouse.rs:800:36: replace + with * in App::main_down_conns
+src/app/mouse.rs:801:26: replace >= with < in App::main_down_conns
+src/app/mouse.rs:802:38: replace - with + in App::main_down_conns
+src/app/mouse.rs:802:38: replace - with / in App::main_down_conns
+src/app/mouse.rs:803:28: replace < with == in App::main_down_conns
+src/app/mouse.rs:803:28: replace < with > in App::main_down_conns
+src/app/mouse.rs:803:28: replace < with <= in App::main_down_conns
+src/app/mouse.rs:805:52: replace + with - in App::main_down_conns
+src/app/mouse.rs:805:52: replace + with * in App::main_down_conns
+src/app/mouse.rs:806:31: replace < with == in App::main_down_conns
+src/app/mouse.rs:806:31: replace < with > in App::main_down_conns
+src/app/mouse.rs:806:31: replace < with <= in App::main_down_conns
+src/app/mouse.rs:818:9: replace App::main_down_list with ()
+src/app/mouse.rs:819:40: replace && with || in App::main_down_list
+src/app/mouse.rs:819:33: replace >= with < in App::main_down_list
+src/app/mouse.rs:819:52: replace < with == in App::main_down_list
+src/app/mouse.rs:819:52: replace < with > in App::main_down_list
+src/app/mouse.rs:819:52: replace < with <= in App::main_down_list
+src/app/mouse.rs:820:37: replace && with || in App::main_down_list
+src/app/mouse.rs:820:30: replace >= with < in App::main_down_list
+src/app/mouse.rs:820:46: replace < with == in App::main_down_list
+src/app/mouse.rs:820:46: replace < with > in App::main_down_list
+src/app/mouse.rs:820:46: replace < with <= in App::main_down_list
+src/app/mouse.rs:821:21: replace && with || in App::main_down_list
+src/app/mouse.rs:823:50: replace / with % in App::main_down_list
+src/app/mouse.rs:823:50: replace / with * in App::main_down_list
+src/app/mouse.rs:823:34: replace - with + in App::main_down_list
+src/app/mouse.rs:823:34: replace - with / in App::main_down_list
+src/app/mouse.rs:824:38: replace + with - in App::main_down_list
+src/app/mouse.rs:824:38: replace + with * in App::main_down_list
+src/app/mouse.rs:825:23: replace < with == in App::main_down_list
+src/app/mouse.rs:825:23: replace < with > in App::main_down_list
+src/app/mouse.rs:825:23: replace < with <= in App::main_down_list
+src/app/mouse.rs:833:9: replace App::on_mouse_main_up with ()
+src/app/mouse.rs:840:21: replace && with || in App::on_mouse_main_up
+src/app/mouse.rs:839:21: replace && with || in App::on_mouse_main_up
+src/app/mouse.rs:838:21: replace && with || in App::on_mouse_main_up
+src/app/mouse.rs:837:21: replace && with || in App::on_mouse_main_up
+src/app/mouse.rs:836:20: replace == with != in App::on_mouse_main_up
+src/app/mouse.rs:837:33: replace >= with < in App::on_mouse_main_up
+src/app/mouse.rs:838:33: replace < with == in App::on_mouse_main_up
+src/app/mouse.rs:838:33: replace < with > in App::on_mouse_main_up
+src/app/mouse.rs:838:33: replace < with <= in App::on_mouse_main_up
+src/app/mouse.rs:839:30: replace >= with < in App::on_mouse_main_up
+src/app/mouse.rs:840:30: replace < with == in App::on_mouse_main_up
+src/app/mouse.rs:840:30: replace < with > in App::on_mouse_main_up
+src/app/mouse.rs:840:30: replace < with <= in App::on_mouse_main_up
+src/app/mouse.rs:849:9: replace App::on_mouse_main_scroll with ()
+src/app/mouse.rs:859:13: delete match arm MouseEventKind::ScrollUp in App::on_mouse_main_scroll
+src/app/mouse.rs:850:41: replace match guard over_conns with true in App::on_mouse_main_scroll
+src/app/mouse.rs:850:41: replace match guard over_conns with false in App::on_mouse_main_scroll
+src/app/mouse.rs:853:43: replace match guard over_conns with true in App::on_mouse_main_scroll
+src/app/mouse.rs:853:43: replace match guard over_conns with false in App::on_mouse_main_scroll
+src/app/mouse.rs:857:56: replace + with - in App::on_mouse_main_scroll
+src/app/mouse.rs:857:56: replace + with * in App::on_mouse_main_scroll
+src/app/mouse.rs:865:44: replace + with - in App::on_mouse_main_scroll
+src/app/mouse.rs:865:44: replace + with * in App::on_mouse_main_scroll
+src/app/mouse.rs:872:5: replace area_drag_origin -> Option<(u16, u16)> with None
+src/app/mouse.rs:872:5: replace area_drag_origin -> Option<(u16, u16)> with Some((0, 0))
+src/app/mouse.rs:872:5: replace area_drag_origin -> Option<(u16, u16)> with Some((0, 1))
+src/app/mouse.rs:872:5: replace area_drag_origin -> Option<(u16, u16)> with Some((1, 0))
+src/app/mouse.rs:872:5: replace area_drag_origin -> Option<(u16, u16)> with Some((1, 1))
+src/app/mouse.rs:876:5: replace rect_contains -> bool with true
+src/app/mouse.rs:876:5: replace rect_contains -> bool with false
+src/app/mouse.rs:876:61: replace && with || in rect_contains
+src/app/mouse.rs:876:49: replace && with || in rect_contains
+src/app/mouse.rs:876:14: replace && with || in rect_contains
+src/app/mouse.rs:876:7: replace >= with < in rect_contains
+src/app/mouse.rs:876:19: replace < with == in rect_contains
+src/app/mouse.rs:876:19: replace < with > in rect_contains
+src/app/mouse.rs:876:19: replace < with <= in rect_contains
+src/app/mouse.rs:876:54: replace >= with < in rect_contains
+src/app/mouse.rs:876:66: replace < with == in rect_contains
+src/app/mouse.rs:876:66: replace < with > in rect_contains
+src/app/mouse.rs:876:66: replace < with <= in rect_contains
+src/app/mouse.rs:880:5: replace pointer_in -> bool with true
+src/app/mouse.rs:880:5: replace pointer_in -> bool with false
+src/app/mouse.rs:884:5: replace rect_hit -> Option<T> with None
+src/app/mouse.rs:884:5: replace rect_hit -> Option<T> with Some(Default::default())
+src/model/config.rs:49:9: replace SeedExitRule::any_configured -> bool with true
+src/model/config.rs:49:9: replace SeedExitRule::any_configured -> bool with false
+src/model/config.rs:51:13: replace || with && in SeedExitRule::any_configured
+src/model/config.rs:50:13: replace || with && in SeedExitRule::any_configured
+src/model/config.rs:68:9: replace ProxyConfig::endpoint_url -> String with String::new()
+src/model/config.rs:68:9: replace ProxyConfig::endpoint_url -> String with "xyzzy".into()
+src/model/config.rs:85:5: replace qa_probe_path -> Option<std::path::PathBuf> with None
+src/model/config.rs:85:5: replace qa_probe_path -> Option<std::path::PathBuf> with Some(Default::default())
+src/model/config.rs:246:9: replace HttpRaw::check_retired -> Result<(), String> with Ok(())
+src/model/config.rs:248:17: delete match arm "block_size_http" in HttpRaw::check_retired
+src/model/config.rs:249:17: delete match arm "throttle_burst_secs" in HttpRaw::check_retired
+src/model/config.rs:250:17: delete match arm "throttle_sleep_ms" in HttpRaw::check_retired
+src/model/config.rs:251:17: delete match arm "dns_race_grace_ms" in HttpRaw::check_retired
+src/model/config.rs:319:5: replace int_of -> Result<Option<i64>, String> with Ok(None)
+src/model/config.rs:319:5: replace int_of -> Result<Option<i64>, String> with Ok(Some(0))
+src/model/config.rs:319:5: replace int_of -> Result<Option<i64>, String> with Ok(Some(1))
+src/model/config.rs:319:5: replace int_of -> Result<Option<i64>, String> with Ok(Some(-1))
+src/model/config.rs:327:5: replace min1_val -> Result<u64, String> with Ok(0)
+src/model/config.rs:327:5: replace min1_val -> Result<u64, String> with Ok(1)
+src/model/config.rs:330:20: replace match guard i >= 1 with true in min1_val
+src/model/config.rs:330:20: replace match guard i >= 1 with false in min1_val
+src/model/config.rs:330:22: replace >= with < in min1_val
+src/model/config.rs:336:5: replace min1_usize_val -> Result<usize, String> with Ok(0)
+src/model/config.rs:336:5: replace min1_usize_val -> Result<usize, String> with Ok(1)
+src/model/config.rs:340:5: replace min1_u32_val -> Result<u32, String> with Ok(0)
+src/model/config.rs:340:5: replace min1_u32_val -> Result<u32, String> with Ok(1)
+src/model/config.rs:343:20: replace match guard i >= 1 && i <= i64::from(u32::MAX) with true in min1_u32_val
+src/model/config.rs:343:20: replace match guard i >= 1 && i <= i64::from(u32::MAX) with false in min1_u32_val
+src/model/config.rs:343:27: replace && with || in min1_u32_val
+src/model/config.rs:343:22: replace >= with < in min1_u32_val
+src/model/config.rs:343:32: replace <= with > in min1_u32_val
+src/model/config.rs:352:5: replace range1_64_val -> Result<usize, String> with Ok(0)
+src/model/config.rs:352:5: replace range1_64_val -> Result<usize, String> with Ok(1)
+src/model/config.rs:356:5: replace range1_128_val -> Result<usize, String> with Ok(0)
+src/model/config.rs:356:5: replace range1_128_val -> Result<usize, String> with Ok(1)
+src/model/config.rs:365:5: replace range_val_bounded -> Result<usize, String> with Ok(0)
+src/model/config.rs:365:5: replace range_val_bounded -> Result<usize, String> with Ok(1)
+src/model/config.rs:368:20: replace match guard (1..=max as i64).contains(&i) with true in range_val_bounded
+src/model/config.rs:368:20: replace match guard (1..=max as i64).contains(&i) with false in range_val_bounded
+src/model/config.rs:374:5: replace pos_f64_val -> Result<f64, String> with Ok(0.0)
+src/model/config.rs:374:5: replace pos_f64_val -> Result<f64, String> with Ok(1.0)
+src/model/config.rs:374:5: replace pos_f64_val -> Result<f64, String> with Ok(-1.0)
+src/model/config.rs:376:40: replace match guard *f > 0.0 && f.is_finite() with true in pos_f64_val
+src/model/config.rs:376:40: replace match guard *f > 0.0 && f.is_finite() with false in pos_f64_val
+src/model/config.rs:377:42: replace match guard *i > 0 with true in pos_f64_val
+src/model/config.rs:377:42: replace match guard *i > 0 with false in pos_f64_val
+src/model/config.rs:376:49: replace && with || in pos_f64_val
+src/model/config.rs:376:43: replace > with == in pos_f64_val
+src/model/config.rs:376:43: replace > with < in pos_f64_val
+src/model/config.rs:376:43: replace > with >= in pos_f64_val
+src/model/config.rs:377:45: replace > with == in pos_f64_val
+src/model/config.rs:377:45: replace > with < in pos_f64_val
+src/model/config.rs:377:45: replace > with >= in pos_f64_val
+src/model/config.rs:383:5: replace speed_val -> Result<u64, String> with Ok(0)
+src/model/config.rs:383:5: replace speed_val -> Result<u64, String> with Ok(1)
+src/model/config.rs:385:42: replace match guard *i >= 0 with true in speed_val
+src/model/config.rs:385:42: replace match guard *i >= 0 with false in speed_val
+src/model/config.rs:385:45: replace >= with < in speed_val
+src/model/config.rs:401:5: replace bool_val -> Result<bool, String> with Ok(true)
+src/model/config.rs:401:5: replace bool_val -> Result<bool, String> with Ok(false)
+src/model/config.rs:409:5: replace listen_port_val -> u16 with 0
+src/model/config.rs:409:5: replace listen_port_val -> u16 with 1
+src/model/config.rs:410:9: delete match arm Some(toml::Value::Integer(n)) in listen_port_val
+src/model/config.rs:416:5: replace str_list_val -> Result<Option<Vec<String>>, String> with Ok(None)
+src/model/config.rs:416:5: replace str_list_val -> Result<Option<Vec<String>>, String> with Ok(Some(vec![]))
+src/model/config.rs:416:5: replace str_list_val -> Result<Option<Vec<String>>, String> with Ok(Some(vec![String::new()]))
+src/model/config.rs:416:5: replace str_list_val -> Result<Option<Vec<String>>, String> with Ok(Some(vec!["xyzzy".into()]))
+src/model/config.rs:438:5: replace normalize_tracker_for_dedup -> String with String::new()
+src/model/config.rs:438:5: replace normalize_tracker_for_dedup -> String with "xyzzy".into()
+src/model/config.rs:439:48: replace + with - in normalize_tracker_for_dedup
+src/model/config.rs:439:48: replace + with * in normalize_tracker_for_dedup
+src/model/config.rs:445:5: replace trackers_val -> Result<Vec<String>, String> with Ok(vec![])
+src/model/config.rs:445:5: replace trackers_val -> Result<Vec<String>, String> with Ok(vec![String::new()])
+src/model/config.rs:445:5: replace trackers_val -> Result<Vec<String>, String> with Ok(vec!["xyzzy".into()])
+src/model/config.rs:458:12: delete ! in trackers_val
+src/model/config.rs:475:5: replace dedup_map_entries -> Result<Vec<String>, String> with Ok(vec![])
+src/model/config.rs:475:5: replace dedup_map_entries -> Result<Vec<String>, String> with Ok(vec![String::new()])
+src/model/config.rs:475:5: replace dedup_map_entries -> Result<Vec<String>, String> with Ok(vec!["xyzzy".into()])
+src/model/config.rs:483:12: delete ! in dedup_map_entries
+src/model/config.rs:492:5: replace dht_entries_val -> Result<Vec<String>, String> with Ok(vec![])
+src/model/config.rs:492:5: replace dht_entries_val -> Result<Vec<String>, String> with Ok(vec![String::new()])
+src/model/config.rs:492:5: replace dht_entries_val -> Result<Vec<String>, String> with Ok(vec!["xyzzy".into()])
+src/model/config.rs:501:22: replace match guard p > 0 with true in dht_entries_val
+src/model/config.rs:501:22: replace match guard p > 0 with false in dht_entries_val
+src/model/config.rs:501:24: replace > with == in dht_entries_val
+src/model/config.rs:501:24: replace > with < in dht_entries_val
+src/model/config.rs:501:24: replace > with >= in dht_entries_val
+src/model/config.rs:517:5: replace peer_connection_protocol_val -> Result<Vec<String>, String> with Ok(vec![])
+src/model/config.rs:517:5: replace peer_connection_protocol_val -> Result<Vec<String>, String> with Ok(vec![String::new()])
+src/model/config.rs:517:5: replace peer_connection_protocol_val -> Result<Vec<String>, String> with Ok(vec!["xyzzy".into()])
+src/model/config.rs:538:5: replace proxies_from_raw -> Vec<ProxyConfig> with vec![]
+src/model/config.rs:538:5: replace proxies_from_raw -> Vec<ProxyConfig> with vec![Default::default()]
+src/model/config.rs:552:5: replace proxy_entry_valid -> Option<ProxyConfig> with None
+src/model/config.rs:552:5: replace proxy_entry_valid -> Option<ProxyConfig> with Some(Default::default())
+src/model/config.rs:557:39: replace == with != in proxy_entry_valid
+src/model/config.rs:569:5: replace proxy_entry_fields -> Option<ProxyConfig> with None
+src/model/config.rs:569:5: replace proxy_entry_fields -> Option<ProxyConfig> with Some(Default::default())
+src/model/config.rs:575:21: delete ! in proxy_entry_fields
+src/model/config.rs:579:21: delete ! in proxy_entry_fields
+src/model/config.rs:580:8: delete ! in proxy_entry_fields
+src/model/config.rs:594:5: replace proxy_kind_valid -> Option<ProxyKind> with None
+src/model/config.rs:594:5: replace proxy_kind_valid -> Option<ProxyKind> with Some(Default::default())
+src/model/config.rs:594:64: delete ! in proxy_kind_valid
+src/model/config.rs:610:5: replace proxy_ip_valid -> Option<String> with None
+src/model/config.rs:610:5: replace proxy_ip_valid -> Option<String> with Some(String::new())
+src/model/config.rs:610:5: replace proxy_ip_valid -> Option<String> with Some("xyzzy".into())
+src/model/config.rs:621:5: replace proxy_port_valid -> Option<u16> with None
+src/model/config.rs:621:5: replace proxy_port_valid -> Option<u16> with Some(0)
+src/model/config.rs:621:5: replace proxy_port_valid -> Option<u16> with Some(1)
+src/model/config.rs:622:9: delete match arm toml::Value::Integer(n) in proxy_port_valid
+src/model/config.rs:622:73: replace >= with < in proxy_port_valid
+src/model/config.rs:641:5: replace proxy_credentials_valid -> bool with true
+src/model/config.rs:641:5: replace proxy_credentials_valid -> bool with false
+src/model/config.rs:642:30: replace match guard username.is_none() || password.is_none() with true in proxy_credentials_valid
+src/model/config.rs:642:30: replace match guard username.is_none() || password.is_none() with false in proxy_credentials_valid
+src/model/config.rs:648:47: replace match guard username.is_some() != password.is_some() with true in proxy_credentials_valid
+src/model/config.rs:648:47: replace match guard username.is_some() != password.is_some() with false in proxy_credentials_valid
+src/model/config.rs:642:49: replace || with && in proxy_credentials_valid
+src/model/config.rs:648:66: replace != with == in proxy_credentials_valid
+src/model/config.rs:660:5: replace seed_exit_rule_val -> Result<Option<SeedExitRule>, String> with Ok(None)
+src/model/config.rs:660:5: replace seed_exit_rule_val -> Result<Option<SeedExitRule>, String> with Ok(Some(Default::default()))
+src/model/config.rs:676:5: replace share_ratio_gt_val -> Result<Option<f64>, String> with Ok(None)
+src/model/config.rs:676:5: replace share_ratio_gt_val -> Result<Option<f64>, String> with Ok(Some(0.0))
+src/model/config.rs:676:5: replace share_ratio_gt_val -> Result<Option<f64>, String> with Ok(Some(1.0))
+src/model/config.rs:676:5: replace share_ratio_gt_val -> Result<Option<f64>, String> with Ok(Some(-1.0))
+src/model/config.rs:680:34: replace match guard f.is_finite() with true in share_ratio_gt_val
+src/model/config.rs:680:34: replace match guard f.is_finite() with false in share_ratio_gt_val
+src/model/config.rs:681:36: replace match guard *i > 0 with true in share_ratio_gt_val
+src/model/config.rs:681:36: replace match guard *i > 0 with false in share_ratio_gt_val
+src/model/config.rs:681:39: replace > with == in share_ratio_gt_val
+src/model/config.rs:681:39: replace > with < in share_ratio_gt_val
+src/model/config.rs:681:39: replace > with >= in share_ratio_gt_val
+src/model/config.rs:684:20: replace > with == in share_ratio_gt_val
+src/model/config.rs:684:20: replace > with < in share_ratio_gt_val
+src/model/config.rs:684:20: replace > with >= in share_ratio_gt_val
+src/model/config.rs:688:34: replace != with == in share_ratio_gt_val
+src/model/config.rs:688:27: replace / with % in share_ratio_gt_val
+src/model/config.rs:688:27: replace / with * in share_ratio_gt_val
+src/model/config.rs:688:11: replace * with + in share_ratio_gt_val
+src/model/config.rs:688:11: replace * with / in share_ratio_gt_val
+src/model/config.rs:697:5: replace opt_min1_val -> Result<Option<u64>, String> with Ok(None)
+src/model/config.rs:697:5: replace opt_min1_val -> Result<Option<u64>, String> with Ok(Some(0))
+src/model/config.rs:697:5: replace opt_min1_val -> Result<Option<u64>, String> with Ok(Some(1))
+src/model/config.rs:705:9: replace Config::try_load -> Result<Self, String> with Ok(Default::default())
+src/model/config.rs:711:23: replace match guard e.starts_with("解析失败") with true in Config::try_load
+src/model/config.rs:711:23: replace match guard e.starts_with("解析失败") with false in Config::try_load
+src/model/config.rs:724:9: replace Config::try_from_toml -> Result<Self, String> with Ok(Default::default())
+src/model/config.rs:967:58: delete ! in Config::try_from_toml
+src/model/config.rs:1021:9: replace Config::resolve_proxy -> (Option<ProxyEndpoint>, bool) with (None, true)
+src/model/config.rs:1021:9: replace Config::resolve_proxy -> (Option<ProxyEndpoint>, bool) with (None, false)
+src/model/config.rs:1021:9: replace Config::resolve_proxy -> (Option<ProxyEndpoint>, bool) with (Some(Default::default()), true)
+src/model/config.rs:1021:9: replace Config::resolve_proxy -> (Option<ProxyEndpoint>, bool) with (Some(Default::default()), false)
+src/model/config.rs:1023:84: replace == with != in Config::resolve_proxy
+src/model/config.rs:1048:5: replace parse_speed_strict -> Option<u64> with None
+src/model/config.rs:1048:5: replace parse_speed_strict -> Option<u64> with Some(0)
+src/model/config.rs:1048:5: replace parse_speed_strict -> Option<u64> with Some(1)
+src/model/config.rs:1060:16: replace || with && in parse_speed_strict
+src/model/config.rs:1060:10: replace < with == in parse_speed_strict
+src/model/config.rs:1060:10: replace < with > in parse_speed_strict
+src/model/config.rs:1060:10: replace < with <= in parse_speed_strict
+src/model/config.rs:1060:19: delete ! in parse_speed_strict
+src/model/config.rs:1063:13: replace * with + in parse_speed_strict
+src/model/config.rs:1063:13: replace * with / in parse_speed_strict
+src/model/config.rs:1068:5: replace parse_speed -> u64 with 0
+src/model/config.rs:1068:5: replace parse_speed -> u64 with 1
+src/model/config.rs:1080:21: replace * with + in parse_speed
+src/model/config.rs:1080:21: replace * with / in parse_speed
+src/model/config.rs:1086:5: replace home_dir -> Option<PathBuf> with None
+src/model/config.rs:1086:5: replace home_dir -> Option<PathBuf> with Some(Default::default())
+src/model/config.rs:1093:5: replace expand_tilde_with -> PathBuf with Default::default()
+src/model/config.rs:1094:10: replace == with != in expand_tilde_with
+src/model/config.rs:1109:5: replace expand_tilde -> PathBuf with Default::default()
+src/model/config.rs:1114:5: replace normalize_save_dir_with -> String with String::new()
+src/model/config.rs:1114:5: replace normalize_save_dir_with -> String with "xyzzy".into()
+src/model/config.rs:1115:24: replace > with == in normalize_save_dir_with
+src/model/config.rs:1115:24: replace > with < in normalize_save_dir_with
+src/model/config.rs:1115:24: replace > with >= in normalize_save_dir_with
+src/model/config.rs:1131:24: replace != with == in normalize_save_dir_with
+src/model/config.rs:1138:5: replace normalize_save_dir -> String with String::new()
+src/model/config.rs:1138:5: replace normalize_save_dir -> String with "xyzzy".into()
+src/model/config.rs:1147:5: replace default_save_dir_prefill -> String with String::new()
+src/model/config.rs:1147:5: replace default_save_dir_prefill -> String with "xyzzy".into()
+src/model/config.rs:1150:21: delete ! in default_save_dir_prefill
+src/model/config.rs:1156:5: replace ezr_dir -> Option<PathBuf> with None
+src/model/config.rs:1156:5: replace ezr_dir -> Option<PathBuf> with Some(Default::default())
+src/model/config.rs:1157:12: delete ! in ezr_dir
+src/model/config.rs:1166:5: replace config_path -> Option<PathBuf> with None
+src/model/config.rs:1166:5: replace config_path -> Option<PathBuf> with Some(Default::default())
+src/model/config.rs:1171:5: replace state_dir -> Option<PathBuf> with None
+src/model/config.rs:1171:5: replace state_dir -> Option<PathBuf> with Some(Default::default())
+src/model/config.rs:1176:5: replace hosts_file_path -> PathBuf with Default::default()
+src/model/config.rs:1190:5: replace default_download_dir -> String with String::new()
+src/model/config.rs:1190:5: replace default_download_dir -> String with "xyzzy".into()
+src/model/config.rs:1432:9: replace Config::default_template -> String with String::new()
+src/model/config.rs:1432:9: replace Config::default_template -> String with "xyzzy".into()
+src/model/config.rs:1437:5: replace ensure_default_config -> std::io::Result<()> with Ok(())
+src/model/config.rs:1437:49: delete ! in ensure_default_config
+src/model/config.rs:1446:19: replace match guard e.kind() == std::io::ErrorKind::AlreadyExists with true in ensure_default_config
+src/model/config.rs:1446:19: replace match guard e.kind() == std::io::ErrorKind::AlreadyExists with false in ensure_default_config
+src/model/config.rs:1446:28: replace == with != in ensure_default_config
+src/ui/bt_dialog.rs:17:5: replace draw_bt_dialog with ()
+src/ui/bt_dialog.rs:22:23: replace == with != in draw_bt_dialog
+src/ui/bt_dialog.rs:42:25: replace || with && in draw_bt_dialog
+src/ui/bt_dialog.rs:42:20: replace < with == in draw_bt_dialog
+src/ui/bt_dialog.rs:42:20: replace < with > in draw_bt_dialog
+src/ui/bt_dialog.rs:42:20: replace < with <= in draw_bt_dialog
+src/ui/bt_dialog.rs:42:41: replace < with == in draw_bt_dialog
+src/ui/bt_dialog.rs:42:41: replace < with > in draw_bt_dialog
+src/ui/bt_dialog.rs:42:41: replace < with <= in draw_bt_dialog
+src/ui/bt_dialog.rs:67:20: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:67:20: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:78:38: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:78:38: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:78:59: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:78:59: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:83:20: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:83:20: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:86:28: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:86:28: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:122:34: replace == with != in draw_bt_dialog
+src/ui/bt_dialog.rs:138:33: replace > with == in draw_bt_dialog
+src/ui/bt_dialog.rs:138:33: replace > with < in draw_bt_dialog
+src/ui/bt_dialog.rs:138:33: replace > with >= in draw_bt_dialog
+src/ui/bt_dialog.rs:139:36: replace / with % in draw_bt_dialog
+src/ui/bt_dialog.rs:139:36: replace / with * in draw_bt_dialog
+src/ui/bt_dialog.rs:160:30: replace == with != in draw_bt_dialog
+src/ui/bt_dialog.rs:177:9: delete field width from struct Rect expression in draw_bt_dialog
+src/ui/bt_dialog.rs:177:33: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:177:33: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:185:32: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:185:32: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:187:45: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:187:45: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:202:21: replace && with || in draw_bt_dialog
+src/ui/bt_dialog.rs:201:21: replace && with || in draw_bt_dialog
+src/ui/bt_dialog.rs:200:21: replace && with || in draw_bt_dialog
+src/ui/bt_dialog.rs:199:20: replace >= with < in draw_bt_dialog
+src/ui/bt_dialog.rs:200:27: replace < with == in draw_bt_dialog
+src/ui/bt_dialog.rs:200:27: replace < with > in draw_bt_dialog
+src/ui/bt_dialog.rs:200:27: replace < with <= in draw_bt_dialog
+src/ui/bt_dialog.rs:201:27: replace >= with < in draw_bt_dialog
+src/ui/bt_dialog.rs:202:27: replace < with == in draw_bt_dialog
+src/ui/bt_dialog.rs:202:27: replace < with > in draw_bt_dialog
+src/ui/bt_dialog.rs:202:27: replace < with <= in draw_bt_dialog
+src/ui/bt_dialog.rs:224:48: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:224:48: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:233:30: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:233:30: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:236:48: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:236:48: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:245:30: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:245:30: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:248:47: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:248:47: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:257:29: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:257:29: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:260:65: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:260:65: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:260:47: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:260:47: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:269:47: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:269:47: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:269:29: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:269:29: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:272:65: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:272:65: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:272:47: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:272:47: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:281:47: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:281:47: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:281:29: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:281:29: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:284:65: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:284:65: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:284:47: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:284:47: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:291:47: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:291:47: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:291:29: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:291:29: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:293:65: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:293:65: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:293:47: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:293:47: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:300:47: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:300:47: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:300:29: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:300:29: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:304:24: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:304:24: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:305:24: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:305:24: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:321:47: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:321:47: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:330:29: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:330:29: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:333:65: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:333:65: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:333:47: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:333:47: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:342:47: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:342:47: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:342:29: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:342:29: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:345:65: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:345:65: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:345:47: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:345:47: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:354:47: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:354:47: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:354:29: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:354:29: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:357:65: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:357:65: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:357:47: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:357:47: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:364:47: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:364:47: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:364:29: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:364:29: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:366:65: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:366:65: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:366:47: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:366:47: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:373:47: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:373:47: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:373:29: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:373:29: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:378:20: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:378:20: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:379:37: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:379:37: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:379:19: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:379:19: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:383:34: replace == with != in draw_bt_dialog
+src/ui/bt_dialog.rs:417:42: replace - with + in draw_bt_dialog
+src/ui/bt_dialog.rs:417:42: replace - with / in draw_bt_dialog
+src/ui/bt_dialog.rs:417:27: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:417:27: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:435:38: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:435:38: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:435:20: replace + with - in draw_bt_dialog
+src/ui/bt_dialog.rs:435:20: replace + with * in draw_bt_dialog
+src/ui/bt_dialog.rs:456:5: replace bt_text_row -> Option<FieldWin> with None
+src/ui/bt_dialog.rs:456:5: replace bt_text_row -> Option<FieldWin> with Some(Default::default())
+src/ui/bt_dialog.rs:456:25: replace == with != in bt_text_row
+src/ui/bt_dialog.rs:471:63: replace + with - in bt_text_row
+src/ui/bt_dialog.rs:471:63: replace + with * in bt_text_row
+src/ui/bt_dialog.rs:471:59: replace + with - in bt_text_row
+src/ui/bt_dialog.rs:471:59: replace + with * in bt_text_row
+src/ui/bt_dialog.rs:471:46: replace + with - in bt_text_row
+src/ui/bt_dialog.rs:471:46: replace + with * in bt_text_row
+src/ui/bt_dialog.rs:477:39: replace + with - in bt_text_row
+src/ui/bt_dialog.rs:477:39: replace + with * in bt_text_row
+src/ui/bt_dialog.rs:477:26: replace + with - in bt_text_row
+src/ui/bt_dialog.rs:477:26: replace + with * in bt_text_row
+src/ui/bt_dialog.rs:489:5: replace bt_checkbox_row with ()
+src/ui/bt_dialog.rs:489:25: replace == with != in bt_checkbox_row
+src/ui/bt_dialog.rs:511:5: replace bt_dropdown_row with ()
+src/ui/bt_dialog.rs:511:25: replace == with != in bt_dropdown_row
+src/ui/btn.rs:12:5: replace dialog_rect -> Rect with Default::default()
+src/ui/btn.rs:15:19: replace + with - in dialog_rect
+src/ui/btn.rs:15:19: replace + with * in dialog_rect
+src/ui/btn.rs:15:53: replace / with % in dialog_rect
+src/ui/btn.rs:15:53: replace / with * in dialog_rect
+src/ui/btn.rs:16:19: replace + with - in dialog_rect
+src/ui/btn.rs:16:19: replace + with * in dialog_rect
+src/ui/btn.rs:16:54: replace / with % in dialog_rect
+src/ui/btn.rs:16:54: replace / with * in dialog_rect
+src/ui/btn.rs:23:5: replace overlay_rect -> Rect with Default::default()
+src/ui/btn.rs:37:5: replace button_spans -> Vec<Span<'static>> with vec![]
+src/ui/btn.rs:37:5: replace button_spans -> Vec<Span<'static>> with vec![Default::default()]
+src/ui/btn.rs:63:5: replace draw_button_row with ()
+src/ui/btn.rs:66:52: replace + with - in draw_button_row
+src/ui/btn.rs:66:52: replace + with * in draw_button_row
+src/ui/btn.rs:68:55: replace + with - in draw_button_row
+src/ui/btn.rs:68:55: replace + with * in draw_button_row
+src/ui/btn.rs:68:59: replace * with + in draw_button_row
+src/ui/btn.rs:68:59: replace * with / in draw_button_row
+src/ui/btn.rs:68:75: replace - with + in draw_button_row
+src/ui/btn.rs:68:75: replace - with / in draw_button_row
+src/ui/btn.rs:69:35: replace + with - in draw_button_row
+src/ui/btn.rs:69:35: replace + with * in draw_button_row
+src/ui/btn.rs:69:86: replace / with % in draw_button_row
+src/ui/btn.rs:69:86: replace / with * in draw_button_row
+src/ui/btn.rs:70:40: replace + with - in draw_button_row
+src/ui/btn.rs:70:40: replace + with * in draw_button_row
+src/ui/btn.rs:72:29: replace == with != in draw_button_row
+src/ui/btn.rs:77:18: replace > with == in draw_button_row
+src/ui/btn.rs:77:18: replace > with < in draw_button_row
+src/ui/btn.rs:77:18: replace > with >= in draw_button_row
+src/ui/btn.rs:87:12: replace += with -= in draw_button_row
+src/ui/btn.rs:87:12: replace += with *= in draw_button_row
+src/ui/btn.rs:87:18: replace + with - in draw_button_row
+src/ui/btn.rs:87:18: replace + with * in draw_button_row
+src/ui/btn.rs:92:5: replace clip_left_edge with ()
+src/ui/btn.rs:92:10: replace == with != in clip_left_edge
+src/ui/btn.rs:95:28: replace - with + in clip_left_edge
+src/ui/btn.rs:95:28: replace - with / in clip_left_edge
+src/ui/btn.rs:96:35: replace > with == in clip_left_edge
+src/ui/btn.rs:96:35: replace > with < in clip_left_edge
+src/ui/btn.rs:96:35: replace > with >= in clip_left_edge
+src/ui/btn.rs:102:5: replace clip_right_edge with ()
+src/ui/btn.rs:102:15: replace >= with < in clip_right_edge
+src/ui/btn.rs:102:11: replace + with - in clip_right_edge
+src/ui/btn.rs:102:11: replace + with * in clip_right_edge
+src/ui/btn.rs:105:29: replace + with - in clip_right_edge
+src/ui/btn.rs:105:29: replace + with * in clip_right_edge
+src/ui/btn.rs:112:5: replace clip_wide_at_edges with ()
+src/ui/btn.rs:112:24: replace || with && in clip_wide_at_edges
+src/ui/btn.rs:112:19: replace == with != in clip_wide_at_edges
+src/ui/btn.rs:112:39: replace == with != in clip_wide_at_edges
+src/ui/btn.rs:117:27: replace - with + in clip_wide_at_edges
+src/ui/btn.rs:117:27: replace - with / in clip_wide_at_edges
+src/ui/btn.rs:130:5: replace draw_close_btn -> Option<Rect> with None
+src/ui/btn.rs:130:5: replace draw_close_btn -> Option<Rect> with Some(Default::default())
+src/ui/btn.rs:130:25: replace || with && in draw_close_btn
+src/ui/btn.rs:130:20: replace < with == in draw_close_btn
+src/ui/btn.rs:130:20: replace < with > in draw_close_btn
+src/ui/btn.rs:130:20: replace < with <= in draw_close_btn
+src/ui/btn.rs:130:41: replace < with == in draw_close_btn
+src/ui/btn.rs:130:41: replace < with > in draw_close_btn
+src/ui/btn.rs:130:41: replace < with <= in draw_close_btn
+src/ui/btn.rs:133:36: replace - with + in draw_close_btn
+src/ui/btn.rs:133:36: replace - with / in draw_close_btn
+src/ui/btn.rs:133:22: replace + with - in draw_close_btn
+src/ui/btn.rs:133:22: replace + with * in draw_close_btn
+src/ui/btn.rs:134:22: replace < with == in draw_close_btn
+src/ui/btn.rs:134:22: replace < with > in draw_close_btn
+src/ui/btn.rs:134:22: replace < with <= in draw_close_btn
+src/ui/btn.rs:134:55: replace + with - in draw_close_btn
+src/ui/btn.rs:134:55: replace + with * in draw_close_btn
+src/ui/btn.rs:134:45: replace + with - in draw_close_btn
+src/ui/btn.rs:134:45: replace + with * in draw_close_btn
+src/ui/btn.rs:134:41: replace + with - in draw_close_btn
+src/ui/btn.rs:134:41: replace + with * in draw_close_btn
+src/ui/btn.rs:147:13: replace && with || in draw_close_btn
+src/ui/btn.rs:146:13: replace && with || in draw_close_btn
+src/ui/btn.rs:145:13: replace && with || in draw_close_btn
+src/ui/btn.rs:144:12: replace >= with < in draw_close_btn
+src/ui/btn.rs:145:19: replace < with == in draw_close_btn
+src/ui/btn.rs:145:19: replace < with > in draw_close_btn
+src/ui/btn.rs:145:19: replace < with <= in draw_close_btn
+src/ui/btn.rs:146:19: replace >= with < in draw_close_btn
+src/ui/btn.rs:147:19: replace < with == in draw_close_btn
+src/ui/btn.rs:147:19: replace < with > in draw_close_btn
+src/ui/btn.rs:147:19: replace < with <= in draw_close_btn
+src/ui/btn.rs:149:27: replace || with && in draw_close_btn
+
+== 每文件变异点计数（cargo-mutants 27.1.0 --list，scan 模式零变异运行）==
+src/app/mouse.rs           270
+src/multiline.rs           217
+src/model/config.rs        200
+src/app/bt_dialog.rs       196
+src/ui/bt_dialog.rs        160
+src/app/dialogs.rs         137
+src/app/dialog_keys/mod.rs 135
+src/app/keys/mod.rs        102
+src/ui/btn.rs               88
+src/app/cmd.rs              85
+src/app/meta.rs             30
+src/ui/mod.rs               23
+合计 1643 点。>100 点 8 文件均为千行级交互层文件，按 packs/_common/notes/rust.md
+「每文件变异点数与行数近似线性」既定口径登记移交（模块边界拆分依赖 architect 裁决、
+验证依赖 e2e 套件，cleaner 不运行 e2e；--file 可按文件分块跑变异，拆分收益在 hardender 兑现）。

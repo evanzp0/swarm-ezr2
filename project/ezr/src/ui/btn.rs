@@ -60,7 +60,7 @@ pub(super) fn draw_button_row(
     labels: &[(&str, usize)],
     focus: usize,
 ) {
-    let area = f.area();
+    let buf_right = f.area().width as usize;
     let btn_ws: Vec<usize> = labels
         .iter()
         .map(|(txt, _)| w(&format!("[ {} ]", txt)) + 2)
@@ -73,7 +73,7 @@ pub(super) fn draw_button_row(
         let line = Line::from(button_spans(txt, focused));
         let width = (*bw)
             .min(inner_right.saturating_sub(bx))
-            .min(area.width as usize);
+            .min(buf_right.saturating_sub(bx));
         if width > 0 {
             let rect = Rect {
                 x: bx as u16,

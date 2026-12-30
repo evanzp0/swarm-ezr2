@@ -15,6 +15,32 @@ pub(super) const CAP_TEXT: usize = 300;
 pub(super) const CAP_CONNS_DIGITS: usize = 2;
 pub(super) const CAP_CK_HEX: usize = 128;
 
+#[derive(Clone, Copy)]
+enum MultiEdit {
+    Trackers,
+    Cookies,
+}
+
+fn multi_edit_focus(d: &Dialog) -> Option<MultiEdit> {
+    if d.trackers_focus() == Some(d.focus) {
+        Some(MultiEdit::Trackers)
+    } else if d.cookies_focus() == Some(d.focus) {
+        Some(MultiEdit::Cookies)
+    } else {
+        None
+    }
+}
+
+fn dialog_focus_count(kind: DialogKind) -> usize {
+    match kind {
+        DialogKind::Add => 11,
+        DialogKind::Modify => 8,
+        DialogKind::Delete => 3,
+        DialogKind::AddBt => 12,
+        DialogKind::ModifyBt => 9,
+    }
+}
+
 impl super::App {
     pub(super) fn sync_default_conns_after_url_change(&mut self) {
         let Some(d) = self.dialog.as_mut() else {
@@ -37,201 +63,265 @@ impl super::App {
             Some(d) => (d.kind, d.focus),
             None => return,
         };
-        let nfocus = match kind {
-            DialogKind::Add => 11,
-            DialogKind::Modify => 8,
-            DialogKind::Delete => 3,
-            DialogKind::AddBt => 12,
-            DialogKind::ModifyBt => 9,
-        };
+        if self.dlg_dropdown_keys(code) {
+            return;
+        }
+        if self.dlg_seq_toggle(code, kind, focus) {
+            return;
+        }
+        if self.dlg_alt_enter(code, mods, kind) {
+            return;
+        }
+        let nfocus = dialog_focus_count(kind);
+        match code {
+            KeyCode::Esc => self.dialog = None,
+            KeyCode::Tab | KeyCode::BackTab => self.dlg_tab_key(code, nfocus),
+            KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right => {
+                self.dlg_arrow_key(code, kind, nfocus);
+            }
+            KeyCode::Enter => self.dlg_enter_key(kind, focus),
+            KeyCode::Backspace => self.dlg_backspace_key(kind, focus),
+            KeyCode::Delete | KeyCode::Home | KeyCode::End => self.dlg_multi_edit(code),
+            KeyCode::Char(c) => self.dlg_char_key(kind, focus, c),
+            _ => {}
+        }
+    }
+
+    fn dlg_dropdown_keys(&mut self, code: KeyCode) -> bool {
         if self.dialog.as_ref().is_some_and(|d| d.ck_open) {
             if let Some(d) = self.dialog.as_mut() {
                 dropdown_open_key(d, code);
             }
-            return;
+            return true;
         }
         if self.dialog.as_ref().is_some_and(|d| d.proxy_open) {
             let n = self.proxy_options.len().max(1);
             if let Some(d) = self.dialog.as_mut() {
                 proxy_dropdown_open_key(d, n, code);
             }
-            return;
+            return true;
         }
+        false
+    }
+
+    fn dlg_seq_toggle(&mut self, code: KeyCode, kind: DialogKind, focus: usize) -> bool {
         let seq_focused = matches!(
             (kind, focus),
             (DialogKind::AddBt, 7) | (DialogKind::ModifyBt, 5)
         );
-        if seq_focused && matches!(code, KeyCode::Enter | KeyCode::Char(' ')) {
-            if let Some(d) = self.dialog.as_mut() {
-                d.sequential = !d.sequential;
+        if !seq_focused || !matches!(code, KeyCode::Enter | KeyCode::Char(' ')) {
+            return false;
+        }
+        if let Some(d) = self.dialog.as_mut() {
+            d.sequential = !d.sequential;
+        }
+        true
+    }
+
+    fn dlg_alt_enter(
+        &mut self,
+        code: KeyCode,
+        mods: crossterm::event::KeyModifiers,
+        kind: DialogKind,
+    ) -> bool {
+        if code != KeyCode::Enter {
+            return false;
+        }
+        if !mods.contains(crossterm::event::KeyModifiers::ALT)
+            && !mods.contains(crossterm::event::KeyModifiers::SHIFT)
+        {
+            return false;
+        }
+        self.dlg_alt_enter_key(kind);
+        true
+    }
+
+    fn dlg_alt_enter_key(&mut self, kind: DialogKind) {
+        if matches!(kind, DialogKind::AddBt | DialogKind::ModifyBt)
+            && self
+                .dialog
+                .as_ref()
+                .is_some_and(|d| d.trackers_focus() == Some(d.focus))
+        {
+            self.bt_trackers_newline();
+        } else if self
+            .dialog
+            .as_ref()
+            .is_some_and(|d| d.cookies_focus() == Some(d.focus))
+        {
+            self.dlg_cookies_newline();
+        }
+    }
+
+    fn dlg_cookies_newline(&mut self) {
+        if let Some(d) = self.dialog.as_mut() {
+            if !d.cookies.newline() {
+                self.set_toast(format!(
+                    "⚠ Cookies 最多 {} 行",
+                    crate::multiline::MULTI_MAX_LINES
+                ));
             }
+        }
+    }
+
+    fn dlg_tab_key(&mut self, code: KeyCode, nfocus: usize) {
+        if let Some(d) = self.dialog.as_mut() {
+            let step = if code == KeyCode::Tab { 1 } else { nfocus - 1 };
+            d.focus_field((d.focus + step) % nfocus);
+        }
+    }
+
+    fn dlg_arrow_key(&mut self, code: KeyCode, kind: DialogKind, nfocus: usize) {
+        if self.dlg_bt_list_arrow(code, kind) {
             return;
         }
-        match code {
-            KeyCode::Esc => self.dialog = None,
-            KeyCode::Tab | KeyCode::BackTab => {
-                if let Some(d) = self.dialog.as_mut() {
-                    let step = if code == KeyCode::Tab { 1 } else { nfocus - 1 };
-                    d.focus_field((d.focus + step) % nfocus);
-                }
+        if self.dlg_trackers_arrow(code, kind) {
+            return;
+        }
+        if self.dlg_cookies_arrow(code) {
+            return;
+        }
+        self.dlg_text_or_focus_arrow(code, nfocus);
+    }
+
+    fn dlg_bt_list_arrow(&mut self, code: KeyCode, kind: DialogKind) -> bool {
+        if !matches!(kind, DialogKind::AddBt | DialogKind::ModifyBt) {
+            return false;
+        }
+        if !self
+            .dialog
+            .as_ref()
+            .is_some_and(|d| d.focus == Dialog::bt_list_focus(kind))
+        {
+            return false;
+        }
+        if let Some(d) = self.dialog.as_mut() {
+            match code {
+                KeyCode::Up => d.bt_list_move(-1),
+                KeyCode::Down => d.bt_list_move(1),
+                KeyCode::Left => d.bt_expand_cursor(false),
+                KeyCode::Right => d.bt_expand_cursor(true),
+                _ => {}
             }
-            KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right => {
-                let bt_special = matches!(kind, DialogKind::AddBt | DialogKind::ModifyBt);
-                if bt_special
-                    && self
-                        .dialog
-                        .as_ref()
-                        .is_some_and(|d| d.focus == Dialog::bt_list_focus(kind))
-                {
-                    if let Some(d) = self.dialog.as_mut() {
-                        match code {
-                            KeyCode::Up => d.bt_list_move(-1),
-                            KeyCode::Down => d.bt_list_move(1),
-                            KeyCode::Left => d.bt_expand_cursor(false),
-                            KeyCode::Right => d.bt_expand_cursor(true),
-                            _ => {}
-                        }
-                    }
-                    return;
-                }
-                if bt_special
-                    && self
-                        .dialog
-                        .as_ref()
-                        .is_some_and(|d| d.trackers_focus() == Some(d.focus))
-                {
-                    if let Some(d) = self.dialog.as_mut() {
-                        match code {
-                            KeyCode::Up => d.trackers.up(),
-                            KeyCode::Down => d.trackers.down(),
-                            KeyCode::Left => d.trackers.left(),
-                            KeyCode::Right => d.trackers.right(),
-                            _ => {}
-                        }
-                    }
-                    return;
-                }
-                if self
-                    .dialog
-                    .as_ref()
-                    .is_some_and(|d| d.cookies_focus() == Some(d.focus))
-                {
-                    if let Some(d) = self.dialog.as_mut() {
-                        match code {
-                            KeyCode::Up => d.cookies.up(),
-                            KeyCode::Down => d.cookies.down(),
-                            KeyCode::Left => d.cookies.left(),
-                            KeyCode::Right => d.cookies.right(),
-                            _ => {}
-                        }
-                    }
-                    return;
-                }
-                let on_text = self
-                    .dialog
-                    .as_ref()
-                    .is_some_and(|d| text_field_at(d.kind, d.focus).is_some());
-                if let Some(d) = self.dialog.as_mut() {
-                    if on_text {
-                        let field = text_field_at(d.kind, d.focus).unwrap();
-                        match code {
-                            KeyCode::Left => d.field_mut(field).left(),
-                            KeyCode::Right => d.field_mut(field).right(),
-                            KeyCode::Up => d.field_mut(field).cursor_home(),
-                            KeyCode::Down => d.field_mut(field).cursor_end(),
-                            _ => {}
-                        }
-                    } else {
-                        let step = if code == KeyCode::Up || code == KeyCode::Left {
-                            nfocus - 1
-                        } else {
-                            1
-                        };
-                        d.focus_field((d.focus + step) % nfocus);
-                    }
-                }
+        }
+        true
+    }
+
+    fn dlg_trackers_arrow(&mut self, code: KeyCode, kind: DialogKind) -> bool {
+        if !matches!(kind, DialogKind::AddBt | DialogKind::ModifyBt) {
+            return false;
+        }
+        if !self
+            .dialog
+            .as_ref()
+            .is_some_and(|d| d.trackers_focus() == Some(d.focus))
+        {
+            return false;
+        }
+        if let Some(d) = self.dialog.as_mut() {
+            match code {
+                KeyCode::Up => d.trackers.up(),
+                KeyCode::Down => d.trackers.down(),
+                KeyCode::Left => d.trackers.left(),
+                KeyCode::Right => d.trackers.right(),
+                _ => {}
             }
-            KeyCode::Enter
-                if mods.contains(crossterm::event::KeyModifiers::ALT)
-                    || mods.contains(crossterm::event::KeyModifiers::SHIFT) =>
-            {
-                if matches!(kind, DialogKind::AddBt | DialogKind::ModifyBt)
-                    && self
-                        .dialog
-                        .as_ref()
-                        .is_some_and(|d| d.trackers_focus() == Some(d.focus))
-                {
-                    self.bt_trackers_newline();
-                } else if self
-                    .dialog
-                    .as_ref()
-                    .is_some_and(|d| d.cookies_focus() == Some(d.focus))
-                {
-                    if let Some(d) = self.dialog.as_mut() {
-                        if !d.cookies.newline() {
-                            self.set_toast(format!(
-                                "⚠ Cookies 最多 {} 行",
-                                crate::multiline::MULTI_MAX_LINES
-                            ));
-                        }
-                    }
-                }
+        }
+        true
+    }
+
+    fn dlg_cookies_arrow(&mut self, code: KeyCode) -> bool {
+        if !self
+            .dialog
+            .as_ref()
+            .is_some_and(|d| d.cookies_focus() == Some(d.focus))
+        {
+            return false;
+        }
+        if let Some(d) = self.dialog.as_mut() {
+            match code {
+                KeyCode::Up => d.cookies.up(),
+                KeyCode::Down => d.cookies.down(),
+                KeyCode::Left => d.cookies.left(),
+                KeyCode::Right => d.cookies.right(),
+                _ => {}
             }
-            KeyCode::Enter => match kind {
-                DialogKind::Add => self.add_dialog_enter(focus),
-                DialogKind::Modify => self.modify_dialog_enter(focus),
-                DialogKind::Delete => self.dlg_activate_delete(focus),
-                DialogKind::AddBt => self.add_bt_dialog_enter(focus),
-                DialogKind::ModifyBt => self.modify_bt_dialog_enter(focus),
-            },
-            KeyCode::Backspace => {
-                if let Some(d) = self.dialog.as_mut() {
-                    text_backspace(kind, d, focus);
-                }
-                if kind == DialogKind::Add && focus == 0 {
-                    self.sync_default_conns_after_url_change();
-                }
-            }
-            KeyCode::Delete => {
-                if let Some(d) = self.dialog.as_mut() {
-                    if d.trackers_focus() == Some(d.focus) {
-                        d.trackers.delete();
-                    } else if d.cookies_focus() == Some(d.focus) {
-                        d.cookies.delete();
-                    }
-                }
-            }
-            KeyCode::Home => {
-                if let Some(d) = self.dialog.as_mut() {
-                    if d.trackers_focus() == Some(d.focus) {
-                        d.trackers.to_first();
-                    } else if d.cookies_focus() == Some(d.focus) {
-                        d.cookies.to_first();
-                    }
-                }
-            }
-            KeyCode::End => {
-                if let Some(d) = self.dialog.as_mut() {
-                    if d.trackers_focus() == Some(d.focus) {
-                        d.trackers.to_last();
-                    } else if d.cookies_focus() == Some(d.focus) {
-                        d.cookies.to_last();
-                    }
-                }
-            }
-            KeyCode::Char(c) => match kind {
-                DialogKind::Add => self.add_dialog_char(focus, c),
-                DialogKind::Modify => self.modify_dialog_char(focus, c),
-                DialogKind::AddBt => self.add_bt_dialog_char(focus, c),
-                DialogKind::ModifyBt => self.modify_bt_dialog_char(focus, c),
-                DialogKind::Delete => match c {
-                    '1' => self.dlg_activate_delete(0),
-                    '2' => self.dlg_activate_delete(1),
-                    '3' | ' ' => self.dlg_activate_delete(2),
+        }
+        true
+    }
+
+    fn dlg_text_or_focus_arrow(&mut self, code: KeyCode, nfocus: usize) {
+        let on_text = self
+            .dialog
+            .as_ref()
+            .is_some_and(|d| text_field_at(d.kind, d.focus).is_some());
+        if let Some(d) = self.dialog.as_mut() {
+            if on_text {
+                let field = text_field_at(d.kind, d.focus).unwrap();
+                match code {
+                    KeyCode::Left => d.field_mut(field).left(),
+                    KeyCode::Right => d.field_mut(field).right(),
+                    KeyCode::Up => d.field_mut(field).cursor_home(),
+                    KeyCode::Down => d.field_mut(field).cursor_end(),
                     _ => {}
-                },
-            },
+                }
+            } else {
+                let step = if code == KeyCode::Up || code == KeyCode::Left {
+                    nfocus - 1
+                } else {
+                    1
+                };
+                d.focus_field((d.focus + step) % nfocus);
+            }
+        }
+    }
+
+    fn dlg_enter_key(&mut self, kind: DialogKind, focus: usize) {
+        match kind {
+            DialogKind::Add => self.add_dialog_enter(focus),
+            DialogKind::Modify => self.modify_dialog_enter(focus),
+            DialogKind::Delete => self.dlg_activate_delete(focus),
+            DialogKind::AddBt => self.add_bt_dialog_enter(focus),
+            DialogKind::ModifyBt => self.modify_bt_dialog_enter(focus),
+        }
+    }
+
+    fn dlg_backspace_key(&mut self, kind: DialogKind, focus: usize) {
+        if let Some(d) = self.dialog.as_mut() {
+            text_backspace(kind, d, focus);
+        }
+        if kind == DialogKind::Add && focus == 0 {
+            self.sync_default_conns_after_url_change();
+        }
+    }
+
+    fn dlg_multi_edit(&mut self, code: KeyCode) {
+        let Some(d) = self.dialog.as_mut() else {
+            return;
+        };
+        match (code, multi_edit_focus(d)) {
+            (KeyCode::Delete, Some(MultiEdit::Trackers)) => d.trackers.delete(),
+            (KeyCode::Delete, Some(MultiEdit::Cookies)) => d.cookies.delete(),
+            (KeyCode::Home, Some(MultiEdit::Trackers)) => d.trackers.to_first(),
+            (KeyCode::Home, Some(MultiEdit::Cookies)) => d.cookies.to_first(),
+            (KeyCode::End, Some(MultiEdit::Trackers)) => d.trackers.to_last(),
+            (KeyCode::End, Some(MultiEdit::Cookies)) => d.cookies.to_last(),
             _ => {}
+        }
+    }
+
+    fn dlg_char_key(&mut self, kind: DialogKind, focus: usize, c: char) {
+        match kind {
+            DialogKind::Add => self.add_dialog_char(focus, c),
+            DialogKind::Modify => self.modify_dialog_char(focus, c),
+            DialogKind::AddBt => self.add_bt_dialog_char(focus, c),
+            DialogKind::ModifyBt => self.modify_bt_dialog_char(focus, c),
+            DialogKind::Delete => match c {
+                '1' => self.dlg_activate_delete(0),
+                '2' => self.dlg_activate_delete(1),
+                '3' | ' ' => self.dlg_activate_delete(2),
+                _ => {}
+            },
         }
     }
 

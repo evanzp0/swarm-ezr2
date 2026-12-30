@@ -5,61 +5,87 @@ use super::{App, Panel, SbKey};
 mod conns;
 mod overlays;
 
+#[derive(Clone, Copy)]
+enum Overlay {
+    Cmd,
+    Val,
+    Meta,
+    Err,
+    Dialog,
+    About,
+    Pieces,
+    Trackers,
+    Help,
+}
+
 impl App {
     pub fn on_key(&mut self, code: KeyCode, mods: KeyModifiers) {
         if mods.contains(KeyModifiers::CONTROL) {
-            if code == KeyCode::Char('c') {
-                self.quit = true;
-                return;
-            }
-            if code == KeyCode::Char('r') {
-                // Ctrl+R 配置热加载（FR-01-119）：与 Ctrl+C 同级先于浮层分派，
-                // 主界面与全部浮层内可达，浮层不因热加载关闭。
-                self.reload_config();
-                return;
-            }
-            if self.cmd_open && (code == KeyCode::Char('j') || code == KeyCode::Enter) {
-                self.on_cmd_key(code, mods);
-            }
+            self.on_ctrl_key(code, mods);
             return;
         }
-        if self.cmd_open {
+        if self.on_overlay_key(code, mods) {
+            return;
+        }
+        self.on_main_key(code);
+    }
+
+    fn on_ctrl_key(&mut self, code: KeyCode, mods: KeyModifiers) {
+        if code == KeyCode::Char('c') {
+            self.quit = true;
+            return;
+        }
+        if code == KeyCode::Char('r') {
+            // Ctrl+R 配置热加载（FR-01-119）：与 Ctrl+C 同级先于浮层分派，
+            // 主界面与全部浮层内可达，浮层不因热加载关闭。
+            self.reload_config();
+            return;
+        }
+        if self.cmd_open && (code == KeyCode::Char('j') || code == KeyCode::Enter) {
             self.on_cmd_key(code, mods);
-            return;
         }
-        if self.val_open {
-            self.on_val_key(code);
-            return;
+    }
+
+    fn on_overlay_key(&mut self, code: KeyCode, mods: KeyModifiers) -> bool {
+        match self.overlay_focus() {
+            Some(Overlay::Cmd) => self.on_cmd_key(code, mods),
+            Some(Overlay::Val) => self.on_val_key(code),
+            Some(Overlay::Meta) => self.on_meta_key(code),
+            Some(Overlay::Err) => self.on_err_key(code),
+            Some(Overlay::Dialog) => self.on_dialog_key(code, mods),
+            Some(Overlay::About) => self.on_about_key(code),
+            Some(Overlay::Pieces) => self.on_pieces_key(code),
+            Some(Overlay::Trackers) => self.on_trackers_key(code),
+            Some(Overlay::Help) => self.on_help_key(code),
+            None => return false,
         }
-        if self.meta_open {
-            self.on_meta_key(code);
-            return;
-        }
-        if self.err_open {
-            self.on_err_key(code);
-            return;
-        }
-        if self.dialog.is_some() {
-            self.on_dialog_key(code, mods);
-            return;
-        }
-        if self.about_open {
-            self.on_about_key(code);
-            return;
-        }
-        if self.pieces_open {
-            self.on_pieces_key(code);
-            return;
-        }
-        if self.trackers_open {
-            self.on_trackers_key(code);
-            return;
-        }
-        if self.help_open {
-            self.on_help_key(code);
-            return;
-        }
+        true
+    }
+
+    fn overlay_focus(&self) -> Option<Overlay> {
+        let order: [(bool, Overlay); 9] = [
+            (self.cmd_open, Overlay::Cmd),
+            (self.val_open, Overlay::Val),
+            (self.meta_open, Overlay::Meta),
+            (self.err_open, Overlay::Err),
+            (self.dialog.is_some(), Overlay::Dialog),
+            (self.about_open, Overlay::About),
+            (self.pieces_open, Overlay::Pieces),
+            (self.trackers_open, Overlay::Trackers),
+            (self.help_open, Overlay::Help),
+        ];
+        order.iter().find(|(open, _)| *open).map(|(_, win)| *win)
+    }
+
+    fn on_main_key(&mut self, code: KeyCode) {
         match code {
+            KeyCode::Left | KeyCode::Right => self.on_hnav_key(code),
+            KeyCode::Down
+            | KeyCode::Up
+            | KeyCode::PageDown
+            | KeyCode::PageUp
+            | KeyCode::Home
+            | KeyCode::End => self.on_vnav_key(code),
             KeyCode::Char('q') | KeyCode::Char('Q') => self.quit = true,
             KeyCode::Tab => self.focus = self.focus.next(),
             KeyCode::BackTab => self.focus = self.focus.prev(),
@@ -71,65 +97,6 @@ impl App {
                 self.help_scroll = 0;
             }
             KeyCode::Char('o') | KeyCode::Char('O') => self.open_about(),
-            KeyCode::Left => {
-                if self.focus == Panel::Conns {
-                    self.sb_scroll(SbKey::ConnsH, -SbKey::ConnsH.step());
-                }
-            }
-            KeyCode::Right => {
-                if self.focus == Panel::Conns {
-                    self.sb_scroll(SbKey::ConnsH, SbKey::ConnsH.step());
-                }
-            }
-            KeyCode::Down => match self.focus {
-                Panel::List => self.move_sel(1),
-                Panel::Conns => self.move_conn_sel(1),
-                Panel::Detail => {}
-            },
-            KeyCode::Up => match self.focus {
-                Panel::List => self.move_sel(-1),
-                Panel::Conns => self.move_conn_sel(-1),
-                Panel::Detail => {}
-            },
-            KeyCode::PageDown => match self.focus {
-                Panel::Conns => self.move_conn_sel(self.visible_conns_rows.max(1) as i32),
-                _ => self.move_sel(4),
-            },
-            KeyCode::PageUp => match self.focus {
-                Panel::Conns => self.move_conn_sel(-(self.visible_conns_rows.max(1) as i32)),
-                _ => self.move_sel(-4),
-            },
-            KeyCode::Home => match self.focus {
-                Panel::Conns => {
-                    let n = self.conn_count();
-                    if n > 0 {
-                        self.move_conn_sel(-(n as i32));
-                    }
-                }
-                _ => self.selected = 0,
-            },
-            KeyCode::End => match self.focus {
-                Panel::Conns => {
-                    let n = self.conn_count();
-                    if n > 0 {
-                        self.move_conn_sel(n as i32);
-                    }
-                }
-                _ => {
-                    let flen = self.filtered().len();
-                    if flen > 0 {
-                        self.selected = flen - 1;
-                    }
-                }
-            },
-            KeyCode::Char('b') | KeyCode::Char('B') => self.disconnect_conn(),
-            KeyCode::Char(' ') => self.toggle_pause(),
-            KeyCode::Char('r') | KeyCode::Char('R') => self.retry(),
-            KeyCode::Char('p') | KeyCode::Char('P') => self.open_pieces(),
-            KeyCode::Char('a') | KeyCode::Char('A') => self.open_cmd_window(),
-            KeyCode::Char('m') | KeyCode::Char('M') => self.modify_dialog_entry(),
-            KeyCode::Char('d') | KeyCode::Char('D') => self.open_delete_dialog(),
-            KeyCode::Char('c') | KeyCode::Char('C') => self.clear_completed(),
             KeyCode::Char('g') | KeyCode::Char('G') => {
                 self.show_panes = !self.show_panes;
                 if !self.show_panes {
@@ -138,7 +105,94 @@ impl App {
             }
             KeyCode::Char('u') | KeyCode::Char('U') => self.move_task(-1),
             KeyCode::Char('j') | KeyCode::Char('J') => self.move_task(1),
+            KeyCode::Char('b') | KeyCode::Char('B') => self.disconnect_conn(),
+            KeyCode::Char(' ') => self.toggle_pause(),
+            KeyCode::Char('r') | KeyCode::Char('R') => self.retry(),
+            KeyCode::Char('p') | KeyCode::Char('P') => self.open_pieces(),
+            KeyCode::Char('a') | KeyCode::Char('A') => self.open_cmd_window(),
+            KeyCode::Char('m') | KeyCode::Char('M') => self.modify_dialog_entry(),
+            KeyCode::Char('d') | KeyCode::Char('D') => self.open_delete_dialog(),
+            KeyCode::Char('c') | KeyCode::Char('C') => self.clear_completed(),
             _ => {}
+        }
+    }
+
+    fn on_hnav_key(&mut self, code: KeyCode) {
+        if self.focus != Panel::Conns {
+            return;
+        }
+        match code {
+            KeyCode::Left => self.sb_scroll(SbKey::ConnsH, -SbKey::ConnsH.step()),
+            KeyCode::Right => self.sb_scroll(SbKey::ConnsH, SbKey::ConnsH.step()),
+            _ => {}
+        }
+    }
+
+    fn on_vnav_key(&mut self, code: KeyCode) {
+        match code {
+            KeyCode::Down | KeyCode::Up => self.on_arrow_key(code),
+            KeyCode::PageDown | KeyCode::PageUp => self.on_page_key(code),
+            KeyCode::Home | KeyCode::End => self.on_home_end_key(code),
+            _ => {}
+        }
+    }
+
+    fn on_arrow_key(&mut self, code: KeyCode) {
+        let delta = if code == KeyCode::Down { 1 } else { -1 };
+        match self.focus {
+            Panel::List => self.move_sel(delta),
+            Panel::Conns => self.move_conn_sel(delta),
+            Panel::Detail => {}
+        }
+    }
+
+    fn on_page_key(&mut self, code: KeyCode) {
+        let page = self.visible_conns_rows.max(1) as i32;
+        let delta = if code == KeyCode::PageDown {
+            page
+        } else {
+            -page
+        };
+        match self.focus {
+            Panel::Conns => self.move_conn_sel(delta),
+            _ => self.move_sel(if delta > 0 { 4 } else { -4 }),
+        }
+    }
+
+    fn on_home_end_key(&mut self, code: KeyCode) {
+        if code == KeyCode::Home {
+            self.on_home_key();
+        } else {
+            self.on_end_key();
+        }
+    }
+
+    fn on_home_key(&mut self) {
+        match self.focus {
+            Panel::Conns => {
+                let n = self.conn_count();
+                if n > 0 {
+                    self.move_conn_sel(-(n as i32));
+                }
+            }
+            _ => self.selected = 0,
+        }
+    }
+
+    fn on_end_key(&mut self) {
+        match self.focus {
+            Panel::Conns => {
+                let n = self.conn_count();
+                if n > 0 {
+                    self.move_conn_sel(n as i32);
+                }
+            }
+            _ => {
+                let flen = self.filtered().len();
+                if flen > 0 {
+                    self.selected = flen - 1;
+                }
+            }
         }
     }
 

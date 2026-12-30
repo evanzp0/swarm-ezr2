@@ -69,17 +69,7 @@ impl App {
             kind: DialogKind::Add,
             url: TextInput::with_value(prefill),
             dir: TextInput::with_value(crate::model::config::default_save_dir_prefill(&self.cfg)),
-            conns: TextInput::with_value(def_conns.to_string()),
-            down_limit: TextInput::with_value(super::dialogs::fmt_speed_limit(
-                self.cfg.task_max_download_speed,
-            )),
-            up_limit: TextInput::with_value(super::dialogs::fmt_speed_limit(
-                self.cfg.task_max_upload_speed,
-            )),
-            down_prefill: self.cfg.task_max_download_speed,
-            up_prefill: self.cfg.task_max_upload_speed,
-            proxy_sel: self.default_proxy_sel,
-            ..Dialog::blank()
+            ..self.prefill_dialog(def_conns)
         });
     }
 
@@ -260,14 +250,7 @@ impl App {
 
     pub(crate) fn on_cmd_key(&mut self, code: KeyCode, mods: KeyModifiers) {
         self.cmd.follow = true;
-        if mods.contains(KeyModifiers::CONTROL) && code == KeyCode::Char('c') {
-            self.quit = true;
-            return;
-        }
-        if mods.contains(KeyModifiers::CONTROL)
-            && (code == KeyCode::Char('j') || code == KeyCode::Enter)
-        {
-            self.cmd_confirm();
+        if self.cmd_ctrl_key(code, mods) {
             return;
         }
         match code {
@@ -275,22 +258,8 @@ impl App {
             KeyCode::Char('q') | KeyCode::Char('Q') if self.cmd_focus != 0 => {
                 self.close_cmd_window();
             }
-            KeyCode::Enter if mods.contains(KeyModifiers::SHIFT) => self.cmd_newline(),
-            KeyCode::Enter if mods.contains(KeyModifiers::ALT) => self.cmd_newline(),
-            KeyCode::Enter => self.cmd_confirm(),
-            KeyCode::Tab => {
-                self.cmd_focus = (self.cmd_focus + 1) % 2;
-                if self.cmd_focus == 0 {
-                    self.cmd.line_mut().cursor_end();
-                }
-            }
-            KeyCode::BackTab => {
-                if self.cmd_focus != 0 {
-                    self.cmd_focus = 0;
-                } else {
-                    self.cmd_complete_path();
-                }
-            }
+            KeyCode::Enter => self.cmd_enter_key(mods),
+            KeyCode::Tab | KeyCode::BackTab => self.cmd_tab_key(code),
             KeyCode::Left => self.cmd.left(),
             KeyCode::Right => self.cmd.right(),
             KeyCode::Up => self.cmd.up(),
@@ -303,6 +272,41 @@ impl App {
                 self.cmd.insert_char(c);
             }
             _ => {}
+        }
+    }
+
+    fn cmd_ctrl_key(&mut self, code: KeyCode, mods: KeyModifiers) -> bool {
+        if mods.contains(KeyModifiers::CONTROL) && code == KeyCode::Char('c') {
+            self.quit = true;
+            return true;
+        }
+        if mods.contains(KeyModifiers::CONTROL)
+            && (code == KeyCode::Char('j') || code == KeyCode::Enter)
+        {
+            self.cmd_confirm();
+            return true;
+        }
+        false
+    }
+
+    fn cmd_enter_key(&mut self, mods: KeyModifiers) {
+        if mods.contains(KeyModifiers::SHIFT) || mods.contains(KeyModifiers::ALT) {
+            self.cmd_newline();
+        } else {
+            self.cmd_confirm();
+        }
+    }
+
+    fn cmd_tab_key(&mut self, code: KeyCode) {
+        if code == KeyCode::Tab {
+            self.cmd_focus = (self.cmd_focus + 1) % 2;
+            if self.cmd_focus == 0 {
+                self.cmd.line_mut().cursor_end();
+            }
+        } else if self.cmd_focus != 0 {
+            self.cmd_focus = 0;
+        } else {
+            self.cmd_complete_path();
         }
     }
 }

@@ -6,7 +6,7 @@ use ratatui::Frame;
 
 use crate::app::{App, DialogKind, FieldWin, SbKey};
 use crate::textfield::TextInput;
-use crate::ui::btn::button_spans;
+use crate::ui::btn::draw_button_row;
 use crate::ui::dialog::draw_dropdown;
 use crate::ui::multiline::draw_multi_line_input;
 use crate::ui::text::{fmt_size, pad_right, truncate, w};
@@ -420,32 +420,7 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect) {
     } else {
         vec![("确定", 7), ("取消", 8)]
     };
-    let btn_ws: Vec<usize> = buttons
-        .iter()
-        .map(|(txt, _)| w(&format!("[ {} ]", txt)) + 2)
-        .collect();
-    let total_w: usize = btn_ws.iter().sum::<usize>() + 2 * (buttons.len() - 1);
-    let mut bx = inner.x as usize + ((inner.width as usize).saturating_sub(total_w)) / 2;
-    let inner_right = inner.x as usize + inner.width as usize;
-    let buf_right = f.area().width as usize;
-    for ((txt, idx), bw) in buttons.iter().zip(btn_ws.iter()) {
-        let focused = focus == *idx;
-        let line = Line::from(button_spans(txt, focused));
-        let width = (*bw)
-            .min(inner_right.saturating_sub(bx))
-            .min(buf_right.saturating_sub(bx));
-        if width > 0 {
-            let rect = Rect {
-                x: bx as u16,
-                y: btn_row,
-                width: width as u16,
-                height: 1,
-            };
-            f.render_widget(Paragraph::new(line), rect);
-            app.dlg_btn_rects.push((rect, *idx));
-        }
-        bx += bw + 2;
-    }
+    draw_button_row(f, app, inner, btn_row, &buttons, focus);
 
     if proxy_open {
         let items: Vec<(String, Option<String>)> = app

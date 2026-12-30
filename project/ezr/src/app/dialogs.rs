@@ -231,15 +231,35 @@ impl App {
         }
     }
 
+    pub(super) fn dialog_task_idx(&mut self) -> Option<usize> {
+        let id = self.dialog.as_ref()?.task_id?;
+        let Some(idx) = self.tasks.iter().position(|t| t.id == id) else {
+            self.dialog = None;
+            return None;
+        };
+        Some(idx)
+    }
+
+    pub(super) fn prefill_dialog(&self, conns: usize) -> Dialog {
+        Dialog {
+            conns: TextInput::with_value(conns.to_string()),
+            down_limit: TextInput::with_value(fmt_speed_limit(self.cfg.task_max_download_speed)),
+            up_limit: TextInput::with_value(fmt_speed_limit(self.cfg.task_max_upload_speed)),
+            down_prefill: self.cfg.task_max_download_speed,
+            up_prefill: self.cfg.task_max_upload_speed,
+            proxy_sel: self.default_proxy_sel,
+            ..Dialog::blank()
+        }
+    }
+
     pub(super) fn dlg_confirm_modify(&mut self) {
+        let Some(idx) = self.dialog_task_idx() else {
+            return;
+        };
         let Some(d) = self.dialog.as_ref() else {
             return;
         };
         let Some(id) = d.task_id else {
-            return;
-        };
-        let Some(idx) = self.tasks.iter().position(|t| t.id == id) else {
-            self.dialog = None;
             return;
         };
         let conns_raw = d.conns.value.trim().to_string();

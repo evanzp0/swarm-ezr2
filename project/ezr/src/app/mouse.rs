@@ -8,40 +8,26 @@ use super::{App, Dialog, DialogKind, Panel, SbKey, ITEM_HEIGHT};
 use crate::model::checksum::CK_NONE;
 use crate::textfield::TextInput;
 
+type MouseRoute = (bool, fn(&mut App, MouseEvent));
+
 impl App {
     pub fn on_mouse(&mut self, m: MouseEvent) {
         self.pointer = Some((m.column, m.row));
-        if self.val_open {
-            self.on_mouse_val(m);
-            return;
-        }
-        if self.about_open {
-            self.on_mouse_about(m);
-            return;
-        }
-        if self.help_open {
-            self.on_mouse_help(m);
-            return;
-        }
-        if self.pieces_open {
-            self.on_mouse_pieces(m);
-            return;
-        }
-        if self.trackers_open {
-            self.on_mouse_trackers(m);
-            return;
-        }
-        if self.meta_open {
-            self.on_mouse_meta(m);
-            return;
-        }
-        if self.err_open {
-            self.on_mouse_err(m);
-            return;
-        }
-        if self.cmd_open {
-            self.on_mouse_cmd(m);
-            return;
+        let routes: [MouseRoute; 8] = [
+            (self.val_open, Self::on_mouse_val),
+            (self.about_open, Self::on_mouse_about),
+            (self.help_open, Self::on_mouse_help),
+            (self.pieces_open, Self::on_mouse_pieces),
+            (self.trackers_open, Self::on_mouse_trackers),
+            (self.meta_open, Self::on_mouse_meta),
+            (self.err_open, Self::on_mouse_err),
+            (self.cmd_open, Self::on_mouse_cmd),
+        ];
+        for (open, handler) in routes {
+            if open {
+                handler(self, m);
+                return;
+            }
         }
         if self.dialog.is_some() {
             self.on_mouse_dialog(m);
@@ -50,12 +36,66 @@ impl App {
         }
     }
 
+    fn popup_down_x(&mut self, m: &MouseEvent) -> bool {
+        self.footer_press = None;
+        if pointer_in(&self.popup_close_rect, m.column, m.row) {
+            self.x_press = true;
+            return true;
+        }
+        false
+    }
+
+    fn sb_down_hit(&mut self, m: &MouseEvent, key: SbKey) -> bool {
+        if let Some(bar) = key.bar(self) {
+            if let Some(hit) = bar.hit(m.column, m.row) {
+                self.sb_press(key, &bar, hit);
+                return true;
+            }
+        }
+        false
+    }
+
+    fn x_press_drag(&mut self, m: &MouseEvent) -> bool {
+        if self.x_press {
+            self.x_press = pointer_in(&self.popup_close_rect, m.column, m.row);
+            return true;
+        }
+        false
+    }
+
+    fn x_press_release(&mut self, m: &MouseEvent) -> Option<bool> {
+        if self.x_press {
+            self.x_press = false;
+            return Some(pointer_in(&self.popup_close_rect, m.column, m.row));
+        }
+        None
+    }
+
+    fn sb_drag_active(&mut self, m: &MouseEvent) -> bool {
+        self.sb_arrow_follow(m.column, m.row);
+        if self.sb_drag.is_some() {
+            self.sb_drag_move(m.column, m.row);
+            return true;
+        }
+        false
+    }
+
+    fn drag_origin_to_pos(drag: Option<(u16, u16)>, col: u16, row: u16) -> Option<(u16, u16)> {
+        drag.map(|(dx, dy)| (col.saturating_sub(dx), row.saturating_sub(dy)))
+    }
+
+    fn popup_up(&mut self, m: &MouseEvent, close: impl FnOnce(&mut Self)) {
+        if let Some(hit) = self.x_press_release(m) {
+            if hit {
+                close(self);
+            }
+        }
+    }
+
     fn on_mouse_about(&mut self, m: MouseEvent) {
         match m.kind {
             MouseEventKind::Down(MouseButton::Left) => {
-                self.footer_press = None;
-                if pointer_in(&self.popup_close_rect, m.column, m.row) {
-                    self.x_press = true;
+                if self.popup_down_x(&m) {
                     return;
                 }
                 if pointer_in(&self.about_area, m.column, m.row) {
@@ -63,19 +103,13 @@ impl App {
                 }
             }
             MouseEventKind::Drag(MouseButton::Left) => {
-                if let Some((dx, dy)) = self.about_drag {
-                    self.about_pos = Some((m.column.saturating_sub(dx), m.row.saturating_sub(dy)));
+                if let Some(pos) = Self::drag_origin_to_pos(self.about_drag, m.column, m.row) {
+                    self.about_pos = Some(pos);
                 }
             }
             MouseEventKind::Up(MouseButton::Left) => {
                 self.about_drag = None;
-                if self.x_press {
-                    let hit = pointer_in(&self.popup_close_rect, m.column, m.row);
-                    self.x_press = false;
-                    if hit {
-                        self.close_about();
-                    }
-                }
+                self.popup_up(&m, |a| a.close_about());
                 self.sb_release();
             }
             _ => {}
@@ -89,38 +123,26 @@ impl App {
             }
             MouseEventKind::ScrollDown => self.help_scroll += 1,
             MouseEventKind::Down(MouseButton::Left) => {
-                self.footer_press = None;
-                if pointer_in(&self.popup_close_rect, m.column, m.row) {
-                    self.x_press = true;
+                if self.popup_down_x(&m) {
                     return;
                 }
-                if let Some(bar) = SbKey::Help.bar(self) {
-                    if let Some(hit) = bar.hit(m.column, m.row) {
-                        self.sb_press(SbKey::Help, &bar, hit);
-                        return;
-                    }
+                if self.sb_down_hit(&m, SbKey::Help) {
+                    return;
                 }
                 if pointer_in(&self.help_area, m.column, m.row) {
                     self.help_drag = area_drag_origin(self.help_area, m.column, m.row);
                 }
             }
             MouseEventKind::Drag(MouseButton::Left) => {
-                self.sb_arrow_follow(m.column, m.row);
-                if self.sb_drag.is_some() {
-                    self.sb_drag_move(m.column, m.row);
-                } else if let Some((dx, dy)) = self.help_drag {
-                    self.help_pos = Some((m.column.saturating_sub(dx), m.row.saturating_sub(dy)));
+                if !self.sb_drag_active(&m) {
+                    if let Some(pos) = Self::drag_origin_to_pos(self.help_drag, m.column, m.row) {
+                        self.help_pos = Some(pos);
+                    }
                 }
             }
             MouseEventKind::Up(MouseButton::Left) => {
                 self.help_drag = None;
-                if self.x_press {
-                    let hit = pointer_in(&self.popup_close_rect, m.column, m.row);
-                    self.x_press = false;
-                    if hit {
-                        self.help_open = false;
-                    }
-                }
+                self.popup_up(&m, |a| a.help_open = false);
                 self.sb_release();
             }
             _ => {}
@@ -132,38 +154,26 @@ impl App {
             MouseEventKind::ScrollUp => self.pieces_scroll_by(-2),
             MouseEventKind::ScrollDown => self.pieces_scroll_by(2),
             MouseEventKind::Down(MouseButton::Left) => {
-                self.footer_press = None;
-                if pointer_in(&self.popup_close_rect, m.column, m.row) {
-                    self.x_press = true;
+                if self.popup_down_x(&m) {
                     return;
                 }
-                if let Some(bar) = SbKey::Pieces.bar(self) {
-                    if let Some(hit) = bar.hit(m.column, m.row) {
-                        self.sb_press(SbKey::Pieces, &bar, hit);
-                        return;
-                    }
+                if self.sb_down_hit(&m, SbKey::Pieces) {
+                    return;
                 }
                 if pointer_in(&self.pieces_area, m.column, m.row) {
                     self.pieces_drag = area_drag_origin(self.pieces_area, m.column, m.row);
                 }
             }
             MouseEventKind::Drag(MouseButton::Left) => {
-                self.sb_arrow_follow(m.column, m.row);
-                if self.sb_drag.is_some() {
-                    self.sb_drag_move(m.column, m.row);
-                } else if let Some((dx, dy)) = self.pieces_drag {
-                    self.pieces_pos = Some((m.column.saturating_sub(dx), m.row.saturating_sub(dy)));
+                if !self.sb_drag_active(&m) {
+                    if let Some(pos) = Self::drag_origin_to_pos(self.pieces_drag, m.column, m.row) {
+                        self.pieces_pos = Some(pos);
+                    }
                 }
             }
             MouseEventKind::Up(MouseButton::Left) => {
                 self.pieces_drag = None;
-                if self.x_press {
-                    let hit = pointer_in(&self.popup_close_rect, m.column, m.row);
-                    self.x_press = false;
-                    if hit {
-                        self.close_pieces();
-                    }
-                }
+                self.popup_up(&m, |a| a.close_pieces());
                 self.sb_release();
             }
             _ => {}
@@ -175,55 +185,41 @@ impl App {
             MouseEventKind::ScrollUp => self.trackers_scroll_by(-2),
             MouseEventKind::ScrollDown => self.trackers_scroll_by(2),
             MouseEventKind::Down(MouseButton::Left) => {
-                self.footer_press = None;
-                if pointer_in(&self.popup_close_rect, m.column, m.row) {
-                    self.x_press = true;
+                if self.popup_down_x(&m) {
                     return;
                 }
-                if let Some(bar) = SbKey::Trackers.bar(self) {
-                    if let Some(hit) = bar.hit(m.column, m.row) {
-                        self.sb_press(SbKey::Trackers, &bar, hit);
-                        return;
-                    }
+                if self.sb_down_hit(&m, SbKey::Trackers) {
+                    return;
                 }
                 if pointer_in(&self.trackers_area, m.column, m.row) {
                     self.trackers_drag = area_drag_origin(self.trackers_area, m.column, m.row);
                 }
             }
-            MouseEventKind::Drag(MouseButton::Left) => {
-                if self.x_press {
-                    self.x_press = pointer_in(&self.popup_close_rect, m.column, m.row);
-                    return;
-                }
-                self.sb_arrow_follow(m.column, m.row);
-                if self.sb_drag.is_some() {
-                    self.sb_drag_move(m.column, m.row);
-                } else if let Some((dx, dy)) = self.trackers_drag {
-                    self.trackers_pos =
-                        Some((m.column.saturating_sub(dx), m.row.saturating_sub(dy)));
-                }
-            }
+            MouseEventKind::Drag(MouseButton::Left) => self.trackers_drag_arm(&m),
             MouseEventKind::Up(MouseButton::Left) => {
                 self.trackers_drag = None;
-                if self.x_press {
-                    let hit = pointer_in(&self.popup_close_rect, m.column, m.row);
-                    self.x_press = false;
-                    if hit {
-                        self.close_trackers_popup();
-                    }
-                }
+                self.popup_up(&m, |a| a.close_trackers_popup());
                 self.sb_release();
             }
             _ => {}
         }
     }
 
+    fn trackers_drag_arm(&mut self, m: &MouseEvent) {
+        if self.x_press_drag(m) {
+            return;
+        }
+        if !self.sb_drag_active(m) {
+            if let Some(pos) = Self::drag_origin_to_pos(self.trackers_drag, m.column, m.row) {
+                self.trackers_pos = Some(pos);
+            }
+        }
+    }
+
     fn on_mouse_meta(&mut self, m: MouseEvent) {
         match m.kind {
             MouseEventKind::Down(MouseButton::Left) => {
-                self.footer_press = None;
-                if pointer_in(&self.popup_close_rect, m.column, m.row) {
-                    self.x_press = true;
+                if self.popup_down_x(&m) {
                     return;
                 }
                 if pointer_in(&self.meta_btn_rect, m.column, m.row) {
@@ -234,26 +230,21 @@ impl App {
                     self.meta_drag = area_drag_origin(self.meta_area, m.column, m.row);
                 }
             }
-            MouseEventKind::Drag(MouseButton::Left) => {
-                if self.x_press {
-                    self.x_press = pointer_in(&self.popup_close_rect, m.column, m.row);
-                    return;
-                }
-                if let Some((dx, dy)) = self.meta_drag {
-                    self.meta_pos = Some((m.column.saturating_sub(dx), m.row.saturating_sub(dy)));
-                }
-            }
+            MouseEventKind::Drag(MouseButton::Left) => self.meta_drag_arm(&m),
             MouseEventKind::Up(MouseButton::Left) => {
                 self.meta_drag = None;
-                if self.x_press {
-                    let hit = pointer_in(&self.popup_close_rect, m.column, m.row);
-                    self.x_press = false;
-                    if hit {
-                        self.close_magnet_meta();
-                    }
-                }
+                self.popup_up(&m, |a| a.close_magnet_meta());
             }
             _ => {}
+        }
+    }
+
+    fn meta_drag_arm(&mut self, m: &MouseEvent) {
+        if self.x_press_drag(m) {
+            return;
+        }
+        if let Some(pos) = Self::drag_origin_to_pos(self.meta_drag, m.column, m.row) {
+            self.meta_pos = Some(pos);
         }
     }
 
@@ -262,15 +253,10 @@ impl App {
             MouseEventKind::ScrollUp => self.sb_scroll(SbKey::Val, -1),
             MouseEventKind::ScrollDown => self.sb_scroll(SbKey::Val, 1),
             MouseEventKind::Down(MouseButton::Left) => {
-                self.footer_press = None;
-                if let Some(bar) = SbKey::Val.bar(self) {
-                    if let Some(hit) = bar.hit(m.column, m.row) {
-                        self.sb_press(SbKey::Val, &bar, hit);
-                        return;
-                    }
+                if self.sb_down_hit(&m, SbKey::Val) {
+                    return;
                 }
-                if pointer_in(&self.popup_close_rect, m.column, m.row) {
-                    self.x_press = true;
+                if self.popup_down_x(&m) {
                     return;
                 }
                 if pointer_in(&self.val_area, m.column, m.row) {
@@ -278,22 +264,15 @@ impl App {
                 }
             }
             MouseEventKind::Drag(MouseButton::Left) => {
-                self.sb_arrow_follow(m.column, m.row);
-                if self.sb_drag.is_some() {
-                    self.sb_drag_move(m.column, m.row);
-                } else if let Some((dx, dy)) = self.val_drag {
-                    self.val_pos = Some((m.column.saturating_sub(dx), m.row.saturating_sub(dy)));
+                if !self.sb_drag_active(&m) {
+                    if let Some(pos) = Self::drag_origin_to_pos(self.val_drag, m.column, m.row) {
+                        self.val_pos = Some(pos);
+                    }
                 }
             }
             MouseEventKind::Up(MouseButton::Left) => {
                 self.val_drag = None;
-                if self.x_press {
-                    let hit = pointer_in(&self.popup_close_rect, m.column, m.row);
-                    self.x_press = false;
-                    if hit {
-                        self.close_val_popup();
-                    }
-                }
+                self.popup_up(&m, |a| a.close_val_popup());
                 self.sb_release();
             }
             _ => {}
@@ -304,86 +283,82 @@ impl App {
         match m.kind {
             MouseEventKind::ScrollUp => self.sb_scroll(SbKey::CmdText, -1),
             MouseEventKind::ScrollDown => self.sb_scroll(SbKey::CmdText, 1),
-            MouseEventKind::Down(MouseButton::Left) => {
-                self.footer_press = None;
-                if pointer_in(&self.popup_close_rect, m.column, m.row) {
-                    self.x_press = true;
-                    return;
-                }
-                if let Some(bar) = SbKey::CmdText.bar(self) {
-                    if let Some(hit) = bar.hit(m.column, m.row) {
-                        self.sb_press(SbKey::CmdText, &bar, hit);
-                        return;
-                    }
-                }
-                if pointer_in(&self.cmd_area, m.column, m.row) {
-                    if let Some(r) = self.cmd_area {
-                        self.cmd_drag =
-                            Some((m.column.saturating_sub(r.x), m.row.saturating_sub(r.y)));
-                        self.cmd_drag_moved = false;
-                    }
-                }
-            }
-            MouseEventKind::Drag(MouseButton::Left) => {
-                if self.x_press {
-                    self.x_press = pointer_in(&self.popup_close_rect, m.column, m.row);
-                    return;
-                }
-                if self.sb_drag.is_some() {
-                    self.sb_drag_move(m.column, m.row);
-                    return;
-                }
-                if let Some((dx, dy)) = self.cmd_drag {
-                    let new = (m.column.saturating_sub(dx), m.row.saturating_sub(dy));
-                    if self.cmd_pos != Some(new) {
-                        self.cmd_pos = Some(new);
-                        self.cmd_drag_moved = true;
-                    }
-                }
-            }
-            MouseEventKind::Up(MouseButton::Left) => {
-                if self.x_press {
-                    let hit = pointer_in(&self.popup_close_rect, m.column, m.row);
-                    self.x_press = false;
-                    self.sb_release();
-                    if hit {
-                        self.close_cmd_window();
-                    }
-                    return;
-                }
-                self.sb_release();
-                if self.cmd_drag.is_some() {
-                    let moved = self.cmd_drag_moved;
-                    self.cmd_drag = None;
-                    self.cmd_drag_moved = false;
-                    if !moved {
-                        if pointer_in(&self.cmd_btn_rect, m.column, m.row) {
-                            self.cmd_focus = 1;
-                            self.cmd_confirm();
-                        } else if pointer_in(&self.cmd_text_area, m.column, m.row) {
-                            self.cmd_focus = 0;
-                            if let Some(a) = self.cmd_text_area {
-                                self.cmd.click_at(
-                                    a.width as usize,
-                                    (m.row - a.y) as usize,
-                                    m.column,
-                                    a.x,
-                                );
-                            }
-                        }
-                    }
-                }
-            }
+            MouseEventKind::Down(MouseButton::Left) => self.cmd_mouse_down(&m),
+            MouseEventKind::Drag(MouseButton::Left) => self.cmd_mouse_drag(&m),
+            MouseEventKind::Up(MouseButton::Left) => self.cmd_mouse_up(&m),
             _ => {}
+        }
+    }
+
+    fn cmd_mouse_down(&mut self, m: &MouseEvent) {
+        if self.popup_down_x(m) {
+            return;
+        }
+        if self.sb_down_hit(m, SbKey::CmdText) {
+            return;
+        }
+        if pointer_in(&self.cmd_area, m.column, m.row) {
+            if let Some(r) = self.cmd_area {
+                self.cmd_drag = Some((m.column.saturating_sub(r.x), m.row.saturating_sub(r.y)));
+                self.cmd_drag_moved = false;
+            }
+        }
+    }
+
+    fn cmd_mouse_drag(&mut self, m: &MouseEvent) {
+        if self.x_press_drag(m) {
+            return;
+        }
+        if self.sb_drag.is_some() {
+            self.sb_drag_move(m.column, m.row);
+            return;
+        }
+        if let Some((dx, dy)) = self.cmd_drag {
+            let new = (m.column.saturating_sub(dx), m.row.saturating_sub(dy));
+            if self.cmd_pos != Some(new) {
+                self.cmd_pos = Some(new);
+                self.cmd_drag_moved = true;
+            }
+        }
+    }
+
+    fn cmd_mouse_up(&mut self, m: &MouseEvent) {
+        if self.x_press {
+            let hit = self.x_press_release(m);
+            self.sb_release();
+            if hit == Some(true) {
+                self.close_cmd_window();
+            }
+            return;
+        }
+        self.sb_release();
+        if self.cmd_drag.is_some() {
+            let moved = self.cmd_drag_moved;
+            self.cmd_drag = None;
+            self.cmd_drag_moved = false;
+            if !moved {
+                self.cmd_click_target(m);
+            }
+        }
+    }
+
+    fn cmd_click_target(&mut self, m: &MouseEvent) {
+        if pointer_in(&self.cmd_btn_rect, m.column, m.row) {
+            self.cmd_focus = 1;
+            self.cmd_confirm();
+        } else if pointer_in(&self.cmd_text_area, m.column, m.row) {
+            self.cmd_focus = 0;
+            if let Some(a) = self.cmd_text_area {
+                self.cmd
+                    .click_at(a.width as usize, (m.row - a.y) as usize, m.column, a.x);
+            }
         }
     }
 
     fn on_mouse_err(&mut self, m: MouseEvent) {
         match m.kind {
             MouseEventKind::Down(MouseButton::Left) => {
-                self.footer_press = None;
-                if pointer_in(&self.popup_close_rect, m.column, m.row) {
-                    self.x_press = true;
+                if self.popup_down_x(&m) {
                     return;
                 }
                 if pointer_in(&self.err_btn_rect, m.column, m.row) {
@@ -394,300 +369,326 @@ impl App {
                     self.err_drag = area_drag_origin(self.err_area, m.column, m.row);
                 }
             }
-            MouseEventKind::Drag(MouseButton::Left) => {
-                if self.x_press {
-                    self.x_press = pointer_in(&self.popup_close_rect, m.column, m.row);
-                    return;
-                }
-                if let Some((dx, dy)) = self.err_drag {
-                    self.err_pos = Some((m.column.saturating_sub(dx), m.row.saturating_sub(dy)));
-                }
-            }
+            MouseEventKind::Drag(MouseButton::Left) => self.err_drag_arm(&m),
             MouseEventKind::Up(MouseButton::Left) => {
                 self.err_drag = None;
-                if self.x_press {
-                    let hit = pointer_in(&self.popup_close_rect, m.column, m.row);
-                    self.x_press = false;
-                    if hit {
-                        self.close_error_window();
-                    }
-                }
+                self.popup_up(&m, |a| a.close_error_window());
             }
             _ => {}
         }
     }
 
+    fn err_drag_arm(&mut self, m: &MouseEvent) {
+        if self.x_press_drag(m) {
+            return;
+        }
+        if let Some(pos) = Self::drag_origin_to_pos(self.err_drag, m.column, m.row) {
+            self.err_pos = Some(pos);
+        }
+    }
+
     fn on_mouse_dialog(&mut self, m: MouseEvent) {
         match m.kind {
-            MouseEventKind::ScrollUp => {
-                if pointer_in(&self.dlg_cookies_area, m.column, m.row) {
-                    self.sb_scroll(SbKey::DlgCookies, -1);
-                    return;
-                }
-                if pointer_in(&self.dlg_trackers_area, m.column, m.row) {
-                    self.sb_scroll(SbKey::BtTrackers, -1);
-                    return;
-                }
-                if pointer_in(&self.dlg_bt_area, m.column, m.row) {
-                    if let Some(d) = self.dialog.as_mut() {
-                        d.bt_follow = false;
-                    }
-                    self.sb_scroll(SbKey::BtFiles, -1);
-                    return;
-                }
-            }
-            MouseEventKind::ScrollDown => {
-                if pointer_in(&self.dlg_cookies_area, m.column, m.row) {
-                    self.sb_scroll(SbKey::DlgCookies, 1);
-                    return;
-                }
-                if pointer_in(&self.dlg_trackers_area, m.column, m.row) {
-                    self.sb_scroll(SbKey::BtTrackers, 1);
-                    return;
-                }
-                if pointer_in(&self.dlg_bt_area, m.column, m.row) {
-                    if let Some(d) = self.dialog.as_mut() {
-                        d.bt_follow = false;
-                    }
-                    self.sb_scroll(SbKey::BtFiles, 1);
-                    return;
-                }
-            }
-            MouseEventKind::ScrollLeft => {
-                if pointer_in(&self.dlg_trackers_area, m.column, m.row) {
-                    self.sb_scroll(SbKey::BtTrackersH, -1);
-                }
-                return;
-            }
-            MouseEventKind::ScrollRight => {
-                if pointer_in(&self.dlg_trackers_area, m.column, m.row) {
-                    self.sb_scroll(SbKey::BtTrackersH, 1);
-                }
-                return;
-            }
+            MouseEventKind::ScrollUp => self.dlg_scroll_vert(&m, -1),
+            MouseEventKind::ScrollDown => self.dlg_scroll_vert(&m, 1),
+            MouseEventKind::ScrollLeft => self.dlg_scroll_horiz(&m, -1),
+            MouseEventKind::ScrollRight => self.dlg_scroll_horiz(&m, 1),
+            MouseEventKind::Down(MouseButton::Left) => self.dlg_mouse_down(&m),
+            MouseEventKind::Drag(MouseButton::Left) => self.dlg_mouse_drag(&m),
+            MouseEventKind::Up(MouseButton::Left) => self.dlg_mouse_up(&m),
             _ => {}
         }
-        match m.kind {
-            MouseEventKind::Down(MouseButton::Left) => {
-                let kind = self.dialog.as_ref().map(|d| d.kind);
-                let ck_open = self.dialog.as_ref().is_some_and(|d| d.ck_open);
-                let proxy_open = self.dialog.as_ref().is_some_and(|d| d.proxy_open);
-                self.footer_press = None;
-                if (ck_open || proxy_open) && pointer_in(&self.popup_close_rect, m.column, m.row) {
-                    if let Some(d) = self.dialog.as_mut() {
-                        d.ck_open = false;
-                        d.proxy_open = false;
-                    }
-                    return;
+    }
+
+    fn dlg_scroll_vert(&mut self, m: &MouseEvent, dir: i32) {
+        if pointer_in(&self.dlg_cookies_area, m.column, m.row) {
+            self.sb_scroll(SbKey::DlgCookies, dir);
+            return;
+        }
+        if pointer_in(&self.dlg_trackers_area, m.column, m.row) {
+            self.sb_scroll(SbKey::BtTrackers, dir);
+            return;
+        }
+        if pointer_in(&self.dlg_bt_area, m.column, m.row) {
+            if let Some(d) = self.dialog.as_mut() {
+                d.bt_follow = false;
+            }
+            self.sb_scroll(SbKey::BtFiles, dir);
+        }
+    }
+
+    fn dlg_scroll_horiz(&mut self, m: &MouseEvent, dir: i32) {
+        if pointer_in(&self.dlg_trackers_area, m.column, m.row) {
+            self.sb_scroll(SbKey::BtTrackersH, dir);
+        }
+    }
+
+    fn dlg_mouse_down(&mut self, m: &MouseEvent) {
+        let kind = self.dialog.as_ref().map(|d| d.kind);
+        let ck_open = self.dialog.as_ref().is_some_and(|d| d.ck_open);
+        let proxy_open = self.dialog.as_ref().is_some_and(|d| d.proxy_open);
+        if self.dlg_popup_down_x(m, ck_open, proxy_open) {
+            return;
+        }
+        if ck_open {
+            self.dlg_ck_down(m);
+            return;
+        }
+        if proxy_open {
+            self.dlg_proxy_down(m);
+            return;
+        }
+        self.dlg_body_down(m, kind);
+    }
+
+    fn dlg_popup_down_x(&mut self, m: &MouseEvent, ck_open: bool, proxy_open: bool) -> bool {
+        self.footer_press = None;
+        if pointer_in(&self.popup_close_rect, m.column, m.row) {
+            if ck_open || proxy_open {
+                if let Some(d) = self.dialog.as_mut() {
+                    d.ck_open = false;
+                    d.proxy_open = false;
                 }
-                if pointer_in(&self.popup_close_rect, m.column, m.row) {
-                    self.x_press = true;
-                    return;
-                }
-                let hit = |rects: &[(Rect, usize)]| rect_hit(rects, m.column, m.row);
-                if ck_open {
-                    let ck_rects = self.dlg_ck_rects.clone();
-                    if let Some(i) = hit(&ck_rects) {
-                        let d = self.dialog.as_mut().unwrap();
-                        d.ck_type = i;
-                        d.ck_sel = i;
-                        if d.ck_type == CK_NONE {
-                            d.ck_value.clear();
-                        }
-                        d.ck_open = false;
-                    } else if let Some(d) = self.dialog.as_mut() {
-                        d.ck_open = false;
-                    }
-                    return;
-                }
-                if proxy_open {
-                    let proxy_rects = self.dlg_proxy_rects.clone();
-                    if let Some(i) = hit(&proxy_rects) {
-                        let d = self.dialog.as_mut().unwrap();
-                        d.proxy_sel = i;
-                        d.proxy_open = false;
-                    } else if let Some(d) = self.dialog.as_mut() {
-                        d.proxy_open = false;
-                    }
-                    return;
-                }
-                for (key, bar) in [
-                    (SbKey::BtFiles, self.dlg_bt_sb),
-                    (SbKey::DlgCookies, self.dlg_cookies_sb),
-                    (SbKey::BtTrackers, self.dlg_trackers_sb),
-                    (SbKey::BtTrackersH, self.dlg_trackers_h_sb),
-                ] {
-                    if let Some(bar) = bar {
-                        if let Some(hit) = bar.hit(m.column, m.row) {
-                            self.sb_press(key, &bar, hit);
-                            return;
-                        }
-                    }
-                }
-                let btbtn_rects = self.dlg_btbtn_rects.clone();
-                if let Some(i) = hit(&btbtn_rects) {
-                    if let Some(d) = self.dialog.as_mut() {
-                        d.focus = Dialog::bt_list_focus(d.kind);
-                    }
-                    match i {
-                        0 => {
-                            if let Some(d) = self.dialog.as_mut() {
-                                d.bt_select_all(true);
-                            }
-                        }
-                        1 => {
-                            if let Some(d) = self.dialog.as_mut() {
-                                d.bt_select_all(false);
-                            }
-                        }
-                        _ => {}
-                    }
-                    return;
-                }
-                let btfile_rects = self.dlg_btfile_rects.clone();
-                if let Some((rect, i)) = btfile_rects
-                    .iter()
-                    .find(|(r, _)| {
-                        m.column >= r.x
-                            && m.column < r.x.saturating_add(r.width)
-                            && m.row >= r.y
-                            && m.row < r.y.saturating_add(r.height)
-                    })
-                    .map(|(r, i)| (*r, *i))
-                {
-                    let list_focus = match kind {
-                        Some(DialogKind::AddBt) => 2,
-                        Some(DialogKind::ModifyBt) => 0,
-                        _ => 0,
-                    };
-                    let meta = self
-                        .dialog
-                        .as_ref()
-                        .and_then(|d| d.bt_rows().get(i).map(|(_, n)| (n.is_dir, n.depth)));
-                    if let Some(d) = self.dialog.as_mut() {
-                        d.focus = list_focus;
-                        d.bt_cursor = i;
-                        d.bt_follow = true;
-                        let (is_dir, depth) = meta.unwrap_or((false, 0));
-                        let cb_lo = rect.x + 2 + (depth.min(8) * 2) as u16;
-                        let cb_hi = cb_lo.saturating_add(3);
-                        let on_checkbox = m.column >= cb_lo && m.column < cb_hi;
-                        if is_dir && !on_checkbox {
-                            d.bt_toggle_expand_at_cursor();
-                        } else {
-                            d.bt_toggle_cursor();
-                        }
-                    }
-                    return;
-                }
-                let field_rects = self.dlg_field_rects.clone();
-                let btn_rects = self.dlg_btn_rects.clone();
-                if let Some(i) = hit(&field_rects) {
-                    let ck_i = match kind {
-                        Some(DialogKind::Add) => 4,
-                        Some(DialogKind::Modify) => 2,
-                        _ => usize::MAX,
-                    };
-                    let proxy_i = match kind {
-                        Some(DialogKind::Add) => 6,
-                        Some(DialogKind::Modify) => 4,
-                        Some(DialogKind::AddBt) => 6,
-                        Some(DialogKind::ModifyBt) => 4,
-                        _ => usize::MAX,
-                    };
-                    let seq_i = match kind {
-                        Some(DialogKind::AddBt) => 7,
-                        Some(DialogKind::ModifyBt) => 5,
-                        _ => usize::MAX,
-                    };
-                    let is_trackers = self
-                        .dialog
-                        .as_ref()
-                        .is_some_and(|d| d.trackers_focus() == Some(i));
-                    let trackers_area = self.dlg_trackers_area;
-                    let is_cookies = self
-                        .dialog
-                        .as_ref()
-                        .is_some_and(|d| d.cookies_focus() == Some(i));
-                    let cookies_area = self.dlg_cookies_area;
-                    let d = self.dialog.as_mut().unwrap();
-                    d.focus_field(i);
-                    if is_cookies {
-                        if let Some(a) = cookies_area {
-                            if m.row >= a.y && m.row < a.y.saturating_add(a.height) {
-                                let tw = a.width.max(1) as usize;
-                                d.cookies
-                                    .click_at(tw, (m.row - a.y) as usize, m.column, a.x);
-                            }
-                        }
-                    } else if is_trackers {
-                        if let Some(a) = trackers_area {
-                            if m.row >= a.y && m.row < a.y.saturating_add(a.height) {
-                                d.trackers
-                                    .click_at_nowrap((m.row - a.y) as usize, m.column, a.x);
-                            }
-                        }
-                    } else if let Some(win) = self.dlg_field_wins.get(i).and_then(|w| w.as_ref()) {
-                        if let Some(f) = text_field_at(d.kind, i) {
-                            d.field_mut(f)
-                                .set_cursor(TextInput::click_offset(win, m.column));
-                        }
-                    }
-                    if i == ck_i {
-                        d.ck_open = true;
-                        d.ck_sel = d.ck_type;
-                    } else if i == proxy_i {
-                        d.proxy_open = true;
-                    } else if i == seq_i {
-                        d.sequential = !d.sequential;
-                    }
-                } else if let Some(btn) = hit(&btn_rects) {
-                    if let Some(d) = self.dialog.as_mut() {
-                        d.focus_field(btn);
-                    }
-                    match kind {
-                        Some(DialogKind::Add) => self.dlg_activate_add(btn),
-                        Some(DialogKind::Modify) => self.dlg_activate_modify(btn),
-                        Some(DialogKind::Delete) => self.dlg_activate_delete(btn),
-                        Some(DialogKind::AddBt) => self.dlg_activate_add_bt(btn),
-                        Some(DialogKind::ModifyBt) => self.dlg_activate_modify_bt(btn),
-                        None => {}
-                    }
-                } else if pointer_in(&self.dlg_area, m.column, m.row) {
-                    if let Some(r) = self.dlg_area {
-                        self.dlg_drag =
-                            Some((m.column.saturating_sub(r.x), m.row.saturating_sub(r.y)));
-                    }
+            } else {
+                self.x_press = true;
+            }
+            return true;
+        }
+        false
+    }
+
+    fn dlg_ck_down(&mut self, m: &MouseEvent) {
+        let ck_rects = self.dlg_ck_rects.clone();
+        if let Some(i) = rect_hit(&ck_rects, m.column, m.row) {
+            let d = self.dialog.as_mut().unwrap();
+            d.ck_type = i;
+            d.ck_sel = i;
+            if d.ck_type == CK_NONE {
+                d.ck_value.clear();
+            }
+            d.ck_open = false;
+        } else if let Some(d) = self.dialog.as_mut() {
+            d.ck_open = false;
+        }
+    }
+
+    fn dlg_proxy_down(&mut self, m: &MouseEvent) {
+        let proxy_rects = self.dlg_proxy_rects.clone();
+        if let Some(i) = rect_hit(&proxy_rects, m.column, m.row) {
+            let d = self.dialog.as_mut().unwrap();
+            d.proxy_sel = i;
+            d.proxy_open = false;
+        } else if let Some(d) = self.dialog.as_mut() {
+            d.proxy_open = false;
+        }
+    }
+
+    fn dlg_body_down(&mut self, m: &MouseEvent, kind: Option<DialogKind>) {
+        if self.dlg_sb_down(m) {
+            return;
+        }
+        if self.dlg_bt_buttons_down(m) {
+            return;
+        }
+        if self.dlg_bt_tree_down(m, kind) {
+            return;
+        }
+        self.dlg_hits_down(m, kind);
+    }
+
+    fn dlg_sb_down(&mut self, m: &MouseEvent) -> bool {
+        for (key, bar) in [
+            (SbKey::BtFiles, self.dlg_bt_sb),
+            (SbKey::DlgCookies, self.dlg_cookies_sb),
+            (SbKey::BtTrackers, self.dlg_trackers_sb),
+            (SbKey::BtTrackersH, self.dlg_trackers_h_sb),
+        ] {
+            if let Some(bar) = bar {
+                if let Some(hit) = bar.hit(m.column, m.row) {
+                    self.sb_press(key, &bar, hit);
+                    return true;
                 }
             }
-            MouseEventKind::Drag(MouseButton::Left) => {
-                if self.x_press {
-                    self.x_press = pointer_in(&self.popup_close_rect, m.column, m.row);
-                    return;
-                }
-                self.sb_arrow_follow(m.column, m.row);
-                if self.sb_drag.is_some() {
-                    self.sb_drag_move(m.column, m.row);
-                    return;
-                }
-                if let Some((dx, dy)) = self.dlg_drag {
-                    self.dlg_pos = Some((m.column.saturating_sub(dx), m.row.saturating_sub(dy)));
+        }
+        false
+    }
+
+    fn dlg_bt_buttons_down(&mut self, m: &MouseEvent) -> bool {
+        let btbtn_rects = self.dlg_btbtn_rects.clone();
+        if let Some(i) = rect_hit(&btbtn_rects, m.column, m.row) {
+            if let Some(d) = self.dialog.as_mut() {
+                d.focus = Dialog::bt_list_focus(d.kind);
+                match i {
+                    0 => d.bt_select_all(true),
+                    1 => d.bt_select_all(false),
+                    _ => {}
                 }
             }
-            MouseEventKind::Up(MouseButton::Left) => {
-                self.dlg_drag = None;
-                if self.x_press {
-                    let hit = pointer_in(&self.popup_close_rect, m.column, m.row);
-                    self.x_press = false;
-                    self.sb_release();
-                    if hit {
-                        self.dialog = None;
-                    }
-                    return;
-                }
-                self.sb_release();
+            return true;
+        }
+        false
+    }
+
+    fn dlg_bt_tree_down(&mut self, m: &MouseEvent, kind: Option<DialogKind>) -> bool {
+        let btfile_rects = self.dlg_btfile_rects.clone();
+        let Some((rect, i)) = btfile_rects
+            .iter()
+            .find(|(r, _)| rect_contains(r, m.column, m.row))
+            .map(|(r, i)| (*r, *i))
+        else {
+            return false;
+        };
+        let list_focus = if kind == Some(DialogKind::AddBt) {
+            2
+        } else {
+            0
+        };
+        let meta = self
+            .dialog
+            .as_ref()
+            .and_then(|d| d.bt_rows().get(i).map(|(_, n)| (n.is_dir, n.depth)));
+        if let Some(d) = self.dialog.as_mut() {
+            d.focus = list_focus;
+            d.bt_cursor = i;
+            d.bt_follow = true;
+            let (is_dir, depth) = meta.unwrap_or((false, 0));
+            let cb_lo = rect.x + 2 + (depth.min(8) * 2) as u16;
+            let cb_hi = cb_lo.saturating_add(3);
+            let on_checkbox = m.column >= cb_lo && m.column < cb_hi;
+            if is_dir && !on_checkbox {
+                d.bt_toggle_expand_at_cursor();
+            } else {
+                d.bt_toggle_cursor();
             }
-            _ => {}
+        }
+        true
+    }
+
+    fn dlg_hits_down(&mut self, m: &MouseEvent, kind: Option<DialogKind>) {
+        if self.dlg_field_down(m, kind) {
+            return;
+        }
+        if self.dlg_buttons_down(m, kind) {
+            return;
+        }
+        if pointer_in(&self.dlg_area, m.column, m.row) {
+            if let Some(r) = self.dlg_area {
+                self.dlg_drag = Some((m.column.saturating_sub(r.x), m.row.saturating_sub(r.y)));
+            }
+        }
+    }
+
+    fn dlg_field_down(&mut self, m: &MouseEvent, kind: Option<DialogKind>) -> bool {
+        let field_rects = self.dlg_field_rects.clone();
+        let Some(i) = rect_hit(&field_rects, m.column, m.row) else {
+            return false;
+        };
+        self.dlg_field_focus(m, kind, i);
+        true
+    }
+
+    fn dlg_field_focus(&mut self, m: &MouseEvent, kind: Option<DialogKind>, i: usize) {
+        let is_cookies = self
+            .dialog
+            .as_ref()
+            .is_some_and(|d| d.cookies_focus() == Some(i));
+        let cookies_area = self.dlg_cookies_area;
+        let is_trackers = self
+            .dialog
+            .as_ref()
+            .is_some_and(|d| d.trackers_focus() == Some(i));
+        let trackers_area = self.dlg_trackers_area;
+        let d = self.dialog.as_mut().unwrap();
+        d.focus_field(i);
+        if is_cookies {
+            Self::cookies_area_click(m, cookies_area, d);
+        } else if is_trackers {
+            Self::trackers_area_click(m, trackers_area, d);
+        } else if let Some(win) = self.dlg_field_wins.get(i).and_then(|w| w.as_ref()) {
+            if let Some(f) = text_field_at(d.kind, i) {
+                d.field_mut(f)
+                    .set_cursor(TextInput::click_offset(win, m.column));
+            }
+        }
+        Self::dlg_field_toggle(d, kind, i);
+    }
+
+    fn cookies_area_click(m: &MouseEvent, area: Option<Rect>, d: &mut Dialog) {
+        let Some(a) = area else { return };
+        if m.row >= a.y && m.row < a.y.saturating_add(a.height) {
+            let tw = a.width.max(1) as usize;
+            d.cookies
+                .click_at(tw, (m.row - a.y) as usize, m.column, a.x);
+        }
+    }
+
+    fn trackers_area_click(m: &MouseEvent, area: Option<Rect>, d: &mut Dialog) {
+        let Some(a) = area else { return };
+        if m.row >= a.y && m.row < a.y.saturating_add(a.height) {
+            d.trackers
+                .click_at_nowrap((m.row - a.y) as usize, m.column, a.x);
+        }
+    }
+
+    fn dlg_field_targets(kind: Option<DialogKind>) -> [usize; 3] {
+        match kind {
+            Some(DialogKind::Add) => [4, 6, usize::MAX],
+            Some(DialogKind::Modify) => [2, 4, usize::MAX],
+            Some(DialogKind::AddBt) => [usize::MAX, 6, 7],
+            Some(DialogKind::ModifyBt) => [usize::MAX, 4, 5],
+            _ => [usize::MAX, usize::MAX, usize::MAX],
+        }
+    }
+
+    fn dlg_field_toggle(d: &mut Dialog, kind: Option<DialogKind>, i: usize) {
+        let [ck_i, proxy_i, seq_i] = Self::dlg_field_targets(kind);
+        if i == ck_i {
+            d.ck_open = true;
+            d.ck_sel = d.ck_type;
+        } else if i == proxy_i {
+            d.proxy_open = true;
+        } else if i == seq_i {
+            d.sequential = !d.sequential;
+        }
+    }
+
+    fn dlg_buttons_down(&mut self, m: &MouseEvent, kind: Option<DialogKind>) -> bool {
+        let btn_rects = self.dlg_btn_rects.clone();
+        let Some(btn) = rect_hit(&btn_rects, m.column, m.row) else {
+            return false;
+        };
+        if let Some(d) = self.dialog.as_mut() {
+            d.focus_field(btn);
+        }
+        match kind {
+            Some(DialogKind::Add) => self.dlg_activate_add(btn),
+            Some(DialogKind::Modify) => self.dlg_activate_modify(btn),
+            Some(DialogKind::Delete) => self.dlg_activate_delete(btn),
+            Some(DialogKind::AddBt) => self.dlg_activate_add_bt(btn),
+            Some(DialogKind::ModifyBt) => self.dlg_activate_modify_bt(btn),
+            None => {}
+        }
+        true
+    }
+
+    fn dlg_mouse_drag(&mut self, m: &MouseEvent) {
+        if self.x_press_drag(m) {
+            return;
+        }
+        if self.sb_drag_active(m) {
+            return;
+        }
+        if let Some(pos) = Self::drag_origin_to_pos(self.dlg_drag, m.column, m.row) {
+            self.dlg_pos = Some(pos);
+        }
+    }
+
+    fn dlg_mouse_up(&mut self, m: &MouseEvent) {
+        self.dlg_drag = None;
+        let hit = self.x_press_release(m);
+        self.sb_release();
+        if hit == Some(true) {
+            self.dialog = None;
         }
     }
 
@@ -871,21 +872,18 @@ fn area_drag_origin(area: Option<Rect>, x: u16, y: u16) -> Option<(u16, u16)> {
     area.map(|r| (x.saturating_sub(r.x), y.saturating_sub(r.y)))
 }
 
+fn rect_contains(r: &Rect, x: u16, y: u16) -> bool {
+    x >= r.x && x < r.x.saturating_add(r.width) && y >= r.y && y < r.y.saturating_add(r.height)
+}
+
 fn pointer_in(area: &Option<Rect>, x: u16, y: u16) -> bool {
-    area.is_some_and(|a| {
-        x >= a.x && x < a.x.saturating_add(a.width) && y >= a.y && y < a.y.saturating_add(a.height)
-    })
+    area.is_some_and(|a| rect_contains(&a, x, y))
 }
 
 fn rect_hit<T: Copy>(rects: &[(Rect, T)], x: u16, y: u16) -> Option<T> {
     rects
         .iter()
-        .find(|(r, _)| {
-            x >= r.x
-                && x < r.x.saturating_add(r.width)
-                && y >= r.y
-                && y < r.y.saturating_add(r.height)
-        })
+        .find(|(r, _)| rect_contains(r, x, y))
         .map(|(_, v)| *v)
 }
 

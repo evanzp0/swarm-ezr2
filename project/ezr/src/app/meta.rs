@@ -114,22 +114,12 @@ impl App {
                     .clone()
                     .unwrap_or_else(crate::model::config::default_download_dir),
             ),
-            conns: crate::textfield::TextInput::with_value(self.cfg.bt_concurrency.to_string()),
-            down_limit: crate::textfield::TextInput::with_value(super::dialogs::fmt_speed_limit(
-                self.cfg.task_max_download_speed,
-            )),
-            up_limit: crate::textfield::TextInput::with_value(super::dialogs::fmt_speed_limit(
-                self.cfg.task_max_upload_speed,
-            )),
-            down_prefill: self.cfg.task_max_download_speed,
-            up_prefill: self.cfg.task_max_upload_speed,
-            proxy_sel: self.default_proxy_sel,
             task_name: meta.name.clone(),
             torrent: crate::textfield::TextInput::with_value(magnet_raw),
             bt_magnet: magnet_dialog_state(magnet_raw, meta, &self.meta_seed_peers),
             bt_tree: super::bt_tree::bt_build_tree(&files),
             trackers: trackers_buf_from(&trackers_prefill),
-            ..Dialog::blank()
+            ..self.prefill_dialog(self.cfg.bt_concurrency)
         });
     }
 
