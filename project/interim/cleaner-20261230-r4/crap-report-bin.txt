@@ -1,0 +1,61 @@
+== 行覆盖: 42286/43520 = 97.2%
+== CRAP > 6 的逻辑函数（comp, cov, 行数, 幻影, 文件:行, 名）==
+CRAP=   33.40 comp=  6 cov=0.087 lines=  23 ph=2 [ACTIONABLE] src/sentinel.rs:51 _
+CRAP=   25.10 comp=  6 cov=0.190 lines=  21 ph=4 [ACTIONABLE] src/main.rs:408 _
+CRAP=   22.56 comp=  5 cov=0.111 lines=  27 ph=3 [ACTIONABLE] src/engine/nat.rs:102 _
+CRAP=   22.00 comp= 22 cov=1.000 lines=  94 ph=0 [REG(cov=1)] src/ui/multiline.rs:22 _
+CRAP=   17.80 comp=  5 cov=0.200 lines=  15 ph=3 [ACTIONABLE] src/main.rs:307 _
+CRAP=   17.18 comp=  4 cov=0.062 lines=  16 ph=1 [ACTIONABLE] src/engine/nat.rs:45 _
+CRAP=   17.13 comp=  5 cov=0.214 lines=  14 ph=3 [ACTIONABLE] src/app/mouse.rs:223 _
+CRAP=   14.99 comp=  4 cov=0.118 lines=  17 ph=2 [ACTIONABLE] src/main.rs:368 _
+CRAP=   14.72 comp=  4 cov=0.125 lines=   8 ph=1 [ACTIONABLE] src/main.rs:339 _
+CRAP=   14.13 comp= 14 cov=0.912 lines=  34 ph=0 [ACTIONABLE] src/engine/supervisor/download/worker.rs:590 _
+CRAP=   14.00 comp= 14 cov=1.000 lines=  33 ph=5 [REG(cov=1)] src/app/dialog_keys/mod.rs:360 _
+CRAP=   13.04 comp= 13 cov=0.938 lines=  48 ph=0 [ACTIONABLE] src/engine/supervisor/download/worker.rs:510 _
+CRAP=   12.19 comp=  4 cov=0.200 lines=  15 ph=2 [ACTIONABLE] src/engine/nat.rs:28 _
+CRAP=   12.19 comp=  4 cov=0.200 lines=  15 ph=1 [ACTIONABLE] src/engine/mod.rs:528 _
+CRAP=   10.72 comp=  3 cov=0.050 lines=  20 ph=1 [ACTIONABLE] src/engine/nat.rs:66 _
+CRAP=   10.15 comp=  4 cov=0.273 lines=  11 ph=1 [ACTIONABLE] src/app/engine/tick.rs:33 _
+CRAP=    9.32 comp=  3 cov=0.111 lines=   9 ph=1 [ACTIONABLE] src/main.rs:395 _
+CRAP=    8.97 comp=  5 cov=0.458 lines=  24 ph=1 [ACTIONABLE] src/engine/supervisor/download.rs:680 _
+CRAP=    8.12 comp=  5 cov=0.500 lines=  12 ph=0 [ACTIONABLE] src/engine/supervisor/mod.rs:2317 _
+CRAP=    8.00 comp=  8 cov=1.000 lines=  10 ph=0 [REG(cov=1)] src/app/mod.rs:639 _
+CRAP=    7.93 comp=  3 cov=0.182 lines=  11 ph=2 [ACTIONABLE] src/main.rs:259 _
+CRAP=    7.49 comp=  6 cov=0.654 lines=  26 ph=4 [ACTIONABLE] src/app/scrollbar.rs:141 _
+CRAP=    7.18 comp=  4 cov=0.417 lines=  12 ph=1 [ACTIONABLE] src/app/engine/evt.rs:289 _
+CRAP=    7.00 comp=  7 cov=1.000 lines= 197 ph=0 [REG(cov=1)] src/model/config.rs:730 _
+CRAP=    6.84 comp=  6 cov=0.714 lines=  21 ph=0 [ACTIONABLE] src/ui/bt_dialog.rs:298 _
+CRAP=    6.56 comp=  6 cov=0.750 lines=  32 ph=0 [ACTIONABLE] src/app/engine/bt.rs:85 _
+CRAP=    6.56 comp=  6 cov=0.750 lines=  16 ph=0 [ACTIONABLE] src/app/cmd.rs:277 _
+CRAP=    6.46 comp=  3 cov=0.273 lines=  11 ph=3 [ACTIONABLE] src/main.rs:281 _
+CRAP=    6.29 comp=  6 cov=0.800 lines=  20 ph=1 [ACTIONABLE] src/main.rs:85 _
+CRAP=    6.25 comp=  6 cov=0.810 lines=  21 ph=0 [ACTIONABLE] src/ui/btn.rs:143 _
+CRAP=    6.22 comp=  6 cov=0.818 lines=  11 ph=0 [ACTIONABLE] src/engine/supervisor/download.rs:263 _
+CRAP=    6.20 comp=  5 cov=0.636 lines=  11 ph=1 [ACTIONABLE] src/sentinel.rs:233 _
+CRAP=    6.17 comp=  6 cov=0.833 lines=  12 ph=0 [ACTIONABLE] src/engine/supervisor/mod.rs:2742 _
+CRAP=    6.14 comp=  5 cov=0.643 lines=  14 ph=0 [ACTIONABLE] src/app/dialog_keys/mod.rs:328 _
+CRAP=    6.13 comp=  6 cov=0.846 lines=  13 ph=0 [ACTIONABLE] src/engine/supervisor/download/writer.rs:76 _
+CRAP=    6.08 comp=  6 cov=0.868 lines=  53 ph=0 [ACTIONABLE] src/ui/footer.rs:52 _
+CRAP=    6.07 comp=  6 cov=0.875 lines=  24 ph=1 [ACTIONABLE] src/engine/supervisor/mod.rs:2907 _
+CRAP=    6.06 comp=  6 cov=0.884 lines=  43 ph=0 [ACTIONABLE] src/ui/detail.rs:124 _
+CRAP=    6.06 comp=  6 cov=0.885 lines=  26 ph=0 [ACTIONABLE] src/engine/supervisor/download/flow.rs:274 _
+CRAP=    6.05 comp=  6 cov=0.889 lines=  27 ph=1 [ACTIONABLE] src/app/keys/mod.rs:225 _
+CRAP=    6.04 comp=  6 cov=0.900 lines=  10 ph=1 [ACTIONABLE] src/app/scrollbar.rs:272 _
+CRAP=    6.04 comp=  6 cov=0.900 lines=  10 ph=0 [ACTIONABLE] src/app/cmd.rs:46 _
+CRAP=    6.03 comp=  6 cov=0.906 lines=  32 ph=1 [ACTIONABLE] src/app/engine/tick.rs:135 _
+CRAP=    6.02 comp=  6 cov=0.917 lines=  24 ph=2 [ACTIONABLE] src/app/engine/bt.rs:49 _
+CRAP=    6.02 comp=  6 cov=0.917 lines=  24 ph=0 [ACTIONABLE] src/app/dialog_keys/mod.rs:61 _
+CRAP=    6.01 comp=  6 cov=0.929 lines=  28 ph=0 [ACTIONABLE] src/ui/text.rs:76 _
+CRAP=    6.01 comp=  6 cov=0.929 lines=  14 ph=0 [ACTIONABLE] src/engine/supervisor/download.rs:332 _
+CRAP=    6.01 comp=  6 cov=0.933 lines=  45 ph=0 [ACTIONABLE] src/app/tasks.rs:25 _
+CRAP=    6.01 comp=  6 cov=0.938 lines=  32 ph=0 [ACTIONABLE] src/app/cmd.rs:232 _
+CRAP=    6.01 comp=  6 cov=0.938 lines=  16 ph=1 [ACTIONABLE] src/app/dialog_keys/mod.rs:257 _
+CRAP=    6.01 comp=  6 cov=0.941 lines=  17 ph=1 [ACTIONABLE] src/engine/dns.rs:250 _
+CRAP=    6.01 comp=  6 cov=0.944 lines=  18 ph=0 [ACTIONABLE] src/app/mouse.rs:717 _
+CRAP=    6.01 comp=  6 cov=0.947 lines=  19 ph=0 [ACTIONABLE] src/app/paste.rs:19 _
+CRAP=    6.00 comp=  6 cov=0.956 lines=  45 ph=0 [ACTIONABLE] src/engine/supervisor/download/worker.rs:64 _
+CRAP=    6.00 comp=  6 cov=0.962 lines=  26 ph=0 [ACTIONABLE] src/engine/supervisor/download.rs:647 _
+== comp>=7 且 cov<1.0 的 CRAP 可修点 ==
+CRAP=   14.13 comp= 14 cov=0.912 src/engine/supervisor/download/worker.rs:590 _
+CRAP=   13.04 comp= 13 cov=0.938 src/engine/supervisor/download/worker.rs:510 _
+ACTIONABLE_COUNT=2

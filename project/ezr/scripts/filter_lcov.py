@@ -3,6 +3,8 @@ import sys
 
 def filter_lcov(src_path: str, out_path: str) -> None:
     keep_prefixes = (
+        "/home/z/swarm-ezr2/project/ezr/src/",
+        "/home/z/swarm-ezr2/project/ezr/libtorrent/src/",
         "/home/z/my-project/swarm-ezr2/project/ezr/src/",
         "/home/z/my-project/swarm-ezr2/project/ezr/libtorrent/src/",
     )

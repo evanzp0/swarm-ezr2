@@ -613,36 +613,29 @@ mod dialog_key_tests {
         );
     }
 
+    fn type_into_limit(field: &mut crate::textfield::TextInput, s: &str) {
+        for c in s.chars() {
+            insert_limit(field, c);
+        }
+    }
+
     #[test]
     fn insert_limit_canonicalizes_binary_units() {
-        use super::super::dialog_keys::insert_limit;
         let mut d = add_dlg();
-        for c in "512k".chars() {
-            insert_limit(&mut d.down_limit, c);
-        }
+        type_into_limit(&mut d.down_limit, "512k");
         assert_eq!(d.down_limit.value, "512 KiB/s", "512k → 512 KiB/s");
-        for c in "b".chars() {
-            insert_limit(&mut d.down_limit, c);
-        }
+        type_into_limit(&mut d.down_limit, "b");
         assert_eq!(d.down_limit.value, "512 KiB/s", "后缀 b 吸收（512kb 同义）");
-        for c in "/s".chars() {
-            insert_limit(&mut d.down_limit, c);
-        }
+        type_into_limit(&mut d.down_limit, "/s");
         assert_eq!(d.down_limit.value, "512 KiB/s", "/s 吸收");
         d.down_limit.clear();
-        for c in "1 M".chars() {
-            insert_limit(&mut d.up_limit, c);
-        }
+        type_into_limit(&mut d.up_limit, "1 M");
         assert_eq!(d.up_limit.value, "1 MiB/s", "1 M → 1 MiB/s");
         d.up_limit.clear();
-        for c in "512 kb".chars() {
-            insert_limit(&mut d.down_limit, c);
-        }
+        type_into_limit(&mut d.down_limit, "512 kb");
         assert_eq!(d.down_limit.value, "512 KiB/s", "512 kb → 512 KiB/s");
         d.down_limit.clear();
-        for c in "2048".chars() {
-            insert_limit(&mut d.down_limit, c);
-        }
+        type_into_limit(&mut d.down_limit, "2048");
         assert_eq!(d.down_limit.value, "2048", "纯整数原样保留");
         d.down_limit.backspace();
         assert_eq!(d.down_limit.value, "204", "退格不被规范化回写");

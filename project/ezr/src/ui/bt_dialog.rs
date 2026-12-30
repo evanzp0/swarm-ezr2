@@ -129,12 +129,6 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect) {
         .cloned()
         .unwrap_or_else(|| "直连".to_string());
 
-    let row_rect = |y: u16| Rect {
-        x: inner.x + 2,
-        y,
-        width: inner.width.saturating_sub(4),
-        height: 1,
-    };
     let avail = (inner.width as usize).saturating_sub(13);
 
     let mut field_rects: Vec<Option<Rect>> = vec![None; nfocus];
@@ -177,45 +171,23 @@ pub(crate) fn draw_bt_dialog(f: &mut Frame, app: &mut App, area: Rect) {
 
     bt_all_none_buttons(f, app, box_rect, list_focused);
 
+    let mut ctx = BtFieldCtx {
+        inner,
+        conns: &conns,
+        down_limit: &down_limit,
+        up_limit: &up_limit,
+        proxy_label: &proxy_label,
+        seq_checked,
+        avail,
+        list_y,
+        box_h: box_rect.height,
+        field_rects: &mut field_rects,
+        field_wins: &mut field_wins,
+    };
     if is_add {
-        bt_add_fields(
-            f,
-            app,
-            focus,
-            inner,
-            &torrent,
-            &dir,
-            &conns,
-            &down_limit,
-            &up_limit,
-            &proxy_label,
-            seq_checked,
-            &row_rect,
-            avail,
-            list_y,
-            box_rect.height,
-            &mut field_rects,
-            &mut field_wins,
-        );
+        bt_add_fields(f, app, focus, &torrent, &dir, &mut ctx);
     } else {
-        bt_modify_fields(
-            f,
-            app,
-            focus,
-            inner,
-            &task_name,
-            &conns,
-            &down_limit,
-            &up_limit,
-            &proxy_label,
-            seq_checked,
-            &row_rect,
-            avail,
-            list_y,
-            box_rect.height,
-            &mut field_rects,
-            &mut field_wins,
-        );
+        bt_modify_fields(f, app, focus, &task_name, &mut ctx);
     }
 
     bt_trackers_panel(
@@ -348,39 +320,45 @@ fn bt_all_none_buttons(f: &mut Frame, app: &mut App, box_rect: Rect, list_focuse
     }
 }
 
+struct BtFieldCtx<'a> {
+    inner: Rect,
+    conns: &'a TextInput,
+    down_limit: &'a TextInput,
+    up_limit: &'a TextInput,
+    proxy_label: &'a str,
+    seq_checked: bool,
+    avail: usize,
+    list_y: u16,
+    box_h: u16,
+    field_rects: &'a mut [Option<Rect>],
+    field_wins: &'a mut [Option<FieldWin>],
+}
+
+impl BtFieldCtx<'_> {
+    fn row_rect(&self, y: u16) -> Rect {
+        Rect {
+            x: self.inner.x + 2,
+            y,
+            width: self.inner.width.saturating_sub(4),
+            height: 1,
+        }
+    }
+}
+
 fn bt_add_fields(
     f: &mut Frame,
     app: &mut App,
     focus: usize,
-    inner: Rect,
     torrent: &TextInput,
     dir: &TextInput,
-    conns: &TextInput,
-    down_limit: &TextInput,
-    up_limit: &TextInput,
-    proxy_label: &str,
-    seq_checked: bool,
-    row_rect: &impl Fn(u16) -> Rect,
-    avail: usize,
-    list_y: u16,
-    box_h: u16,
-    field_rects: &mut [Option<Rect>],
-    field_wins: &mut [Option<FieldWin>],
+    ctx: &mut BtFieldCtx<'_>,
 ) {
-    field_rects[0] = Some(row_rect(inner.y + 1));
-    field_wins[0] = bt_text_row(
-        f,
-        app,
-        focus,
-        0,
-        "种子",
-        torrent,
-        "",
-        row_rect(inner.y + 1),
-        avail,
-    );
-    field_rects[1] = Some(row_rect(inner.y + 2));
-    field_wins[1] = bt_text_row(
+    let r0 = ctx.row_rect(ctx.inner.y + 1);
+    ctx.field_rects[0] = Some(r0);
+    ctx.field_wins[0] = bt_text_row(f, app, focus, 0, "种子", torrent, "", r0, ctx.avail);
+    let r1 = ctx.row_rect(ctx.inner.y + 2);
+    ctx.field_rects[1] = Some(r1);
+    ctx.field_wins[1] = bt_text_row(
         f,
         app,
         focus,
@@ -388,135 +366,67 @@ fn bt_add_fields(
         "保存到",
         dir,
         "/srv/downloads",
-        row_rect(inner.y + 2),
-        avail,
+        r1,
+        ctx.avail,
     );
-    bt_common_rows(
-        f,
-        app,
-        focus,
-        3,
-        conns,
-        down_limit,
-        up_limit,
-        proxy_label,
-        seq_checked,
-        row_rect,
-        avail,
-        list_y,
-        box_h,
-        field_rects,
-        field_wins,
-    );
-    field_rects[7] = Some(row_rect(list_y + box_h + 4));
-    bt_checkbox_row(
-        f,
-        focus,
-        7,
-        "按顺序下载",
-        seq_checked,
-        row_rect(list_y + box_h + 4),
-    );
+    bt_common_rows(f, app, focus, 3, ctx);
+    let r7 = ctx.row_rect(ctx.list_y + ctx.box_h + 4);
+    ctx.field_rects[7] = Some(r7);
+    bt_checkbox_row(f, focus, 7, "按顺序下载", ctx.seq_checked, r7);
 }
 
-#[allow(clippy::too_many_arguments)]
 fn bt_common_rows(
     f: &mut Frame,
     app: &mut App,
     focus: usize,
     base: usize,
-    conns: &TextInput,
-    down_limit: &TextInput,
-    up_limit: &TextInput,
-    proxy_label: &str,
-    seq_checked: bool,
-    row_rect: &impl Fn(u16) -> Rect,
-    avail: usize,
-    list_y: u16,
-    box_h: u16,
-    field_rects: &mut [Option<Rect>],
-    field_wins: &mut [Option<FieldWin>],
+    ctx: &mut BtFieldCtx<'_>,
 ) {
-    field_rects[base] = Some(row_rect(list_y + box_h));
-    field_wins[base] = bt_text_row(
-        f,
-        app,
-        focus,
-        base,
-        "并发",
-        conns,
-        "20",
-        row_rect(list_y + box_h),
-        avail,
-    );
-    field_rects[base + 1] = Some(row_rect(list_y + box_h + 1));
-    field_wins[base + 1] = bt_text_row(
+    let r0 = ctx.row_rect(ctx.list_y + ctx.box_h);
+    ctx.field_rects[base] = Some(r0);
+    ctx.field_wins[base] = bt_text_row(f, app, focus, base, "并发", ctx.conns, "20", r0, ctx.avail);
+    let r1 = ctx.row_rect(ctx.list_y + ctx.box_h + 1);
+    ctx.field_rects[base + 1] = Some(r1);
+    ctx.field_wins[base + 1] = bt_text_row(
         f,
         app,
         focus,
         base + 1,
         "下载限速",
-        down_limit,
+        ctx.down_limit,
         "0",
-        row_rect(list_y + box_h + 1),
-        avail,
+        r1,
+        ctx.avail,
     );
-    field_rects[base + 2] = Some(row_rect(list_y + box_h + 2));
-    field_wins[base + 2] = bt_text_row(
+    let r2 = ctx.row_rect(ctx.list_y + ctx.box_h + 2);
+    ctx.field_rects[base + 2] = Some(r2);
+    ctx.field_wins[base + 2] = bt_text_row(
         f,
         app,
         focus,
         base + 2,
         "上传限速",
-        up_limit,
+        ctx.up_limit,
         "0",
-        row_rect(list_y + box_h + 2),
-        avail,
+        r2,
+        ctx.avail,
     );
-    field_rects[base + 3] = Some(row_rect(list_y + box_h + 3));
-    bt_dropdown_row(
-        f,
-        focus,
-        base + 3,
-        "代理",
-        proxy_label,
-        row_rect(list_y + box_h + 3),
-    );
-    field_rects[base + 4] = Some(row_rect(list_y + box_h + 4));
-    bt_checkbox_row(
-        f,
-        focus,
-        base + 4,
-        "按顺序下载",
-        seq_checked,
-        row_rect(list_y + box_h + 4),
-    );
+    let r3 = ctx.row_rect(ctx.list_y + ctx.box_h + 3);
+    ctx.field_rects[base + 3] = Some(r3);
+    bt_dropdown_row(f, focus, base + 3, "代理", ctx.proxy_label, r3);
+    let r4 = ctx.row_rect(ctx.list_y + ctx.box_h + 4);
+    ctx.field_rects[base + 4] = Some(r4);
+    bt_checkbox_row(f, focus, base + 4, "按顺序下载", ctx.seq_checked, r4);
 }
 
 fn bt_modify_fields(
     f: &mut Frame,
     app: &mut App,
     focus: usize,
-    inner: Rect,
     task_name: &str,
-    conns: &TextInput,
-    down_limit: &TextInput,
-    up_limit: &TextInput,
-    proxy_label: &str,
-    seq_checked: bool,
-    row_rect: &impl Fn(u16) -> Rect,
-    avail: usize,
-    list_y: u16,
-    box_h: u16,
-    field_rects: &mut [Option<Rect>],
-    field_wins: &mut [Option<FieldWin>],
+    ctx: &mut BtFieldCtx<'_>,
 ) {
-    let name_rect = Rect {
-        x: inner.x + 2,
-        y: inner.y + 1,
-        width: inner.width.saturating_sub(4),
-        height: 1,
-    };
+    let name_rect = ctx.row_rect(ctx.inner.y + 1);
     f.render_widget(
         Paragraph::new(Line::from(vec![
             Span::styled("任务 ", Style::default().fg(DIM)),
@@ -529,23 +439,7 @@ fn bt_modify_fields(
         ])),
         name_rect,
     );
-    bt_common_rows(
-        f,
-        app,
-        focus,
-        1,
-        conns,
-        down_limit,
-        up_limit,
-        proxy_label,
-        seq_checked,
-        row_rect,
-        avail,
-        list_y,
-        box_h,
-        field_rects,
-        field_wins,
-    );
+    bt_common_rows(f, app, focus, 1, ctx);
 }
 
 fn bt_trackers_panel(

@@ -1400,6 +1400,28 @@ mod tests {
         tx
     }
 
+    fn wk_seq_stream(
+        w: &mut std::net::TcpStream,
+        from: u64,
+        to_incl: u64,
+        chunk_cap: usize,
+        pace_ms: u64,
+    ) {
+        let mut sbuf = vec![0u8; 8192];
+        let mut pos = from;
+        while pos <= to_incl {
+            let n = (to_incl + 1 - pos).min(chunk_cap as u64) as usize;
+            fill(&mut sbuf[..n], pos);
+            if w.write_all(&sbuf[..n]).is_err() {
+                break;
+            }
+            pos += n as u64;
+            if pace_ms > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(pace_ms));
+            }
+        }
+    }
+
     fn wk_seq_server(specs: &[&str], total: u64) -> String {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap().to_string();
@@ -1435,69 +1457,24 @@ mod tests {
                             let half = start + (end - start).div_ceil(2);
                             let len = half - start;
                             let _ = write!(w, "HTTP/1.1 206 Partial Content\r\nETag: \"mock-{total}\"\r\nLast-Modified: Mon, 09 Feb 2026 08:00:00 GMT\r\nContent-Length: {len}\r\nContent-Range: bytes {start}-{}/{total}\r\nConnection: close\r\n\r\n", half - 1);
-                            let mut sbuf = vec![0u8; 8192];
-                            let mut pos = start;
-                            while pos < half {
-                                let n = (half - pos).min(8192) as usize;
-                                fill(&mut sbuf[..n], pos);
-                                if w.write_all(&sbuf[..n]).is_err() {
-                                    break;
-                                }
-                                pos += n as u64;
-                            }
+                            wk_seq_stream(&mut w, start, half - 1, 8192, 0);
                         }
                         "paced" => {
                             let len = end - start + 1;
                             let _ = write!(w, "HTTP/1.1 206 Partial Content\r\nETag: \"mock-{total}\"\r\nLast-Modified: Mon, 09 Feb 2026 08:00:00 GMT\r\nContent-Length: {len}\r\nContent-Range: bytes {start}-{end}/{total}\r\nConnection: close\r\n\r\n");
-                            let mut sbuf = vec![0u8; 8192];
-                            let mut pos = start;
-                            while pos <= end {
-                                let n = (end + 1 - pos).min(8192) as usize;
-                                fill(&mut sbuf[..n], pos);
-                                if w.write_all(&sbuf[..n]).is_err() {
-                                    break;
-                                }
-                                pos += n as u64;
-                                std::thread::sleep(std::time::Duration::from_millis(50));
-                            }
+                            wk_seq_stream(&mut w, start, end, 8192, 50);
                         }
                         "burstcrawl" => {
                             let len = end - start + 1;
                             let _ = write!(w, "HTTP/1.1 206 Partial Content\r\nETag: \"mock-{total}\"\r\nLast-Modified: Mon, 09 Feb 2026 08:00:00 GMT\r\nContent-Length: {len}\r\nContent-Range: bytes {start}-{end}/{total}\r\nConnection: close\r\n\r\n");
                             let burst_end = (start + 1024 * 1024).min(end + 1);
-                            let mut sbuf = vec![0u8; 8192];
-                            let mut pos = start;
-                            while pos < burst_end {
-                                let n = (burst_end - pos).min(8192) as usize;
-                                fill(&mut sbuf[..n], pos);
-                                if w.write_all(&sbuf[..n]).is_err() {
-                                    break;
-                                }
-                                pos += n as u64;
-                            }
-                            while pos <= end {
-                                let n = (end + 1 - pos).min(1024) as usize;
-                                fill(&mut sbuf[..n], pos);
-                                if w.write_all(&sbuf[..n]).is_err() {
-                                    break;
-                                }
-                                pos += n as u64;
-                                std::thread::sleep(std::time::Duration::from_millis(1000));
-                            }
+                            wk_seq_stream(&mut w, start, burst_end - 1, 8192, 0);
+                            wk_seq_stream(&mut w, burst_end, end, 1024, 1000);
                         }
                         _ => {
                             let len = end - start + 1;
                             let _ = write!(w, "HTTP/1.1 206 Partial Content\r\nETag: \"mock-{total}\"\r\nLast-Modified: Mon, 09 Feb 2026 08:00:00 GMT\r\nContent-Length: {len}\r\nContent-Range: bytes {start}-{end}/{total}\r\nConnection: close\r\n\r\n");
-                            let mut sbuf = vec![0u8; 8192];
-                            let mut pos = start;
-                            while pos <= end {
-                                let n = (end + 1 - pos).min(8192) as usize;
-                                fill(&mut sbuf[..n], pos);
-                                if w.write_all(&sbuf[..n]).is_err() {
-                                    break;
-                                }
-                                pos += n as u64;
-                            }
+                            wk_seq_stream(&mut w, start, end, 8192, 0);
                         }
                     }
                 });

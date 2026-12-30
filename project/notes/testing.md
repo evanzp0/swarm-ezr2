@@ -278,3 +278,28 @@
   conns 行循环拆 conns_row_lines/conns_row_spans/speed_cell、tree 拆 mark/dir_arrow/name/size/prog
   五 span helper——拆分后 TestBackend 小缓冲 + 全量回归双证守卫未丢（draw_header_tabs
   height≥3 守卫留在主函数）。
+
+## cleaner 质量收敛第四轮锚（20261230-r4 追加）
+
+- **crap_calc.py 的 lcov 参数走 argv[1:-1]**：单参数调用（`crap_calc.py <lcov>`）静默得空
+  LCOVS → total_da=0 除零崩；末参数恒被当 src_root 吃掉，跑单份报告也必须补占位
+  src_root 参数。
+- **llvm-cov 23 无 `--lcov` 缩写**：export 用 `--format=lcov`（`--lcov` 报 Unknown argument）；
+  llvm-cov/llvm-profdata 不在 PATH，直取工具链 `lib/rustlib/x86_64-unknown-linux-gnu/bin/`。
+- **bin 单目标口径的 SF 面 = ezr/src 唯一**：ezr bin 插桩 lcov 必然带出被链接的
+  libtorrent/src 记录（本轮 32 文件 ~12.6k DA 行），照单全收则行覆盖 97.2%→82%、
+  ACTIONABLE 面被 libtorrent 低覆盖项淹没——filter_lcov 后需二次剥离 `/libtorrent/src/`
+  记录再喂 crap_calc（r3 正本实测 0 条 libtorrent 即此口径）；filter_lcov.py
+  keep_prefixes 钉死绝对路径，仓库落位变更时增补当期前缀（旧前缀保留不删）。
+- **测试函数 comp 拆分三型**：事件泵等待循环 → helper 返回结果值
+  （`wait_until_X(rx, deadline) -> T`，断言与诊断留调用点）；跨事件状态机 → probe 结构体 +
+  异步方法（`send().await` 语义必须留在 async 方法内，改 try_send 属行为改变）；协议 stub
+  握手 → 阶段化 `Option<T>`/bool helper（`?` 链替代 `if is_err() return`，调用点 let-else
+  归零 comp）；拆分不拆用例、单测计数恒等。
+- **BtFieldCtx 型签名参数链回收**：N 函数共享的参数尾（含 `&mut [Option<…>]` 切片）收进
+  生命周期结构体；`&impl Fn` 闭包参数改「几何字段 + row_rect() 方法」（消泛型消闭包传参）；
+  结构体持 `&mut` 切片时借用随 ctx 存活，NLL 下 ctx 最后使用后原绑定即复用；
+  `#[allow(clippy::too_many_arguments)]` 随参数链消失一并删除。
+- **CPD 键级位移对**：重构使重复窗跨函数边界重排时，同源碎片以不同 (行数,tokens) 键同时进
+  removed/added（如 14L/114t ↔ 12L/106t）——净增归因必须按键差配对回看块内容再判定，
+  同源位移对不计净增；只对键做集合差会把位移对误报为「新增克隆」。

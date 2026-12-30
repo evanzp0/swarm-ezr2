@@ -200,6 +200,17 @@ pub(super) mod tests {
         assert_eq!(data, expect, "{msg}");
     }
 
+    fn mock_range_span(rv: &str, total: u64) -> (u64, u64) {
+        let (a, b) = rv.split_once('-').unwrap();
+        let s = a.parse::<u64>().unwrap_or(0);
+        let e = if b.is_empty() {
+            total - 1
+        } else {
+            b.parse::<u64>().unwrap_or(total - 1).min(total - 1)
+        };
+        (s, e)
+    }
+
     fn mock_range_parts(
         range_header: Option<&str>,
         norange: bool,
@@ -208,13 +219,7 @@ pub(super) mod tests {
     ) -> (u64, u64, u16, u64, String, String) {
         let (start, end, status) = match range_header.and_then(|v| v.strip_prefix("bytes=")) {
             Some(rv) if !norange => {
-                let (a, b) = rv.split_once('-').unwrap();
-                let s = a.parse::<u64>().unwrap_or(0);
-                let e = if b.is_empty() {
-                    total - 1
-                } else {
-                    b.parse::<u64>().unwrap_or(total - 1).min(total - 1)
-                };
+                let (s, e) = mock_range_span(rv, total);
                 (s, e, 206)
             }
             _ => (0, total - 1, 200),
@@ -1434,13 +1439,11 @@ pub(super) mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
-    #[tokio::test]
-    async fn pause_folds_progress_into_ledger() {
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-ss-pause");
-        let total: u64 = 1024 * 1024;
-        let url = mock_server(total, vec![("slow".into(), String::new())]);
-        let spec = spec_for(1, &url, dir.to_str().unwrap(), 1, None);
-        let (cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 40);
+    async fn pause_wait_until_paused(
+        cmd_tx: &mpsc::Sender<TaskCmd>,
+        rx: &mut mpsc::Receiver<Evt>,
+        deadline: std::time::Instant,
+    ) -> u64 {
         let mut paused_at = 0u64;
         let mut pause_sent = false;
         while std::time::Instant::now() < deadline {
@@ -1459,19 +1462,18 @@ pub(super) mod tests {
                 _ => {}
             }
         }
-        assert!(
-            paused_at > 0 && paused_at < total,
-            "暂停应折叠真实进度（{paused_at}/{total}）"
-        );
-        let sc = Sidecar::load(dir.join("f.bin.ezr").to_str().unwrap()).expect("暂停台账落盘");
-        assert_eq!(sc.version, crate::model::sidecar::SIDECAR_VERSION);
-        assert_eq!(sc.downloaded, paused_at, "台账字节 = PausedDone 字节");
-        let spec2 = sidecar_spec(1, &url, &dir, 1);
-        let (_tx2, mut rx2, deadline2) = launch_spec_with(spec2, throttle_free(), 40);
+        paused_at
+    }
+
+    async fn pause_wait_resume_done(
+        rx: &mut mpsc::Receiver<Evt>,
+        deadline: std::time::Instant,
+        paused_at: u64,
+    ) -> bool {
         let mut done = false;
         let mut first = true;
-        while std::time::Instant::now() < deadline2 {
-            match tokio::time::timeout(std::time::Duration::from_millis(500), rx2.recv()).await {
+        while std::time::Instant::now() < deadline {
+            match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
                 Ok(Some(Evt::Progress { downloaded, .. })) => {
                     if first {
                         assert!(downloaded >= paused_at, "恢复进度不得回退");
@@ -1486,6 +1488,27 @@ pub(super) mod tests {
                 _ => {}
             }
         }
+        done
+    }
+
+    #[tokio::test]
+    async fn pause_folds_progress_into_ledger() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-ss-pause");
+        let total: u64 = 1024 * 1024;
+        let url = mock_server(total, vec![("slow".into(), String::new())]);
+        let spec = spec_for(1, &url, dir.to_str().unwrap(), 1, None);
+        let (cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 40);
+        let paused_at = pause_wait_until_paused(&cmd_tx, &mut rx, deadline).await;
+        assert!(
+            paused_at > 0 && paused_at < total,
+            "暂停应折叠真实进度（{paused_at}/{total}）"
+        );
+        let sc = Sidecar::load(dir.join("f.bin.ezr").to_str().unwrap()).expect("暂停台账落盘");
+        assert_eq!(sc.version, crate::model::sidecar::SIDECAR_VERSION);
+        assert_eq!(sc.downloaded, paused_at, "台账字节 = PausedDone 字节");
+        let spec2 = sidecar_spec(1, &url, &dir, 1);
+        let (_tx2, mut rx2, deadline2) = launch_spec_with(spec2, throttle_free(), 40);
+        let done = pause_wait_resume_done(&mut rx2, deadline2, paused_at).await;
         assert!(done, "暂停恢复应完成");
         assert_file_filled(&dir, total, "恢复后文件字节完整");
         std::fs::remove_dir_all(&dir).ok();
@@ -1806,6 +1829,24 @@ pub(super) mod tests {
 
     /// 探测流先送半截即断、其后所有数据请求一律 503（无 Retry-After）：
     /// 连接级重试耗尽（无进展重置）→ 任务级 Transient 失败，台账携带已落盘字节。
+    fn half_probe_serve_first(w: &mut std::net::TcpStream, total: u64) {
+        let _ = write!(
+            w,
+            "HTTP/1.1 200 OK\r\nAccept-Ranges: bytes\r\nETag: \"mock-{total}\"\r\nLast-Modified: Mon, 09 Feb 2026 08:00:00 GMT\r\nContent-Length: {total}\r\nConnection: close\r\n\r\n"
+        );
+        let half = total / 2;
+        let mut buf = vec![0u8; 8192];
+        let mut pos = 0;
+        while pos < half {
+            let n = (half - pos).min(8192) as usize;
+            fill(&mut buf[..n], pos);
+            if w.write_all(&buf[..n]).is_err() {
+                break;
+            }
+            pos += n as u64;
+        }
+    }
+
     fn half_probe_then_503(total: u64) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap().to_string();
@@ -1819,21 +1860,7 @@ pub(super) mod tests {
                 }
                 if first {
                     first = false;
-                    let _ = write!(
-                        w,
-                        "HTTP/1.1 200 OK\r\nAccept-Ranges: bytes\r\nETag: \"mock-{total}\"\r\nLast-Modified: Mon, 09 Feb 2026 08:00:00 GMT\r\nContent-Length: {total}\r\nConnection: close\r\n\r\n"
-                    );
-                    let half = total / 2;
-                    let mut buf = vec![0u8; 8192];
-                    let mut pos = 0;
-                    while pos < half {
-                        let n = (half - pos).min(8192) as usize;
-                        fill(&mut buf[..n], pos);
-                        if w.write_all(&buf[..n]).is_err() {
-                            break;
-                        }
-                        pos += n as u64;
-                    }
+                    half_probe_serve_first(&mut w, total);
                     continue;
                 }
                 let _ = write!(
@@ -1843,6 +1870,36 @@ pub(super) mod tests {
             }
         });
         format!("http://{addr}/f.bin")
+    }
+
+    async fn escalate_wait_resume_done(
+        rx: &mut mpsc::Receiver<Evt>,
+        deadline: std::time::Instant,
+        resumed_at: u64,
+    ) -> bool {
+        let mut done = false;
+        let mut first_progress = true;
+        while std::time::Instant::now() < deadline {
+            match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
+                Ok(Some(Evt::Progress { downloaded, .. })) => {
+                    if first_progress {
+                        assert!(
+                            downloaded >= resumed_at,
+                            "续传首个进度不得回退（{downloaded} < {resumed_at}）"
+                        );
+                        first_progress = false;
+                    }
+                }
+                Ok(Some(Evt::DownloadDone { .. })) => {
+                    done = true;
+                    break;
+                }
+                Ok(Some(Evt::Invalidated { .. })) => panic!("一致台账不应作废"),
+                Ok(Some(Evt::Failed { reason, .. })) => panic!("续传不应失败: {reason}"),
+                _ => {}
+            }
+        }
+        done
     }
 
     #[tokio::test]
@@ -1870,28 +1927,7 @@ pub(super) mod tests {
         let url_good = mock_server(total, vec![]);
         let spec2 = sidecar_spec(1, &url_good, &dir, 4);
         let (_tx2, mut rx2, deadline2) = launch_spec_with(spec2, throttle_free(), 60);
-        let mut done = false;
-        let mut first_progress = true;
-        while std::time::Instant::now() < deadline2 {
-            match tokio::time::timeout(std::time::Duration::from_millis(500), rx2.recv()).await {
-                Ok(Some(Evt::Progress { downloaded, .. })) => {
-                    if first_progress {
-                        assert!(
-                            downloaded >= resumed_at,
-                            "续传首个进度不得回退（{downloaded} < {resumed_at}）"
-                        );
-                        first_progress = false;
-                    }
-                }
-                Ok(Some(Evt::DownloadDone { .. })) => {
-                    done = true;
-                    break;
-                }
-                Ok(Some(Evt::Invalidated { .. })) => panic!("一致台账不应作废"),
-                Ok(Some(Evt::Failed { reason, .. })) => panic!("续传不应失败: {reason}"),
-                _ => {}
-            }
-        }
+        let done = escalate_wait_resume_done(&mut rx2, deadline2, resumed_at).await;
         assert!(done, "断点续传应完成");
         let data = std::fs::read(dir.join("f.bin")).expect("完成文件在位");
         assert_eq!(data.len() as u64, total);
@@ -2240,72 +2276,92 @@ pub(super) mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    async fn socks5_greet(s: &mut tokio::net::TcpStream) -> Option<()> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut hdr = [0u8; 2];
+        s.read_exact(&mut hdr).await.ok()?;
+        let mut methods = vec![0u8; hdr[1] as usize];
+        s.read_exact(&mut methods).await.ok()?;
+        s.write_all(&[5, 2]).await.ok()?;
+        Some(())
+    }
+
+    async fn socks5_read_cred(s: &mut tokio::net::TcpStream) -> Option<(Vec<u8>, Vec<u8>)> {
+        use tokio::io::AsyncReadExt;
+        let mut uh = [0u8; 2];
+        s.read_exact(&mut uh).await.ok()?;
+        let mut uname = vec![0u8; uh[1] as usize];
+        let mut plen = [0u8; 1];
+        s.read_exact(&mut uname).await.ok()?;
+        s.read_exact(&mut plen).await.ok()?;
+        let mut pw = vec![0u8; plen[0] as usize];
+        s.read_exact(&mut pw).await.ok()?;
+        Some((uname, pw))
+    }
+
+    async fn socks5_auth_reply(
+        s: &mut tokio::net::TcpStream,
+        uname: &[u8],
+        pw: &[u8],
+        user: &str,
+        pass: &str,
+    ) -> bool {
+        use tokio::io::AsyncWriteExt;
+        if uname != user.as_bytes() || pw != pass.as_bytes() {
+            let _ = s.write_all(&[1, 1]).await;
+            return false;
+        }
+        s.write_all(&[1, 0]).await.is_ok()
+    }
+
+    async fn socks5_target_host(s: &mut tokio::net::TcpStream, atyp: u8) -> Option<String> {
+        use tokio::io::AsyncReadExt;
+        match atyp {
+            1 => {
+                let mut a = [0u8; 4];
+                s.read_exact(&mut a).await.ok()?;
+                Some(format!("{}.{}.{}.{}", a[0], a[1], a[2], a[3]))
+            }
+            3 => {
+                let mut l = [0u8; 1];
+                s.read_exact(&mut l).await.ok()?;
+                let mut d = vec![0u8; l[0] as usize];
+                s.read_exact(&mut d).await.ok()?;
+                Some(String::from_utf8_lossy(&d).into_owned())
+            }
+            _ => None,
+        }
+    }
+
+    async fn socks5_read_target(s: &mut tokio::net::TcpStream) -> Option<(String, u16)> {
+        use tokio::io::AsyncReadExt;
+        let mut creq = [0u8; 4];
+        s.read_exact(&mut creq).await.ok()?;
+        let host = socks5_target_host(s, creq[3]).await?;
+        let mut p = [0u8; 2];
+        s.read_exact(&mut p).await.ok()?;
+        Some((host, u16::from_be_bytes(p)))
+    }
+
     async fn socks5_handle_conn(
         mut s: tokio::net::TcpStream,
         user: &str,
         pass: &str,
         targets: &StubTargets,
     ) {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        let mut hdr = [0u8; 2];
-        if s.read_exact(&mut hdr).await.is_err() {
+        use tokio::io::AsyncWriteExt;
+        let Some(()) = socks5_greet(&mut s).await else {
             return;
-        }
-        let mut methods = vec![0u8; hdr[1] as usize];
-        if s.read_exact(&mut methods).await.is_err() {
-            return;
-        }
-        if s.write_all(&[5, 2]).await.is_err() {
-            return;
-        }
-        let mut uh = [0u8; 2];
-        if s.read_exact(&mut uh).await.is_err() {
-            return;
-        }
-        let mut uname = vec![0u8; uh[1] as usize];
-        let mut plen = [0u8; 1];
-        if s.read_exact(&mut uname).await.is_err() || s.read_exact(&mut plen).await.is_err() {
-            return;
-        }
-        let mut pw = vec![0u8; plen[0] as usize];
-        if s.read_exact(&mut pw).await.is_err() {
-            return;
-        }
-        if uname != user.as_bytes() || pw != pass.as_bytes() {
-            let _ = s.write_all(&[1, 1]).await;
-            return;
-        }
-        let _ = s.write_all(&[1, 0]).await;
-        let mut creq = [0u8; 4];
-        if s.read_exact(&mut creq).await.is_err() {
-            return;
-        }
-        let host = match creq[3] {
-            1 => {
-                let mut a = [0u8; 4];
-                if s.read_exact(&mut a).await.is_err() {
-                    return;
-                }
-                format!("{}.{}.{}.{}", a[0], a[1], a[2], a[3])
-            }
-            3 => {
-                let mut l = [0u8; 1];
-                if s.read_exact(&mut l).await.is_err() {
-                    return;
-                }
-                let mut d = vec![0u8; l[0] as usize];
-                if s.read_exact(&mut d).await.is_err() {
-                    return;
-                }
-                String::from_utf8_lossy(&d).into_owned()
-            }
-            _ => return,
         };
-        let mut p = [0u8; 2];
-        if s.read_exact(&mut p).await.is_err() {
+        let Some((uname, pw)) = socks5_read_cred(&mut s).await else {
+            return;
+        };
+        if !socks5_auth_reply(&mut s, &uname, &pw, user, pass).await {
             return;
         }
-        let port = u16::from_be_bytes(p);
+        let Some((host, port)) = socks5_read_target(&mut s).await else {
+            return;
+        };
         targets
             .lock()
             .expect("targets 锁")
@@ -2352,26 +2408,11 @@ pub(super) mod tests {
             .to_string()
     }
 
-    #[tokio::test]
-    async fn reconfigure_dead_proxy_stalls_in_place_without_churn() {
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-hot-deadpx");
-        let total: u64 = 32 * 1024 * 1024;
-        let url = mock_server(total, vec![("slow".into(), String::new())]);
-        let spec = spec_for(1, &url, dir.to_str().unwrap(), 4, None);
-        let (cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 60);
-        wait_conns(&mut rx, deadline, |n| n == 4)
-            .await
-            .expect("初始 4 并发");
-        cmd_tx
-            .send(TaskCmd::Reconfigure {
-                concurrency: 4,
-                endpoint: Some(proxy_ep("socks5://127.0.0.1:9", Some("u"), Some("p"))),
-                max_download_speed: 0,
-            })
-            .await
-            .unwrap();
+    async fn deadpx_observe_stall_window(
+        rx: &mut mpsc::Receiver<Evt>,
+        window_end: std::time::Instant,
+    ) -> (Option<u64>, usize) {
         let mut stall_from: Option<u64> = None;
-        let mut window_end = std::time::Instant::now() + std::time::Duration::from_secs(8);
         let mut min_conns = usize::MAX;
         while std::time::Instant::now() < window_end {
             match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
@@ -2400,6 +2441,29 @@ pub(super) mod tests {
                 _ => {}
             }
         }
+        (stall_from, min_conns)
+    }
+
+    #[tokio::test]
+    async fn reconfigure_dead_proxy_stalls_in_place_without_churn() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-hot-deadpx");
+        let total: u64 = 32 * 1024 * 1024;
+        let url = mock_server(total, vec![("slow".into(), String::new())]);
+        let spec = spec_for(1, &url, dir.to_str().unwrap(), 4, None);
+        let (cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 60);
+        wait_conns(&mut rx, deadline, |n| n == 4)
+            .await
+            .expect("初始 4 并发");
+        cmd_tx
+            .send(TaskCmd::Reconfigure {
+                concurrency: 4,
+                endpoint: Some(proxy_ep("socks5://127.0.0.1:9", Some("u"), Some("p"))),
+                max_download_speed: 0,
+            })
+            .await
+            .unwrap();
+        let mut window_end = std::time::Instant::now() + std::time::Duration::from_secs(8);
+        let (stall_from, min_conns) = deadpx_observe_stall_window(&mut rx, window_end).await;
         let stalled = stall_from.is_some();
         assert!(stalled, "切换后应观测到停滞窗");
         assert_eq!(min_conns, 4, "全程连接数恒 4");
@@ -2671,16 +2735,11 @@ pub(super) mod tests {
         format!("http://{addr}/f.bin")
     }
 
-    #[tokio::test]
-    async fn gapk_refused_cap_exit_shrinks_conns_while_others_work() {
-        let dir = crate::model::testenv::uniq_tmp_dir("ezr-gapk-cap");
-        let total: u64 = 4 * 1024 * 1024;
-        let mb = 1024 * 1024u64;
-        gapk_seed_resume(&dir, total, &[(0, mb), (2 * mb, 3 * mb)], &[]);
-        let url = gapk_http_server(total, "429");
-        let spec = sidecar_spec(1, &url, &dir, 2);
-        let (cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 30);
-        let t0 = std::time::Instant::now();
+    async fn gapk_wait_single_conn(
+        rx: &mut mpsc::Receiver<Evt>,
+        deadline: std::time::Instant,
+        t0: std::time::Instant,
+    ) -> bool {
         let mut saw_one = false;
         while std::time::Instant::now() < deadline && !saw_one {
             match tokio::time::timeout(std::time::Duration::from_millis(200), rx.recv()).await {
@@ -2694,6 +2753,20 @@ pub(super) mod tests {
                 _ => {}
             }
         }
+        saw_one
+    }
+
+    #[tokio::test]
+    async fn gapk_refused_cap_exit_shrinks_conns_while_others_work() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-gapk-cap");
+        let total: u64 = 4 * 1024 * 1024;
+        let mb = 1024 * 1024u64;
+        gapk_seed_resume(&dir, total, &[(0, mb), (2 * mb, 3 * mb)], &[]);
+        let url = gapk_http_server(total, "429");
+        let spec = sidecar_spec(1, &url, &dir, 2);
+        let (cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 30);
+        let t0 = std::time::Instant::now();
+        let saw_one = gapk_wait_single_conn(&mut rx, deadline, t0).await;
         assert!(
             saw_one,
             "429 cap 学习后应有 worker 在他人仍在场时主动退出（3s 内连接数收缩到 1）"
@@ -2760,6 +2833,76 @@ pub(super) mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    #[derive(Default)]
+    struct GapkRecovProbe {
+        saw_full: bool,
+        downgraded: bool,
+        saw_low: bool,
+        reup: bool,
+        up_at: Option<std::time::Instant>,
+        recovered: bool,
+        done: bool,
+    }
+
+    impl GapkRecovProbe {
+        fn check_recovered(&mut self, n: usize) {
+            if let Some(t) = self.up_at {
+                if n >= 2 {
+                    self.recovered = true;
+                } else if t.elapsed() > std::time::Duration::from_secs(3) {
+                    panic!("升回 2 并发后 3s 内连接数未回补到 cap（收敛门回补失效）");
+                }
+            }
+        }
+
+        fn check_err_recovery(&self) {
+            if let Some(t) = self.up_at {
+                if t.elapsed() > std::time::Duration::from_secs(3) {
+                    panic!("升回 2 并发后 3s 内未观察到连接数回补");
+                }
+            }
+        }
+
+        async fn maybe_downgrade(&mut self, cmd_tx: &mpsc::Sender<TaskCmd>) {
+            if self.saw_full && !self.downgraded {
+                self.downgraded = true;
+                let _ = cmd_tx
+                    .send(TaskCmd::Reconfigure {
+                        concurrency: 1,
+                        endpoint: None,
+                        max_download_speed: 0,
+                    })
+                    .await;
+            }
+        }
+
+        async fn maybe_reup(&mut self, cmd_tx: &mpsc::Sender<TaskCmd>, n: usize) {
+            if self.downgraded && n < 2 {
+                self.saw_low = true;
+            }
+            if self.saw_low && !self.reup {
+                self.reup = true;
+                let _ = cmd_tx
+                    .send(TaskCmd::Reconfigure {
+                        concurrency: 2,
+                        endpoint: None,
+                        max_download_speed: 0,
+                    })
+                    .await;
+                self.up_at = Some(std::time::Instant::now());
+            }
+        }
+
+        async fn on_progress(&mut self, cmd_tx: &mpsc::Sender<TaskCmd>, n: usize) {
+            if n >= 2 {
+                self.saw_full = true;
+            }
+            self.maybe_downgrade(cmd_tx).await;
+            self.maybe_reup(cmd_tx, n).await;
+            self.check_recovered(n);
+        }
+    }
+
     #[tokio::test]
     async fn gapk_worker_exit_mid_download_recovers_to_cap() {
         let dir = crate::model::testenv::uniq_tmp_dir("ezr-gapk-recov");
@@ -2767,68 +2910,23 @@ pub(super) mod tests {
         let url = mock_server(total, vec![("slow".into(), String::new())]);
         let spec = spec_for(1, &url, dir.to_str().unwrap(), 2, None);
         let (cmd_tx, mut rx, deadline) = launch_spec_with(spec, throttle_free(), 40);
-        let mut saw_full = false;
-        let mut downgraded = false;
-        let mut saw_low = false;
-        let mut reup = false;
-        let mut up_at: Option<std::time::Instant> = None;
-        let mut recovered = false;
-        let mut done = false;
-        while std::time::Instant::now() < deadline && !done && !recovered {
+        let mut probe = GapkRecovProbe::default();
+        while std::time::Instant::now() < deadline && !probe.done && !probe.recovered {
             match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
                 Ok(Some(Evt::Progress { conns, .. })) => {
-                    let n = conns.len();
-                    if n >= 2 {
-                        saw_full = true;
-                    }
-                    if saw_full && !downgraded {
-                        downgraded = true;
-                        let _ = cmd_tx
-                            .send(TaskCmd::Reconfigure {
-                                concurrency: 1,
-                                endpoint: None,
-                                max_download_speed: 0,
-                            })
-                            .await;
-                    }
-                    if downgraded && n < 2 {
-                        saw_low = true;
-                    }
-                    if saw_low && !reup {
-                        reup = true;
-                        let _ = cmd_tx
-                            .send(TaskCmd::Reconfigure {
-                                concurrency: 2,
-                                endpoint: None,
-                                max_download_speed: 0,
-                            })
-                            .await;
-                        up_at = Some(std::time::Instant::now());
-                    }
-                    if let Some(t) = up_at {
-                        if n >= 2 {
-                            recovered = true;
-                        } else if t.elapsed() > std::time::Duration::from_secs(3) {
-                            panic!("升回 2 并发后 3s 内连接数未回补到 cap（收敛门回补失效）");
-                        }
-                    }
+                    probe.on_progress(&cmd_tx, conns.len()).await;
                 }
-                Ok(Some(Evt::DownloadDone { .. })) => done = true,
+                Ok(Some(Evt::DownloadDone { .. })) => probe.done = true,
                 Ok(Some(Evt::Failed { reason, .. })) => panic!("降升配额场景不应失败: {reason}"),
-                Err(_) => {
-                    if let Some(t) = up_at {
-                        if t.elapsed() > std::time::Duration::from_secs(3) {
-                            panic!("升回 2 并发后 3s 内未观察到连接数回补");
-                        }
-                    }
-                }
+                Err(_) => probe.check_err_recovery(),
                 _ => {}
             }
         }
         assert!(
-            recovered,
+            probe.recovered,
             "升回配额后必须经收敛门回补 spawn（连接数回到 cap）"
         );
+        let mut done = probe.done;
         if !done {
             done = gapk_wait_done(&mut rx, deadline, total, "恢复后不应失败").await;
         }
