@@ -27,6 +27,7 @@ mod popups;
 mod scrollable_panel;
 mod task_lines;
 pub(crate) mod text;
+mod trackers_win;
 mod tree;
 mod val_popup;
 
@@ -185,7 +186,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         (app.cmd_open, cmd::draw_cmd),
         (app.err_open, err::draw_err),
         (app.pieces_open, draw_pieces),
-        (app.trackers_open, popups::draw_trackers),
+        (app.trackers_open, trackers_win::draw_trackers),
         (app.meta_open, popups::draw_magnet_meta),
         (app.help_open, draw_help),
         (app.about_open, draw_about),
