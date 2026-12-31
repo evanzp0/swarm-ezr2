@@ -1,0 +1,11 @@
+ INFO Iteration excludes 32 previously caught or unviable mutants
+Found 62 mutants to test
+MISSED   src/engine/supervisor/download/worker.rs:372:5: replace refused_capped -> bool with false in 16s build + 25s test
+TIMEOUT  src/engine/supervisor/download/worker.rs:372:8: delete ! in refused_capped in 17s build + 90s test
+TIMEOUT  src/engine/supervisor/download/worker.rs:372:32: replace && with || in refused_capped in 16s build + 90s test
+TIMEOUT  src/engine/supervisor/download/worker.rs:372:22: replace && with || in refused_capped in 16s build + 90s test
+MISSED   src/engine/supervisor/download/worker.rs:372:35: delete ! in refused_capped in 16s build + 25s test
+MISSED   src/engine/supervisor/download/worker.rs:387:5: replace retry_backoff -> Result<(), Fault> with Ok(()) in 18s build + 19s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

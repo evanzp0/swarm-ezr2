@@ -1,0 +1,10 @@
+ INFO Iteration excludes 22 previously caught or unviable mutants
+Found 84 mutants to test
+MISSED   src/engine/supervisor/download/worker.rs:291:5: replace got_web_page -> bool with false in 16s build + 27s test
+MISSED   src/engine/supervisor/download/worker.rs:291:28: delete ! in got_web_page in 17s build + 27s test
+TIMEOUT  src/engine/supervisor/download/worker.rs:301:5: replace unproven_copy_needed -> bool with true in 16s build + 90s test
+MISSED   src/engine/supervisor/download/worker.rs:301:5: replace unproven_copy_needed -> bool with false in 16s build + 27s test
+MISSED   src/engine/supervisor/download/worker.rs:301:28: replace && with || in unproven_copy_needed in 16s build + 33s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

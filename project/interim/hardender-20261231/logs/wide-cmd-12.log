@@ -1,0 +1,5 @@
+ INFO Iteration excludes 0 previously caught or unviable mutants
+Found 5 mutants to test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

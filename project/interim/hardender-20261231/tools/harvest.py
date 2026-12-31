@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-# 用法: harvest.py <outdir名> <src文件相对路径>
+# hardender 20261231 续跑轮适配版（ROOT 已更新到本会话树）
+# 用法: harvest.py <outdir名> <src文件相对路径> <标签>
 # 职责: 合并当前 mutants.out 与全部快照到 judged.csv;重建 missed+timeout 精确排除集;
 #       对账 --list 差集;快照当前 mutants.out
 import os, re, subprocess, sys
 from collections import Counter
 
 O = sys.argv[1]; SRC = sys.argv[2]
-ROOT = '/home/z/projects/draft-172c8295-aa05-4f43-a342-4c6304f3f6c4/swarm-ezr2'
+ROOT = '/home/z/projects/draft-8471c5ec-c7fe-40df-b845-d4ada44aed4e/swarm-ezr2'
 B = f'{ROOT}/.work/tmp/{O}'
 M = f'{B}/mutants.out'
 S = f'{ROOT}/.work/ledger-snapshots'
@@ -39,7 +40,9 @@ snap = f'{S}/{O}-{sys.argv[3] if len(sys.argv)>3 else "snap"}'
 subprocess.run(['cp','-a',M,snap], check=False)
 
 lst = subprocess.run(['cargo','mutants','--list'], cwd=f'{ROOT}/project/ezr', capture_output=True, text=True,
-                     env={**os.environ,'PATH':os.environ.get('PATH',''),'RUSTUP_TOOLCHAIN':'nightly-2026-12-20'}).stdout
+                     env={**os.environ,
+                          'PATH': os.path.expanduser('~/.cargo/bin')+os.pathsep+os.path.expanduser('~/.local/bin')+os.pathsep+os.environ.get('PATH',''),
+                          'RUSTUP_TOOLCHAIN':'nightly-2026-12-20'}).stdout
 all_ids = set(l.strip() for l in lst.splitlines() if l.strip().startswith('src/'))
 file_ids = set(i for i in all_ids if SRC in i)
 judged_ids = set(rows.keys())

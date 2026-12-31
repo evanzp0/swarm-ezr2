@@ -1,0 +1,9 @@
+ INFO Iteration excludes 61 previously caught or unviable mutants
+Found 7 mutants to test
+MISSED   src/app/cmd.rs:141:9: replace App::on_err_key with () in 26s build + 35s test
+MISSED   src/app/cmd.rs:142:13: delete match arm KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') | KeyCode::Char('Q') in App::on_err_key in 16s build + 35s test
+MISSED   src/app/cmd.rs:157:13: delete field kind from struct Dialog expression in App::open_add_dialog_with in 17s build + 35s test
+MISSED   src/app/cmd.rs:159:13: delete field dir from struct Dialog expression in App::open_add_dialog_with in 16s build + 35s test
+MISSED   src/app/cmd.rs:165:9: replace App::cmd_newline with () in 16s build + 35s test
+MISSED   src/app/cmd.rs:165:12: delete ! in App::cmd_newline in 16s build + 35s test
+7 mutants tested in 6m: 6 missed, 1 caught

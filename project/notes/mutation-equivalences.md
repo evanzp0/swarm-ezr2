@@ -93,3 +93,10 @@ tfk3（16 候选全判）：7 等价（本档）+ 7 previously_caught（155:14 `
 - **worker 25:5 `request_end → None`——现行语义下等价重证明（历轮登记延续）**：双调用点 worker.rs:79（from=0）与 :98（from=a.from）与 assign 之间为同步区（无 absorb_next 无 await），planner 段 end 不可变；give 不变式 a.from < seg.end 下 `room = s.end.saturating_sub(at)` 在界内恒等 `end-at` → `request_end` 恒返回 Some(a.to)，`unwrap_or(a.to)` 兜底与 None 等值。历轮失效条件之一「room 语义改为有界预留」经核未触发（saturating_sub 仅在 at>end 时削 0，而 give 不变式排除该域）。**失效条件**：assign 与两调用点之间插入任何 planner 变更（absorb/扩展）、request_end 出现第三调用点、room 语义变为「有界预留 < end-at 的预留量」。
 - **planner 61:76 `saved_segment_ok` 的 `end > s.start` → `>=`——非等价，已杀灭**：resume 契约 = 拒绝畸形 sidecar（SavedSegment 字段 pub 可直构），零宽段 `(end==start)` pristine 拒绝 / 突变体放行，`resume` 返回值即直接可观察。处置 = tests/hardening/planner_hard.rs 新增 `planner_resume_rejects_zero_width_saved_segment`（一测一靶）+ Cargo.toml `[[test]] planner_hard` 目标声明（tests/hardening/*.rs 原为无挂载孤儿）+ 三态实证（43P→FAILED→43P）+ 双载体正式账本 caught。
 - **本轮账目锚**：planner/mod.rs 140 点全判（136 caught + 1 等价 + 3 timeout，零幸存）；worker.rs 17/129 已判（8 caught + 1 等价 + 7 timeout + 1 unviable，零幸存，余 112 点移交续跑）；三 timeout 均带「running for over 60 seconds」真挂起签名；worker 78:38 match guard 窄面假 MISSED 经宽面转 caught（killer 测试在窄面之外）。
+
+## worker.rs 全判收官轮（hardender 20261231 续跑）
+
+- **本轮零新增等价登记**：worker.rs 续跑 112 点全部判毕，无一例等价（新增判定全部为 caught/timeout/unviable）。
+- **账目锚更新**：worker.rs **129/129 全判 = caught 87 + timeout 31 + unviable 10 + equivalence 1（25:5 沿袭）= 零幸存**；timeout 全部为窄面 90s 真挂起签名（receive 分发核区挂起主导）；unviable 10 点全部为 Default 替换型（返回类型无 Default 实现，E0277 编译失败在案）。历轮等价登记（25:5）失效条件不变。
+- **裁决②终审**：worker.rs 全量判毕零非等价幸存 → RecvState 条件拆分方案触发条件未成立，维持登记不动（architect-review-20261230.md 裁决②）。
+- **cmd.rs 12:5 `cmd_completion_skip → false`（宽面真幸存，待处置登记）**：全 bin 1525 测语境存活（mo-wide-cmd 账）——`complete_url_token_unresponded` 等既有测试不覆盖 skip 谓词真值表；处置候选 = 谓词真值表杀灭测试（cmd.rs 依赖 super::App 不可单元挂载，需经 app 公共面断言或先解耦谓词）或等价论证（需先核实 skip=false 时 URL/空 token 补全路径的可观察性）。失效条件随处置方案落定时登记。

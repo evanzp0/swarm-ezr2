@@ -1,15 +1,127 @@
 caught|src/engine/supervisor/download/worker.rs:124:65: replace || with && in worker
+timeout|src/engine/supervisor/download/worker.rs:134:24: delete ! in worker
+timeout|src/engine/supervisor/download/worker.rs:145:38: replace > with < in worker
+caught|src/engine/supervisor/download/worker.rs:145:38: replace > with == in worker
+caught|src/engine/supervisor/download/worker.rs:145:38: replace > with >= in worker
 caught|src/engine/supervisor/download/worker.rs:14:5: replace retire -> Result<(), Fault> with Ok(())
+caught|src/engine/supervisor/download/worker.rs:154:29: replace > with < in worker
+timeout|src/engine/supervisor/download/worker.rs:154:29: replace > with == in worker
+timeout|src/engine/supervisor/download/worker.rs:154:29: replace > with >= in worker
+timeout|src/engine/supervisor/download/worker.rs:158:26: replace += with *= in worker
+caught|src/engine/supervisor/download/worker.rs:158:26: replace += with -= in worker
+caught|src/engine/supervisor/download/worker.rs:159:29: replace > with < in worker
+caught|src/engine/supervisor/download/worker.rs:159:29: replace > with == in worker
+caught|src/engine/supervisor/download/worker.rs:159:29: replace > with >= in worker
+caught|src/engine/supervisor/download/worker.rs:160:75: replace > with < in worker
+caught|src/engine/supervisor/download/worker.rs:160:75: replace > with == in worker
+caught|src/engine/supervisor/download/worker.rs:160:75: replace > with >= in worker
+timeout|src/engine/supervisor/download/worker.rs:183:5: replace receive_all -> Result<Option<u64>, Fault> with Ok(None)
+timeout|src/engine/supervisor/download/worker.rs:183:5: replace receive_all -> Result<Option<u64>, Fault> with Ok(Some(0))
+timeout|src/engine/supervisor/download/worker.rs:183:5: replace receive_all -> Result<Option<u64>, Fault> with Ok(Some(1))
+caught|src/engine/supervisor/download/worker.rs:186:45: replace - with + in receive_all
+timeout|src/engine/supervisor/download/worker.rs:186:45: replace - with / in receive_all
+caught|src/engine/supervisor/download/worker.rs:201:5: replace ep_reroute with ()
+caught|src/engine/supervisor/download/worker.rs:205:20: replace != with == in ep_reroute
+unviable|src/engine/supervisor/download/worker.rs:225:5: replace request -> Result<(Response, SharedEndpoint), Fault> with Ok((Default::default(), Default::default()))
+caught|src/engine/supervisor/download/worker.rs:258:5: replace range_reply_ok -> Result<(), Fault> with Ok(())
+timeout|src/engine/supervisor/download/worker.rs:259:14: replace != with == in range_reply_ok
+caught|src/engine/supervisor/download/worker.rs:259:22: replace || with && in range_reply_ok
+timeout|src/engine/supervisor/download/worker.rs:259:49: replace != with == in range_reply_ok
 equivalence|src/engine/supervisor/download/worker.rs:25:5: replace request_end -> Option<u64> with None
 timeout|src/engine/supervisor/download/worker.rs:25:5: replace request_end -> Option<u64> with Some(0)
 caught|src/engine/supervisor/download/worker.rs:25:5: replace request_end -> Option<u64> with Some(1)
 caught|src/engine/supervisor/download/worker.rs:26:15: replace + with * in request_end
 timeout|src/engine/supervisor/download/worker.rs:26:15: replace + with - in request_end
+caught|src/engine/supervisor/download/worker.rs:281:5: replace check_head_phase -> Result<(), Fault> with Ok(())
+caught|src/engine/supervisor/download/worker.rs:291:25: replace && with || in got_web_page
+caught|src/engine/supervisor/download/worker.rs:291:28: delete ! in got_web_page
+caught|src/engine/supervisor/download/worker.rs:291:45: replace && with || in got_web_page
+caught|src/engine/supervisor/download/worker.rs:291:5: replace got_web_page -> bool with false
+caught|src/engine/supervisor/download/worker.rs:291:5: replace got_web_page -> bool with true
+caught|src/engine/supervisor/download/worker.rs:301:21: replace == with != in unproven_copy_needed
+caught|src/engine/supervisor/download/worker.rs:301:28: replace && with || in unproven_copy_needed
+caught|src/engine/supervisor/download/worker.rs:301:5: replace unproven_copy_needed -> bool with false
+timeout|src/engine/supervisor/download/worker.rs:301:5: replace unproven_copy_needed -> bool with true
+unviable|src/engine/supervisor/download/worker.rs:305:5: replace with_if_range -> reqwest::RequestBuilder with Default::default()
+unviable|src/engine/supervisor/download/worker.rs:319:5: replace classify_status -> Verdict with Default::default()
+caught|src/engine/supervisor/download/worker.rs:320:16: delete ! in classify_status
+caught|src/engine/supervisor/download/worker.rs:320:16: replace match guard !digest_agrees(hub, sent.is_some(), head) with false in classify_status
+caught|src/engine/supervisor/download/worker.rs:320:16: replace match guard !digest_agrees(hub, sent.is_some(), head) with true in classify_status
+caught|src/engine/supervisor/download/worker.rs:321:9: delete match arm 206 in classify_status
+caught|src/engine/supervisor/download/worker.rs:325:9: delete match arm 200 in classify_status
+caught|src/engine/supervisor/download/worker.rs:332:9: delete match arm 429 | 503 in classify_status
+caught|src/engine/supervisor/download/worker.rs:343:44: replace || with && in copy_status_verdict
+caught|src/engine/supervisor/download/worker.rs:343:5: replace copy_status_verdict -> Option<Verdict> with None
+unviable|src/engine/supervisor/download/worker.rs:343:5: replace copy_status_verdict -> Option<Verdict> with Some(Default::default())
+caught|src/engine/supervisor/download/worker.rs:346:42: replace == with != in copy_status_verdict
+unviable|src/engine/supervisor/download/worker.rs:356:5: replace range_verdict -> Fault with Default::default()
 timeout|src/engine/supervisor/download/worker.rs:36:5: replace worker -> Result<(), Fault> with Ok(())
+timeout|src/engine/supervisor/download/worker.rs:372:22: replace && with || in refused_capped
+timeout|src/engine/supervisor/download/worker.rs:372:32: replace && with || in refused_capped
+caught|src/engine/supervisor/download/worker.rs:372:35: delete ! in refused_capped
+caught|src/engine/supervisor/download/worker.rs:372:5: replace refused_capped -> bool with false
+caught|src/engine/supervisor/download/worker.rs:372:5: replace refused_capped -> bool with true
+timeout|src/engine/supervisor/download/worker.rs:372:8: delete ! in refused_capped
+caught|src/engine/supervisor/download/worker.rs:387:5: replace retry_backoff -> Result<(), Fault> with Ok(())
+unviable|src/engine/supervisor/download/worker.rs:408:5: replace recv_gate -> Gate with Default::default()
 caught|src/engine/supervisor/download/worker.rs:41:32: replace || with && in worker
+caught|src/engine/supervisor/download/worker.rs:429:15: replace == with != in verify_chunk
+unviable|src/engine/supervisor/download/worker.rs:429:5: replace verify_chunk -> VerifyOutcome with Default::default()
+caught|src/engine/supervisor/download/worker.rs:433:46: replace - with + in verify_chunk
+caught|src/engine/supervisor/download/worker.rs:433:46: replace - with / in verify_chunk
+caught|src/engine/supervisor/download/worker.rs:441:17: replace != with == in verify_chunk
+caught|src/engine/supervisor/download/worker.rs:444:61: replace - with + in verify_chunk
+caught|src/engine/supervisor/download/worker.rs:444:61: replace - with / in verify_chunk
+unviable|src/engine/supervisor/download/worker.rs:461:5: replace pay_for_chunk -> Halt with Default::default()
 unviable|src/engine/supervisor/download/worker.rs:46:24: replace > with < in worker
 timeout|src/engine/supervisor/download/worker.rs:46:24: replace > with == in worker
 timeout|src/engine/supervisor/download/worker.rs:46:24: replace > with >= in worker
+timeout|src/engine/supervisor/download/worker.rs:479:5: replace claim_span -> Option<(u64, bool)> with None
+timeout|src/engine/supervisor/download/worker.rs:479:5: replace claim_span -> Option<(u64, bool)> with Some((0, false))
+timeout|src/engine/supervisor/download/worker.rs:479:5: replace claim_span -> Option<(u64, bool)> with Some((0, true))
+timeout|src/engine/supervisor/download/worker.rs:479:5: replace claim_span -> Option<(u64, bool)> with Some((1, false))
+timeout|src/engine/supervisor/download/worker.rs:479:5: replace claim_span -> Option<(u64, bool)> with Some((1, true))
+timeout|src/engine/supervisor/download/worker.rs:483:28: replace && with || in claim_span
+caught|src/engine/supervisor/download/worker.rs:483:33: replace < with <= in claim_span
+caught|src/engine/supervisor/download/worker.rs:483:33: replace < with == in claim_span
+caught|src/engine/supervisor/download/worker.rs:483:33: replace < with > in claim_span
+caught|src/engine/supervisor/download/worker.rs:483:40: replace && with || in claim_span
+caught|src/engine/supervisor/download/worker.rs:484:34: replace + with * in claim_span
+caught|src/engine/supervisor/download/worker.rs:484:34: replace + with - in claim_span
+caught|src/engine/supervisor/download/worker.rs:484:44: replace - with + in claim_span
+caught|src/engine/supervisor/download/worker.rs:484:44: replace - with / in claim_span
+caught|src/engine/supervisor/download/worker.rs:485:40: replace += with *= in claim_span
+caught|src/engine/supervisor/download/worker.rs:485:40: replace += with -= in claim_span
+caught|src/engine/supervisor/download/worker.rs:489:40: replace + with * in claim_span
+timeout|src/engine/supervisor/download/worker.rs:489:40: replace + with - in claim_span
+caught|src/engine/supervisor/download/worker.rs:495:21: replace == with != in room_full
+caught|src/engine/supervisor/download/worker.rs:495:32: replace && with || in room_full
+caught|src/engine/supervisor/download/worker.rs:495:35: delete ! in room_full
+caught|src/engine/supervisor/download/worker.rs:495:50: replace && with || in room_full
+caught|src/engine/supervisor/download/worker.rs:495:5: replace room_full -> bool with false
+caught|src/engine/supervisor/download/worker.rs:495:5: replace room_full -> bool with true
+unviable|src/engine/supervisor/download/worker.rs:510:5: replace receive -> Result<Received, Fault> with Ok(Default::default())
+caught|src/engine/supervisor/download/worker.rs:575:42: replace && with || in receive
+caught|src/engine/supervisor/download/worker.rs:575:79: replace != with == in receive
+caught|src/engine/supervisor/download/worker.rs:586:22: replace < with <= in receive
+caught|src/engine/supervisor/download/worker.rs:586:22: replace < with == in receive
+caught|src/engine/supervisor/download/worker.rs:586:22: replace < with > in receive
+caught|src/engine/supervisor/download/worker.rs:587:33: replace - with + in receive
+caught|src/engine/supervisor/download/worker.rs:587:33: replace - with / in receive
+caught|src/engine/supervisor/download/worker.rs:589:34: replace == with != in receive
+caught|src/engine/supervisor/download/worker.rs:589:39: replace && with || in receive
+caught|src/engine/supervisor/download/worker.rs:589:44: replace > with < in receive
+caught|src/engine/supervisor/download/worker.rs:589:44: replace > with == in receive
+caught|src/engine/supervisor/download/worker.rs:589:44: replace > with >= in receive
+caught|src/engine/supervisor/download/worker.rs:595:31: replace += with *= in receive
+timeout|src/engine/supervisor/download/worker.rs:595:31: replace += with -= in receive
+caught|src/engine/supervisor/download/worker.rs:597:38: replace >= with < in receive
+caught|src/engine/supervisor/download/worker.rs:624:34: replace && with || in receive
+caught|src/engine/supervisor/download/worker.rs:624:45: replace >= with < in receive
+caught|src/engine/supervisor/download/worker.rs:624:51: replace && with || in receive
+caught|src/engine/supervisor/download/worker.rs:624:54: delete ! in receive
+timeout|src/engine/supervisor/download/worker.rs:629:21: replace match guard ended with false in receive
+caught|src/engine/supervisor/download/worker.rs:629:21: replace match guard ended with true in receive
 timeout|src/engine/supervisor/download/worker.rs:62:28: replace && with || in worker
 timeout|src/engine/supervisor/download/worker.rs:62:65: replace == with != in worker
 caught|src/engine/supervisor/download/worker.rs:78:38: replace match guard a.from == 0 with false in worker

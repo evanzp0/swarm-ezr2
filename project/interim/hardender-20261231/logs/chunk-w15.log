@@ -1,0 +1,16 @@
+ INFO Iteration excludes 42 previously caught or unviable mutants
+Found 24 mutants to test
+MISSED   src/engine/supervisor/download/worker.rs:495:35: delete ! in room_full in 22s build + 27s test
+MISSED   src/engine/supervisor/download/worker.rs:575:42: replace && with || in receive in 17s build + 26s test
+MISSED   src/engine/supervisor/download/worker.rs:575:79: replace != with == in receive in 16s build + 26s test
+MISSED   src/engine/supervisor/download/worker.rs:586:22: replace < with == in receive in 17s build + 28s test
+MISSED   src/engine/supervisor/download/worker.rs:586:22: replace < with > in receive in 16s build + 27s test
+MISSED   src/engine/supervisor/download/worker.rs:586:22: replace < with <= in receive in 17s build + 27s test
+MISSED   src/engine/supervisor/download/worker.rs:587:33: replace - with + in receive in 17s build + 27s test
+MISSED   src/engine/supervisor/download/worker.rs:587:33: replace - with / in receive in 17s build + 26s test
+MISSED   src/engine/supervisor/download/worker.rs:589:39: replace && with || in receive in 17s build + 26s test
+MISSED   src/engine/supervisor/download/worker.rs:589:34: replace == with != in receive in 17s build + 26s test
+MISSED   src/engine/supervisor/download/worker.rs:589:44: replace > with == in receive in 18s build + 26s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

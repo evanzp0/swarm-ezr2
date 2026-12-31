@@ -1,0 +1,8 @@
+ INFO Iteration excludes 36 previously caught or unviable mutants
+Found 52 mutants to test
+TIMEOUT  src/engine/supervisor/download/worker.rs:479:5: replace claim_span -> Option<(u64, bool)> with None in 16s build + 90s test
+TIMEOUT  src/engine/supervisor/download/worker.rs:479:5: replace claim_span -> Option<(u64, bool)> with Some((0, true)) in 16s build + 90s test
+TIMEOUT  src/engine/supervisor/download/worker.rs:479:5: replace claim_span -> Option<(u64, bool)> with Some((0, false)) in 18s build + 90s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

@@ -1,0 +1,10 @@
+ INFO Iteration excludes 19 previously caught or unviable mutants
+Found 92 mutants to test
+MISSED   src/engine/supervisor/download/worker.rs:258:5: replace range_reply_ok -> Result<(), Fault> with Ok(()) in 17s build + 27s test
+MISSED   src/engine/supervisor/download/worker.rs:259:22: replace || with && in range_reply_ok in 16s build + 27s test
+TIMEOUT  src/engine/supervisor/download/worker.rs:259:14: replace != with == in range_reply_ok in 17s build + 90s test
+TIMEOUT  src/engine/supervisor/download/worker.rs:259:49: replace != with == in range_reply_ok in 17s build + 90s test
+MISSED   src/engine/supervisor/download/worker.rs:281:5: replace check_head_phase -> Result<(), Fault> with Ok(()) in 17s build + 26s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

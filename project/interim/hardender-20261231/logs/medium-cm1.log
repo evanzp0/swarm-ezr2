@@ -1,0 +1,11 @@
+ INFO Iteration excludes 61 previously caught or unviable mutants
+Found 8 mutants to test
+MISSED   src/app/cmd.rs:95:32: replace - with + in cmd_completion_toast in 23s build + 15s test
+MISSED   src/app/cmd.rs:95:32: replace - with / in cmd_completion_toast in 16s build + 15s test
+MISSED   src/app/cmd.rs:96:30: replace > with == in cmd_completion_toast in 16s build + 15s test
+MISSED   src/app/cmd.rs:96:30: replace > with < in cmd_completion_toast in 16s build + 15s test
+MISSED   src/app/cmd.rs:96:30: replace > with >= in cmd_completion_toast in 16s build + 15s test
+MISSED   src/app/cmd.rs:157:13: delete field kind from struct Dialog expression in App::open_add_dialog_with in 16s build + 15s test
+MISSED   src/app/cmd.rs:158:13: delete field url from struct Dialog expression in App::open_add_dialog_with in 17s build + 15s test
+MISSED   src/app/cmd.rs:159:13: delete field dir from struct Dialog expression in App::open_add_dialog_with in 16s build + 15s test
+8 mutants tested in 4m: 8 missed

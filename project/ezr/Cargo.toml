@@ -35,6 +35,51 @@ name = "planner_hard"
 path = "tests/hardening/planner_hard.rs"
 harness = true
 
+[[test]]
+name = "bt_vocab_hard"
+path = "tests/hardening/bt_vocab_hard.rs"
+harness = true
+
+[[test]]
+name = "checksum_hard"
+path = "tests/hardening/checksum_hard.rs"
+harness = true
+
+[[test]]
+name = "chunk_plan_hard"
+path = "tests/hardening/chunk_plan_hard.rs"
+harness = true
+
+[[test]]
+name = "config_fallback_hard"
+path = "tests/hardening/config_fallback.rs"
+harness = true
+
+[[test]]
+name = "engine_rate_hard"
+path = "tests/hardening/engine_rate_hard.rs"
+harness = true
+
+[[test]]
+name = "namegen_hard"
+path = "tests/hardening/namegen_hard.rs"
+harness = true
+
+[[test]]
+name = "speed_evict_hard"
+path = "tests/hardening/speed_evict.rs"
+harness = true
+
+[[test]]
+name = "speed_window_hard"
+path = "tests/hardening/speed_window.rs"
+harness = true
+
+[[test]]
+name = "timefmt_hard"
+path = "tests/hardening/timefmt_hard.rs"
+harness = true
+
 [dependencies]
 libtorrent = { path = "libtorrent" }
 xattr = "1.0"

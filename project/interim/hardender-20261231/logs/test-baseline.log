@@ -1,15 +1,15 @@
-    Finished `test` profile [unoptimized] target(s) in 0.14s
-     Running unittests src/main.rs (target/debug/build/ezr/5e3c7b07ec272330/out/ezr-5e3c7b07ec272330)
+    Finished `test` profile [unoptimized] target(s) in 0.12s
+     Running unittests src/main.rs (/home/z/swarm-ezr2/.work/tmp/mutants-target/debug/build/ezr/5e3c7b07ec272330/out/ezr-5e3c7b07ec272330)
 
 running 1525 tests
-test app::bt_dialog::tests::add_bt_dialog_enter_routes_focus ... ok
 test app::bt_dialog::tests::add_bt_dialog_char_routes_by_focus ... ok
-test app::bt_dialog::tests::bep47_add_dialog_tree_excludes_pad_and_confirm_marks_unselected ... ok
+test app::bt_dialog::tests::add_bt_dialog_enter_routes_focus ... ok
 test app::bt_dialog::tests::bep47_modify_dialog_tree_excludes_pad_but_prog_keeps_full_list ... ok
+test app::bt_dialog::tests::bep47_add_dialog_tree_excludes_pad_and_confirm_marks_unselected ... ok
 test app::bt_dialog::tests::bt_dir_selected_size_all_unselected_zero_denominator ... ok
 test app::bt_dialog::tests::bt_dir_selected_size_excludes_unselected_files ... ok
-test app::bt_dialog::tests::bt_dir_selected_size_uses_open_time_snapshot ... ok
 test app::bt_dialog::tests::bt_confirm_normalizes_tilde_and_relative_dir ... ok
+test app::bt_dialog::tests::bt_dir_selected_size_uses_open_time_snapshot ... ok
 test app::bt_dialog::tests::bt_progress_map_boundary_piece_splits_and_sum_matches_downloaded ... ok
 test app::bt_dialog::tests::bt_progress_map_completed_all_full ... ok
 test app::bt_dialog::tests::bt_progress_map_counts_partial_piece_bytes_for_single_selected_file ... ok
@@ -28,8 +28,8 @@ test app::bt_dialog::tests::confirm_add_duplicate_rejected ... ok
 test app::bt_dialog::tests::confirm_add_empty_trackers_falls_back_to_auto_pool ... ok
 test app::bt_dialog::tests::confirm_add_paused_lands_paused_without_engine_start ... ok
 test app::bt_dialog::tests::confirm_add_rejects_corrupt_torrent_file ... ok
-test app::bt_dialog::tests::confirm_add_tilde_torrent_path_expands_home ... ok
 test app::bt_dialog::tests::confirm_add_rejects_unsupported_tracker_protocol ... ok
+test app::bt_dialog::tests::confirm_add_tilde_torrent_path_expands_home ... ok
 test app::bt_dialog::tests::confirm_add_validation_chain ... ok
 test app::bt_dialog::tests::confirm_bt_dedup_uses_normalized_source ... ok
 test app::bt_dialog::tests::confirm_bt_stores_absolute_url_for_relative_source ... ok
@@ -53,13 +53,13 @@ test app::bt_dialog::tests::magnet_confirm_add_only_keeps_paused ... ok
 test app::bt_dialog::tests::magnet_confirm_creates_task_directly_without_torrent_file ... ok
 test app::bt_dialog::tests::magnet_confirm_matches_by_btih_when_field_differs ... ok
 test app::bt_dialog::tests::magnet_input_without_dialog_metadata_still_rejected ... ok
+test app::bt_dialog::tests::make_bt_spec_maps_fields ... ok
 test app::bt_dialog::tests::make_bt_spec_carries_upload_pause_flag ... ok
 test app::bt_dialog::tests::merge_trackers_three_sources_dedup_in_order ... ok
-test app::bt_dialog::tests::make_bt_spec_maps_fields ... ok
 test app::bt_dialog::tests::modify_bt_dialog_char_routes_by_focus ... ok
 test app::bt_dialog::tests::modify_bt_dialog_enter_routes_focus ... ok
-test app::bt_dialog::tests::modify_bt_invalid_upload_limit_toast_unified ... ok
 test app::bt_dialog::tests::modify_dialog_entry_routes_bt_and_completed ... ok
+test app::bt_dialog::tests::modify_bt_invalid_upload_limit_toast_unified ... ok
 test app::bt_dialog::tests::open_add_bt_prefills_config_and_torrent_trackers ... ok
 test app::bt_dialog::tests::open_add_bt_prefills_real_metadata ... ok
 test app::bt_tree::tests::build_tree_aggregates_dirs_and_defaults_collapsed ... ok
@@ -83,12 +83,12 @@ test app::cli::cli_add_tests::cli_add_guard_blocks_resume_when_path_occupied ...
 test app::cli::cli_add_tests::cli_add_normalizes_relative_config_download_dir ... ok
 test app::cli::cli_add_tests::cli_add_rejects_non_http_url_with_toast ... ok
 test app::cli::cli_add_tests::cli_add_resumes_by_path_sidecar_keeps_name ... ok
-]52;c;aGVsbG8=test app::cli::cli_add_tests::cli_add_same_url_rejected_as_duplicate ... ok
+test app::cli::cli_add_tests::cli_add_same_url_rejected_as_duplicate ... ok
 ]52;c;aGVsbG8=test app::clipboard::clipboard_tests::mut_clip_osc52_child ... ok
 test app::clipboard::clipboard_tests::mut_clip_osc52_write_reaches_stdout ... ok
 test app::clipboard::clipboard_tests::osc52_b64_single_byte_tail_pads ... ok
 test app::clipboard::clipboard_tests::osc52_sequence_encodes_base64_payload ... ok
-test app::clipboard::clipboard_tests::mut_clip_copy_to_clipboard_records_last_copied ... ok
+]52;c;aGVsbG8=test app::clipboard::clipboard_tests::mut_clip_copy_to_clipboard_records_last_copied ... ok
 test app::cmd::cmd_confirm_tests::cmd_key_ctrl_c_quit_esc_close_tab_focus ... ok
 test app::cmd::cmd_confirm_tests::complete_multi_candidate_extends_lcp_and_lists ... ok
 test app::cmd::cmd_confirm_tests::complete_no_match_toasts_without_change ... ok
@@ -198,8 +198,8 @@ test app::engine::conn_stats_tests::conn_speed_zeroed_when_task_not_downloading 
 test app::engine::conn_stats_tests::http_single_conn_task_speed_equals_row ... ok
 test app::engine::conn_stats_tests::http_task_speed_equals_sum_of_conn_rows ... ok
 test app::engine::conn_stats_tests::http_task_speed_zero_when_no_active_rows ... ok
-test app::engine::conn_stats_tests::idle_conn_speed_snaps_to_zero ... ok
 test app::engine::conn_stats_tests::progress_evt_activity_overwrites_and_clear_follows_task ... ok
+test app::engine::conn_stats_tests::idle_conn_speed_snaps_to_zero ... ok
 test app::engine::conn_stats_tests::progress_evt_activity_snapshot_propagates ... ok
 test app::engine::conn_stats_tests::streaming_conn_speed_rises_in_display_sampling ... ok
 test app::engine::evt::evt_arm_tests::bt_conns_arm_counts_connected_seeds_and_peers ... ok
@@ -314,8 +314,8 @@ test app::keys::conn_key_tests::ctrl_combos_retired_except_quit ... ok
 test app::keys::conn_key_tests::esc_is_noop_on_main_view ... ok
 test app::keys::conn_key_tests::plain_down_follows_scroll ... ok
 test app::keys::conn_key_tests::plain_updown_moves_when_conns_focused ... ok
-test app::engine::tick_tests::tick_drives_failed_state_from_bogus_url ... ok
 test app::keys::conn_key_tests::selection_resets_when_task_switches ... ok
+test app::engine::tick_tests::tick_drives_failed_state_from_bogus_url ... ok
 test app::keys::conn_key_tests::updown_dispatches_by_focus ... ok
 test app::keys::help_key_tests::h_opens_and_closes_help ... ok
 test app::keys::help_key_tests::help_modal_consumes_main_keys ... ok
@@ -340,8 +340,8 @@ test app::keys::overlay_key_nav_tests::conns_panel_navigate_page_home_end_and_hs
 test app::keys::overlay_key_nav_tests::ctrl_j_in_cmd_window_confirms_and_closes_empty_window ... ok
 test app::keys::overlay_key_nav_tests::detail_focus_up_down_are_noops ... ok
 test app::keys::overlay_key_nav_tests::err_window_only_close_keys_reach_handler ... ok
-test app::keys::overlay_key_nav_tests::trackers_popup_scroll_and_close_keys ... ok
-]52;c;aHR0cDovL3gvZi5iaW4=]52;c;aHR0cDovL3gvZi5iaW4=test app::keys::overlay_key_nav_tests::val_popup_q_y_uppercase_and_esc_close ... ok
+]52;c;aHR0cDovL3gvZi5iaW4=test app::keys::overlay_key_nav_tests::trackers_popup_scroll_and_close_keys ... ok
+]52;c;aHR0cDovL3gvZi5iaW4=test app::keys::overlay_key_nav_tests::val_popup_q_y_uppercase_and_esc_close ... ok
 test app::keys::overlay_key_nav_tests::val_popup_scroll_copy_and_close_keys ... ok
 test app::keys::overlays::overlay_hardening::help_up_scrolls_back_from_positive ... ok
 test app::keys::overlays::overlay_hardening::pieces_up_scrolls_back_from_positive ... ok
@@ -371,8 +371,8 @@ test app::mouse::mouse_tests::click_selects_and_scroll_bounded ... ok
 test app::mouse::mouse_tests::conns_click_clamps_selection_and_misses_outside ... ok
 test app::mouse::mouse_tests::conns_click_focuses_and_selects_data_row ... ok
 ]52;c;aHR0cDovL2V4YW1wbGUuY29tL2NvcHkuYmlu]52;c;ZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NQ==test app::mouse::mouse_tests::detail_click_guards ... ok
-test app::mouse::mouse_tests::detail_label_click_copies_and_toasts ... ok
-]52;c;aHR0cDovL2V4YW1wbGUuY29tL29yaWcuYmlutest app::mouse::mouse_tests::detail_url_click_copies_original_url_single_source ... ok
+]52;c;aHR0cDovL2V4YW1wbGUuY29tL29yaWcuYmlutest app::mouse::mouse_tests::detail_label_click_copies_and_toasts ... ok
+test app::mouse::mouse_tests::detail_url_click_copies_original_url_single_source ... ok
 test app::mouse::mouse_tests::dialog_click_modify_delete_buttons ... ok
 test app::mouse::mouse_tests::dialog_click_routes ... ok
 test app::mouse::mouse_tests::dialog_close_btn_cancel_paths ... ok
@@ -524,12 +524,12 @@ test app::tests::restore_seeding_task_groups_in_done_tab_from_first_frame ... ok
 test app::tests::restore_seeding_task_synthesizes_full_piece_set ... ok
 test app::tests::restore_seeding_task_modify_dialog_shows_full_file_progress ... ok
 test cli_parse_tests::drain_input_events_keeps_min_span_open_for_inflight_bytes ... ok
-test cli_parse_tests::drain_input_events_returns_false_promptly_without_events ... ok
+test app::tests::tab_counts_split_by_done_state ... ok
 test cli_parse_tests::enter_tui_sequence_requests_blinking_after_screen_setup ... ok
 test cli_parse_tests::instance_lock_excludes_second_holder_then_releases ... ok
 test cli_parse_tests::instance_lock_falls_back_when_state_dir_unwritable ... ok
 test cli_parse_tests::lock_dir_falls_back_to_temp_without_state ... ok
-test app::tests::tab_counts_split_by_done_state ... ok
+test cli_parse_tests::drain_input_events_returns_false_promptly_without_events ... ok
 test cli_parse_tests::parse_cli_all_flags ... ok
 test cli_parse_tests::parse_cli_checksum_flag ... ok
 test cli_parse_tests::parse_cli_conns_bounds_and_errors ... ok
@@ -540,20 +540,20 @@ test cli_parse_tests::parse_cli_rejects_unknown_flag_and_bad_url ... ok
 test cli_parse_tests::parse_cli_urls_collected_in_order ... ok
 test cli_parse_tests::pos_url_and_opt_helpers_direct ... ok
 test cli_parse_tests::restore_into_writes_mouse_off_before_settle_and_rest_after ... ok
-test cli_parse_tests::overlay_flip_redraws_via_diff_without_clear ... ok
-test cli_parse_tests::try_lock_path_exclusive_on_fresh_file ... ok
 test cli_parse_tests::restore_sequence_disables_mouse_before_leave_and_paste ... ok
+test cli_parse_tests::try_lock_path_exclusive_on_fresh_file ... ok
+test cli_parse_tests::overlay_flip_redraws_via_diff_without_clear ... ok
 test engine::apply_globals_tests::apply_globals_retargets_rates ... ok
 test engine::dns::tests::base_client_builder_attaches_builtin_resolver ... ok
-test engine::dns::tests::a_listening_address_wins_over_a_dead_one ... ok
 test engine::dns::tests::client_hosts_miss_falls_through_builtin_to_failure ... ok
 test engine::dns::tests::client_resolves_fake_host_via_builtin_hosts_interception ... ok
+test engine::dns::tests::client_resolves_localhost_through_builtin_chain ... ok
 test engine::dns::tests::flow_builtin_empty_falls_back_to_system ... ok
 test engine::dns::tests::flow_builtin_hit_skips_fallback ... ok
 test engine::dns::tests::flow_fallback_error_propagates ... ok
 test engine::dns::tests::flow_hosts_hit_short_circuits_builtin_and_fallback ... ok
 test engine::dns::tests::gai_fallback_resolves_localhost ... ok
-test engine::dns::tests::client_resolves_localhost_through_builtin_chain ... ok
+test engine::dns::tests::a_listening_address_wins_over_a_dead_one ... ok
 test engine::dns::tests::hosts_lookup_is_case_insensitive_and_dedups_aliases ... ok
 test engine::dns::tests::hosts_parses_aliases_comments_and_both_families ... ok
 test engine::dns::tests::hosts_skips_malformed_lines_without_aborting ... ok
@@ -719,9 +719,9 @@ test engine::supervisor::tests::norange_resume_takes_fresh_path_and_completes ..
 test engine::supervisor::tests::norange_server_falls_back_single_stream ... ok
 test engine::supervisor::tests::orphan_sidecar_match_resumes_and_adopts ... ok
 test engine::supervisor::tests::orphan_sidecar_mismatch_redirects_and_preserves_orphan ... ok
-test engine::supervisor::tests::pause_folds_progress_into_ledger ... ok
-test engine::supervisor::tests::paused_segments_project_committed_regions ... ok
 test engine::supervisor::tests::norange_hot_switch_fallback_preserves_progress ... ok
+test engine::supervisor::tests::paused_segments_project_committed_regions ... ok
+test engine::supervisor::tests::pause_folds_progress_into_ledger ... ok
 test engine::supervisor::tests::persistent_drop_escalates_then_retry_resumes_without_restart ... ok
 test engine::supervisor::tests::probe_conn_error_reports_persisted_breakpoint ... ok
 test engine::supervisor::tests::probe_http_error_reports_persisted_breakpoint ... ok
@@ -1032,25 +1032,25 @@ test multiline::tests::wrap_single_row_edges_are_noop ... ok
 test multiline::tests::wrap_up_from_line_end_lands_at_segment_end ... ok
 test multiline::tests::wrap_up_moves_across_wrapped_segment ... ok
 test property_tests::planner_props::prop_initial_connections_bounded_and_monotone ... ok
-test model::speed::tests::stale_pair_rate_preserved_with_two_samples ... ok
+test property_tests::planner_props::prop_planner_ops_conserve_partition ... ok
 test property_tests::planner_props::prop_planner_resume_then_complete ... ok
 test property_tests::prop_algo_index_by_name_canonical ... ok
 test property_tests::prop_algo_index_exact_or_default ... ok
-test property_tests::planner_props::prop_planner_ops_conserve_partition ... ok
+test model::speed::tests::stale_pair_rate_preserved_with_two_samples ... ok
 test property_tests::prop_b64_engine_round_trip_identity ... ok
 test property_tests::prop_backoff_monotone_capped ... ok
 test property_tests::prop_bencode_decode_contract ... ok
 test property_tests::prop_bencode_round_trip ... ok
 test property_tests::prop_bin_string_latin1_round_trip ... ok
-test property_tests::prop_break_links_idempotent ... ok
 test property_tests::prop_alloc_task_id_fresh_nonzero_unique ... ok
+test property_tests::prop_break_links_strip_vs15_identity ... ok
 test property_tests::prop_bt_dir_selected_size_prefix_filter_and_monotone ... ok
 test property_tests::prop_bt_partial_block_round_trip ... ok
+test property_tests::prop_break_links_idempotent ... ok
 test property_tests::prop_bt_progress_map_done_order_and_dup_invariant ... ok
-test property_tests::prop_break_links_strip_vs15_identity ... ok
 test property_tests::prop_bt_progress_map_piece_overlap_conservation ... ok
-test property_tests::prop_bt_selected_bytes_invariants ... ok
 test property_tests::prop_classify_http_status_exhaustive ... ok
+test property_tests::prop_bt_selected_bytes_invariants ... ok
 test property_tests::prop_config_from_toml_domain_invariants ... ok
 test property_tests::prop_conn_flags_domain_invariants ... ok
 test property_tests::prop_consistency_decision_rules ... ok
@@ -1248,8 +1248,8 @@ test property_tests::prop_digest_file_matches_bytes has been running for over 60
 test property_tests::prop_digest_file_matches_bytes ... ok
 test tests::g_v147::periodic_flush_writes_sidecar_mid_download ... ok
 test tests::g_v147::sidecar_first_save_present_and_claims_nothing ... ok
-test tests::g_v147::progressive_range_cut_keeps_downloading_with_reset ... ok
 test tests::g_v147::single_stream_downgrade_emits_toast ... ok
+test tests::g_v147::progressive_range_cut_keeps_downloading_with_reset ... ok
 test tests::g_v147::two_block_burst_download_completes ... ok
 test tests::g_v147::worker_block_403_link_dead_no_retry_fails_fatal ... ok
 test tests::g_v147::zero_length_file_completes_cleanly ... ok
@@ -1299,8 +1299,8 @@ test tests::v115::add_dialog_field_rows_exact_geometry ... ok
 test tests::v115::ck_dropdown_exact_geometry ... ok
 test tests::v115::config_retired_block_size_http_rejects_startup ... ok
 test tests::v115::conn_views_have_unique_ids ... ok
-test tests::v115::dialog_clamps_out_of_range_ck_type ... ok
 test tests::g_v147::zero_written_chunk_failure_counts_continuous_retry ... ok
+test tests::v115::dialog_clamps_out_of_range_ck_type ... ok
 test tests::v115::field_display_exact_width_shows_full_value ... ok
 test tests::v115::failed_reports_completed_blocks_of_sidecar ... ok
 test tests::v115::pause_freezes_file_bytes_on_disk ... ok
@@ -1314,15 +1314,15 @@ test tests::v115::shutdown_pauses_downloading_task ... ok
 test tests::v115::sidecar_initial_force_save_at_start ... ok
 test tests::v115::single_conn_download_completes ... ok
 test tests::v115::speed_window_tracks_downloading_task ... ok
-test tests::v115::tampered_tiling_restarts_fresh ... ok
 test tests::v115::named_dead_proxy_fails_probe ... ok
 test tests::v115::transient_fail_at_limit_reports_max_retries ... ok
+test tests::v115::tampered_tiling_restarts_fresh ... ok
 test tests::v115::verify_failed_cleared_checksum_completes_directly_without_redownload ... ok
 test tests::v115::zero_size_206_reports_not_resumable ... ok
 test tests::v172::engine_multiline_raw_cookies_join_on_wire ... ok
 test tests::v172::engine_requests_carry_task_cookie_header ... ok
 test tests::v172::engine_requests_without_cookies_send_no_header ... ok
-test tests::v172::modify_dialog_cookies_take_effect_after_restart ... ok
+test tests::v115::unknown_size_resume_restarts ... ok
 test textfield::hardening_survivor_kills::click_offset_boundary_and_tail_map_to_window_edges ... ok
 test textfield::hardening_survivor_kills::field_window_fits_full_and_marks_cut_edges ... ok
 test textfield::hardening_survivor_kills::insert_at_cursor_keeps_char_order_for_wide_chars ... ok
@@ -1354,8 +1354,8 @@ test textfield::tf_hard::tf_hard_field_window_cursor_home_right_cut_window_exact
 test textfield::tf_hard::tf_hard_field_window_tiny_budget_breaks_first_iteration ... ok
 test textfield::tf_hard::tf_hard_is_empty_reflects_value ... ok
 test textfield::tf_hard::tf_hard_w_range_boundaries_and_zero_width_classes ... ok
-test tests::v115::unknown_size_resume_restarts ... ok
 test ui::about::tests::about_clamps_in_small_terminal ... ok
+test tests::v172::modify_dialog_cookies_take_effect_after_restart ... ok
 test ui::about::tests::about_geometry_centered_and_version_line ... ok
 test ui::about::tests::about_position_memory_across_reopens ... ok
 test ui::about::tests::mut_about_version_line_sits_three_rows_below_title ... ok
@@ -1375,20 +1375,20 @@ test ui::chart::chart_tests::draw_chart_smoke_no_panic ... ok
 test ui::chart::chart_tests::draw_chart_isolated_goldens ... ok
 test ui::cmd::tests::renders_window_button_and_backfills_geometry ... ok
 test ui::conns::tests::active_title_padded_both_sides ... ok
+test ui::cmd::tests::tiny_terminal_degrades_without_hotspots ... ok
 test ui::conns::tests::bt_client_cell_left_aligned_and_truncated ... ok
 test ui::conns::tests::bt_client_column_fixed_34_when_viewport_fits ... ok
 test ui::conns::tests::bt_client_floor_26_applies_below_old_min_regime ... ok
-test ui::conns::tests::bt_client_floor_26_extreme_sample_complete_at_viewport_80 ... ok
 test ui::conns::tests::bt_column_widths_match_spec ... ok
+test ui::conns::tests::bt_client_floor_26_extreme_sample_complete_at_viewport_80 ... ok
 test ui::conns::tests::bt_eight_columns_render_engine_rows ... ok
 test ui::conns::tests::bt_header_left_aligned_and_ordered ... ok
 test ui::conns::tests::bt_protocol_header_complete_at_viewport_115 ... ok
-test ui::cmd::tests::tiny_terminal_degrades_without_hotspots ... ok
 test ui::conns::tests::bt_seeder_ip_renders_pink ... ok
-test ui::conns::tests::bt_protocol_header_snaps_to_complete_at_right_end ... ok
 test ui::conns::tests::bt_speed_cum_columns_binary_and_right_aligned ... ok
-test ui::conns::tests::content_w_matches_colw ... ok
 test ui::conns::tests::bt_table_complete_at_viewport_115 ... ok
+test ui::conns::tests::content_w_matches_colw ... ok
+test ui::conns::tests::bt_protocol_header_snaps_to_complete_at_right_end ... ok
 test ui::conns::tests::header_columns_present ... ok
 test ui::conns::tests::http_column_widths_and_activity_text_match_spec_v164 ... ok
 test ui::conns::tests::http_header_left_aligned ... ok
@@ -1425,8 +1425,8 @@ test ui::footer::tests::footer_narrow_terminal_drops_oversized_chip ... ok
 test ui::footer::tests::footer_press_cleared_when_overlay_takes_over ... ok
 test ui::footer::tests::footer_without_toast_has_no_bullet ... ok
 test ui::help::tests::help_clamps_in_small_terminal ... ok
-test ui::help::tests::help_scroll_clamps_to_last_page_and_scrollbar ... ok
 test ui::help::tests::help_position_memory_across_reopens ... ok
+test ui::help::tests::help_scroll_clamps_to_last_page_and_scrollbar ... ok
 test ui::help::tests::mut_help_first_content_line_sits_two_rows_below_title ... ok
 test ui::list::draw_list_tests::draw_list_clamps_selected_out_of_range ... ok
 test ui::list::draw_list_tests::draw_list_tiny_area_renders_area_too_small_hint ... ok
@@ -1533,5 +1533,5 @@ test ui::val_popup::tests::popup_content_deep_broken_and_value_unaffected ... ok
 test ui::val_popup::tests::popup_has_no_underline_even_on_hover ... ok
 test ui::ui_v114_tests::type_row_omits_concurrency ... ok
 
-test result: ok. 1525 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 381.14s
+test result: ok. 1525 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 382.27s
 

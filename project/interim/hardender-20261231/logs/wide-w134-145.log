@@ -1,0 +1,5 @@
+ INFO Iteration excludes 0 previously caught or unviable mutants
+Found 2 mutants to test
+TIMEOUT  src/engine/supervisor/download/worker.rs:134:24: delete ! in worker in 21s build + 90s test
+TIMEOUT  src/engine/supervisor/download/worker.rs:145:38: replace > with < in worker in 16s build + 90s test
+2 mutants tested in 4m: 2 timeouts

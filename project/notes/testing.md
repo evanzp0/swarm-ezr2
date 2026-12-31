@@ -341,3 +341,31 @@
   加固测名（加固测名带被测模块前缀）。
 - **杀手测试文件任何改动（含 allow 头）后重判一轮**：planner 61:76 杀灭账本在 clippy 允许头补齐后
   重判 caught 保持——「杀手测试动过后校准探针必重判」条款对属性级改动同样适用。
+
+## hardender 20261231 续跑轮锚（worker 全判收官 + 中面裁决阶梯）
+
+- **宽面（全 bin 1525 测）裸耗时 ~382s → wide --timeout 下限 480**：宽面 runner 带 --timeout 90 时
+  每个突变体测试相全被 90s 帽杀 → 全部误判 TIMEOUT、账目全废（本轮首轮 wide 裁决 134:24/145:38 即此
+  假 timeout，后经中面 caught 翻正）。宽面单点 ≈ build 17-120s + test 382s，单窗口 570s 恰容一点；
+  scratch 换源文件族后首调用全量重编 ~120s，宽面常超窗——中面阶梯优先。
+- **中面裁决阶梯（省 3-4× 时间且证据强度不降）**：任何「比窄面宽的面」上的 caught/timeout 都是终局
+  杀灭证据（杀灭在任何面成立即成立），只有 MISSED 才需继续升面；窄面 MISSED → 中面 caught 即闭账。
+  面画像补充：supervisor 面 112T/109s、`supervisor --skip wk44` 中面 84T/99s、complete 面 / dialog
+  220T/35s、err 41T/17s、app 571T/140s。--skip 只减少杀手参战 → 只可能造假 MISSED（升面兜底）
+  不可能造假 caught，可放心用于剔除不稳定测试。
+- **wk44_request_unproven_copy_awaits_only_on_200 面序敏感**：3s 贴边断言在子集面/单跑（冷进程首请求
+  慢路径）必红、全量套件语境恒绿（暖进程）；基线全量两次 1525P/0F 佐证非产品回归——子集面裁决一律
+  `--skip wk44`；QA 轮若在小面复跑遇此红，按面序敏感归因不当回归修。
+- **StructFieldDeletion 突变体无视 -F 恒入扫描**（27.1.0 实测）：`delete field X from struct Y expression`
+  类突变体对任意 -F 模式恒匹配（cmd.rs 157/158/159 三点对 12:5/52:16/95:32/141:9 全部连带）——
+  定向 -F 跑的 Found 数偏大、宽面定向单点实为 4+ 点串跑（3×400s 必超窗）；定向跑前先 --list 验证
+  Found 构成， unwanted 点用 -E 按全名排除。
+- **previously_caught.txt 吞并 unviable**：unviable 点在后续调用的 previously_caught.txt 中复现
+  （工具把它当 caught 记账）——跨快照合并账目时 unviable.txt 的行必须优先于 previously_caught 定性，
+  否则 unviable 被误标 caught（本轮 10 点 Default 替换型全体中招，已按优先级规则重写权威账）。
+- **worker.rs 全判收官口径**：129/129 = caught 87 + timeout 31 + unviable 10（Default 替换型，
+  返回类型无 Default 实现）+ equivalence 1（25:5）= 零幸存；receive 分发核区（183-300 行）挂起主导
+  ~106s/点，窄面 MISSED 率 ~40% 全部为中面假 missed；裁决②（RecvState 拆分）触发条件未成立维持登记。
+- **cmd.rs 半程口径**：50/104（caught 32 含 158:13 dialog 面与 12:5 true 宽面、survivor-pending 1
+  = 12:5 false 宽面真幸存待杀灭/等价、pending 17）；cmd.rs 依赖 super::App 不可单元挂载，谓词族
+  杀灭测试需走 app 公共面或先解耦；其余 10 登记文件未开工。

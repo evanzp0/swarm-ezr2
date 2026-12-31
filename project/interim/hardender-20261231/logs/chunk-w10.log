@@ -1,0 +1,12 @@
+ INFO Iteration excludes 25 previously caught or unviable mutants
+Found 76 mutants to test
+MISSED   src/engine/supervisor/download/worker.rs:301:21: replace == with != in unproven_copy_needed in 24s build + 26s test
+MISSED   src/engine/supervisor/download/worker.rs:325:9: delete match arm 200 in classify_status in 16s build + 33s test
+MISSED   src/engine/supervisor/download/worker.rs:332:9: delete match arm 429 | 503 in classify_status in 17s build + 62s test
+MISSED   src/engine/supervisor/download/worker.rs:320:16: replace match guard !digest_agrees(hub, sent.is_some(), head) with false in classify_status in 16s build + 27s test
+MISSED   src/engine/supervisor/download/worker.rs:343:5: replace copy_status_verdict -> Option<Verdict> with None in 17s build + 27s test
+MISSED   src/engine/supervisor/download/worker.rs:343:44: replace || with && in copy_status_verdict in 16s build + 27s test
+MISSED   src/engine/supervisor/download/worker.rs:346:42: replace == with != in copy_status_verdict in 16s build + 34s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

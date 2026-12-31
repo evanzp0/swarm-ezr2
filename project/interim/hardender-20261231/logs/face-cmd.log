@@ -1,0 +1,40 @@
+    Finished `test` profile [unoptimized] target(s) in 0.13s
+     Running unittests src/main.rs (/home/z/swarm-ezr2/.work/tmp/mutants-target/debug/build/ezr/5e3c7b07ec272330/out/ezr-5e3c7b07ec272330)
+
+running 33 tests
+test app::cmd::cmd_confirm_tests::complete_multi_candidate_extends_lcp_and_lists ... ok
+test app::cmd::cmd_confirm_tests::cmd_key_ctrl_c_quit_esc_close_tab_focus ... ok
+test app::cmd::cmd_confirm_tests::complete_no_match_toasts_without_change ... ok
+test app::cmd::cmd_confirm_tests::complete_unique_dir_appends_slash_and_toasts ... ok
+test app::cmd::cmd_confirm_tests::complete_url_token_unresponded ... ok
+test app::cmd::cmd_confirm_tests::confirm_broken_torrent_opens_error_window ... ok
+test app::cmd::cmd_confirm_tests::confirm_empty_closes_without_action ... ok
+test app::cmd::cmd_confirm_tests::confirm_http_prefills_add_dialog ... ok
+test app::cmd::cmd_confirm_tests::confirm_multiline_takes_first_and_toasts_rest ... ok
+test app::cmd::cmd_confirm_tests::confirm_magnet_invalid_arm_and_prefill ... ok
+test app::cmd::cmd_confirm_tests::confirm_other_inputs_open_unsupported_error ... ok
+test app::cmd::cmd_confirm_tests::confirm_tilde_torrent_path_expands_home ... ok
+test app::cmd::cmd_confirm_tests::parse_rejects_garbage_meta_path ... ok
+test app::cmd::cmd_confirm_tests::torrent_path_like_predicate ... ok
+test app::cmd::cmd_confirm_tests::confirm_torrent_parses_and_opens_bt_dialog ... ok
+test app::engine::tick::bt_route_tests::bt_task_with_missing_torrent_fails_fatal_without_engine_cmd ... ok
+test app::interaction_tests::run_footer_cmd_delete_modify_quit_help_arms ... ok
+test app::keys::bt_key_tests::a_opens_cmd_window_not_add_dialog ... ok
+test app::keys::keys_hardening::ctrl_j_with_cmd_closed_must_not_reach_cmd_handler ... ok
+test app::keys::keys_hardening::ctrl_j_with_cmd_open_confirms_and_closes ... ok
+test app::keys::overlay_key_nav_tests::ctrl_j_in_cmd_window_confirms_and_closes_empty_window ... ok
+test app::keys::reload_key_tests::ctrl_r_in_cmd_window_does_not_swallow_cmd_keys ... ok
+test app::mouse::bt_mouse_tests::cmd_click_ok_button_confirms ... ok
+test app::mouse::bt_mouse_tests::cmd_close_via_x_and_drag_moves ... ok
+test app::mouse::bt_mouse_tests::cmd_wheel_scrolls_text_area ... ok
+test app::mouse_hard::hard_cmd_click_text_area_without_drag_sets_focus ... ok
+test app::mouse_hard::hard_cmd_drag_moved_flag_only_on_change ... ok
+test app::mouse_hard::hard_cmd_drag_x_press_follows_close_rect ... ok
+test engine::main_loop_tests::handle_cmd_dispatches_and_shutdown_reports_exit ... ok
+test app::mouse_hard::hard_main_up_release_boundary_no_cmd ... ok
+test ui::cmd::tests::renders_window_button_and_backfills_geometry ... ok
+test ui::cmd::tests::tiny_terminal_degrades_without_hotspots ... ok
+test ui::footer::tests::footer_chip_q_quits_a_opens_cmd_window ... ok
+
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 1492 filtered out; finished in 5.24s
+
