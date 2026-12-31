@@ -1,0 +1,6 @@
+ INFO Iteration excludes 77 previously caught or unviable mutants
+Found 59 mutants to test
+TIMEOUT  src/engine/planner/mod.rs:251:9: replace Planner::absorb_next -> bool with true in 22s build + 90s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

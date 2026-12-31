@@ -1,0 +1,7 @@
+ INFO Iteration excludes 61 previously caught or unviable mutants
+Found 77 mutants to test
+TIMEOUT  src/engine/planner/mod.rs:213:62: replace == with != in Planner::claim in 16s build + 90s test
+TIMEOUT  src/engine/planner/mod.rs:216:16: replace != with == in Planner::claim in 17s build + 90s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

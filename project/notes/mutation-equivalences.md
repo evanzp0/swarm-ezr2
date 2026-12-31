@@ -86,3 +86,10 @@ tfk3（16 候选全判）：7 等价（本档）+ 7 previously_caught（155:14 `
 11. **466:51 `&& → ||`**：同 9。
 12. **466:54 `delete !`**：ended 臂 drain 已 EOF 体 → Ok(None) 即时返回。失效条件：同 9。
 13. **471:21 `guard ended → true`**：complete=None ∧ ended=false 不可达——full=true 蕴含 at+n==end → finish commit Some；Err/None 臂 ended 恒真。mutant 从不可达态提前 Err(ShortBody)。失效条件：finish 引入不冲队列的早退（返回 None 且 ended=false）。
+
+## planner.rs 与 worker.rs 变异推进轮（hardender 20261231）
+
+- **planner 185:38 `unclaimed() > 0` → `>=`（assign 的 after-preempt match 门）——等价类「防御性条件（状态机不变量使门冗余）」**：不变式 = worker 持有段必有未领量——`give` 的三个入口（open_seg 拣选、split 插入 fresh、after-preempt 分支）全部要求 `unclaimed>0`，而 `unclaimed` 归零只能经 `claim`（n>0 必置 `receiving=true`），`commit`/`release` 置 `worker=None`、`absorb_next`/`make_single` 只增 end——故 `(worker.is_some ∧ !receiving ∧ unclaimed==0)` 组合态经公共 API 不可达，突变体放行的死分支无观察面。**失效条件**：新增「重指派已领完未提交段」类路径（worker=Some 且 reserved==end 且 receiving=false 的构造点）、claim 的 receiving 置位语义变更、give 新入口不满足未领量前提。
+- **worker 25:5 `request_end → None`——现行语义下等价重证明（历轮登记延续）**：双调用点 worker.rs:79（from=0）与 :98（from=a.from）与 assign 之间为同步区（无 absorb_next 无 await），planner 段 end 不可变；give 不变式 a.from < seg.end 下 `room = s.end.saturating_sub(at)` 在界内恒等 `end-at` → `request_end` 恒返回 Some(a.to)，`unwrap_or(a.to)` 兜底与 None 等值。历轮失效条件之一「room 语义改为有界预留」经核未触发（saturating_sub 仅在 at>end 时削 0，而 give 不变式排除该域）。**失效条件**：assign 与两调用点之间插入任何 planner 变更（absorb/扩展）、request_end 出现第三调用点、room 语义变为「有界预留 < end-at 的预留量」。
+- **planner 61:76 `saved_segment_ok` 的 `end > s.start` → `>=`——非等价，已杀灭**：resume 契约 = 拒绝畸形 sidecar（SavedSegment 字段 pub 可直构），零宽段 `(end==start)` pristine 拒绝 / 突变体放行，`resume` 返回值即直接可观察。处置 = tests/hardening/planner_hard.rs 新增 `planner_resume_rejects_zero_width_saved_segment`（一测一靶）+ Cargo.toml `[[test]] planner_hard` 目标声明（tests/hardening/*.rs 原为无挂载孤儿）+ 三态实证（43P→FAILED→43P）+ 双载体正式账本 caught。
+- **本轮账目锚**：planner/mod.rs 140 点全判（136 caught + 1 等价 + 3 timeout，零幸存）；worker.rs 17/129 已判（8 caught + 1 等价 + 7 timeout + 1 unviable，零幸存，余 112 点移交续跑）；三 timeout 均带「running for over 60 seconds」真挂起签名；worker 78:38 match guard 窄面假 MISSED 经宽面转 caught（killer 测试在窄面之外）。

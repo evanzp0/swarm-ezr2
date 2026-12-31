@@ -1,0 +1,17 @@
+caught|src/engine/supervisor/download/worker.rs:124:65: replace || with && in worker
+caught|src/engine/supervisor/download/worker.rs:14:5: replace retire -> Result<(), Fault> with Ok(())
+equivalence|src/engine/supervisor/download/worker.rs:25:5: replace request_end -> Option<u64> with None
+timeout|src/engine/supervisor/download/worker.rs:25:5: replace request_end -> Option<u64> with Some(0)
+caught|src/engine/supervisor/download/worker.rs:25:5: replace request_end -> Option<u64> with Some(1)
+caught|src/engine/supervisor/download/worker.rs:26:15: replace + with * in request_end
+timeout|src/engine/supervisor/download/worker.rs:26:15: replace + with - in request_end
+timeout|src/engine/supervisor/download/worker.rs:36:5: replace worker -> Result<(), Fault> with Ok(())
+caught|src/engine/supervisor/download/worker.rs:41:32: replace || with && in worker
+unviable|src/engine/supervisor/download/worker.rs:46:24: replace > with < in worker
+timeout|src/engine/supervisor/download/worker.rs:46:24: replace > with == in worker
+timeout|src/engine/supervisor/download/worker.rs:46:24: replace > with >= in worker
+timeout|src/engine/supervisor/download/worker.rs:62:28: replace && with || in worker
+timeout|src/engine/supervisor/download/worker.rs:62:65: replace == with != in worker
+caught|src/engine/supervisor/download/worker.rs:78:38: replace match guard a.from == 0 with false in worker
+caught|src/engine/supervisor/download/worker.rs:78:38: replace match guard a.from == 0 with true in worker
+caught|src/engine/supervisor/download/worker.rs:78:45: replace == with != in worker

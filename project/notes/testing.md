@@ -322,3 +322,22 @@
 - **零宽字符点击落点**：零宽字符（VS/ZWSP 等）中点宽 0，click 永不可选中「零宽簇之前的
   位置」（落点跳过零宽簇）——click↔cursor_visual 互逆属性只在无零宽域成立（策略域用
   窄字 + 全角宽字集，兼收两种宽度而不引入零宽噪声）。
+
+## hardender 分块变异轮锚（20261231 追加）
+
+- **tests/hardening/*.rs 是无挂载孤儿**：12 个 *_hard.rs 既无 `[[test]]` 声明也无 `#[path]` 挂载点，
+  cargo 不编译不运行、`cargo test --test planner_hard` 报「no test target + 可用 target 清单」——
+  加固测试落盘 ≠ 套件可跑，入口目标声明是套件的一部分（本轮补 `[[test]] planner_hard`，其余 11 文件
+  同病待补）；补目标后 g_* 之外的纯逻辑加固面（planner::tests 经 #[path] 随目标重跑一遍）计数双载。
+- **2 核沙箱分块变异吞吐画像（j=1 前台 570s 块窗）**：快内联面（planner 0.94s/cmd 5.2s/dialogs 4.7s）
+  ≈ 130-200 点/小时；worker 类异步挂起面（27s 面 + 变异下挂起烧满 timeout）≈ 30-35 点/小时——
+  排程先快面后挂起面；`--timeout 90` = 27s 面的 3.3×（§68 贴边判据下限），真挂起核验看场景日志
+  "running for over" 签名。
+- **-F 精确全名 vs 位点分组**：`-F 'file:line:col:'` 连带同位点全部兄弟突变体（planner 61:76 实证：
+  想复判 `>=` 变体连 `==` 变体一起跑）——终审单点用完整全名转义锚定；位点分组适合「整点复验」场景。
+- **cargo-mutants 27.1.0 旗标形态**：`-C/--cargo-arg` 每次恰一个值（`--cargo-arg=--bin --cargo-arg=ezr`
+  两段式）；`-o` 目录下再套一层 `mutants.out/`；exit 码 0 全灭 / 2 有幸存 / 3 有 timeout / 1 中断；
+  快面双载体杀伤 = `--cargo-arg=--test planner_hard` 进 build 选择器 + 滤选串同时命中 bin 面单测名与
+  加固测名（加固测名带被测模块前缀）。
+- **杀手测试文件任何改动（含 allow 头）后重判一轮**：planner 61:76 杀灭账本在 clippy 允许头补齐后
+  重判 caught 保持——「杀手测试动过后校准探针必重判」条款对属性级改动同样适用。

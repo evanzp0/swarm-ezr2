@@ -1,4 +1,21 @@
 #![allow(missing_docs)]
+#![allow(clippy::multiple_crate_versions)]
+#![allow(clippy::pedantic)]
+#![allow(clippy::nursery)]
+#![allow(
+    clippy::cognitive_complexity,
+    clippy::too_many_lines,
+    clippy::too_many_arguments
+)]
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap
+)]
+#![allow(dead_code)]
+#![allow(clippy::duplicate_mod)]
+#![allow(unused_imports)]
 
 #[path = "../../src/engine/planner/mod.rs"]
 mod planner;
@@ -189,4 +206,28 @@ fn initial_connections_bounds_and_monotone() {
     assert_eq!(planner::initial_connections(640 * 1024, 8), 8);
     assert_eq!(planner::initial_connections(640 * 1024, 2), 2);
     assert_eq!(planner::initial_connections(u64::MAX, 8), 8);
+}
+
+#[test]
+fn planner_resume_rejects_zero_width_saved_segment() {
+    assert!(
+        Planner::resume(
+            8192,
+            1024,
+            &[
+                SavedSegment {
+                    start: 0,
+                    cursor: 0,
+                    end: 0,
+                },
+                SavedSegment {
+                    start: 0,
+                    cursor: 0,
+                    end: 8192,
+                },
+            ],
+        )
+        .is_err(),
+        "zero-width segment (end == start) in saved sidecar must be rejected"
+    );
 }

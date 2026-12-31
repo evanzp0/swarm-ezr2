@@ -1,0 +1,5 @@
+ INFO Iteration excludes 104 previously caught or unviable mutants
+Found 31 mutants to test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

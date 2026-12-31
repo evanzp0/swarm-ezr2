@@ -30,6 +30,11 @@ path = "src/bin/ezr-proxy.rs"
 name = "ezr-mktorrent"
 path = "src/bin/ezr-mktorrent.rs"
 
+[[test]]
+name = "planner_hard"
+path = "tests/hardening/planner_hard.rs"
+harness = true
+
 [dependencies]
 libtorrent = { path = "libtorrent" }
 xattr = "1.0"

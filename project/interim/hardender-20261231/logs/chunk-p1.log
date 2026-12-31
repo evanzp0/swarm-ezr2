@@ -1,0 +1,6 @@
+ INFO Iteration excludes 0 previously caught or unviable mutants
+Found 140 mutants to test
+MISSED   src/engine/planner/mod.rs:61:76: replace > with >= in saved_segment_ok in 16s build + 1s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

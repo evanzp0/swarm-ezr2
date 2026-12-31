@@ -1,0 +1,6 @@
+ INFO Iteration excludes 31 previously caught or unviable mutants
+Found 108 mutants to test
+MISSED   src/engine/planner/mod.rs:185:38: replace > with >= in Planner::assign in 16s build + 1s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

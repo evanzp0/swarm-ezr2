@@ -1,0 +1,6 @@
+Found 5 mutants to test
+TIMEOUT  src/engine/supervisor/download/worker.rs:36:5: replace worker -> Result<(), Fault> with Ok(()) in 22s build + 90s test
+TIMEOUT  src/engine/supervisor/download/worker.rs:46:24: replace > with == in worker in 16s build + 90s test
+TIMEOUT  src/engine/supervisor/download/worker.rs:46:24: replace > with >= in worker in 17s build + 90s test
+TIMEOUT  src/engine/supervisor/download/worker.rs:62:28: replace && with || in worker in 16s build + 90s test
+5 mutants tested in 7m: 1 unviable, 4 timeouts

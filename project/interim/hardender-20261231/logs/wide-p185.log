@@ -1,0 +1,4 @@
+ INFO Iteration excludes 1 previously caught or unviable mutants
+Found 1 mutant to test
+MISSED   src/engine/planner/mod.rs:185:38: replace > with >= in Planner::assign in 23s build + 384s test
+1 mutant tested in 7m: 1 missed
