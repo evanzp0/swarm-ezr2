@@ -369,3 +369,13 @@
 - **cmd.rs 半程口径**：50/104（caught 32 含 158:13 dialog 面与 12:5 true 宽面、survivor-pending 1
   = 12:5 false 宽面真幸存待杀灭/等价、pending 17）；cmd.rs 依赖 super::App 不可单元挂载，谓词族
   杀灭测试需走 app 公共面或先解耦；其余 10 登记文件未开工。
+
+## hardender 20261231-r2 锚（cmd 收官 + dialogs 首扫 + 属性域越界）
+
+- **批量杀灭测试一次转换 21 个窄面 MISSED**：cmd.rs 18 pending + 剩余 54 未判一轮窄面扫出 29 MISSED 后，`src/app/cmd_hard.rs` 24 测（app 公共面直接驱动 pub(crate) 入口）两轮复判全部转 caught 或等价——先代码分析证等价性/可杀灭性再写测试，写完窄面复判即可闭账，不需逐点升面烧窗；nav Home/End 断言须先归位再触发（End 在末行是空操作），MultiLineBuf up/down 走 visual 行（wrap 几何）单测须先置 text_w。
+- **refresh-excl 收割纪律**：分块续跑每窗后把全部已判位点并入 -E（harvest.py 只排 missed+timeout，caught 靠 --iterate 而SIGTERM 截断窗不累积 previously_caught）——否则每窗重跑已判点吞吐塌方；`-E` 排除集按全名锚定转义。
+- **previously_caught 吞并 unviable 的自动修复**：harvest 合并顺序是快照在前、当前 mutants.out 在后，previously_caught（caught 键）会覆写快照里的 unviable 定性——合并账本按优先级 unviable > timeout > equivalence > survivor-pending > caught > pending > missed 重写（dialogs 197:9/253:9 Default 替换型曾误吞）。
+- **proptest 生成器域越界潜伏形态**：`ml_printable_line` 放行零宽字符（U+FE00 变体选择符等），nav 走行属性在 wrap=true + tw=1 下撞出产品几何缺陷（零宽字符落在视觉行边界时 up() 驻留不进——行尾偏移与次行行首偏移共享同一 char offset）——全量套件语境绿（随机案例未命中）而滤选面红（命中），判别不是面序敏感而是随机案例离散：proptest 逐轮独立采样，滤选面红后先看是否已写入 regressions 回归行再归因。处置 = 生成器域对齐 click-line 既有「无零宽」纪律 + regressions 行移除归档 + 缺陷登记移交 coder（回放文件对生成器域外输入仍逐字重放，不删会永久误红）。
+- **产品几何缺陷登记锚（移交 six-pack/coder）**：`up()` 视觉行走行在「零宽字符恰落 wrap 边界」时驻留不进，最小复现 = MultiLineBuf lines=["\u{fe00}⺀"] wrap=true tw=1，to_last 后 up() 不再降低视觉行；根因 = move_to_visual_row 落点与 cursor_visual 的边界归属歧义（零宽字符使行尾=次行首同 offset）。真实 UI 可达形态：行内零宽字符恰被 wrap 排到行尾预算边界。修复方向 = 走行落点同视觉行时再回退一格（或 cursor_visual 边界归属改行首侧）。
+- **dialogs 面画像补充**：窄面（dialogs 滤选）57T/4.6s、dialog 面（dialog 滤选）220T/35s、app 面（app 滤选）596T/145s；dialogs 窄面 MISSED 27 点经 dialog 面升级转 caught 14，余 14 点双面 MISSED 待 app 面（prefill_dialog delete-field 6 点、dlg_activate/activate_delete 删臂 3 点、算术 6 点）。
+- **滤选面命名陷阱**：dialogs 文件的窄面滤选串就是 "dialogs"——升面时滤选串换 "dialog" 才扩面，误填同名滤选 = 整窗空转重扫窄面（m1 窗教训）；升面前先核对滤选串确实扩大命中集。

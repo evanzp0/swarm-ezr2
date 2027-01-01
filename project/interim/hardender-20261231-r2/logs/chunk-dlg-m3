@@ -1,0 +1,9 @@
+ INFO Iteration excludes 130 previously caught or unviable mutants
+Found 24 mutants to test
+MISSED   src/app/dialogs.rs:46:23: replace || with && in parse_speed_num_token in 23s build + 35s test
+MISSED   src/app/dialogs.rs:166:17: replace > with >= in App::register_new_task in 16s build + 35s test
+MISSED   src/app/dialogs.rs:198:62: replace - with + in App::checksum_from_input in 16s build + 35s test
+MISSED   src/app/dialogs.rs:198:62: replace - with / in App::checksum_from_input in 16s build + 35s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

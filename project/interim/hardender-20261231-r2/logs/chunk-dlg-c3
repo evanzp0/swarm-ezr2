@@ -1,0 +1,9 @@
+ INFO Iteration excludes 49 previously caught or unviable mutants
+Found 104 mutants to test
+MISSED   src/app/dialogs.rs:106:9: replace App::proxy_selection_for -> usize with 0 in 16s build + 4s test
+MISSED   src/app/dialogs.rs:113:42: replace - with + in App::proxy_selection_for in 18s build + 4s test
+MISSED   src/app/dialogs.rs:113:42: replace - with / in App::proxy_selection_for in 17s build + 4s test
+MISSED   src/app/dialogs.rs:139:9: replace App::url_task_exists -> bool with false in 17s build + 4s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

@@ -41,6 +41,9 @@ pub(crate) mod testutil;
 mod mouse_hard;
 
 #[cfg(test)]
+mod cmd_hard;
+
+#[cfg(test)]
 pub(crate) use clipboard::osc52_sequence;
 #[cfg(test)]
 pub(crate) use dialog_keys::{

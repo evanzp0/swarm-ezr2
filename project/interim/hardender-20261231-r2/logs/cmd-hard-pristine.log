@@ -1,0 +1,17 @@
+   Compiling ezr v0.1.0 (/home/z/my-project/swarm-ezr2/project/ezr)
+    Finished `test` profile [unoptimized] target(s) in 16.33s
+     Running unittests src/main.rs (/home/z/my-project/swarm-ezr2/.work/tmp/mutants-target/debug/build/ezr/5e3c7b07ec272330/out/ezr-5e3c7b07ec272330)
+
+running 9 tests
+test app::cmd_hard::add_dialog_from_url_prefills_dir_and_url ... ok
+test app::cmd_hard::completion_dot_prefix_completes_hidden_lcp_with_listing_toast ... ok
+test app::cmd_hard::completion_skips_empty_token ... ok
+test app::cmd_hard::completion_skips_http_url_token ... ok
+test app::cmd_hard::completion_skips_https_url_token ... ok
+test app::cmd_hard::completion_toast_lists_five_names_and_counts_the_rest ... ok
+test app::cmd_hard::err_key_esc_closes_error_window_and_clears_message ... ok
+test app::cmd_hard::newline_at_cap_warns_with_max_lines_toast ... ok
+test app::cmd_hard::tilde_token_attempts_completion_with_no_match_toast ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 1525 filtered out; finished in 0.17s
+

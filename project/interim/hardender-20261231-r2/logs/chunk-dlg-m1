@@ -1,0 +1,30 @@
+ INFO Iteration excludes 127 previously caught or unviable mutants
+Found 27 mutants to test
+MISSED   src/app/dialogs.rs:46:23: replace || with && in parse_speed_num_token in 23s build + 4s test
+MISSED   src/app/dialogs.rs:106:9: replace App::proxy_selection_for -> usize with 0 in 18s build + 4s test
+MISSED   src/app/dialogs.rs:113:42: replace - with + in App::proxy_selection_for in 17s build + 4s test
+MISSED   src/app/dialogs.rs:113:42: replace - with / in App::proxy_selection_for in 17s build + 4s test
+MISSED   src/app/dialogs.rs:139:9: replace App::url_task_exists -> bool with false in 16s build + 4s test
+MISSED   src/app/dialogs.rs:166:17: replace > with >= in App::register_new_task in 16s build + 4s test
+MISSED   src/app/dialogs.rs:198:62: replace - with + in App::checksum_from_input in 16s build + 4s test
+MISSED   src/app/dialogs.rs:198:62: replace - with / in App::checksum_from_input in 16s build + 4s test
+MISSED   src/app/dialogs.rs:228:13: delete match arm 8 in App::dlg_activate_add in 17s build + 4s test
+MISSED   src/app/dialogs.rs:230:13: delete match arm 10 in App::dlg_activate_add in 16s build + 4s test
+MISSED   src/app/dialogs.rs:236:9: replace App::dlg_activate_modify with () in 17s build + 4s test
+MISSED   src/app/dialogs.rs:237:13: delete match arm 6 in App::dlg_activate_modify in 17s build + 4s test
+MISSED   src/app/dialogs.rs:238:13: delete match arm 7 in App::dlg_activate_modify in 16s build + 4s test
+MISSED   src/app/dialogs.rs:244:9: replace App::dialog_task_idx -> Option<usize> with Some(0) in 16s build + 4s test
+MISSED   src/app/dialogs.rs:254:13: delete field conns from struct Dialog expression in App::prefill_dialog in 16s build + 4s test
+MISSED   src/app/dialogs.rs:255:13: delete field down_limit from struct Dialog expression in App::prefill_dialog in 16s build + 4s test
+MISSED   src/app/dialogs.rs:256:13: delete field up_limit from struct Dialog expression in App::prefill_dialog in 16s build + 4s test
+MISSED   src/app/dialogs.rs:257:13: delete field down_prefill from struct Dialog expression in App::prefill_dialog in 17s build + 4s test
+MISSED   src/app/dialogs.rs:258:13: delete field up_prefill from struct Dialog expression in App::prefill_dialog in 17s build + 4s test
+MISSED   src/app/dialogs.rs:259:13: delete field proxy_sel from struct Dialog expression in App::prefill_dialog in 16s build + 4s test
+MISSED   src/app/dialogs.rs:352:81: replace - with + in App::dlg_finish_add in 16s build + 4s test
+MISSED   src/app/dialogs.rs:352:81: replace - with / in App::dlg_finish_add in 17s build + 4s test
+MISSED   src/app/dialogs.rs:406:13: delete match arm 0 in App::dlg_activate_delete in 17s build + 5s test
+MISSED   src/app/dialogs.rs:432:48: replace != with == in App::remove_task in 20s build + 4s test
+MISSED   src/app/dialogs.rs:447:9: replace App::delete_task_files with () in 17s build + 4s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

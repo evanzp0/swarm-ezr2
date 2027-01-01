@@ -1,0 +1,14 @@
+ INFO Iteration excludes 105 previously caught or unviable mutants
+Found 33 mutants to test
+MISSED   src/app/dialogs.rs:254:13: delete field conns from struct Dialog expression in App::prefill_dialog in 24s build + 4s test
+MISSED   src/app/dialogs.rs:255:13: delete field down_limit from struct Dialog expression in App::prefill_dialog in 17s build + 4s test
+MISSED   src/app/dialogs.rs:256:13: delete field up_limit from struct Dialog expression in App::prefill_dialog in 16s build + 4s test
+MISSED   src/app/dialogs.rs:257:13: delete field down_prefill from struct Dialog expression in App::prefill_dialog in 16s build + 4s test
+MISSED   src/app/dialogs.rs:258:13: delete field up_prefill from struct Dialog expression in App::prefill_dialog in 17s build + 4s test
+MISSED   src/app/dialogs.rs:259:13: delete field proxy_sel from struct Dialog expression in App::prefill_dialog in 16s build + 4s test
+MISSED   src/app/dialogs.rs:406:13: delete match arm 0 in App::dlg_activate_delete in 16s build + 4s test
+MISSED   src/app/dialogs.rs:432:48: replace != with == in App::remove_task in 17s build + 4s test
+MISSED   src/app/dialogs.rs:447:9: replace App::delete_task_files with () in 16s build + 4s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

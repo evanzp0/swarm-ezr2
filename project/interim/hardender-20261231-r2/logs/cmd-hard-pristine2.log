@@ -1,0 +1,47 @@
+   Compiling ezr v0.1.0 (/home/z/my-project/swarm-ezr2/project/ezr)
+    Finished `test` profile [unoptimized] target(s) in 17.26s
+     Running unittests src/main.rs (/home/z/my-project/swarm-ezr2/.work/tmp/mutants-target/debug/build/ezr/5e3c7b07ec272330/out/ezr-5e3c7b07ec272330)
+
+running 24 tests
+test app::cmd_hard::chars_insert_at_input_focus_and_ignored_at_result_focus ... ok
+test app::cmd_hard::add_dialog_from_url_prefills_dir_and_url ... ok
+test app::cmd_hard::completion_after_space_completes_second_token ... ok
+test app::cmd_hard::completion_dot_prefix_completes_hidden_lcp_with_listing_toast ... ok
+test app::cmd_hard::completion_skips_empty_token ... ok
+test app::cmd_hard::completion_skips_http_url_token ... ok
+test app::cmd_hard::completion_skips_https_url_token ... ok
+test app::cmd_hard::completion_toast_lists_five_names_and_counts_the_rest ... ok
+test app::cmd_hard::control_chars_are_never_inserted ... ok
+test app::cmd_hard::ctrl_unbound_char_confirms_nothing_and_types_letter ... ok
+test app::cmd_hard::err_key_esc_closes_error_window_and_clears_message ... ok
+test app::cmd_hard::multi_dir_completion_inlines_prefix_without_slash ... ok
+test app::cmd_hard::nav_backspace_removes_char_before_cursor ... ok
+test app::cmd_hard::nav_delete_removes_char_at_cursor ... ok
+test app::cmd_hard::nav_home_jumps_to_first_and_end_to_last ... ok
+test app::cmd_hard::nav_left_right_move_cursor_within_line ... ok
+test app::cmd_hard::newline_at_cap_warns_with_max_lines_toast ... ok
+test app::cmd_hard::nav_up_down_move_row ... FAILED
+test app::cmd_hard::paste_appends_text_at_cursor ... ok
+test app::cmd_hard::q_at_input_focus_inserts_letter_without_closing ... ok
+test app::cmd_hard::q_closes_cmd_window_at_result_focus ... ok
+test app::cmd_hard::single_line_confirm_has_no_ignored_lines_warning ... ok
+test app::cmd_hard::tab_toggles_focus_without_cursor_end_and_backtab_resets ... ok
+test app::cmd_hard::tilde_token_attempts_completion_with_no_match_toast ... ok
+
+failures:
+
+---- app::cmd_hard::nav_up_down_move_row stdout ----
+
+thread 'app::cmd_hard::nav_up_down_move_row' (25523) panicked at src/app/cmd_hard.rs:185:5:
+assertion `left == right` failed: Up 上移一行
+  left: 1
+ right: 0
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    app::cmd_hard::nav_up_down_move_row
+
+test result: FAILED. 23 passed; 1 failed; 0 ignored; 0 measured; 1525 filtered out; finished in 0.39s
+
+error: test failed, to rerun pass `--bin ezr`

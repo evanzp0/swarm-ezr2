@@ -1,0 +1,11 @@
+ INFO Iteration excludes 136 previously caught or unviable mutants
+Found 18 mutants to test
+MISSED   src/app/dialogs.rs:46:23: replace || with && in parse_speed_num_token in 23s build + 35s test
+MISSED   src/app/dialogs.rs:166:17: replace > with >= in App::register_new_task in 16s build + 35s test
+MISSED   src/app/dialogs.rs:198:62: replace - with + in App::checksum_from_input in 16s build + 35s test
+MISSED   src/app/dialogs.rs:198:62: replace - with / in App::checksum_from_input in 17s build + 35s test
+MISSED   src/app/dialogs.rs:255:13: delete field down_limit from struct Dialog expression in App::prefill_dialog in 16s build + 35s test
+MISSED   src/app/dialogs.rs:256:13: delete field up_limit from struct Dialog expression in App::prefill_dialog in 17s build + 35s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

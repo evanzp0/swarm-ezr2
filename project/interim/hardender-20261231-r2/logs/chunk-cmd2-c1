@@ -1,0 +1,7 @@
+ INFO Iteration excludes 0 previously caught or unviable mutants
+Found 104 mutants to test
+MISSED   src/app/cmd.rs:21:9: replace || with && in cmd_token_path_like in 16s build + 5s test
+MISSED   src/app/cmd.rs:20:9: replace || with && in cmd_token_path_like in 17s build + 5s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

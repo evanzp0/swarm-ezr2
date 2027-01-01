@@ -1,0 +1,6 @@
+ INFO Iteration excludes 96 previously caught or unviable mutants
+Found 8 mutants to test
+MISSED   src/app/cmd.rs:21:9: replace || with && in cmd_token_path_like in 23s build + 5s test
+MISSED   src/app/cmd.rs:20:9: replace || with && in cmd_token_path_like in 17s build + 5s test
+MISSED   src/app/cmd.rs:157:13: delete field kind from struct Dialog expression in App::open_add_dialog_with in 16s build + 5s test
+8 mutants tested in 3m: 3 missed, 5 caught

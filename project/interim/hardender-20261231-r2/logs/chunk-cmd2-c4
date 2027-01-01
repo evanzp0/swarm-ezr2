@@ -1,0 +1,21 @@
+ INFO Iteration excludes 59 previously caught or unviable mutants
+Found 33 mutants to test
+MISSED   src/app/cmd.rs:157:13: delete field kind from struct Dialog expression in App::open_add_dialog_with in 23s build + 5s test
+MISSED   src/app/cmd.rs:284:71: replace != with == in App::on_cmd_key in 17s build + 5s test
+MISSED   src/app/cmd.rs:299:53: replace && with || in App::on_cmd_key in 17s build + 5s test
+MISSED   src/app/cmd.rs:299:48: replace == with != in App::on_cmd_key in 17s build + 5s test
+MISSED   src/app/cmd.rs:299:56: delete ! in App::on_cmd_key in 16s build + 5s test
+MISSED   src/app/cmd.rs:307:9: replace App::cmd_nav_key -> bool with true in 17s build + 5s test
+MISSED   src/app/cmd.rs:307:9: replace App::cmd_nav_key -> bool with false in 17s build + 5s test
+MISSED   src/app/cmd.rs:308:13: delete match arm KeyCode::Left in App::cmd_nav_key in 17s build + 5s test
+MISSED   src/app/cmd.rs:309:13: delete match arm KeyCode::Right in App::cmd_nav_key in 16s build + 5s test
+MISSED   src/app/cmd.rs:310:13: delete match arm KeyCode::Up in App::cmd_nav_key in 17s build + 5s test
+MISSED   src/app/cmd.rs:311:13: delete match arm KeyCode::Down in App::cmd_nav_key in 17s build + 5s test
+MISSED   src/app/cmd.rs:312:13: delete match arm KeyCode::Home in App::cmd_nav_key in 18s build + 5s test
+MISSED   src/app/cmd.rs:313:13: delete match arm KeyCode::End in App::cmd_nav_key in 17s build + 5s test
+MISSED   src/app/cmd.rs:314:13: delete match arm KeyCode::Backspace in App::cmd_nav_key in 17s build + 5s test
+MISSED   src/app/cmd.rs:315:13: delete match arm KeyCode::Delete in App::cmd_nav_key in 17s build + 5s test
+MISSED   src/app/cmd.rs:327:52: replace == with != in App::cmd_ctrl_key in 16s build + 5s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

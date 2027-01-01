@@ -1,0 +1,5 @@
+ INFO Iteration excludes 67 previously caught or unviable mutants
+Found 10 mutants to test
+MISSED   src/app/cmd.rs:157:13: delete field kind from struct Dialog expression in App::open_add_dialog_with in 22s build + 5s test
+MISSED   src/app/cmd.rs:346:31: replace == with != in App::cmd_tab_key in 17s build + 5s test
+10 mutants tested in 4m: 2 missed, 8 caught

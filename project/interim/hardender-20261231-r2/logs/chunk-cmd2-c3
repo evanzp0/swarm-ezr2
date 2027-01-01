@@ -1,0 +1,16 @@
+ INFO Iteration excludes 46 previously caught or unviable mutants
+Found 56 mutants to test
+MISSED   src/app/cmd.rs:157:13: delete field kind from struct Dialog expression in App::open_add_dialog_with in 22s build + 5s test
+MISSED   src/app/cmd.rs:179:24: replace > with >= in App::cmd_confirm in 17s build + 5s test
+MISSED   src/app/cmd.rs:232:29: replace + with - in App::cmd_complete_path in 18s build + 5s test
+MISSED   src/app/cmd.rs:232:29: replace + with * in App::cmd_complete_path in 18s build + 5s test
+MISSED   src/app/cmd.rs:256:19: replace && with || in App::cmd_complete_path in 16s build + 5s test
+MISSED   src/app/cmd.rs:274:9: replace App::cmd_paste with () in 17s build + 5s test
+MISSED   src/app/cmd.rs:289:13: delete match arm KeyCode::Left | KeyCode::Right | KeyCode::Up | KeyCode::Down | KeyCode::Home | KeyCode::End | KeyCode::Backspace | KeyCode::Delete in App::on_cmd_key in 17s build + 5s test
+MISSED   src/app/cmd.rs:284:56: replace match guard self.cmd_focus != 0 with true in App::on_cmd_key in 17s build + 5s test
+MISSED   src/app/cmd.rs:284:56: replace match guard self.cmd_focus != 0 with false in App::on_cmd_key in 17s build + 5s test
+MISSED   src/app/cmd.rs:299:33: replace match guard self.cmd_focus == 0 && !c.is_control() with true in App::on_cmd_key in 17s build + 5s test
+MISSED   src/app/cmd.rs:299:33: replace match guard self.cmd_focus == 0 && !c.is_control() with false in App::on_cmd_key in 18s build + 5s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

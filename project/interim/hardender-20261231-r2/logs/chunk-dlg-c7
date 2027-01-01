@@ -1,0 +1,11 @@
+ INFO Iteration excludes 121 previously caught or unviable mutants
+Found 14 mutants to test
+MISSED   src/app/dialogs.rs:254:13: delete field conns from struct Dialog expression in App::prefill_dialog in 22s build + 4s test
+MISSED   src/app/dialogs.rs:255:13: delete field down_limit from struct Dialog expression in App::prefill_dialog in 16s build + 4s test
+MISSED   src/app/dialogs.rs:256:13: delete field up_limit from struct Dialog expression in App::prefill_dialog in 17s build + 4s test
+MISSED   src/app/dialogs.rs:257:13: delete field down_prefill from struct Dialog expression in App::prefill_dialog in 17s build + 4s test
+MISSED   src/app/dialogs.rs:258:13: delete field up_prefill from struct Dialog expression in App::prefill_dialog in 17s build + 4s test
+MISSED   src/app/dialogs.rs:259:13: delete field proxy_sel from struct Dialog expression in App::prefill_dialog in 16s build + 4s test
+MISSED   src/app/dialogs.rs:512:13: delete field proxy_sel from struct Dialog expression in App::open_modify_dialog in 17s build + 4s test
+MISSED   src/app/dialogs.rs:526:13: delete field kind from struct Dialog expression in App::open_delete_dialog in 17s build + 4s test
+14 mutants tested in 5m: 8 missed, 6 caught

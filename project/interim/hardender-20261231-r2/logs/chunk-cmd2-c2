@@ -1,0 +1,6 @@
+ INFO Iteration excludes 23 previously caught or unviable mutants
+Found 79 mutants to test
+MISSED   src/app/cmd.rs:157:13: delete field kind from struct Dialog expression in App::open_add_dialog_with in 17s build + 5s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

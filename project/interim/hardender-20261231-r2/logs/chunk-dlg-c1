@@ -1,0 +1,6 @@
+ INFO Iteration excludes 0 previously caught or unviable mutants
+Found 154 mutants to test
+MISSED   src/app/dialogs.rs:46:23: replace || with && in parse_speed_num_token in 17s build + 4s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

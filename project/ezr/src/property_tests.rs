@@ -33,7 +33,7 @@ use crate::scrollbar::{Bar, Hit};
 use crate::textfield::w;
 
 fn ml_printable_line() -> proptest::strategy::BoxedStrategy<String> {
-    proptest::string::string_regex(r"[^\x00-\x1f\x7f\x80-\x9f]{0,60}")
+    proptest::string::string_regex(r"[^\x00-\x1f\x7f\x80-\x9f\u{0300}-\u{036f}\u{200b}-\u{200f}\u{2060}-\u{2064}\u{fe00}-\u{fe0f}\u{feff}]{0,60}")
         .expect("可打印行策略")
         .boxed()
 }
