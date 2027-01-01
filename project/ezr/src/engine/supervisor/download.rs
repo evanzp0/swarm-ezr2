@@ -2299,4 +2299,352 @@ mod tests {
         );
         std::fs::remove_dir_all(&dir).ok();
     }
+
+    #[tokio::test]
+    async fn wr_pending_and_next_math() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wrhard-pn");
+        let hub = wk_hub(&dir, 8 << 20, 4096);
+        let mut w = Writer::new(&hub, 1, 100);
+        w.queued = 50;
+        w.buf = vec![7u8; 10];
+        assert_eq!(w.pending(), 60, "在途 = queued + buf");
+        assert_eq!(w.next(), 160, "next = pos + pending");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wr_push_batches_close_and_spare_reuse() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wrhard-push");
+        let hub = wk_hub(&dir, 8 << 20, 4096);
+        let mut w = Writer::new(&hub, 1, 0);
+        let mut recycled = vec![0u8; BATCH];
+        recycled.clear();
+        w.spare.push(recycled);
+        w.push(b"0123456789");
+        assert_eq!(
+            w.in_memory(),
+            BATCH as u64,
+            "小量推送复用 spare 批，容量记账保持 BATCH"
+        );
+        assert_eq!(w.buf.len(), 10);
+        assert_eq!(w.queued, 0);
+        w.push(&vec![0u8; BATCH - 10]);
+        assert_eq!(w.queued, BATCH as u64, "buf 满 BATCH 自动 close 入队");
+        assert_eq!(w.queue.len(), 1);
+        assert!(w.buf.is_empty());
+        w.push(b"abcdefghij");
+        assert_eq!(w.buf.len(), 10, "close 后新 buf 收尾量");
+        w.push(&vec![0u8; BATCH]);
+        assert_eq!(w.queued, 2 * BATCH as u64, "第二次满批 close");
+        assert_eq!(w.queue.len(), 2);
+        assert_eq!(w.buf.len(), 10, "溢出余量转入新 buf");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wr_close_skips_empty_buffer() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wrhard-close");
+        let hub = wk_hub(&dir, 8 << 20, 4096);
+        let mut w = Writer::new(&hub, 1, 0);
+        w.close();
+        assert!(w.queue.is_empty(), "空 buf close 不入队");
+        assert_eq!(w.queued, 0);
+        w.push(b"0123456789");
+        w.close();
+        assert_eq!(w.queued, 10);
+        assert_eq!(w.queue.len(), 1);
+        assert!(w.buf.is_empty());
+        w.close();
+        assert_eq!(w.queued, 10, "第二次 close 空转");
+        assert_eq!(w.queue.len(), 1);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wr_hold_cap_divides_hold_max_by_quota() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wrhard-cap");
+        let mut hub = wk_hub(&dir, 8 << 20, 4096);
+        assert_eq!(hold_cap(&hub), HOLD_MAX / 4);
+        let _tx = wk_quota(&mut hub, 128);
+        assert_eq!(hold_cap(&hub), HOLD_MAX / 128);
+        let _tx0 = wk_quota(&mut hub, 0);
+        assert_eq!(hold_cap(&hub), HOLD_MAX, "quota 0 钳到 1");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn wr_drop_settles_held_accounting() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wrhard-drop");
+        let hub = wk_hub(&dir, 8 << 20, 4096);
+        {
+            let mut w = Writer::new(&hub, 1, 0);
+            w.push(b"abcd");
+            assert_eq!(hub.held.load(Ordering::Relaxed), 4);
+        }
+        assert_eq!(hub.held.load(Ordering::Relaxed), 0, "drop 释放 held 记账");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn wr_send_groups_and_wait_settles_pos() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wrhard-send");
+        let hub = wk_hub(&dir, 8 << 20, 4096);
+        let mut w = Writer::new(&hub, 1, 0);
+        w.push(&vec![3u8; 2 * BATCH]);
+        assert_eq!(w.queued, 2 * BATCH as u64);
+        w.send();
+        assert!(w.writing.is_some(), "send 派发写盘任务");
+        assert_eq!(w.queued, 0);
+        assert_eq!(w.in_memory(), 2 * BATCH as u64, "两批在写记账");
+        let got = w.wait().await.expect("写盘成功");
+        assert_eq!(got, None, "未指派 worker 无 commit 终点");
+        assert_eq!(w.pos, 2 * BATCH as u64);
+        assert!(w.writing.is_none());
+        assert_eq!(w.spare.len(), 2, "写完批次回收进 spare");
+        assert_eq!(
+            hub.conn_bytes.lock().expect("bytes 锁").get(&1),
+            Some(&(2 * BATCH as u64))
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn wr_spare_pool_cap_blocks_refill() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wrhard-spare");
+        let hub = wk_hub(&dir, 8 << 20, 4096);
+        let mut w = Writer::new(&hub, 1, 0);
+        for _ in 0..SPARE_MAX {
+            let mut b = vec![0u8; BATCH];
+            b.clear();
+            w.spare.push(b);
+        }
+        for _ in 0..2 {
+            w.queue.push_back(vec![0u8; BATCH]);
+        }
+        w.queued = 2 * BATCH as u64;
+        hub.held.store(2 * BATCH as u64, Ordering::Relaxed);
+        w.send();
+        w.wait().await.expect("写盘成功");
+        assert_eq!(w.spare.len(), SPARE_MAX, "spare 池封顶不再回收");
+        assert_eq!(w.pos, 2 * BATCH as u64);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn wr_finish_drains_queue_to_disk() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wrhard-finish");
+        let hub = wk_hub(&dir, 8 << 20, 4096);
+        let mut w = Writer::new(&hub, 1, 0);
+        w.push(&vec![5u8; 2 * BATCH]);
+        let mut pace = Pace::new();
+        let got = w.finish(&mut pace).await.expect("finish 成功");
+        assert_eq!(got, None);
+        assert_eq!(w.pos, 2 * BATCH as u64, "finish 清空队列落盘");
+        assert!(w.queue.is_empty());
+        assert!(w.writing.is_none());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn wr_step_flushes_stale_and_sends() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wrhard-stepflush");
+        let hub = wk_hub(&dir, 8 << 20, 4096);
+        let mut w = Writer::new(&hub, 1, 0);
+        w.closed_at = Instant::now()
+            .checked_sub(Duration::from_secs(2))
+            .expect("单调时钟支持 2s 回拨");
+        w.push(b"0123456789");
+        let mut pace = Pace::new();
+        let got = w.step(&mut pace).await.expect("step 成功");
+        assert_eq!(got, None);
+        assert!(w.buf.is_empty(), "过期缓冲被 step 冲出");
+        assert!(w.writing.is_some(), "冲出的批次派发写盘");
+        assert_eq!(w.queued, 0);
+        w.wait().await.expect("写盘成功");
+        assert_eq!(w.pos, 10);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn wr_step_waits_finished_writing() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wrhard-stepwait");
+        let hub = wk_hub(&dir, 8 << 20, 4096);
+        let mut w = Writer::new(&hub, 1, 0);
+        let task: tokio::task::JoinHandle<std::io::Result<Vec<Vec<u8>>>> =
+            tokio::task::spawn(async move { Ok(vec![vec![0u8; BATCH]]) });
+        let mut spins = 0;
+        while !task.is_finished() && spins < 200 {
+            tokio::task::yield_now().await;
+            spins += 1;
+        }
+        assert!(task.is_finished(), "夹具任务就绪");
+        w.writing = Some(Writing {
+            task,
+            bytes: BATCH as u64,
+            batches: 1,
+        });
+        hub.held.store(BATCH as u64, Ordering::Relaxed);
+        let mut pace = Pace::new();
+        let got = w.step(&mut pace).await.expect("step 成功");
+        assert_eq!(got, None);
+        assert_eq!(w.pos, BATCH as u64, "已完成的写任务由 step 收账");
+        assert!(w.writing.is_none());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn wr_step_backpressure_over_cap_drains_writing() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wrhard-bpcap");
+        let mut hub = wk_hub(&dir, 8 << 20, 4096);
+        let _tx = wk_quota(&mut hub, 128);
+        let mut w = Writer::new(&hub, 1, 0);
+        let task: tokio::task::JoinHandle<std::io::Result<Vec<Vec<u8>>>> =
+            tokio::task::spawn(async move {
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                Ok(vec![vec![0u8; BATCH]])
+            });
+        w.writing = Some(Writing {
+            task,
+            bytes: 8 * BATCH as u64,
+            batches: 8,
+        });
+        hub.held.store(8 * BATCH as u64, Ordering::Relaxed);
+        let mut pace = Pace::new();
+        let got = w.step(&mut pace).await.expect("step 成功");
+        assert_eq!(got, None);
+        assert_eq!(w.pos, 8 * BATCH as u64, "越背压门先等写完再收账");
+        assert!(w.writing.is_none());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn wr_step_backpressure_below_cap_skips_wait() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wrhard-bpskip");
+        let mut hub = wk_hub(&dir, 8 << 20, 4096);
+        let _tx = wk_quota(&mut hub, 128);
+        let mut w = Writer::new(&hub, 1, 0);
+        let task: tokio::task::JoinHandle<std::io::Result<Vec<Vec<u8>>>> =
+            tokio::task::spawn(async move {
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                Ok(vec![vec![0u8; BATCH]])
+            });
+        w.writing = Some(Writing {
+            task,
+            bytes: BATCH as u64,
+            batches: 1,
+        });
+        let mut pace = Pace::new();
+        let got = w.step(&mut pace).await.expect("step 成功");
+        assert_eq!(got, None);
+        assert_eq!(w.pos, 0, "低于背压门的 step 不等待写任务");
+        assert!(w.writing.is_some(), "写任务仍在途");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn wr_step_backpressure_error_keeps_queue() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wrhard-bperr");
+        let mut hub = wk_hub(&dir, 8 << 20, 4096);
+        let _tx = wk_quota(&mut hub, 128);
+        let ro = std::fs::File::open(dir.join("f.bin")).expect("只读句柄");
+        let mut w = Writer::new(&hub, 1, 0);
+        for _ in 0..7 {
+            w.queue.push_back(vec![0u8; BATCH]);
+        }
+        w.queued = 7 * BATCH as u64;
+        hub.held.store(BATCH as u64, Ordering::Relaxed);
+        let task: tokio::task::JoinHandle<std::io::Result<Vec<Vec<u8>>>> =
+            tokio::task::spawn_blocking(move || {
+                std::thread::sleep(Duration::from_millis(50));
+                write_batches(&ro, 0, &[vec![0u8; BATCH]]).map(|()| vec![vec![0u8; BATCH]])
+            });
+        w.writing = Some(Writing {
+            task,
+            bytes: BATCH as u64,
+            batches: 1,
+        });
+        let mut pace = Pace::new();
+        let got = w.step(&mut pace).await;
+        assert!(got.is_err(), "写盘错误传播");
+        assert_eq!(w.queue.len(), 7, "错误路径不得重发队列");
+        assert!(w.writing.is_none());
+        assert_eq!(w.pos, 0);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn wr_read_at_roundtrip_and_eof_bounds() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wrhard-read");
+        let path = dir.join("f.bin");
+        let mut f = std::fs::File::create(&path).expect("create");
+        let mut pattern = vec![0u8; 8192];
+        for (i, b) in pattern.iter_mut().enumerate() {
+            *b = (i % 251) as u8;
+        }
+        std::io::Write::write_all(&mut f, &pattern).expect("seed file");
+        drop(f);
+        let f = std::fs::File::open(&path).expect("open");
+        let got = read_at(&f, 1000, 8).expect("mid-file 读成功");
+        assert_eq!(got, pattern[1000..1008], "read_at 精确窗口");
+        assert!(read_at(&f, 8188, 8).is_err(), "尾界外窗口报 UnexpectedEof");
+        let tiny = dir.join("tiny.bin");
+        let mut t = std::fs::File::create(&tiny).expect("create tiny");
+        std::io::Write::write_all(&mut t, b"abcde").expect("seed tiny");
+        drop(t);
+        let t = std::fs::File::open(&tiny).expect("open tiny");
+        assert!(read_at(&t, 4, 8).is_err(), "小文件越界读报错");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn wr_write_all_at_and_write_batches_place_data() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wrhard-write");
+        let path = dir.join("f.bin");
+        let f = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&path)
+            .expect("open");
+        let b1 = vec![1u8; 100];
+        let b2 = vec![2u8; 50];
+        write_batches(&f, 0, &[b1, b2]).expect("write batches");
+        let buf = std::fs::read(&path).expect("read back");
+        assert_eq!(buf.len(), 150);
+        assert!(buf[..100].iter().all(|&b| b == 1), "批 1 落头部");
+        assert!(buf[100..].iter().all(|&b| b == 2), "批 2 顺位跟随");
+        write_all_at(&f, 200, b"xyz").expect("write all at");
+        let full = std::fs::read(&path).expect("read tail");
+        assert_eq!(&full[200..], b"xyz");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn wr_send_caps_grouping_at_write_max() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-wrhard-sendcap");
+        let hub = wk_hub(&dir, 64 << 20, 4096);
+        let mut w = Writer::new(&hub, 1, 0);
+        for _ in 0..20 {
+            w.queue.push_back(vec![0u8; BATCH]);
+        }
+        w.queued = 20 * BATCH as u64;
+        hub.held.store(20 * BATCH as u64, Ordering::Relaxed);
+        w.send();
+        assert!(w.writing.is_some());
+        assert_eq!(
+            w.queued,
+            4 * BATCH as u64,
+            "send 单次派发至多 WRITE_MAX，余量留队"
+        );
+        let (bytes, batches) = match &w.writing {
+            Some(x) => (x.bytes, x.batches),
+            None => (0, 0),
+        };
+        assert_eq!(bytes, 16 * BATCH as u64);
+        assert_eq!(batches, 16);
+        w.wait().await.expect("写盘成功");
+        assert_eq!(w.pos, 16 * BATCH as u64);
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

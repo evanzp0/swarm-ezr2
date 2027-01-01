@@ -1,0 +1,7 @@
+ INFO Iteration excludes 26 previously caught or unviable mutants
+Found 82 mutants to test
+TIMEOUT  src/engine/supervisor/download/writer.rs:133:9: replace Writer<'_>::close with () in 16s build + 90s test
+TIMEOUT  src/engine/supervisor/download/writer.rs:134:12: delete ! in Writer<'_>::close in 17s build + 90s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

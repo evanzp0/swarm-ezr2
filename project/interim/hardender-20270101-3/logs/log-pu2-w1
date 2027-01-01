@@ -1,0 +1,6 @@
+ INFO Iteration excludes 0 previously caught or unviable mutants
+Found 13 mutants to test
+MISSED   src/ui/popups.rs:58:24: replace > with == in magnet_seed_rows in 18s build + 0s test
+MISSED   src/ui/popups.rs:58:24: replace > with >= in magnet_seed_rows in 16s build + 0s test
+MISSED   src/ui/popups.rs:76:17: replace > with >= in meta_progress_filled in 16s build + 0s test
+13 mutants tested in 4m: 3 missed, 10 caught

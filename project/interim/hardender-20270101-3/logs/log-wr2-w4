@@ -1,0 +1,16 @@
+ INFO Iteration excludes 60 previously caught or unviable mutants
+Found 42 mutants to test
+MISSED   src/engine/supervisor/download/writer.rs:217:5: replace read_at_windows -> io::Result<Vec<u8>> with Ok(vec![]) in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:217:5: replace read_at_windows -> io::Result<Vec<u8>> with Ok(vec![0]) in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:217:5: replace read_at_windows -> io::Result<Vec<u8>> with Ok(vec![1]) in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:220:15: replace < with == in read_at_windows in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:220:15: replace < with > in read_at_windows in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:220:15: replace < with <= in read_at_windows in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:222:14: replace == with != in read_at_windows in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:225:13: replace += with -= in read_at_windows in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:225:13: replace += with *= in read_at_windows in 17s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:226:12: replace += with -= in read_at_windows in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:226:12: replace += with *= in read_at_windows in 16s build + 0s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

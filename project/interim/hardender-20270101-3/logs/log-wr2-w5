@@ -1,0 +1,9 @@
+ INFO Iteration excludes 80 previously caught or unviable mutants
+Found 11 mutants to test
+MISSED   src/engine/supervisor/download/writer.rs:272:5: replace write_all_at_windows -> io::Result<()> with Ok(()) in 23s build + 1s test
+MISSED   src/engine/supervisor/download/writer.rs:273:11: delete ! in write_all_at_windows in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:275:14: replace == with != in write_all_at_windows in 17s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:278:12: replace += with -= in write_all_at_windows in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:278:12: replace += with *= in write_all_at_windows in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:292:12: replace += with *= in write_all_at_unix in 17s build + 0s test
+11 mutants tested in 3m: 6 missed, 5 caught

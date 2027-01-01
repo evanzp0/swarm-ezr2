@@ -398,3 +398,11 @@
 - **薄覆盖面首扫的账目预期**：popups 域（2 测）ui/popups.rs 58 点 = caught 45 + missed 13、app/popups.rs 7 点 = missed 7（零覆盖）；writer（1 测）109 点 missed 密集（实测 ~8 caught）——首扫前按此预期排程：thin 文件的 missed 清单直接移交杀灭测试轮（「一测一靶」先于升面），不要反复窄面重判。
 - **harvest 的 unviable 吞并修复要做成脚本化收口**：previously_caught 吞并 unviable 每窗复发——按 `.work/ledger-snapshots/<outdir>-*/unviable.txt` 全快照并集回写 judged.csv（脚本 fix-unviable.py 每窗 harvest 后必跑），否则逐窗手工修复必漏（本轮 175:9 两度被吞）。
 - **popups 域登记 168 与实测 65 的口径差**：popups 字面文件（src/ui/popups.rs 58 + src/app/popups.rs 7）= 65；登记 168 为 cleaner r2 扫描口径的域聚合（含邻接浮层文件），实测为准分文件记账。
+
+## hardender 薄面闭账与慢面首扫锚（20270101-3 追加）
+
+- **共享 target 全量回归前必须 touch 全部本轮改动文件**：cargo-mutants scratch 树编译的突变二进制与真实树共享 CARGO_TARGET_DIR，收尾全量 `cargo test` 可能按陈旧指纹复用带突变体的二进制——本轮实证：全量套件跑出 `wait` 的 180:33 `<=` 突变行为（spare 池 17 假失败），touch 改动文件强制重编后 1594P/0F 拨正。判据：孤立跑绿 + 全量跑红 + 失败值恰为某已判突变体的特征输出 = 指纹污染，不当测试缺陷修。
+- **构造 Hub 的测试一律 #[tokio::test]**：Hub → EngineShared::for_test() → libtorrent utp_hub 需 tokio reactor 上下文，"纯同步"断言测试（pending/next 算术、push/close）裸 #[test] 起手即 panic「there is no reactor running」——同步测试也要挂 tokio::test（函数体无 await 是合法的）。
+- **守卫测试的夹具自耗尽陷阱**：测「池满不再回收」类守卫（`spare.len() < SPARE_MAX`）时，夹具路径不得消耗被守卫的资源——首版 spare 测试经 push 消耗 2 个池位（16→14），`<=` 突变体 14 ≤ 16 与 pristine 14 < 16 同放行 → 假 MISSED；改直填 queue 绕过 buf 池消耗后 `<=` 即被杀灭。通用判据：守卫边界测试先推演夹具对守卫变量的净消耗。
+- **空排除集 REG-GUARD 中止是正常路径**：harvest.py 对零 missed/timeout 的窗写出空 excluded-regex.txt，run-chunk.sh 的 REG-GUARD 按「空正则排除一切」防线中止——rm 该文件续跑即恢复无排除语义，不是脚本缺陷。
+- **窄面滤选的测试名前缀纪律**：新杀灭测试统一 `wr_` 前缀（writer 域），`mouse`/`textfield` 等域面滤选子串不命中属性测试（property_tests::prop_* 命名无域前缀）；mouse 面 = `mouse` 子串（app::mouse + app::mouse_hard 99 测）。

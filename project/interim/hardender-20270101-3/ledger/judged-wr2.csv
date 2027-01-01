@@ -1,0 +1,109 @@
+caught|src/engine/supervisor/download/writer.rs:105:9: replace Writer<'_>::step_backpressure -> Result<Option<u64>, Fault> with Ok(None)
+caught|src/engine/supervisor/download/writer.rs:105:9: replace Writer<'_>::step_backpressure -> Result<Option<u64>, Fault> with Ok(Some(0))
+caught|src/engine/supervisor/download/writer.rs:105:9: replace Writer<'_>::step_backpressure -> Result<Option<u64>, Fault> with Ok(Some(1))
+caught|src/engine/supervisor/download/writer.rs:108:53: replace && with || in Writer<'_>::step_backpressure
+caught|src/engine/supervisor/download/writer.rs:115:9: replace Writer<'_>::finish -> Result<Option<u64>, Fault> with Ok(None)
+caught|src/engine/supervisor/download/writer.rs:115:9: replace Writer<'_>::finish -> Result<Option<u64>, Fault> with Ok(Some(0))
+caught|src/engine/supervisor/download/writer.rs:115:9: replace Writer<'_>::finish -> Result<Option<u64>, Fault> with Ok(Some(1))
+timeout|src/engine/supervisor/download/writer.rs:133:9: replace Writer<'_>::close with ()
+timeout|src/engine/supervisor/download/writer.rs:134:12: delete ! in Writer<'_>::close
+caught|src/engine/supervisor/download/writer.rs:136:25: replace += with *= in Writer<'_>::close
+caught|src/engine/supervisor/download/writer.rs:136:25: replace += with -= in Writer<'_>::close
+timeout|src/engine/supervisor/download/writer.rs:142:9: replace Writer<'_>::send with ()
+caught|src/engine/supervisor/download/writer.rs:146:50: replace || with && in Writer<'_>::send
+caught|src/engine/supervisor/download/writer.rs:146:55: replace + with * in Writer<'_>::send
+caught|src/engine/supervisor/download/writer.rs:146:55: replace + with - in Writer<'_>::send
+caught|src/engine/supervisor/download/writer.rs:146:68: replace <= with > in Writer<'_>::send
+timeout|src/engine/supervisor/download/writer.rs:149:16: delete ! in Writer<'_>::send
+caught|src/engine/supervisor/download/writer.rs:153:15: replace += with *= in Writer<'_>::send
+caught|src/engine/supervisor/download/writer.rs:153:15: replace += with -= in Writer<'_>::send
+caught|src/engine/supervisor/download/writer.rs:160:21: replace -= with += in Writer<'_>::send
+caught|src/engine/supervisor/download/writer.rs:160:21: replace -= with /= in Writer<'_>::send
+caught|src/engine/supervisor/download/writer.rs:174:9: replace Writer<'_>::wait -> Result<Option<u64>, Fault> with Ok(None)
+caught|src/engine/supervisor/download/writer.rs:174:9: replace Writer<'_>::wait -> Result<Option<u64>, Fault> with Ok(Some(0))
+caught|src/engine/supervisor/download/writer.rs:174:9: replace Writer<'_>::wait -> Result<Option<u64>, Fault> with Ok(Some(1))
+caught|src/engine/supervisor/download/writer.rs:180:33: replace < with <= in Writer<'_>::wait
+caught|src/engine/supervisor/download/writer.rs:180:33: replace < with == in Writer<'_>::wait
+caught|src/engine/supervisor/download/writer.rs:180:33: replace < with > in Writer<'_>::wait
+caught|src/engine/supervisor/download/writer.rs:185:18: replace += with *= in Writer<'_>::wait
+caught|src/engine/supervisor/download/writer.rs:185:18: replace += with -= in Writer<'_>::wait
+caught|src/engine/supervisor/download/writer.rs:188:48: replace += with *= in Writer<'_>::wait
+caught|src/engine/supervisor/download/writer.rs:188:48: replace += with -= in Writer<'_>::wait
+caught|src/engine/supervisor/download/writer.rs:206:9: replace <impl Drop for Writer<'_>>::drop with ()
+caught|src/engine/supervisor/download/writer.rs:212:14: replace / with % in hold_cap
+caught|src/engine/supervisor/download/writer.rs:212:14: replace / with * in hold_cap
+caught|src/engine/supervisor/download/writer.rs:212:5: replace hold_cap -> u64 with 0
+caught|src/engine/supervisor/download/writer.rs:212:5: replace hold_cap -> u64 with 1
+missed|src/engine/supervisor/download/writer.rs:217:5: replace read_at_windows -> io::Result<Vec<u8>> with Ok(vec![0])
+missed|src/engine/supervisor/download/writer.rs:217:5: replace read_at_windows -> io::Result<Vec<u8>> with Ok(vec![1])
+missed|src/engine/supervisor/download/writer.rs:217:5: replace read_at_windows -> io::Result<Vec<u8>> with Ok(vec![])
+missed|src/engine/supervisor/download/writer.rs:220:15: replace < with <= in read_at_windows
+missed|src/engine/supervisor/download/writer.rs:220:15: replace < with == in read_at_windows
+missed|src/engine/supervisor/download/writer.rs:220:15: replace < with > in read_at_windows
+missed|src/engine/supervisor/download/writer.rs:222:14: replace == with != in read_at_windows
+missed|src/engine/supervisor/download/writer.rs:225:13: replace += with *= in read_at_windows
+missed|src/engine/supervisor/download/writer.rs:225:13: replace += with -= in read_at_windows
+missed|src/engine/supervisor/download/writer.rs:226:12: replace += with *= in read_at_windows
+missed|src/engine/supervisor/download/writer.rs:226:12: replace += with -= in read_at_windows
+caught|src/engine/supervisor/download/writer.rs:233:5: replace read_at_unix -> io::Result<Vec<u8>> with Ok(vec![0])
+caught|src/engine/supervisor/download/writer.rs:233:5: replace read_at_unix -> io::Result<Vec<u8>> with Ok(vec![1])
+caught|src/engine/supervisor/download/writer.rs:233:5: replace read_at_unix -> io::Result<Vec<u8>> with Ok(vec![])
+caught|src/engine/supervisor/download/writer.rs:236:15: replace < with <= in read_at_unix
+caught|src/engine/supervisor/download/writer.rs:236:15: replace < with == in read_at_unix
+caught|src/engine/supervisor/download/writer.rs:236:15: replace < with > in read_at_unix
+caught|src/engine/supervisor/download/writer.rs:238:14: replace == with != in read_at_unix
+caught|src/engine/supervisor/download/writer.rs:241:13: replace += with *= in read_at_unix
+caught|src/engine/supervisor/download/writer.rs:241:13: replace += with -= in read_at_unix
+caught|src/engine/supervisor/download/writer.rs:242:12: replace += with *= in read_at_unix
+caught|src/engine/supervisor/download/writer.rs:242:12: replace += with -= in read_at_unix
+caught|src/engine/supervisor/download/writer.rs:248:5: replace read_at -> io::Result<Vec<u8>> with Ok(vec![0])
+caught|src/engine/supervisor/download/writer.rs:248:5: replace read_at -> io::Result<Vec<u8>> with Ok(vec![1])
+caught|src/engine/supervisor/download/writer.rs:248:5: replace read_at -> io::Result<Vec<u8>> with Ok(vec![])
+caught|src/engine/supervisor/download/writer.rs:263:5: replace write_batches -> io::Result<()> with Ok(())
+caught|src/engine/supervisor/download/writer.rs:265:12: replace += with *= in write_batches
+caught|src/engine/supervisor/download/writer.rs:265:12: replace += with -= in write_batches
+missed|src/engine/supervisor/download/writer.rs:272:5: replace write_all_at_windows -> io::Result<()> with Ok(())
+missed|src/engine/supervisor/download/writer.rs:273:11: delete ! in write_all_at_windows
+missed|src/engine/supervisor/download/writer.rs:275:14: replace == with != in write_all_at_windows
+missed|src/engine/supervisor/download/writer.rs:278:12: replace += with *= in write_all_at_windows
+missed|src/engine/supervisor/download/writer.rs:278:12: replace += with -= in write_all_at_windows
+caught|src/engine/supervisor/download/writer.rs:286:5: replace write_all_at_unix -> io::Result<()> with Ok(())
+caught|src/engine/supervisor/download/writer.rs:287:11: delete ! in write_all_at_unix
+caught|src/engine/supervisor/download/writer.rs:289:14: replace == with != in write_all_at_unix
+missed|src/engine/supervisor/download/writer.rs:292:12: replace += with *= in write_all_at_unix
+caught|src/engine/supervisor/download/writer.rs:292:12: replace += with -= in write_all_at_unix
+caught|src/engine/supervisor/download/writer.rs:299:5: replace write_all_at -> io::Result<()> with Ok(())
+caught|src/engine/supervisor/download/writer.rs:44:54: replace + with * in Writer<'_>::pending
+caught|src/engine/supervisor/download/writer.rs:44:54: replace + with - in Writer<'_>::pending
+caught|src/engine/supervisor/download/writer.rs:44:68: replace + with * in Writer<'_>::pending
+caught|src/engine/supervisor/download/writer.rs:44:68: replace + with - in Writer<'_>::pending
+caught|src/engine/supervisor/download/writer.rs:44:9: replace Writer<'_>::pending -> u64 with 0
+caught|src/engine/supervisor/download/writer.rs:44:9: replace Writer<'_>::pending -> u64 with 1
+caught|src/engine/supervisor/download/writer.rs:48:58: replace + with * in Writer<'_>::in_memory
+caught|src/engine/supervisor/download/writer.rs:48:58: replace + with - in Writer<'_>::in_memory
+caught|src/engine/supervisor/download/writer.rs:48:78: replace * with + in Writer<'_>::in_memory
+caught|src/engine/supervisor/download/writer.rs:48:78: replace * with / in Writer<'_>::in_memory
+caught|src/engine/supervisor/download/writer.rs:48:9: replace Writer<'_>::in_memory -> u64 with 0
+caught|src/engine/supervisor/download/writer.rs:48:9: replace Writer<'_>::in_memory -> u64 with 1
+caught|src/engine/supervisor/download/writer.rs:49:13: replace + with * in Writer<'_>::in_memory
+caught|src/engine/supervisor/download/writer.rs:49:13: replace + with - in Writer<'_>::in_memory
+caught|src/engine/supervisor/download/writer.rs:53:18: replace + with * in Writer<'_>::next
+caught|src/engine/supervisor/download/writer.rs:53:18: replace + with - in Writer<'_>::next
+caught|src/engine/supervisor/download/writer.rs:53:9: replace Writer<'_>::next -> u64 with 0
+caught|src/engine/supervisor/download/writer.rs:53:9: replace Writer<'_>::next -> u64 with 1
+caught|src/engine/supervisor/download/writer.rs:57:9: replace Writer<'_>::push with ()
+caught|src/engine/supervisor/download/writer.rs:60:15: delete ! in Writer<'_>::push
+caught|src/engine/supervisor/download/writer.rs:61:36: replace == with != in Writer<'_>::push
+caught|src/engine/supervisor/download/writer.rs:67:28: replace - with + in Writer<'_>::push
+caught|src/engine/supervisor/download/writer.rs:67:28: replace - with / in Writer<'_>::push
+timeout|src/engine/supervisor/download/writer.rs:70:31: replace == with != in Writer<'_>::push
+caught|src/engine/supervisor/download/writer.rs:77:9: replace Writer<'_>::step -> Result<Option<u64>, Fault> with Ok(None)
+caught|src/engine/supervisor/download/writer.rs:77:9: replace Writer<'_>::step -> Result<Option<u64>, Fault> with Ok(Some(0))
+caught|src/engine/supervisor/download/writer.rs:77:9: replace Writer<'_>::step -> Result<Option<u64>, Fault> with Ok(Some(1))
+caught|src/engine/supervisor/download/writer.rs:81:35: replace && with || in Writer<'_>::step
+caught|src/engine/supervisor/download/writer.rs:81:55: replace >= with < in Writer<'_>::step
+caught|src/engine/supervisor/download/writer.rs:91:9: replace Writer<'_>::step_wait_done -> Result<Option<u64>, Fault> with Ok(None)
+caught|src/engine/supervisor/download/writer.rs:91:9: replace Writer<'_>::step_wait_done -> Result<Option<u64>, Fault> with Ok(Some(0))
+caught|src/engine/supervisor/download/writer.rs:91:9: replace Writer<'_>::step_wait_done -> Result<Option<u64>, Fault> with Ok(Some(1))
+caught|src/engine/supervisor/download/writer.rs:99:37: replace >= with < in Writer<'_>::step_flush
+caught|src/engine/supervisor/download/writer.rs:99:9: replace Writer<'_>::step_flush with ()

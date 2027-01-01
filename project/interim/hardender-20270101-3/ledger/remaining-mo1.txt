@@ -1,0 +1,97 @@
+src/app/mouse.rs:706:13: delete match arm MouseEventKind::ScrollUp | MouseEventKind::ScrollDown in App::on_mouse_main
+src/app/mouse.rs:709:13: delete match arm MouseEventKind::Drag(MouseButton::Left) in App::on_mouse_main
+src/app/mouse.rs:718:9: replace App::on_mouse_main_down with ()
+src/app/mouse.rs:737:9: replace App::main_down_footer -> bool with false
+src/app/mouse.rs:737:9: replace App::main_down_footer -> bool with true
+src/app/mouse.rs:739:57: replace + with * in App::main_down_footer
+src/app/mouse.rs:739:57: replace + with - in App::main_down_footer
+src/app/mouse.rs:747:9: replace App::main_down_tab -> bool with false
+src/app/mouse.rs:747:9: replace App::main_down_tab -> bool with true
+src/app/mouse.rs:757:9: replace App::main_down_detail_hits -> bool with false
+src/app/mouse.rs:757:9: replace App::main_down_detail_hits -> bool with true
+src/app/mouse.rs:793:9: replace App::copy_detail_value with ()
+src/app/mouse.rs:801:29: replace >= with < in App::rect_hit
+src/app/mouse.rs:801:36: replace && with || in App::rect_hit
+src/app/mouse.rs:801:48: replace < with <= in App::rect_hit
+src/app/mouse.rs:801:48: replace < with == in App::rect_hit
+src/app/mouse.rs:801:48: replace < with > in App::rect_hit
+src/app/mouse.rs:801:9: replace App::rect_hit -> bool with false
+src/app/mouse.rs:801:9: replace App::rect_hit -> bool with true
+src/app/mouse.rs:802:26: replace >= with < in App::rect_hit
+src/app/mouse.rs:802:33: replace && with || in App::rect_hit
+src/app/mouse.rs:802:42: replace < with <= in App::rect_hit
+src/app/mouse.rs:802:42: replace < with == in App::rect_hit
+src/app/mouse.rs:802:42: replace < with > in App::rect_hit
+src/app/mouse.rs:803:14: replace && with || in App::rect_hit
+src/app/mouse.rs:807:28: replace + with * in App::conns_click_select
+src/app/mouse.rs:807:28: replace + with - in App::conns_click_select
+src/app/mouse.rs:807:9: replace App::conns_click_select with ()
+src/app/mouse.rs:808:18: replace >= with < in App::conns_click_select
+src/app/mouse.rs:809:30: replace - with + in App::conns_click_select
+src/app/mouse.rs:809:30: replace - with / in App::conns_click_select
+src/app/mouse.rs:810:20: replace < with <= in App::conns_click_select
+src/app/mouse.rs:810:20: replace < with == in App::conns_click_select
+src/app/mouse.rs:810:20: replace < with > in App::conns_click_select
+src/app/mouse.rs:812:44: replace + with * in App::conns_click_select
+src/app/mouse.rs:812:44: replace + with - in App::conns_click_select
+src/app/mouse.rs:813:23: replace < with <= in App::conns_click_select
+src/app/mouse.rs:813:23: replace < with == in App::conns_click_select
+src/app/mouse.rs:813:23: replace < with > in App::conns_click_select
+src/app/mouse.rs:821:9: replace App::main_down_conns -> bool with false
+src/app/mouse.rs:821:9: replace App::main_down_conns -> bool with true
+src/app/mouse.rs:832:9: replace App::main_down_list with ()
+src/app/mouse.rs:835:34: replace - with + in App::main_down_list
+src/app/mouse.rs:835:34: replace - with / in App::main_down_list
+src/app/mouse.rs:835:50: replace / with % in App::main_down_list
+src/app/mouse.rs:835:50: replace / with * in App::main_down_list
+src/app/mouse.rs:836:38: replace + with * in App::main_down_list
+src/app/mouse.rs:836:38: replace + with - in App::main_down_list
+src/app/mouse.rs:837:23: replace < with <= in App::main_down_list
+src/app/mouse.rs:837:23: replace < with == in App::main_down_list
+src/app/mouse.rs:837:23: replace < with > in App::main_down_list
+src/app/mouse.rs:845:9: replace App::on_mouse_main_up with ()
+src/app/mouse.rs:848:20: replace == with != in App::on_mouse_main_up
+src/app/mouse.rs:849:21: replace && with || in App::on_mouse_main_up
+src/app/mouse.rs:849:33: replace >= with < in App::on_mouse_main_up
+src/app/mouse.rs:850:21: replace && with || in App::on_mouse_main_up
+src/app/mouse.rs:850:33: replace < with <= in App::on_mouse_main_up
+src/app/mouse.rs:850:33: replace < with == in App::on_mouse_main_up
+src/app/mouse.rs:850:33: replace < with > in App::on_mouse_main_up
+src/app/mouse.rs:851:21: replace && with || in App::on_mouse_main_up
+src/app/mouse.rs:851:30: replace >= with < in App::on_mouse_main_up
+src/app/mouse.rs:852:21: replace && with || in App::on_mouse_main_up
+src/app/mouse.rs:852:30: replace < with <= in App::on_mouse_main_up
+src/app/mouse.rs:852:30: replace < with == in App::on_mouse_main_up
+src/app/mouse.rs:852:30: replace < with > in App::on_mouse_main_up
+src/app/mouse.rs:861:9: replace App::on_mouse_main_scroll with ()
+src/app/mouse.rs:862:41: replace match guard over_conns with false in App::on_mouse_main_scroll
+src/app/mouse.rs:862:41: replace match guard over_conns with true in App::on_mouse_main_scroll
+src/app/mouse.rs:865:43: replace match guard over_conns with false in App::on_mouse_main_scroll
+src/app/mouse.rs:865:43: replace match guard over_conns with true in App::on_mouse_main_scroll
+src/app/mouse.rs:869:56: replace + with * in App::on_mouse_main_scroll
+src/app/mouse.rs:869:56: replace + with - in App::on_mouse_main_scroll
+src/app/mouse.rs:871:13: delete match arm MouseEventKind::ScrollUp in App::on_mouse_main_scroll
+src/app/mouse.rs:877:44: replace + with * in App::on_mouse_main_scroll
+src/app/mouse.rs:877:44: replace + with - in App::on_mouse_main_scroll
+src/app/mouse.rs:884:5: replace area_drag_origin -> Option<(u16, u16)> with None
+src/app/mouse.rs:884:5: replace area_drag_origin -> Option<(u16, u16)> with Some((0, 0))
+src/app/mouse.rs:884:5: replace area_drag_origin -> Option<(u16, u16)> with Some((0, 1))
+src/app/mouse.rs:884:5: replace area_drag_origin -> Option<(u16, u16)> with Some((1, 0))
+src/app/mouse.rs:884:5: replace area_drag_origin -> Option<(u16, u16)> with Some((1, 1))
+src/app/mouse.rs:888:14: replace && with || in rect_contains
+src/app/mouse.rs:888:19: replace < with <= in rect_contains
+src/app/mouse.rs:888:19: replace < with == in rect_contains
+src/app/mouse.rs:888:19: replace < with > in rect_contains
+src/app/mouse.rs:888:49: replace && with || in rect_contains
+src/app/mouse.rs:888:54: replace >= with < in rect_contains
+src/app/mouse.rs:888:5: replace rect_contains -> bool with false
+src/app/mouse.rs:888:5: replace rect_contains -> bool with true
+src/app/mouse.rs:888:61: replace && with || in rect_contains
+src/app/mouse.rs:888:66: replace < with <= in rect_contains
+src/app/mouse.rs:888:66: replace < with == in rect_contains
+src/app/mouse.rs:888:66: replace < with > in rect_contains
+src/app/mouse.rs:888:7: replace >= with < in rect_contains
+src/app/mouse.rs:892:5: replace pointer_in -> bool with false
+src/app/mouse.rs:892:5: replace pointer_in -> bool with true
+src/app/mouse.rs:896:5: replace rect_hit -> Option<T> with None
+src/app/mouse.rs:896:5: replace rect_hit -> Option<T> with Some(Default::default())

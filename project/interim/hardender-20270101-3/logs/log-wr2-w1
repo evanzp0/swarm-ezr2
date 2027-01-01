@@ -1,0 +1,6 @@
+ INFO Iteration excludes 0 previously caught or unviable mutants
+Found 109 mutants to test
+TIMEOUT  src/engine/supervisor/download/writer.rs:70:31: replace == with != in Writer<'_>::push in 16s build + 90s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

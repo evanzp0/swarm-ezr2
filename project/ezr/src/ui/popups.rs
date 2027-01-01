@@ -318,3 +318,71 @@ mod tests {
         app.shutdown().await;
     }
 }
+
+#[cfg(test)]
+mod popups_pending_hard {
+    use ratatui::backend::TestBackend;
+    use ratatui::Terminal;
+
+    use super::*;
+
+    fn meta_app(tag: &str) -> App {
+        let mut app = crate::app::testutil::make_app_in("ezr-metapop", tag);
+        app.meta_open = true;
+        app
+    }
+
+    #[test]
+    fn wrap_ascii_then_wide_breaks_at_overflow() {
+        assert_eq!(
+            wrap_by_width("aaaaa中中中", 5),
+            vec!["aaaaa", "中中", "中"],
+            "溢出即断行：宽字符使 acc 越界时推送当前行"
+        );
+    }
+
+    #[test]
+    fn wrap_exact_budget_stays_one_line() {
+        assert_eq!(
+            wrap_by_width("中中中", 6),
+            vec!["中中中"],
+            "acc+cw 恰等于 max 不构成溢出，单行保持"
+        );
+    }
+
+    #[tokio::test]
+    async fn meta_guard_draws_at_inner_width_floor() {
+        let mut app = meta_app("floor");
+        let mut term = Terminal::new(TestBackend::new(26, 34)).unwrap();
+        term.draw(|f| crate::ui::draw(f, &mut app)).unwrap();
+        assert!(
+            app.meta_btn_rect.is_some(),
+            "inner 24×7 恰在守卫下界，取消按钮照常回填"
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn meta_guard_blank_when_width_below_floor() {
+        let mut app = meta_app("narrow");
+        let mut term = Terminal::new(TestBackend::new(20, 34)).unwrap();
+        term.draw(|f| crate::ui::draw(f, &mut app)).unwrap();
+        assert!(
+            app.meta_btn_rect.is_none(),
+            "inner 宽 18 < 24 早退，按钮区不得回填"
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn meta_guard_blank_when_height_below_floor() {
+        let mut app = meta_app("short");
+        let mut term = Terminal::new(TestBackend::new(110, 8)).unwrap();
+        term.draw(|f| crate::ui::draw(f, &mut app)).unwrap();
+        assert!(
+            app.meta_btn_rect.is_none(),
+            "inner 高 6 < 7 早退，按钮区不得回填"
+        );
+        app.shutdown().await;
+    }
+}

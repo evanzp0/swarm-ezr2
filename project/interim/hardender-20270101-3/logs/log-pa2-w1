@@ -1,0 +1,4 @@
+ INFO Iteration excludes 0 previously caught or unviable mutants
+Found 7 mutants to test
+MISSED   src/app/popups.rs:5:18: replace < with <= in App::trackers_scroll_by in 16s build + 0s test
+7 mutants tested in 2m: 1 missed, 6 caught
