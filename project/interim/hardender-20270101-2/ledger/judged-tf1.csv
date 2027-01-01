@@ -1,0 +1,257 @@
+caught|src/textfield.rs:103:9: replace TextInput::with_value -> Self with Default::default()
+caught|src/textfield.rs:112:9: replace TextInput::len_chars -> usize with 0
+caught|src/textfield.rs:112:9: replace TextInput::len_chars -> usize with 1
+caught|src/textfield.rs:116:9: replace TextInput::is_empty -> bool with false
+caught|src/textfield.rs:116:9: replace TextInput::is_empty -> bool with true
+caught|src/textfield.rs:11:43: replace <= with > in wide
+caught|src/textfield.rs:11:48: replace && with || in wide
+caught|src/textfield.rs:11:53: replace <= with > in wide
+caught|src/textfield.rs:11:5: replace wide -> bool with false
+caught|src/textfield.rs:11:5: replace wide -> bool with true
+caught|src/textfield.rs:120:9: replace TextInput::clear with ()
+caught|src/textfield.rs:125:9: replace TextInput::set with ()
+caught|src/textfield.rs:130:9: replace TextInput::cursor_end with ()
+caught|src/textfield.rs:134:9: replace TextInput::cursor_home with ()
+caught|src/textfield.rs:138:9: replace TextInput::set_cursor with ()
+caught|src/textfield.rs:142:9: replace TextInput::left with ()
+caught|src/textfield.rs:146:24: replace < with <= in TextInput::right
+caught|src/textfield.rs:146:24: replace < with == in TextInput::right
+caught|src/textfield.rs:146:24: replace < with > in TextInput::right
+caught|src/textfield.rs:146:9: replace TextInput::right with ()
+caught|src/textfield.rs:147:25: replace += with *= in TextInput::right
+caught|src/textfield.rs:147:25: replace += with -= in TextInput::right
+caught|src/textfield.rs:152:9: replace TextInput::insert -> usize with 0
+caught|src/textfield.rs:152:9: replace TextInput::insert -> usize with 1
+caught|src/textfield.rs:155:14: replace > with < in TextInput::insert
+caught|src/textfield.rs:155:14: replace > with == in TextInput::insert
+missed|src/textfield.rs:155:14: replace > with >= in TextInput::insert
+caught|src/textfield.rs:159:21: replace += with *= in TextInput::insert
+caught|src/textfield.rs:159:21: replace += with -= in TextInput::insert
+caught|src/textfield.rs:15:36: replace || with && in zero_width
+caught|src/textfield.rs:15:5: replace zero_width -> bool with false
+caught|src/textfield.rs:15:5: replace zero_width -> bool with true
+caught|src/textfield.rs:15:70: replace || with && in zero_width
+caught|src/textfield.rs:15:75: replace == with != in zero_width
+caught|src/textfield.rs:15:85: replace || with && in zero_width
+caught|src/textfield.rs:15:90: replace == with != in zero_width
+caught|src/textfield.rs:161:25: replace += with *= in TextInput::insert
+caught|src/textfield.rs:161:25: replace += with -= in TextInput::insert
+caught|src/textfield.rs:167:24: replace > with < in TextInput::backspace
+caught|src/textfield.rs:167:24: replace > with == in TextInput::backspace
+caught|src/textfield.rs:167:24: replace > with >= in TextInput::backspace
+caught|src/textfield.rs:167:9: replace TextInput::backspace with ()
+caught|src/textfield.rs:168:65: replace - with + in TextInput::backspace
+caught|src/textfield.rs:168:65: replace - with / in TextInput::backspace
+caught|src/textfield.rs:170:25: replace -= with += in TextInput::backspace
+caught|src/textfield.rs:170:25: replace -= with /= in TextInput::backspace
+unviable|src/textfield.rs:175:9: replace TextInput::field_window -> FieldDisplay with Default::default()
+caught|src/textfield.rs:184:13: replace TextInput::field_window::fill_cols with ()
+caught|src/textfield.rs:187:21: replace += with *= in TextInput::field_window::fill_cols
+caught|src/textfield.rs:187:21: replace += with -= in TextInput::field_window::fill_cols
+caught|src/textfield.rs:19:5: replace w -> usize with 0
+caught|src/textfield.rs:19:5: replace w -> usize with 1
+caught|src/textfield.rs:207:18: replace <= with > in TextInput::field_window
+caught|src/textfield.rs:226:27: replace > with < in TextInput::field_window
+caught|src/textfield.rs:226:27: replace > with == in TextInput::field_window
+caught|src/textfield.rs:226:27: replace > with >= in TextInput::field_window
+caught|src/textfield.rs:227:28: replace < with <= in TextInput::field_window
+caught|src/textfield.rs:227:28: replace < with == in TextInput::field_window
+caught|src/textfield.rs:227:28: replace < with > in TextInput::field_window
+caught|src/textfield.rs:237:9: replace TextInput::click_offset -> usize with 0
+caught|src/textfield.rs:237:9: replace TextInput::click_offset -> usize with 1
+caught|src/textfield.rs:241:17: replace + with * in TextInput::click_offset
+caught|src/textfield.rs:241:17: replace + with - in TextInput::click_offset
+caught|src/textfield.rs:241:21: replace < with <= in TextInput::click_offset
+caught|src/textfield.rs:241:21: replace < with == in TextInput::click_offset
+caught|src/textfield.rs:241:21: replace < with > in TextInput::click_offset
+caught|src/textfield.rs:242:57: replace + with * in TextInput::click_offset
+caught|src/textfield.rs:242:57: replace + with - in TextInput::click_offset
+caught|src/textfield.rs:243:20: replace >= with < in TextInput::click_offset
+caught|src/textfield.rs:243:28: replace && with || in TextInput::click_offset
+caught|src/textfield.rs:243:35: replace < with <= in TextInput::click_offset
+caught|src/textfield.rs:243:35: replace < with == in TextInput::click_offset
+caught|src/textfield.rs:243:35: replace < with > in TextInput::click_offset
+caught|src/textfield.rs:244:35: replace + with * in TextInput::click_offset
+caught|src/textfield.rs:244:35: replace + with - in TextInput::click_offset
+caught|src/textfield.rs:244:39: replace + with * in TextInput::click_offset
+caught|src/textfield.rs:244:39: replace + with - in TextInput::click_offset
+caught|src/textfield.rs:244:57: replace > with < in TextInput::click_offset
+caught|src/textfield.rs:244:57: replace > with == in TextInput::click_offset
+caught|src/textfield.rs:244:57: replace > with >= in TextInput::click_offset
+timeout|src/textfield.rs:246:15: replace += with *= in TextInput::click_offset
+caught|src/textfield.rs:246:15: replace += with -= in TextInput::click_offset
+caught|src/textfield.rs:252:24: replace < with <= in TextInput::delete_at_cursor
+caught|src/textfield.rs:252:24: replace < with == in TextInput::delete_at_cursor
+caught|src/textfield.rs:252:24: replace < with > in TextInput::delete_at_cursor
+caught|src/textfield.rs:252:9: replace TextInput::delete_at_cursor with ()
+caught|src/textfield.rs:259:9: replace TextInput::insert_at_cursor with ()
+caught|src/textfield.rs:262:17: replace += with *= in TextInput::insert_at_cursor
+caught|src/textfield.rs:262:17: replace += with -= in TextInput::insert_at_cursor
+caught|src/textfield.rs:263:25: replace += with *= in TextInput::insert_at_cursor
+caught|src/textfield.rs:263:25: replace += with -= in TextInput::insert_at_cursor
+caught|src/textfield.rs:269:9: replace TextInput::split_at_cursor -> TextInput with Default::default()
+caught|src/textfield.rs:279:5: replace window_for -> (usize, usize, usize) with (0, 0, 0)
+caught|src/textfield.rs:279:5: replace window_for -> (usize, usize, usize) with (0, 0, 1)
+caught|src/textfield.rs:279:5: replace window_for -> (usize, usize, usize) with (0, 1, 0)
+caught|src/textfield.rs:279:5: replace window_for -> (usize, usize, usize) with (0, 1, 1)
+caught|src/textfield.rs:279:5: replace window_for -> (usize, usize, usize) with (1, 0, 0)
+caught|src/textfield.rs:279:5: replace window_for -> (usize, usize, usize) with (1, 0, 1)
+caught|src/textfield.rs:279:5: replace window_for -> (usize, usize, usize) with (1, 1, 0)
+caught|src/textfield.rs:279:5: replace window_for -> (usize, usize, usize) with (1, 1, 1)
+caught|src/textfield.rs:281:14: replace < with <= in window_for
+caught|src/textfield.rs:281:14: replace < with == in window_for
+caught|src/textfield.rs:281:14: replace < with > in window_for
+caught|src/textfield.rs:281:29: replace && with || in window_for
+caught|src/textfield.rs:281:36: replace + with * in window_for
+caught|src/textfield.rs:281:36: replace + with - in window_for
+caught|src/textfield.rs:281:49: replace <= with > in window_for
+caught|src/textfield.rs:282:13: replace += with *= in window_for
+caught|src/textfield.rs:282:13: replace += with -= in window_for
+caught|src/textfield.rs:283:12: replace += with *= in window_for
+caught|src/textfield.rs:283:12: replace += with -= in window_for
+caught|src/textfield.rs:286:14: replace > with < in window_for
+caught|src/textfield.rs:286:14: replace > with == in window_for
+caught|src/textfield.rs:286:14: replace > with >= in window_for
+caught|src/textfield.rs:286:18: replace && with || in window_for
+caught|src/textfield.rs:286:25: replace + with * in window_for
+caught|src/textfield.rs:286:25: replace + with - in window_for
+caught|src/textfield.rs:286:37: replace - with + in window_for
+caught|src/textfield.rs:286:37: replace - with / in window_for
+caught|src/textfield.rs:286:42: replace <= with > in window_for
+caught|src/textfield.rs:287:12: replace -= with += in window_for
+caught|src/textfield.rs:287:12: replace -= with /= in window_for
+caught|src/textfield.rs:288:13: replace += with *= in window_for
+caught|src/textfield.rs:288:13: replace += with -= in window_for
+caught|src/textfield.rs:294:20: replace > with < in need_of
+caught|src/textfield.rs:294:20: replace > with == in need_of
+caught|src/textfield.rs:294:20: replace > with >= in need_of
+caught|src/textfield.rs:294:25: replace + with * in need_of
+caught|src/textfield.rs:294:25: replace + with - in need_of
+caught|src/textfield.rs:294:42: replace < with <= in need_of
+caught|src/textfield.rs:294:42: replace < with == in need_of
+caught|src/textfield.rs:294:42: replace < with > in need_of
+caught|src/textfield.rs:294:5: replace need_of -> usize with 0
+caught|src/textfield.rs:294:5: replace need_of -> usize with 1
+caught|src/textfield.rs:306:5: replace settled_window -> Option<(usize, usize)> with None
+caught|src/textfield.rs:306:5: replace settled_window -> Option<(usize, usize)> with Some((0, 0))
+caught|src/textfield.rs:306:5: replace settled_window -> Option<(usize, usize)> with Some((0, 1))
+caught|src/textfield.rs:306:5: replace settled_window -> Option<(usize, usize)> with Some((1, 0))
+caught|src/textfield.rs:306:5: replace settled_window -> Option<(usize, usize)> with Some((1, 1))
+caught|src/textfield.rs:307:13: replace == with != in settled_window
+caught|src/textfield.rs:307:24: replace || with && in settled_window
+caught|src/textfield.rs:307:34: replace < with <= in settled_window
+caught|src/textfield.rs:307:34: replace < with == in settled_window
+caught|src/textfield.rs:307:34: replace < with > in settled_window
+missed|src/textfield.rs:310:12: replace + with * in settled_window
+caught|src/textfield.rs:310:12: replace + with - in settled_window
+caught|src/textfield.rs:310:19: replace <= with > in settled_window
+missed|src/textfield.rs:310:29: replace && with || in settled_window
+caught|src/textfield.rs:317:5: replace fit_window -> (usize, usize) with (0, 0)
+caught|src/textfield.rs:317:5: replace fit_window -> (usize, usize) with (0, 1)
+caught|src/textfield.rs:317:5: replace fit_window -> (usize, usize) with (1, 0)
+caught|src/textfield.rs:317:5: replace fit_window -> (usize, usize) with (1, 1)
+missed|src/textfield.rs:321:15: replace += with *= in fit_window
+caught|src/textfield.rs:321:15: replace += with -= in fit_window
+caught|src/textfield.rs:329:18: replace > with < in fit_window
+missed|src/textfield.rs:329:18: replace > with == in fit_window
+missed|src/textfield.rs:329:18: replace > with >= in fit_window
+caught|src/textfield.rs:346:5: replace window_texts -> (String, String) with ("xyzzy".into(), "xyzzy".into())
+caught|src/textfield.rs:346:5: replace window_texts -> (String, String) with ("xyzzy".into(), String::new())
+caught|src/textfield.rs:346:5: replace window_texts -> (String, String) with (String::new(), "xyzzy".into())
+caught|src/textfield.rs:346:5: replace window_texts -> (String, String) with (String::new(), String::new())
+caught|src/textfield.rs:34:13: replace <= with > in truncate
+caught|src/textfield.rs:34:5: replace truncate -> String with "xyzzy".into()
+caught|src/textfield.rs:34:5: replace truncate -> String with String::new()
+caught|src/textfield.rs:373:13: replace < with <= in skip_spaces
+caught|src/textfield.rs:373:13: replace < with == in skip_spaces
+caught|src/textfield.rs:373:13: replace < with > in skip_spaces
+caught|src/textfield.rs:373:27: replace && with || in skip_spaces
+caught|src/textfield.rs:373:39: replace == with != in skip_spaces
+timeout|src/textfield.rs:373:5: replace skip_spaces -> usize with 0
+timeout|src/textfield.rs:373:5: replace skip_spaces -> usize with 1
+timeout|src/textfield.rs:374:11: replace += with *= in skip_spaces
+caught|src/textfield.rs:374:11: replace += with -= in skip_spaces
+unviable|src/textfield.rs:386:5: replace handle_over_width -> OverWidth with Default::default()
+caught|src/textfield.rs:387:14: replace > with < in handle_over_width
+caught|src/textfield.rs:387:14: replace > with == in handle_over_width
+caught|src/textfield.rs:387:14: replace > with >= in handle_over_width
+caught|src/textfield.rs:388:33: replace - with + in handle_over_width
+caught|src/textfield.rs:388:33: replace - with / in handle_over_width
+missed|src/textfield.rs:389:42: replace + with * in handle_over_width
+timeout|src/textfield.rs:389:42: replace + with - in handle_over_width
+caught|src/textfield.rs:393:10: replace == with != in handle_over_width
+caught|src/textfield.rs:395:44: replace + with * in handle_over_width
+caught|src/textfield.rs:395:44: replace + with - in handle_over_width
+caught|src/textfield.rs:395:51: replace + with * in handle_over_width
+caught|src/textfield.rs:395:51: replace + with - in handle_over_width
+caught|src/textfield.rs:397:25: replace - with + in handle_over_width
+caught|src/textfield.rs:397:25: replace - with / in handle_over_width
+caught|src/textfield.rs:402:5: replace wrap_loop -> Vec<(usize, usize)> with vec![(0, 0)]
+caught|src/textfield.rs:402:5: replace wrap_loop -> Vec<(usize, usize)> with vec![(0, 1)]
+caught|src/textfield.rs:402:5: replace wrap_loop -> Vec<(usize, usize)> with vec![(1, 0)]
+caught|src/textfield.rs:402:5: replace wrap_loop -> Vec<(usize, usize)> with vec![(1, 1)]
+caught|src/textfield.rs:402:5: replace wrap_loop -> Vec<(usize, usize)> with vec![]
+caught|src/textfield.rs:407:13: replace < with <= in wrap_loop
+caught|src/textfield.rs:407:13: replace < with == in wrap_loop
+caught|src/textfield.rs:407:13: replace < with > in wrap_loop
+caught|src/textfield.rs:409:16: replace + with * in wrap_loop
+caught|src/textfield.rs:409:16: replace + with - in wrap_loop
+caught|src/textfield.rs:409:23: replace > with < in wrap_loop
+caught|src/textfield.rs:409:23: replace > with == in wrap_loop
+caught|src/textfield.rs:409:23: replace > with >= in wrap_loop
+caught|src/textfield.rs:425:21: replace == with != in wrap_loop
+caught|src/textfield.rs:428:13: replace += with *= in wrap_loop
+caught|src/textfield.rs:428:13: replace += with -= in wrap_loop
+caught|src/textfield.rs:429:11: replace += with *= in wrap_loop
+caught|src/textfield.rs:429:11: replace += with -= in wrap_loop
+caught|src/textfield.rs:42:16: replace + with * in truncate
+caught|src/textfield.rs:42:16: replace + with - in truncate
+caught|src/textfield.rs:42:21: replace > with < in truncate
+caught|src/textfield.rs:42:21: replace > with == in truncate
+caught|src/textfield.rs:42:21: replace > with >= in truncate
+caught|src/textfield.rs:431:14: replace < with <= in wrap_loop
+caught|src/textfield.rs:431:14: replace < with == in wrap_loop
+caught|src/textfield.rs:431:14: replace < with > in wrap_loop
+caught|src/textfield.rs:432:39: replace - with + in wrap_loop
+caught|src/textfield.rs:432:39: replace - with / in wrap_loop
+caught|src/textfield.rs:439:5: replace wrap_segments -> Vec<(usize, usize)> with vec![(0, 0)]
+caught|src/textfield.rs:439:5: replace wrap_segments -> Vec<(usize, usize)> with vec![(0, 1)]
+caught|src/textfield.rs:439:5: replace wrap_segments -> Vec<(usize, usize)> with vec![(1, 0)]
+caught|src/textfield.rs:439:5: replace wrap_segments -> Vec<(usize, usize)> with vec![(1, 1)]
+caught|src/textfield.rs:439:5: replace wrap_segments -> Vec<(usize, usize)> with vec![]
+caught|src/textfield.rs:449:13: replace == with != in disp_window
+caught|src/textfield.rs:449:5: replace disp_window -> String with "xyzzy".into()
+caught|src/textfield.rs:449:5: replace disp_window -> String with String::new()
+caught|src/textfield.rs:456:16: replace + with * in disp_window
+caught|src/textfield.rs:456:16: replace + with - in disp_window
+caught|src/textfield.rs:456:21: replace <= with > in disp_window
+caught|src/textfield.rs:457:17: replace += with *= in disp_window
+caught|src/textfield.rs:457:17: replace += with -= in disp_window
+caught|src/textfield.rs:45:13: replace += with *= in truncate
+caught|src/textfield.rs:45:13: replace += with -= in truncate
+caught|src/textfield.rs:460:16: replace < with <= in disp_window
+caught|src/textfield.rs:460:16: replace < with == in disp_window
+caught|src/textfield.rs:460:16: replace < with > in disp_window
+caught|src/textfield.rs:461:17: replace += with *= in disp_window
+caught|src/textfield.rs:461:17: replace += with -= in disp_window
+caught|src/textfield.rs:464:16: replace - with + in disp_window
+caught|src/textfield.rs:464:16: replace - with / in disp_window
+caught|src/textfield.rs:464:24: replace + with * in disp_window
+caught|src/textfield.rs:464:24: replace + with - in disp_window
+caught|src/textfield.rs:464:29: replace > with < in disp_window
+caught|src/textfield.rs:464:29: replace > with == in disp_window
+caught|src/textfield.rs:464:29: replace > with >= in disp_window
+caught|src/textfield.rs:468:13: replace += with *= in disp_window
+caught|src/textfield.rs:468:13: replace += with -= in disp_window
+caught|src/textfield.rs:53:13: replace <= with > in fold_name_dots
+caught|src/textfield.rs:53:5: replace fold_name_dots -> String with "xyzzy".into()
+caught|src/textfield.rs:53:5: replace fold_name_dots -> String with String::new()
+caught|src/textfield.rs:61:16: replace + with * in fold_name_dots
+caught|src/textfield.rs:61:16: replace + with - in fold_name_dots
+caught|src/textfield.rs:61:21: replace > with < in fold_name_dots
+caught|src/textfield.rs:61:21: replace > with == in fold_name_dots
+caught|src/textfield.rs:61:21: replace > with >= in fold_name_dots
+caught|src/textfield.rs:64:13: replace += with *= in fold_name_dots
+caught|src/textfield.rs:64:13: replace += with -= in fold_name_dots
+caught|src/textfield.rs:72:5: replace char_byte_offset -> usize with 0
+caught|src/textfield.rs:72:5: replace char_byte_offset -> usize with 1

@@ -1,0 +1,50 @@
+Diff in /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialog_keys/routing.rs:327:
+         assert_eq!(text_field_at(DialogKind::Add, 2), Some(TextField::Conns));
+         assert_eq!(text_field_at(DialogKind::Modify, 0), Some(TextField::Conns));
+         assert_eq!(text_field_at(DialogKind::AddBt, 3), Some(TextField::Conns));
+-        assert_eq!(text_field_at(DialogKind::ModifyBt, 1), Some(TextField::Conns));
+         assert_eq!(
++            text_field_at(DialogKind::ModifyBt, 1),
++            Some(TextField::Conns)
++        );
++        assert_eq!(
+             text_field_at(DialogKind::Add, 3),
+             Some(TextField::DownLimit)
+         );
+Diff in /home/z/my-project/swarm-ezr2/project/ezr/src/app/dialog_keys/routing.rs:352:
+             text_field_at(DialogKind::ModifyBt, 3),
+             Some(TextField::UpLimit)
+         );
+-        assert_eq!(
+-            text_field_at(DialogKind::Add, 5),
+-            Some(TextField::CkValue)
+-        );
++        assert_eq!(text_field_at(DialogKind::Add, 5), Some(TextField::CkValue));
+         assert_eq!(
+             text_field_at(DialogKind::Modify, 3),
+             Some(TextField::CkValue)
+Diff in /home/z/my-project/swarm-ezr2/project/ezr/tests/../src/app/dialog_keys/routing.rs:327:
+         assert_eq!(text_field_at(DialogKind::Add, 2), Some(TextField::Conns));
+         assert_eq!(text_field_at(DialogKind::Modify, 0), Some(TextField::Conns));
+         assert_eq!(text_field_at(DialogKind::AddBt, 3), Some(TextField::Conns));
+-        assert_eq!(text_field_at(DialogKind::ModifyBt, 1), Some(TextField::Conns));
+         assert_eq!(
++            text_field_at(DialogKind::ModifyBt, 1),
++            Some(TextField::Conns)
++        );
++        assert_eq!(
+             text_field_at(DialogKind::Add, 3),
+             Some(TextField::DownLimit)
+         );
+Diff in /home/z/my-project/swarm-ezr2/project/ezr/tests/../src/app/dialog_keys/routing.rs:352:
+             text_field_at(DialogKind::ModifyBt, 3),
+             Some(TextField::UpLimit)
+         );
+-        assert_eq!(
+-            text_field_at(DialogKind::Add, 5),
+-            Some(TextField::CkValue)
+-        );
++        assert_eq!(text_field_at(DialogKind::Add, 5), Some(TextField::CkValue));
+         assert_eq!(
+             text_field_at(DialogKind::Modify, 3),
+             Some(TextField::CkValue)

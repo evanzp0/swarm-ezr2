@@ -1,0 +1,7 @@
+src/textfield.rs:155:14: replace > with >= in TextInput::insert
+src/textfield.rs:310:12: replace + with * in settled_window
+src/textfield.rs:310:29: replace && with || in settled_window
+src/textfield.rs:321:15: replace += with *= in fit_window
+src/textfield.rs:329:18: replace > with == in fit_window
+src/textfield.rs:329:18: replace > with >= in fit_window
+src/textfield.rs:389:42: replace + with * in handle_over_width

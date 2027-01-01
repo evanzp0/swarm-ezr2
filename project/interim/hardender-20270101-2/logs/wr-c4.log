@@ -1,0 +1,16 @@
+ INFO Iteration excludes 8 previously caught or unviable mutants
+Found 13 mutants to test
+MISSED   src/engine/supervisor/download/writer.rs:265:12: replace += with -= in write_batches in 22s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:265:12: replace += with *= in write_batches in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:272:5: replace write_all_at_windows -> io::Result<()> with Ok(()) in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:273:11: delete ! in write_all_at_windows in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:275:14: replace == with != in write_all_at_windows in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:278:12: replace += with -= in write_all_at_windows in 17s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:278:12: replace += with *= in write_all_at_windows in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:286:5: replace write_all_at_unix -> io::Result<()> with Ok(()) in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:287:11: delete ! in write_all_at_unix in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:289:14: replace == with != in write_all_at_unix in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:292:12: replace += with -= in write_all_at_unix in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:292:12: replace += with *= in write_all_at_unix in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:299:5: replace write_all_at -> io::Result<()> with Ok(()) in 16s build + 0s test
+13 mutants tested in 4m: 13 missed

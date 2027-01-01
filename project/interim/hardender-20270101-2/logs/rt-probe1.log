@@ -1,0 +1,24 @@
+   Compiling ezr v0.1.0 (/home/z/my-project/swarm-ezr2/project/ezr)
+    Finished `test` profile [unoptimized] target(s) in 16.43s
+     Running unittests src/main.rs (target/debug/build/ezr/5e3c7b07ec272330/out/ezr-5e3c7b07ec272330)
+
+running 1 test
+test app::dialog_keys::routing::routing_pending_hard::insert_limit_accepts_space_slash_dot ... FAILED
+
+failures:
+
+---- app::dialog_keys::routing::routing_pending_hard::insert_limit_accepts_space_slash_dot stdout ----
+
+thread 'app::dialog_keys::routing::routing_pending_hard::insert_limit_accepts_space_slash_dot' (12101) panicked at src/app/dialog_keys/routing.rs:423:9:
+assertion `left == right` failed: 空格属限速合法字符
+  left: ""
+ right: " "
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    app::dialog_keys::routing::routing_pending_hard::insert_limit_accepts_space_slash_dot
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1568 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--bin ezr`

@@ -1,0 +1,10 @@
+ INFO Iteration excludes 154 previously caught or unviable mutants
+Found 101 mutants to test
+MISSED   src/textfield.rs:310:29: replace && with || in settled_window in 17s build + 0s test
+MISSED   src/textfield.rs:310:12: replace + with * in settled_window in 16s build + 0s test
+MISSED   src/textfield.rs:321:15: replace += with *= in fit_window in 17s build + 0s test
+MISSED   src/textfield.rs:329:18: replace > with == in fit_window in 16s build + 0s test
+MISSED   src/textfield.rs:329:18: replace > with >= in fit_window in 16s build + 0s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

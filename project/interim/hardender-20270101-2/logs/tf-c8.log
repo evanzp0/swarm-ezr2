@@ -1,0 +1,7 @@
+ INFO Iteration excludes 185 previously caught or unviable mutants
+Found 62 mutants to test
+TIMEOUT  src/textfield.rs:389:42: replace + with - in handle_over_width in 16s build + 90s test
+MISSED   src/textfield.rs:389:42: replace + with * in handle_over_width in 20s build + 0s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

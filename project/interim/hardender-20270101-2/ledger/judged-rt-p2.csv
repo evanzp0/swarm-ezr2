@@ -1,0 +1,22 @@
+caught|src/app/dialog_keys/routing.rs:130:19: replace < with > in speed_display_absorbs
+caught|src/app/dialog_keys/routing.rs:137:43: replace && with || in speed_display_absorbs
+caught|src/app/dialog_keys/routing.rs:184:44: replace - with + in proxy_dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:196:17: delete match arm DialogKind::AddBt in proxy_dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:206:17: delete match arm DialogKind::AddBt in proxy_dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:259:9: delete match arm (DialogKind::AddBt, 1) in text_backspace
+caught|src/app/dialog_keys/routing.rs:25:9: delete match arm (DialogKind::Add, 1) in text_field_at
+caught|src/app/dialog_keys/routing.rs:267:9: delete match arm (DialogKind::Add, 7) |(DialogKind::Modify, 5) in text_backspace
+caught|src/app/dialog_keys/routing.rs:281:9: delete match arm (DialogKind::Add, 1) in text_char
+caught|src/app/dialog_keys/routing.rs:296:9: delete match arm (DialogKind::AddBt, 5) |(DialogKind::ModifyBt, 3) in text_char
+caught|src/app/dialog_keys/routing.rs:305:41: replace == with != in insert_limit
+caught|src/app/dialog_keys/routing.rs:305:48: replace || with && in insert_limit
+caught|src/app/dialog_keys/routing.rs:305:53: replace == with != in insert_limit
+caught|src/app/dialog_keys/routing.rs:305:60: replace || with && in insert_limit
+caught|src/app/dialog_keys/routing.rs:305:65: replace == with != in insert_limit
+caught|src/app/dialog_keys/routing.rs:30:9: delete match arm (DialogKind::Add, 3) |(DialogKind::AddBt, 4) |(DialogKind::Modify, 1) |(DialogKind::ModifyBt, 2) in text_field_at
+caught|src/app/dialog_keys/routing.rs:34:9: delete match arm (DialogKind::AddBt, 5) |(DialogKind::ModifyBt, 3) in text_field_at
+caught|src/app/dialog_keys/routing.rs:35:9: delete match arm (DialogKind::Add, 5) |(DialogKind::Modify, 3) in text_field_at
+caught|src/app/dialog_keys/routing.rs:84:57: replace > with >= in insert_conns_digit
+caught|src/app/dialog_keys/routing.rs:91:9: delete match arm "" in speed_unit_label
+caught|src/app/dialog_keys/routing.rs:92:9: delete match arm "b" | "bps" in speed_unit_label
+caught|src/app/dialog_keys/routing.rs:95:9: delete match arm "g" | "gb" | "gib" | "gbps" in speed_unit_label

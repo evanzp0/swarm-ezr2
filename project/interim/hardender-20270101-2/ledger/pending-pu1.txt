@@ -1,0 +1,13 @@
+src/ui/popups.rs:101:20: replace < with <= in draw_magnet_meta
+src/ui/popups.rs:101:20: replace < with == in draw_magnet_meta
+src/ui/popups.rs:101:25: replace || with && in draw_magnet_meta
+src/ui/popups.rs:101:41: replace < with > in draw_magnet_meta
+src/ui/popups.rs:14:12: replace == with != in wrap_by_width
+src/ui/popups.rs:22:16: replace + with * in wrap_by_width
+src/ui/popups.rs:22:21: replace > with == in wrap_by_width
+src/ui/popups.rs:22:21: replace > with >= in wrap_by_width
+src/ui/popups.rs:22:30: delete ! in wrap_by_width
+src/ui/popups.rs:27:13: replace += with *= in wrap_by_width
+src/ui/popups.rs:58:24: replace > with == in magnet_seed_rows
+src/ui/popups.rs:58:24: replace > with >= in magnet_seed_rows
+src/ui/popups.rs:76:17: replace > with >= in meta_progress_filled

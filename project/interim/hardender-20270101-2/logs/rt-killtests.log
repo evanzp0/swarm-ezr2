@@ -1,0 +1,17 @@
+   Compiling ezr v0.1.0 (/home/z/my-project/swarm-ezr2/project/ezr)
+    Finished `test` profile [unoptimized] target(s) in 16.41s
+     Running unittests src/main.rs (target/debug/build/ezr/5e3c7b07ec272330/out/ezr-5e3c7b07ec272330)
+
+running 9 tests
+test app::dialog_keys::routing::routing_pending_hard::insert_conns_digit_reject_keeps_unedited_flag ... ok
+test app::dialog_keys::routing::routing_pending_hard::canonical_speed_form_unit_family_b_g_and_empty ... ok
+test app::dialog_keys::routing::routing_pending_hard::insert_limit_accepts_space_slash_dot ... ok
+test app::dialog_keys::routing::routing_pending_hard::proxy_dropdown_tab_backtab_addbt_focus ... ok
+test app::dialog_keys::routing::routing_pending_hard::insert_limit_midcursor_inserts_and_tail_absorb_boundary ... ok
+test app::dialog_keys::routing::routing_pending_hard::proxy_dropdown_up_wraps_to_last ... ok
+test app::dialog_keys::routing::routing_pending_hard::text_char_dir_and_bt_uplimit_arms ... ok
+test app::dialog_keys::routing::routing_pending_hard::text_backspace_bt_dir_and_cookie_arms ... ok
+test app::dialog_keys::routing::routing_pending_hard::text_field_at_covers_every_typed_arm ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 1560 filtered out; finished in 0.00s
+

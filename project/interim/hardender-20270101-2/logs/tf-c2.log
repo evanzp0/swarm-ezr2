@@ -1,0 +1,6 @@
+ INFO Iteration excludes 32 previously caught or unviable mutants
+Found 225 mutants to test
+MISSED   src/textfield.rs:155:14: replace > with >= in TextInput::insert in 17s build + 0s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

@@ -311,3 +311,152 @@ pub fn insert_limit(buf: &mut TextInput, c: char) {
     buf.insert(&c.to_string(), CAP_LIMIT);
     normalize_speed_display(buf);
 }
+
+#[cfg(test)]
+mod routing_pending_hard {
+    use super::*;
+
+    fn dlg(kind: DialogKind) -> Dialog {
+        crate::app::testutil::dialog(kind, 0)
+    }
+
+    #[test]
+    fn text_field_at_covers_every_typed_arm() {
+        assert_eq!(text_field_at(DialogKind::Add, 0), Some(TextField::Url));
+        assert_eq!(text_field_at(DialogKind::Add, 1), Some(TextField::Dir));
+        assert_eq!(text_field_at(DialogKind::Add, 2), Some(TextField::Conns));
+        assert_eq!(text_field_at(DialogKind::Modify, 0), Some(TextField::Conns));
+        assert_eq!(text_field_at(DialogKind::AddBt, 3), Some(TextField::Conns));
+        assert_eq!(
+            text_field_at(DialogKind::ModifyBt, 1),
+            Some(TextField::Conns)
+        );
+        assert_eq!(
+            text_field_at(DialogKind::Add, 3),
+            Some(TextField::DownLimit)
+        );
+        assert_eq!(
+            text_field_at(DialogKind::AddBt, 4),
+            Some(TextField::DownLimit)
+        );
+        assert_eq!(
+            text_field_at(DialogKind::Modify, 1),
+            Some(TextField::DownLimit)
+        );
+        assert_eq!(
+            text_field_at(DialogKind::ModifyBt, 2),
+            Some(TextField::DownLimit)
+        );
+        assert_eq!(
+            text_field_at(DialogKind::AddBt, 5),
+            Some(TextField::UpLimit)
+        );
+        assert_eq!(
+            text_field_at(DialogKind::ModifyBt, 3),
+            Some(TextField::UpLimit)
+        );
+        assert_eq!(text_field_at(DialogKind::Add, 5), Some(TextField::CkValue));
+        assert_eq!(
+            text_field_at(DialogKind::Modify, 3),
+            Some(TextField::CkValue)
+        );
+        assert_eq!(text_field_at(DialogKind::Add, 4), None);
+    }
+
+    #[test]
+    fn proxy_dropdown_tab_backtab_addbt_focus() {
+        let mut d = dlg(DialogKind::AddBt);
+        proxy_dropdown_open_key(&mut d, 2, KeyCode::Tab);
+        assert_eq!(d.focus, 7, "AddBt 代理下拉 Tab 归焦 7");
+        assert!(!d.proxy_open);
+        let mut d2 = dlg(DialogKind::AddBt);
+        proxy_dropdown_open_key(&mut d2, 2, KeyCode::BackTab);
+        assert_eq!(d2.focus, 5, "AddBt 代理下拉 BackTab 归焦 5");
+        assert!(!d2.proxy_open);
+    }
+
+    #[test]
+    fn proxy_dropdown_up_wraps_to_last() {
+        let mut d = dlg(DialogKind::Add);
+        d.proxy_sel = 0;
+        proxy_dropdown_open_key(&mut d, 3, KeyCode::Up);
+        assert_eq!(d.proxy_sel, 2, "Up 从 0 回绕到 n-1");
+        proxy_dropdown_open_key(&mut d, 3, KeyCode::Down);
+        assert_eq!(d.proxy_sel, 0, "Down 前进并回绕");
+    }
+
+    #[test]
+    fn text_backspace_bt_dir_and_cookie_arms() {
+        let mut bt = dlg(DialogKind::AddBt);
+        bt.dir.insert("xy", CAP_TEXT);
+        assert!(text_backspace(DialogKind::AddBt, &mut bt, 1));
+        assert_eq!(bt.dir.value, "x", "AddBt 目录字段退格");
+        let mut d = dlg(DialogKind::Add);
+        d.cookies.set_text("ab");
+        d.cookies.to_last();
+        assert!(text_backspace(DialogKind::Add, &mut d, 7));
+        assert_eq!(d.cookies.line().value, "a", "Add cookies 字段退格");
+        let mut m = dlg(DialogKind::Modify);
+        m.cookies.set_text("cd");
+        m.cookies.to_last();
+        assert!(text_backspace(DialogKind::Modify, &mut m, 5));
+        assert_eq!(m.cookies.line().value, "c", "Modify cookies 字段退格");
+    }
+
+    #[test]
+    fn text_char_dir_and_bt_uplimit_arms() {
+        let mut d = dlg(DialogKind::Add);
+        assert!(text_char(DialogKind::Add, &mut d, 1, 'z'));
+        assert_eq!(d.dir.value, "z", "Add 目录字段字符");
+        let mut bt = dlg(DialogKind::AddBt);
+        assert!(text_char(DialogKind::AddBt, &mut bt, 5, '1'));
+        assert_eq!(bt.up_limit.value, "1", "AddBt 上传限速字段字符");
+        let mut mb = dlg(DialogKind::ModifyBt);
+        assert!(text_char(DialogKind::ModifyBt, &mut mb, 3, '2'));
+        assert_eq!(mb.up_limit.value, "2", "ModifyBt 上传限速字段字符");
+    }
+
+    #[test]
+    fn insert_limit_accepts_space_slash_dot() {
+        let mut b1 = TextInput::with_value("");
+        insert_limit(&mut b1, ' ');
+        assert_eq!(b1.value, " ", "空格属限速合法字符");
+        let mut b2 = TextInput::with_value("");
+        insert_limit(&mut b2, '/');
+        assert_eq!(b2.value, "/", "斜杠属限速合法字符");
+        let mut b3 = TextInput::with_value("");
+        insert_limit(&mut b3, '.');
+        assert_eq!(b3.value, ".", "小数点属限速合法字符");
+        let mut b4 = TextInput::with_value("");
+        insert_limit(&mut b4, 'a');
+        assert_eq!(b4.value, "a", "字母属限速合法字符");
+    }
+
+    #[test]
+    fn insert_conns_digit_reject_keeps_unedited_flag() {
+        let mut d = dlg(DialogKind::Add);
+        d.conns.set("12");
+        d.conns.set_cursor(0);
+        insert_conns_digit(&mut d, '3');
+        assert_eq!(d.conns.value, "12", "满容量光标居中拒绝续入");
+        assert!(!d.conns_edited, "拒绝时不得置编辑标记");
+    }
+
+    #[test]
+    fn canonical_speed_form_unit_family_b_g_and_empty() {
+        assert_eq!(canonical_speed_form("512").as_deref(), Some("512"));
+        assert_eq!(canonical_speed_form("512b").as_deref(), Some("512 B/s"));
+        assert_eq!(canonical_speed_form("2g").as_deref(), Some("2 GiB/s"));
+    }
+
+    #[test]
+    fn insert_limit_midcursor_inserts_and_tail_absorb_boundary() {
+        let mut b = TextInput::with_value("1 MiB/s");
+        b.set_cursor(2);
+        insert_limit(&mut b, 's');
+        assert_eq!(b.value, "1 sMiB/s", "光标居中不吸收直接插入");
+        let mut t = TextInput::with_value("512");
+        insert_limit(&mut t, 'b');
+        assert_eq!(t.value, "512 B/s", "光标在尾未成形 /s 时插入并规范化");
+    }
+}

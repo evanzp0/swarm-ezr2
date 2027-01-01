@@ -1,0 +1,7 @@
+ INFO Iteration excludes 22 previously caught or unviable mutants
+Found 27 mutants to test
+MISSED   src/ui/popups.rs:101:25: replace || with && in draw_magnet_meta in 22s build + 0s test
+MISSED   src/ui/popups.rs:101:20: replace < with == in draw_magnet_meta in 17s build + 0s test
+MISSED   src/ui/popups.rs:101:20: replace < with <= in draw_magnet_meta in 18s build + 0s test
+MISSED   src/ui/popups.rs:101:41: replace < with > in draw_magnet_meta in 16s build + 0s test
+27 mutants tested in 8m: 4 missed, 23 caught

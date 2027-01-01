@@ -1,0 +1,8 @@
+ INFO Iteration excludes 176 previously caught or unviable mutants
+Found 74 mutants to test
+TIMEOUT  src/textfield.rs:373:5: replace skip_spaces -> usize with 0 in 23s build + 90s test
+TIMEOUT  src/textfield.rs:373:5: replace skip_spaces -> usize with 1 in 20s build + 90s test
+TIMEOUT  src/textfield.rs:374:11: replace += with *= in skip_spaces in 22s build + 90s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

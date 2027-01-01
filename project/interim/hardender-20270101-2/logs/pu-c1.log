@@ -1,0 +1,14 @@
+ INFO Iteration excludes 0 previously caught or unviable mutants
+Found 58 mutants to test
+MISSED   src/ui/popups.rs:14:12: replace == with != in wrap_by_width in 16s build + 0s test
+MISSED   src/ui/popups.rs:22:21: replace > with == in wrap_by_width in 17s build + 0s test
+MISSED   src/ui/popups.rs:22:21: replace > with >= in wrap_by_width in 18s build + 0s test
+MISSED   src/ui/popups.rs:22:16: replace + with * in wrap_by_width in 17s build + 0s test
+MISSED   src/ui/popups.rs:22:30: delete ! in wrap_by_width in 16s build + 0s test
+MISSED   src/ui/popups.rs:27:13: replace += with *= in wrap_by_width in 17s build + 0s test
+MISSED   src/ui/popups.rs:58:24: replace > with == in magnet_seed_rows in 16s build + 0s test
+MISSED   src/ui/popups.rs:58:24: replace > with >= in magnet_seed_rows in 17s build + 0s test
+MISSED   src/ui/popups.rs:76:17: replace > with >= in meta_progress_filled in 17s build + 0s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

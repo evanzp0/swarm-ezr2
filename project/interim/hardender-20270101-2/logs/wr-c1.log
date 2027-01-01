@@ -1,0 +1,29 @@
+ INFO Iteration excludes 0 previously caught or unviable mutants
+Found 109 mutants to test
+MISSED   src/engine/supervisor/download/writer.rs:44:9: replace Writer<'_>::pending -> u64 with 0 in 23s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:44:9: replace Writer<'_>::pending -> u64 with 1 in 18s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:44:68: replace + with - in Writer<'_>::pending in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:44:68: replace + with * in Writer<'_>::pending in 17s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:44:54: replace + with - in Writer<'_>::pending in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:44:54: replace + with * in Writer<'_>::pending in 17s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:53:9: replace Writer<'_>::next -> u64 with 0 in 17s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:53:9: replace Writer<'_>::next -> u64 with 1 in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:53:18: replace + with - in Writer<'_>::next in 17s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:53:18: replace + with * in Writer<'_>::next in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:57:9: replace Writer<'_>::push with () in 17s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:60:15: delete ! in Writer<'_>::push in 17s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:61:36: replace == with != in Writer<'_>::push in 18s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:67:28: replace - with + in Writer<'_>::push in 17s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:67:28: replace - with / in Writer<'_>::push in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:70:31: replace == with != in Writer<'_>::push in 17s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:77:9: replace Writer<'_>::step -> Result<Option<u64>, Fault> with Ok(None) in 17s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:77:9: replace Writer<'_>::step -> Result<Option<u64>, Fault> with Ok(Some(0)) in 17s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:77:9: replace Writer<'_>::step -> Result<Option<u64>, Fault> with Ok(Some(1)) in 17s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:81:35: replace && with || in Writer<'_>::step in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:81:55: replace >= with < in Writer<'_>::step in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:91:9: replace Writer<'_>::step_wait_done -> Result<Option<u64>, Fault> with Ok(None) in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:91:9: replace Writer<'_>::step_wait_done -> Result<Option<u64>, Fault> with Ok(Some(0)) in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:91:9: replace Writer<'_>::step_wait_done -> Result<Option<u64>, Fault> with Ok(Some(1)) in 16s build + 0s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

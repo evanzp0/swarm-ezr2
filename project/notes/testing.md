@@ -390,3 +390,11 @@
 - **路由私有 fn 的杀灭测试入口**：dialog_keys 路由函数（modify_dialog_char 等）私有——杀灭测试追加到文件尾既有 cfg(test) 测试 mod 内、经 `on_dialog_key` 全链驱动（兼守路由接线），追加后 `cargo mutants --list` 逐字节 diff 恒等证零位移，既有判定保持有效。
 - **rest 文件面画像（8 登记文件排程实测）**：textfield 31 测/0.00s、popups 2 测/0.34s、writer 1 测/0.09s、bt_dialog 74 测/12.4s、mouse 99 测/16.6s、download 100 测/46.9s、tick 44 测/66.9s——popups/writer 覆盖极薄（2/1 测）预计窄面 MISSED 密集，首扫前先备杀灭测试预算；tick/download 面慢（47-67s）单窗仅 4-6 点，排程置后。
 - **账目锚（20270101）**：开工基线 1549P/0F（383.6s，与上游恒等）→ 收尾 **1560P/0F**（383.9s，+11 杀灭测试恒等增量）；属性独立命令 13P/0F；fmt/clippy 0/0；pristine cmp 差异仅 dialogs_hard.rs 新增 + app/mod.rs 3 行挂载 + dialog_keys/mod.rs 尾部 +16 行（全测试侧，产品源逐字节零差异）；--list 零位移证据 = dialog_keys/mod.rs 138 名单 diff 恒等。
+
+## hardender 20270101-2 锚（routing 27 闭账 + textfield/popups/writer 首扫）
+
+- **等价臂与通配同构的闭账路径**：显式臂体与同 match 尾部通配 `_` 臂体逐字相同时（routing.rs 167:9/191:9 Enter|Esc 臂 vs `_ => *_open=false`、197:17/207:17 内层焦点表 ModifyBt 值与通配同值），删除该臂=落入通配臂行为恒同——任何面都不可杀灭，直接按「冗余显式臂与通配臂同构」登记等价（第三面证据取 app 面 MISSED 即可收口，无需宽面）。内层 match 通配同值判据 = 删臂后落 `_` 的取值不变。
+- **插入器内部钳制使上限守卫门冗余**：守卫 `len < CAP` 变异 `<=` 时分歧域（len ≥ CAP）上 `TextInput::insert` 的 `room = cap.saturating_sub(len)` = 0 → 空取零插零副作用且返回值无人消费——防御性门冗余等价（routing 72:56）；判据 = 插入路径全部经内部带 cap 的 insert 且返回值无消费方。
+- **薄覆盖面首扫的账目预期**：popups 域（2 测）ui/popups.rs 58 点 = caught 45 + missed 13、app/popups.rs 7 点 = missed 7（零覆盖）；writer（1 测）109 点 missed 密集（实测 ~8 caught）——首扫前按此预期排程：thin 文件的 missed 清单直接移交杀灭测试轮（「一测一靶」先于升面），不要反复窄面重判。
+- **harvest 的 unviable 吞并修复要做成脚本化收口**：previously_caught 吞并 unviable 每窗复发——按 `.work/ledger-snapshots/<outdir>-*/unviable.txt` 全快照并集回写 judged.csv（脚本 fix-unviable.py 每窗 harvest 后必跑），否则逐窗手工修复必漏（本轮 175:9 两度被吞）。
+- **popups 域登记 168 与实测 65 的口径差**：popups 字面文件（src/ui/popups.rs 58 + src/app/popups.rs 7）= 65；登记 168 为 cleaner r2 扫描口径的域聚合（含邻接浮层文件），实测为准分文件记账。

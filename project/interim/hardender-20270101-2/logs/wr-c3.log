@@ -1,0 +1,37 @@
+ INFO Iteration excludes 8 previously caught or unviable mutants
+Found 45 mutants to test
+MISSED   src/engine/supervisor/download/writer.rs:188:48: replace += with *= in Writer<'_>::wait in 22s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:206:9: replace <impl Drop for Writer<'_>>::drop with () in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:212:5: replace hold_cap -> u64 with 0 in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:212:5: replace hold_cap -> u64 with 1 in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:212:14: replace / with % in hold_cap in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:212:14: replace / with * in hold_cap in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:217:5: replace read_at_windows -> io::Result<Vec<u8>> with Ok(vec![]) in 22s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:217:5: replace read_at_windows -> io::Result<Vec<u8>> with Ok(vec![0]) in 18s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:217:5: replace read_at_windows -> io::Result<Vec<u8>> with Ok(vec![1]) in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:220:15: replace < with == in read_at_windows in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:220:15: replace < with > in read_at_windows in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:220:15: replace < with <= in read_at_windows in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:222:14: replace == with != in read_at_windows in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:225:13: replace += with -= in read_at_windows in 17s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:225:13: replace += with *= in read_at_windows in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:226:12: replace += with -= in read_at_windows in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:226:12: replace += with *= in read_at_windows in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:233:5: replace read_at_unix -> io::Result<Vec<u8>> with Ok(vec![]) in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:233:5: replace read_at_unix -> io::Result<Vec<u8>> with Ok(vec![0]) in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:233:5: replace read_at_unix -> io::Result<Vec<u8>> with Ok(vec![1]) in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:236:15: replace < with == in read_at_unix in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:236:15: replace < with > in read_at_unix in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:236:15: replace < with <= in read_at_unix in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:238:14: replace == with != in read_at_unix in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:241:13: replace += with -= in read_at_unix in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:241:13: replace += with *= in read_at_unix in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:242:12: replace += with -= in read_at_unix in 17s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:242:12: replace += with *= in read_at_unix in 15s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:248:5: replace read_at -> io::Result<Vec<u8>> with Ok(vec![]) in 21s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:248:5: replace read_at -> io::Result<Vec<u8>> with Ok(vec![0]) in 19s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:248:5: replace read_at -> io::Result<Vec<u8>> with Ok(vec![1]) in 16s build + 0s test
+MISSED   src/engine/supervisor/download/writer.rs:263:5: replace write_batches -> io::Result<()> with Ok(()) in 16s build + 0s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

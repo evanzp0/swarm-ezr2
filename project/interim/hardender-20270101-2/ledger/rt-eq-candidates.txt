@@ -1,0 +1,5 @@
+src/app/dialog_keys/routing.rs:167:9: delete match arm KeyCode::Enter | KeyCode::Esc in dropdown_open_key
+src/app/dialog_keys/routing.rs:191:9: delete match arm KeyCode::Enter | KeyCode::Esc in proxy_dropdown_open_key
+src/app/dialog_keys/routing.rs:197:17: delete match arm DialogKind::ModifyBt in proxy_dropdown_open_key
+src/app/dialog_keys/routing.rs:207:17: delete match arm DialogKind::ModifyBt in proxy_dropdown_open_key
+src/app/dialog_keys/routing.rs:72:56: replace < with <= in push_hex_capped

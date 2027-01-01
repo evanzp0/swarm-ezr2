@@ -1,0 +1,10 @@
+ INFO Iteration excludes 0 previously caught or unviable mutants
+Found 7 mutants to test
+MISSED   src/app/popups.rs:5:9: replace App::trackers_scroll_by with () in 22s build + 0s test
+MISSED   src/app/popups.rs:5:18: replace < with == in App::trackers_scroll_by in 24s build + 0s test
+MISSED   src/app/popups.rs:5:18: replace < with > in App::trackers_scroll_by in 19s build + 0s test
+MISSED   src/app/popups.rs:5:18: replace < with <= in App::trackers_scroll_by in 16s build + 0s test
+MISSED   src/app/popups.rs:15:9: replace App::open_trackers_popup with () in 16s build + 0s test
+MISSED   src/app/popups.rs:19:12: delete ! in App::open_trackers_popup in 16s build + 0s test
+MISSED   src/app/popups.rs:31:9: replace App::close_trackers_popup with () in 17s build + 0s test
+7 mutants tested in 2m: 7 missed

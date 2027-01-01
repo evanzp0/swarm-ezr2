@@ -1,0 +1,6 @@
+ INFO Iteration excludes 97 previously caught or unviable mutants
+Found 159 mutants to test
+TIMEOUT  src/textfield.rs:246:15: replace += with *= in TextInput::click_offset in 16s build + 90s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted
