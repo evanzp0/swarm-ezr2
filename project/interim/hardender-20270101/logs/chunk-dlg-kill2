@@ -1,0 +1,7 @@
+ INFO Iteration excludes 24 previously caught or unviable mutants
+Found 27 mutants to test
+MISSED   src/app/dialogs.rs:512:13: delete field proxy_sel from struct Dialog expression in App::open_modify_dialog in 16s build + 5s test
+MISSED   src/app/dialogs.rs:526:13: delete field kind from struct Dialog expression in App::open_delete_dialog in 16s build + 5s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

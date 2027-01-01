@@ -1681,4 +1681,19 @@ mod dialog_key_tests {
         assert_eq!(d.conns.value, "75", "Down 非编辑臂不改值（负例不触发）");
         app.shutdown().await;
     }
+
+    #[tokio::test]
+    async fn modify_cookie_char_inserts_printable_at_cookie_focus() {
+        let mut app = make_app("ck-mod-hard");
+        let mut d = crate::app::testutil::dialog(DialogKind::Modify, 5);
+        d.cookies.text_w = 100;
+        app.dialog = Some(d);
+        app.on_dialog_key(KeyCode::Char('x'), crossterm::event::KeyModifiers::NONE);
+        assert_eq!(
+            app.dialog.as_ref().unwrap().cookies.line().value,
+            "x",
+            "modify 对话框 cookies 焦点输入可打印字符应写入缓冲"
+        );
+        app.shutdown().await;
+    }
 }

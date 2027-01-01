@@ -1,0 +1,136 @@
+caught|src/app/dialog_keys/routing.rs:101:5: replace speed_unit_mult -> Option<f64> with None
+caught|src/app/dialog_keys/routing.rs:101:5: replace speed_unit_mult -> Option<f64> with Some(-1.0)
+caught|src/app/dialog_keys/routing.rs:101:5: replace speed_unit_mult -> Option<f64> with Some(0.0)
+caught|src/app/dialog_keys/routing.rs:101:5: replace speed_unit_mult -> Option<f64> with Some(1.0)
+caught|src/app/dialog_keys/routing.rs:102:9: delete match arm "" | "b" | "bps" in speed_unit_mult
+caught|src/app/dialog_keys/routing.rs:103:9: delete match arm "k" | "kb" | "kib" | "kbps" in speed_unit_mult
+caught|src/app/dialog_keys/routing.rs:104:9: delete match arm "m" | "mb" | "mib" | "mbps" in speed_unit_mult
+caught|src/app/dialog_keys/routing.rs:105:9: delete match arm "g" | "gb" | "gib" | "gbps" in speed_unit_mult
+caught|src/app/dialog_keys/routing.rs:111:5: replace canonical_speed_form -> Option<String> with None
+caught|src/app/dialog_keys/routing.rs:111:5: replace canonical_speed_form -> Option<String> with Some("xyzzy".into())
+caught|src/app/dialog_keys/routing.rs:111:5: replace canonical_speed_form -> Option<String> with Some(String::new())
+caught|src/app/dialog_keys/routing.rs:130:19: replace < with <= in speed_display_absorbs
+caught|src/app/dialog_keys/routing.rs:130:19: replace < with == in speed_display_absorbs
+missed|src/app/dialog_keys/routing.rs:130:19: replace < with > in speed_display_absorbs
+caught|src/app/dialog_keys/routing.rs:130:5: replace speed_display_absorbs -> bool with false
+caught|src/app/dialog_keys/routing.rs:130:5: replace speed_display_absorbs -> bool with true
+caught|src/app/dialog_keys/routing.rs:133:8: delete ! in speed_display_absorbs
+caught|src/app/dialog_keys/routing.rs:137:30: replace == with != in speed_display_absorbs
+missed|src/app/dialog_keys/routing.rs:137:43: replace && with || in speed_display_absorbs
+caught|src/app/dialog_keys/routing.rs:143:5: replace normalize_speed_display with ()
+caught|src/app/dialog_keys/routing.rs:144:18: replace != with == in normalize_speed_display
+caught|src/app/dialog_keys/routing.rs:151:5: replace kind_add -> DialogKind with Default::default()
+caught|src/app/dialog_keys/routing.rs:155:5: replace dropdown_open_key with ()
+caught|src/app/dialog_keys/routing.rs:156:9: replace dropdown_open_key::select with ()
+caught|src/app/dialog_keys/routing.rs:158:14: replace == with != in dropdown_open_key::select
+caught|src/app/dialog_keys/routing.rs:163:44: replace + with * in dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:163:44: replace + with - in dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:163:62: replace - with + in dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:163:62: replace - with / in dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:163:67: replace % with + in dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:163:67: replace % with / in dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:163:9: delete match arm KeyCode::Up in dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:164:46: replace + with * in dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:164:46: replace + with - in dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:164:51: replace % with + in dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:164:51: replace % with / in dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:164:9: delete match arm KeyCode::Down in dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:165:9: delete match arm KeyCode::Home in dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:166:51: replace - with + in dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:166:51: replace - with / in dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:166:9: delete match arm KeyCode::End in dropdown_open_key
+missed|src/app/dialog_keys/routing.rs:167:9: delete match arm KeyCode::Enter | KeyCode::Esc in dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:168:9: delete match arm KeyCode::Tab in dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:170:37: replace == with != in dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:172:9: delete match arm KeyCode::BackTab in dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:174:37: replace == with != in dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:181:5: replace proxy_dropdown_open_key with ()
+caught|src/app/dialog_keys/routing.rs:183:9: delete match arm KeyCode::Up in proxy_dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:184:40: replace + with * in proxy_dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:184:40: replace + with - in proxy_dropdown_open_key
+missed|src/app/dialog_keys/routing.rs:184:44: replace - with + in proxy_dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:184:44: replace - with / in proxy_dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:184:49: replace % with + in proxy_dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:184:49: replace % with / in proxy_dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:186:9: delete match arm KeyCode::Down in proxy_dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:187:40: replace + with * in proxy_dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:187:40: replace + with - in proxy_dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:187:45: replace % with + in proxy_dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:187:45: replace % with / in proxy_dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:189:9: delete match arm KeyCode::Home in proxy_dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:190:41: replace - with + in proxy_dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:190:41: replace - with / in proxy_dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:190:9: delete match arm KeyCode::End in proxy_dropdown_open_key
+missed|src/app/dialog_keys/routing.rs:191:9: delete match arm KeyCode::Enter | KeyCode::Esc in proxy_dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:192:9: delete match arm KeyCode::Tab in proxy_dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:195:17: delete match arm DialogKind::Add in proxy_dropdown_open_key
+missed|src/app/dialog_keys/routing.rs:196:17: delete match arm DialogKind::AddBt in proxy_dropdown_open_key
+missed|src/app/dialog_keys/routing.rs:197:17: delete match arm DialogKind::ModifyBt in proxy_dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:202:9: delete match arm KeyCode::BackTab in proxy_dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:205:17: delete match arm DialogKind::Add in proxy_dropdown_open_key
+missed|src/app/dialog_keys/routing.rs:206:17: delete match arm DialogKind::AddBt in proxy_dropdown_open_key
+missed|src/app/dialog_keys/routing.rs:207:17: delete match arm DialogKind::ModifyBt in proxy_dropdown_open_key
+caught|src/app/dialog_keys/routing.rs:217:5: replace text_backspace -> bool with false
+caught|src/app/dialog_keys/routing.rs:217:5: replace text_backspace -> bool with true
+caught|src/app/dialog_keys/routing.rs:218:9: delete match arm (DialogKind::Add, 0) in text_backspace
+caught|src/app/dialog_keys/routing.rs:222:9: delete match arm (DialogKind::Add, 1) in text_backspace
+caught|src/app/dialog_keys/routing.rs:226:9: delete match arm (DialogKind::Add, 2) |(DialogKind::Modify, 0) |(DialogKind::AddBt, 3) |(DialogKind::ModifyBt, 1) in text_backspace
+caught|src/app/dialog_keys/routing.rs:234:9: delete match arm (DialogKind::Add, 3) |(DialogKind::AddBt, 4) |(DialogKind::Modify, 1) |(DialogKind::ModifyBt, 2) in text_backspace
+caught|src/app/dialog_keys/routing.rs:23:5: replace text_field_at -> Option<TextField> with None
+unviable|src/app/dialog_keys/routing.rs:23:5: replace text_field_at -> Option<TextField> with Some(Default::default())
+caught|src/app/dialog_keys/routing.rs:241:9: delete match arm (DialogKind::AddBt, 5) |(DialogKind::ModifyBt, 3) in text_backspace
+caught|src/app/dialog_keys/routing.rs:245:9: delete match arm (DialogKind::Add, 5) |(DialogKind::Modify, 3) in text_backspace
+caught|src/app/dialog_keys/routing.rs:246:26: replace == with != in text_backspace
+caught|src/app/dialog_keys/routing.rs:24:9: delete match arm (DialogKind::Add, 0) in text_field_at
+caught|src/app/dialog_keys/routing.rs:252:9: delete match arm (DialogKind::AddBt, 0) in text_backspace
+missed|src/app/dialog_keys/routing.rs:259:9: delete match arm (DialogKind::AddBt, 1) in text_backspace
+missed|src/app/dialog_keys/routing.rs:25:9: delete match arm (DialogKind::Add, 1) in text_field_at
+caught|src/app/dialog_keys/routing.rs:263:9: delete match arm (DialogKind::AddBt, 8) |(DialogKind::ModifyBt, 6) in text_backspace
+missed|src/app/dialog_keys/routing.rs:267:9: delete match arm (DialogKind::Add, 7) |(DialogKind::Modify, 5) in text_backspace
+caught|src/app/dialog_keys/routing.rs:26:9: delete match arm (DialogKind::Add, 2) |(DialogKind::Modify, 0) |(DialogKind::AddBt, 3) |(DialogKind::ModifyBt, 1) in text_field_at
+caught|src/app/dialog_keys/routing.rs:276:5: replace text_char -> bool with false
+caught|src/app/dialog_keys/routing.rs:276:5: replace text_char -> bool with true
+caught|src/app/dialog_keys/routing.rs:277:9: delete match arm (DialogKind::Add, 0) in text_char
+missed|src/app/dialog_keys/routing.rs:281:9: delete match arm (DialogKind::Add, 1) in text_char
+caught|src/app/dialog_keys/routing.rs:285:9: delete match arm (DialogKind::Add, 2) |(DialogKind::Modify, 0) in text_char
+caught|src/app/dialog_keys/routing.rs:289:9: delete match arm (DialogKind::Add, 3) |(DialogKind::AddBt, 4) |(DialogKind::Modify, 1) |(DialogKind::ModifyBt, 2) in text_char
+missed|src/app/dialog_keys/routing.rs:296:9: delete match arm (DialogKind::AddBt, 5) |(DialogKind::ModifyBt, 3) in text_char
+caught|src/app/dialog_keys/routing.rs:305:36: replace || with && in insert_limit
+missed|src/app/dialog_keys/routing.rs:305:41: replace == with != in insert_limit
+missed|src/app/dialog_keys/routing.rs:305:48: replace || with && in insert_limit
+missed|src/app/dialog_keys/routing.rs:305:53: replace == with != in insert_limit
+caught|src/app/dialog_keys/routing.rs:305:5: replace insert_limit with ()
+missed|src/app/dialog_keys/routing.rs:305:60: replace || with && in insert_limit
+missed|src/app/dialog_keys/routing.rs:305:65: replace == with != in insert_limit
+caught|src/app/dialog_keys/routing.rs:305:8: delete ! in insert_limit
+missed|src/app/dialog_keys/routing.rs:30:9: delete match arm (DialogKind::Add, 3) |(DialogKind::AddBt, 4) |(DialogKind::Modify, 1) |(DialogKind::ModifyBt, 2) in text_field_at
+missed|src/app/dialog_keys/routing.rs:34:9: delete match arm (DialogKind::AddBt, 5) |(DialogKind::ModifyBt, 3) in text_field_at
+missed|src/app/dialog_keys/routing.rs:35:9: delete match arm (DialogKind::Add, 5) |(DialogKind::Modify, 3) in text_field_at
+caught|src/app/dialog_keys/routing.rs:42:9: replace Dialog::field_mut -> &mut TextInput with Box::leak(Box::new(Default::default()))
+caught|src/app/dialog_keys/routing.rs:53:9: replace Dialog::focus_field with ()
+caught|src/app/dialog_keys/routing.rs:54:33: replace == with != in Dialog::focus_field
+caught|src/app/dialog_keys/routing.rs:58:34: replace == with != in Dialog::focus_field
+caught|src/app/dialog_keys/routing.rs:69:18: replace == with != in push_hex_capped
+caught|src/app/dialog_keys/routing.rs:69:5: replace push_hex_capped with ()
+caught|src/app/dialog_keys/routing.rs:72:30: replace && with || in push_hex_capped
+missed|src/app/dialog_keys/routing.rs:72:56: replace < with <= in push_hex_capped
+caught|src/app/dialog_keys/routing.rs:72:56: replace < with == in push_hex_capped
+caught|src/app/dialog_keys/routing.rs:72:56: replace < with > in push_hex_capped
+caught|src/app/dialog_keys/routing.rs:78:5: replace insert_conns_digit with ()
+caught|src/app/dialog_keys/routing.rs:78:8: delete ! in insert_conns_digit
+caught|src/app/dialog_keys/routing.rs:81:28: replace >= with < in insert_conns_digit
+caught|src/app/dialog_keys/routing.rs:81:48: replace && with || in insert_conns_digit
+caught|src/app/dialog_keys/routing.rs:81:66: replace >= with < in insert_conns_digit
+caught|src/app/dialog_keys/routing.rs:84:57: replace > with < in insert_conns_digit
+caught|src/app/dialog_keys/routing.rs:84:57: replace > with == in insert_conns_digit
+missed|src/app/dialog_keys/routing.rs:84:57: replace > with >= in insert_conns_digit
+caught|src/app/dialog_keys/routing.rs:8:53: replace + with *
+caught|src/app/dialog_keys/routing.rs:8:53: replace + with -
+caught|src/app/dialog_keys/routing.rs:90:5: replace speed_unit_label -> Option<&'static str> with None
+caught|src/app/dialog_keys/routing.rs:90:5: replace speed_unit_label -> Option<&'static str> with Some("")
+caught|src/app/dialog_keys/routing.rs:90:5: replace speed_unit_label -> Option<&'static str> with Some("xyzzy")
+missed|src/app/dialog_keys/routing.rs:91:9: delete match arm "" in speed_unit_label
+missed|src/app/dialog_keys/routing.rs:92:9: delete match arm "b" | "bps" in speed_unit_label
+caught|src/app/dialog_keys/routing.rs:93:9: delete match arm "k" | "kb" | "kib" | "kbps" in speed_unit_label
+caught|src/app/dialog_keys/routing.rs:94:9: delete match arm "m" | "mb" | "mib" | "mbps" in speed_unit_label
+missed|src/app/dialog_keys/routing.rs:95:9: delete match arm "g" | "gb" | "gib" | "gbps" in speed_unit_label

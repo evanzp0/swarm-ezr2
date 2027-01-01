@@ -1,0 +1,7 @@
+ INFO Iteration excludes 58 previously caught or unviable mutants
+Found 62 mutants to test
+MISSED   src/app/dialog_keys/routing.rs:191:9: delete match arm KeyCode::Enter | KeyCode::Esc in proxy_dropdown_open_key in 17s build + 5s test
+MISSED   src/app/dialog_keys/routing.rs:184:44: replace - with + in proxy_dropdown_open_key in 17s build + 5s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

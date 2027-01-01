@@ -1,0 +1,5 @@
+ INFO Iteration excludes 133 previously caught or unviable mutants
+Found 5 mutants to test
+MISSED   src/app/dialog_keys/mod.rs:401:13: delete match arm 5 in super::App::modify_dialog_char in 18s build + 35s test
+MISSED   src/app/dialog_keys/mod.rs:429:9: replace super::App::modify_cookie_char with () in 16s build + 35s test
+5 mutants tested in 4m: 2 missed, 3 caught

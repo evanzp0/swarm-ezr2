@@ -1,0 +1,53 @@
+caught|src/app/dialogs.rs:13:5: replace cookies_buf -> MultiLineBuf with Default::default()
+caught|src/app/dialogs.rs:14:8: delete ! in cookies_buf
+missed|src/app/dialogs.rs:166:17: replace > with >= in App::register_new_task
+caught|src/app/dialogs.rs:198:62: replace - with + in App::checksum_from_input
+caught|src/app/dialogs.rs:198:62: replace - with / in App::checksum_from_input
+caught|src/app/dialogs.rs:21:5: replace normalize_cookies -> String with "xyzzy".into()
+caught|src/app/dialogs.rs:21:5: replace normalize_cookies -> String with String::new()
+caught|src/app/dialogs.rs:23:21: delete ! in normalize_cookies
+caught|src/app/dialogs.rs:254:13: delete field conns from struct Dialog expression in App::prefill_dialog
+caught|src/app/dialogs.rs:255:13: delete field down_limit from struct Dialog expression in App::prefill_dialog
+caught|src/app/dialogs.rs:256:13: delete field up_limit from struct Dialog expression in App::prefill_dialog
+caught|src/app/dialogs.rs:257:13: delete field down_prefill from struct Dialog expression in App::prefill_dialog
+caught|src/app/dialogs.rs:258:13: delete field up_prefill from struct Dialog expression in App::prefill_dialog
+caught|src/app/dialogs.rs:259:13: delete field proxy_sel from struct Dialog expression in App::prefill_dialog
+caught|src/app/dialogs.rs:29:5: replace validate_add_url -> Result<(), String> with Ok(())
+caught|src/app/dialogs.rs:32:8: delete ! in validate_add_url
+caught|src/app/dialogs.rs:352:81: replace - with + in App::dlg_finish_add
+caught|src/app/dialogs.rs:352:81: replace - with / in App::dlg_finish_add
+caught|src/app/dialogs.rs:39:5: replace conns_from_input -> usize with 0
+caught|src/app/dialogs.rs:39:5: replace conns_from_input -> usize with 1
+caught|src/app/dialogs.rs:406:13: delete match arm 0 in App::dlg_activate_delete
+caught|src/app/dialogs.rs:40:18: replace match guard (1..=128).contains(&v) with false in conns_from_input
+caught|src/app/dialogs.rs:40:18: replace match guard (1..=128).contains(&v) with true in conns_from_input
+caught|src/app/dialogs.rs:432:48: replace != with == in App::remove_task
+caught|src/app/dialogs.rs:447:9: replace App::delete_task_files with ()
+missed|src/app/dialogs.rs:46:23: replace || with && in parse_speed_num_token
+caught|src/app/dialogs.rs:46:51: replace > with < in parse_speed_num_token
+caught|src/app/dialogs.rs:46:51: replace > with == in parse_speed_num_token
+caught|src/app/dialogs.rs:46:51: replace > with >= in parse_speed_num_token
+caught|src/app/dialogs.rs:46:5: replace parse_speed_num_token -> Option<f64> with None
+caught|src/app/dialogs.rs:46:5: replace parse_speed_num_token -> Option<f64> with Some(-1.0)
+caught|src/app/dialogs.rs:46:5: replace parse_speed_num_token -> Option<f64> with Some(0.0)
+caught|src/app/dialogs.rs:46:5: replace parse_speed_num_token -> Option<f64> with Some(1.0)
+caught|src/app/dialogs.rs:503:13: delete field kind from struct Dialog expression in App::open_modify_dialog
+caught|src/app/dialogs.rs:504:13: delete field conns from struct Dialog expression in App::open_modify_dialog
+caught|src/app/dialogs.rs:505:13: delete field down_limit from struct Dialog expression in App::open_modify_dialog
+caught|src/app/dialogs.rs:506:13: delete field up_limit from struct Dialog expression in App::open_modify_dialog
+caught|src/app/dialogs.rs:507:13: delete field down_prefill from struct Dialog expression in App::open_modify_dialog
+caught|src/app/dialogs.rs:508:13: delete field up_prefill from struct Dialog expression in App::open_modify_dialog
+caught|src/app/dialogs.rs:509:13: delete field ck_type from struct Dialog expression in App::open_modify_dialog
+caught|src/app/dialogs.rs:50:23: replace || with && in parse_speed_num_token
+caught|src/app/dialogs.rs:50:28: replace < with <= in parse_speed_num_token
+caught|src/app/dialogs.rs:50:28: replace < with == in parse_speed_num_token
+caught|src/app/dialogs.rs:50:28: replace < with > in parse_speed_num_token
+caught|src/app/dialogs.rs:50:8: delete ! in parse_speed_num_token
+caught|src/app/dialogs.rs:510:13: delete field ck_value from struct Dialog expression in App::open_modify_dialog
+caught|src/app/dialogs.rs:511:13: delete field ck_sel from struct Dialog expression in App::open_modify_dialog
+caught|src/app/dialogs.rs:512:13: delete field proxy_sel from struct Dialog expression in App::open_modify_dialog
+caught|src/app/dialogs.rs:513:13: delete field task_name from struct Dialog expression in App::open_modify_dialog
+caught|src/app/dialogs.rs:514:13: delete field task_id from struct Dialog expression in App::open_modify_dialog
+caught|src/app/dialogs.rs:515:13: delete field cookies from struct Dialog expression in App::open_modify_dialog
+caught|src/app/dialogs.rs:526:13: delete field kind from struct Dialog expression in App::open_delete_dialog
+caught|src/app/dialogs.rs:527:13: delete field task_name from struct Dialog expression in App::open_delete_dialog

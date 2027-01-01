@@ -1,0 +1,8 @@
+ INFO Iteration excludes 0 previously caught or unviable mutants
+Found 138 mutants to test
+MISSED   src/app/dialog_keys/mod.rs:108:9: replace super::App::dlg_seq_toggle -> bool with false in 18s build + 4s test
+MISSED   src/app/dialog_keys/mod.rs:112:28: delete ! in super::App::dlg_seq_toggle in 16s build + 4s test
+MISSED   src/app/dialog_keys/mod.rs:116:28: delete ! in super::App::dlg_seq_toggle in 16s build + 4s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

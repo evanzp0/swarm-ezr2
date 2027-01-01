@@ -379,3 +379,14 @@
 - **产品几何缺陷登记锚（移交 six-pack/coder）**：`up()` 视觉行走行在「零宽字符恰落 wrap 边界」时驻留不进，最小复现 = MultiLineBuf lines=["\u{fe00}⺀"] wrap=true tw=1，to_last 后 up() 不再降低视觉行；根因 = move_to_visual_row 落点与 cursor_visual 的边界归属歧义（零宽字符使行尾=次行首同 offset）。真实 UI 可达形态：行内零宽字符恰被 wrap 排到行尾预算边界。修复方向 = 走行落点同视觉行时再回退一格（或 cursor_visual 边界归属改行首侧）。
 - **dialogs 面画像补充**：窄面（dialogs 滤选）57T/4.6s、dialog 面（dialog 滤选）220T/35s、app 面（app 滤选）596T/145s；dialogs 窄面 MISSED 27 点经 dialog 面升级转 caught 14，余 14 点双面 MISSED 待 app 面（prefill_dialog delete-field 6 点、dlg_activate/activate_delete 删臂 3 点、算术 6 点）。
 - **滤选面命名陷阱**：dialogs 文件的窄面滤选串就是 "dialogs"——升面时滤选串换 "dialog" 才扩面，误填同名滤选 = 整窗空转重扫窄面（m1 窗教训）；升面前先核对滤选串确实扩大命中集。
+
+## hardender 20270101 锚（dialogs 14 点闭账 + dialog_keys 全判 + routing 首扫）
+
+- **cargo-mutants 27.1.0 的 -E 分阶段语义（实测三探针）**：run 阶段对普通突变体生效（-E 排除全部正则后 Found 恰剩 StructFieldDeletion 21 点）；**StructFieldDeletion 型绕过 -F 与 -E 恒入扫描**（-E 全排除正则下仍 Found 21）；**--list 阶段 -E 完全不显示排除效果**（list 恒全量，Found 构成核验必须用 run 阶段小探针或按 -F 单独算）。--iterate 只跳 caught/unviable，**missed 每窗全量重跑**——field-deletion MISSED 点既不能 -E 排除也不会被 iterate 跳过 → 每窗重判 ~157s/点吞吐塌方；对策 = MISSED 落定后立即转杀灭测试/等价路径，勿在窄面反复重判。
+- **runner 形态差异**：run-chunk.sh 从 outdir 读 excluded-regex.txt 做 -E；medium-run.sh/wide-run.sh 的 -E 是第 4 参直传（不读文件）——中面升级窗复用 run-chunk 的排除文件会静默失效，重判已判 missed 点（本轮 dlg-app 窗 2 实证）；中面窗 -E 传空串即可。
+- **-F 手打正则的元字符陷阱**：突变名含 `()`（如 `replace X with ()`）必须 re.escape——未转义 `()` 是空组，整段静默不匹配（Found 数对不上名单时先 --list 探针核构成）；**突变名含尾随空格**（`delete match arm "g" `、`replace && with ` 等空替换形态）时 `$` 锚贴不上——改前缀锚（去 `$`）或锚里保留空格；--list 探针 0 命中但 run 正常命中属两阶段行为差，以 run 的 Found 为准。
+- **field-deletion 无视滤选的账目纪律**：定点复判 unwanted field-deletion 无法排除——它们在窄面重判出 caught 即与 r2 账一致无害；但「窄面 MISSED 的 field-deletion」是 r2 窄面同形态（r2 chunk-dlg-c7 里 512/526 同判 MISSED，其 caught 账来自 dialog 面升级窗）——复判 MISSED 先对 r2 分面日志归因再谈回归，dialog 面小窗一窗闭账。
+- **dialog_keys 面画像与账目**：窄面（dialog_keys 滤选）34 测/4.7s ≈ 26 点/570s 窗；mod.rs 138 点 6 窗全判收官（137 caught + 1 unviable 25:5 Default 替换型，零幸存）；routing.rs（登记滞后文件，313 行无自有测试，杀手在同面 34 测经 on_dialog_key 分发参战）136 点 6 窗首扫（108 caught + 1 unviable + 31 missed→dialog 面升级 4 caught→余 27 pending 待 app 面）。
+- **路由私有 fn 的杀灭测试入口**：dialog_keys 路由函数（modify_dialog_char 等）私有——杀灭测试追加到文件尾既有 cfg(test) 测试 mod 内、经 `on_dialog_key` 全链驱动（兼守路由接线），追加后 `cargo mutants --list` 逐字节 diff 恒等证零位移，既有判定保持有效。
+- **rest 文件面画像（8 登记文件排程实测）**：textfield 31 测/0.00s、popups 2 测/0.34s、writer 1 测/0.09s、bt_dialog 74 测/12.4s、mouse 99 测/16.6s、download 100 测/46.9s、tick 44 测/66.9s——popups/writer 覆盖极薄（2/1 测）预计窄面 MISSED 密集，首扫前先备杀灭测试预算；tick/download 面慢（47-67s）单窗仅 4-6 点，排程置后。
+- **账目锚（20270101）**：开工基线 1549P/0F（383.6s，与上游恒等）→ 收尾 **1560P/0F**（383.9s，+11 杀灭测试恒等增量）；属性独立命令 13P/0F；fmt/clippy 0/0；pristine cmp 差异仅 dialogs_hard.rs 新增 + app/mod.rs 3 行挂载 + dialog_keys/mod.rs 尾部 +16 行（全测试侧，产品源逐字节零差异）；--list 零位移证据 = dialog_keys/mod.rs 138 名单 diff 恒等。

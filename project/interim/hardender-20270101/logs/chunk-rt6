@@ -1,0 +1,10 @@
+ INFO Iteration excludes 98 previously caught or unviable mutants
+Found 14 mutants to test
+MISSED   src/app/dialog_keys/routing.rs:281:9: delete match arm (DialogKind::Add, 1) in text_char in 17s build + 5s test
+MISSED   src/app/dialog_keys/routing.rs:296:9: delete match arm (DialogKind::AddBt, 5) |(DialogKind::ModifyBt, 3) in text_char in 17s build + 5s test
+MISSED   src/app/dialog_keys/routing.rs:305:60: replace || with && in insert_limit in 16s build + 5s test
+MISSED   src/app/dialog_keys/routing.rs:305:48: replace || with && in insert_limit in 17s build + 5s test
+MISSED   src/app/dialog_keys/routing.rs:305:41: replace == with != in insert_limit in 16s build + 5s test
+MISSED   src/app/dialog_keys/routing.rs:305:53: replace == with != in insert_limit in 16s build + 5s test
+MISSED   src/app/dialog_keys/routing.rs:305:65: replace == with != in insert_limit in 17s build + 5s test
+14 mutants tested in 5m: 7 missed, 7 caught

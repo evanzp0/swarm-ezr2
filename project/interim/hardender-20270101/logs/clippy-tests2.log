@@ -1,0 +1,10 @@
+warning: unused import: `CK_NONE`
+ --> src/app/dialogs_hard.rs:3:49
+  |
+3 | use crate::model::checksum::{checksum_dropdown, CK_NONE};
+  |                                                 ^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `ezr` (bin "ezr" test) generated 1 warning (run `cargo clippy --fix --bin "ezr" -p ezr --tests -- ` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized] target(s) in 0.13s

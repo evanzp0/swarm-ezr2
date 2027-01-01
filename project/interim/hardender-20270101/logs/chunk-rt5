@@ -1,0 +1,11 @@
+ INFO Iteration excludes 80 previously caught or unviable mutants
+Found 38 mutants to test
+MISSED   src/app/dialog_keys/routing.rs:196:17: delete match arm DialogKind::AddBt in proxy_dropdown_open_key in 17s build + 5s test
+MISSED   src/app/dialog_keys/routing.rs:197:17: delete match arm DialogKind::ModifyBt in proxy_dropdown_open_key in 17s build + 5s test
+MISSED   src/app/dialog_keys/routing.rs:206:17: delete match arm DialogKind::AddBt in proxy_dropdown_open_key in 17s build + 5s test
+MISSED   src/app/dialog_keys/routing.rs:207:17: delete match arm DialogKind::ModifyBt in proxy_dropdown_open_key in 16s build + 5s test
+MISSED   src/app/dialog_keys/routing.rs:259:9: delete match arm (DialogKind::AddBt, 1) in text_backspace in 22s build + 5s test
+MISSED   src/app/dialog_keys/routing.rs:267:9: delete match arm (DialogKind::Add, 7) |(DialogKind::Modify, 5) in text_backspace in 17s build + 5s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

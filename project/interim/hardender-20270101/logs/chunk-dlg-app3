@@ -1,0 +1,7 @@
+ INFO Iteration excludes 0 previously caught or unviable mutants
+Found 27 mutants to test
+MISSED   src/app/dialogs.rs:198:62: replace - with / in App::checksum_from_input in 23s build + 141s test
+MISSED   src/app/dialogs.rs:255:13: delete field down_limit from struct Dialog expression in App::prefill_dialog in 16s build + 140s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

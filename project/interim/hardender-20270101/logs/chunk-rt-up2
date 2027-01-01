@@ -1,0 +1,5 @@
+ INFO Iteration excludes 108 previously caught or unviable mutants
+Found 3 mutants to test
+MISSED   src/app/dialog_keys/routing.rs:137:43: replace && with || in speed_display_absorbs in 16s build + 35s test
+MISSED   src/app/dialog_keys/routing.rs:167:9: delete match arm KeyCode::Enter | KeyCode::Esc in dropdown_open_key in 18s build + 35s test
+3 mutants tested in 3m: 2 missed, 1 caught

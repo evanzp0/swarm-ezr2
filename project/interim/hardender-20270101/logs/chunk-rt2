@@ -1,0 +1,13 @@
+ INFO Iteration excludes 20 previously caught or unviable mutants
+Found 111 mutants to test
+MISSED   src/app/dialog_keys/routing.rs:84:57: replace > with >= in insert_conns_digit in 17s build + 5s test
+MISSED   src/app/dialog_keys/routing.rs:91:9: delete match arm "" in speed_unit_label in 22s build + 5s test
+MISSED   src/app/dialog_keys/routing.rs:92:9: delete match arm "b" | "bps" in speed_unit_label in 17s build + 5s test
+MISSED   src/app/dialog_keys/routing.rs:95:9: delete match arm "g" | "gb" | "gib" | "gbps" in speed_unit_label in 16s build + 5s test
+MISSED   src/app/dialog_keys/routing.rs:101:5: replace speed_unit_mult -> Option<f64> with Some(0.0) in 17s build + 5s test
+MISSED   src/app/dialog_keys/routing.rs:101:5: replace speed_unit_mult -> Option<f64> with Some(1.0) in 17s build + 5s test
+MISSED   src/app/dialog_keys/routing.rs:101:5: replace speed_unit_mult -> Option<f64> with Some(-1.0) in 17s build + 5s test
+MISSED   src/app/dialog_keys/routing.rs:105:9: delete match arm "g" | "gb" | "gib" | "gbps" in speed_unit_mult in 17s build + 5s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

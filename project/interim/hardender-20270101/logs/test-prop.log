@@ -1,0 +1,20 @@
+    Finished `test` profile [unoptimized] target(s) in 0.12s
+     Running unittests src/main.rs (target/debug/build/ezr/5e3c7b07ec272330/out/ezr-5e3c7b07ec272330)
+
+running 13 tests
+test property_tests::prop_ml_click_nowrap_restores_cursor ... ok
+test property_tests::prop_ml_click_wrap_restores_interior_cursor ... ok
+test property_tests::prop_ml_click_wrap_segment_edges ... ok
+test property_tests::prop_ml_cursor_visual_within_bounds ... ok
+test property_tests::prop_ml_edit_stream_invariants ... ok
+test property_tests::prop_ml_line_cap_enforced ... ok
+test property_tests::prop_ml_no_control_chars_survive ... ok
+test property_tests::prop_ml_nav_row_walk_terminates ... ok
+test property_tests::prop_ml_scroll_x_clamp_and_round_trip ... ok
+test property_tests::prop_ml_scroll_clamp_and_round_trip ... ok
+test property_tests::prop_ml_set_text_round_trip ... ok
+test property_tests::prop_ml_trim_lines_matches_oracle ... ok
+test property_tests::prop_ml_wrap_rows_partition ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 1536 filtered out; finished in 1.14s
+
