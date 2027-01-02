@@ -1,0 +1,10 @@
+ INFO Iteration excludes 12 previously caught or unviable mutants
+Found 138 mutants to test
+MISSED   src/engine/supervisor/download.rs:141:9: replace Hub::reroute_guard_hot -> bool with true in 25s build + 47s test
+MISSED   src/engine/supervisor/download.rs:141:9: replace Hub::reroute_guard_hot -> bool with false in 18s build + 46s test
+MISSED   src/engine/supervisor/download.rs:144:42: replace < with == in Hub::reroute_guard_hot in 18s build + 47s test
+MISSED   src/engine/supervisor/download.rs:144:42: replace < with > in Hub::reroute_guard_hot in 17s build + 47s test
+MISSED   src/engine/supervisor/download.rs:144:42: replace < with <= in Hub::reroute_guard_hot in 18s build + 47s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

@@ -126,3 +126,102 @@ pub(super) fn new_total_of(files: &[BtFile]) -> u64 {
         .sum::<u64>()
         .max(1)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::bt_disk_selected_bytes;
+    use crate::app::Dialog;
+    use crate::model::{BtFile, BtTaskData, Protocol, ProxyChoice, Task};
+
+    fn bt_task(piece_length: u32) -> Task {
+        let mut t = Task::new_queued(
+            1,
+            "t".into(),
+            Protocol::Bt,
+            "u".into(),
+            "/d".into(),
+            20,
+            3,
+            None,
+            ProxyChoice::Direct,
+            0,
+        );
+        t.bt = Some(BtTaskData {
+            source: "u".into(),
+            trackers: vec![],
+            piece_length,
+            files: vec![],
+            upload_paused: false,
+            sequential: false,
+            magnet: None,
+            btih_hex: None,
+            info_bytes_b64: None,
+            private: false,
+            seed_peers: vec![],
+        });
+        t
+    }
+
+    fn bf(path: &str, size: u64, selected: bool) -> BtFile {
+        BtFile {
+            path: path.into(),
+            size,
+            selected,
+        }
+    }
+
+    fn prog_dialog(files: Vec<BtFile>) -> Dialog {
+        let mut d = Dialog::blank();
+        d.task_id = Some(1);
+        d.bt_prog_files = files;
+        d
+    }
+
+    #[test]
+    fn bt_progress_map_zero_file_hard() {
+        let mut t = bt_task(65536);
+        t.done_blocks = vec![0];
+        let d = prog_dialog(vec![bf("z", 0, true), bf("f", 65536, true)]);
+        let m = d.bt_progress_map(std::slice::from_ref(&t));
+        assert_eq!(m, vec![("z".into(), 0), ("f".into(), 65536)]);
+    }
+
+    #[test]
+    fn bt_progress_map_p0_mod_hard() {
+        let mut t = bt_task(100);
+        t.done_blocks = vec![0, 1];
+        let d = prog_dialog(vec![bf("a", 150, true), bf("b", 150, true)]);
+        let m = d.bt_progress_map(std::slice::from_ref(&t));
+        assert_eq!(m[0], ("a".into(), 150));
+        assert_eq!(m[1], ("b".into(), 50), "p0 = start/pl 而非 start%pl");
+    }
+
+    #[test]
+    fn bt_progress_map_p1_boundary_hard() {
+        let mut t = bt_task(65536);
+        t.done_blocks = vec![1];
+        let d = prog_dialog(vec![bf("big", 281474976710656, true)]);
+        let m = d.bt_progress_map(std::slice::from_ref(&t));
+        assert_eq!(m[0].1, 65536, "p1 边界外推与 u32 截断");
+    }
+
+    #[test]
+    fn bt_progress_map_p1_truncate_hard() {
+        let mut t = bt_task(65536);
+        t.done_blocks = vec![1];
+        let d = prog_dialog(vec![bf("h", 2147483648, true), bf("t", 1, true)]);
+        let m = d.bt_progress_map(std::slice::from_ref(&t));
+        assert_eq!(m[1].1, 0, "p1 = (end-1)*pl 截断后须不越 p0");
+    }
+
+    #[test]
+    fn bt_disk_selected_bytes_hard() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-tree-dsk");
+        std::fs::write(dir.join("sel.bin"), b"x").unwrap();
+        std::fs::write(dir.join("unsel.bin"), b"x").unwrap();
+        let files = vec![bf("sel.bin", 100, true), bf("unsel.bin", 100, false)];
+        let sum = bt_disk_selected_bytes(&[30, 50], dir.to_str().unwrap(), &files);
+        assert_eq!(sum, 30, "未选文件不入盘上合计（||→&&）");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+}

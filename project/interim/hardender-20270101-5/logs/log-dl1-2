@@ -1,0 +1,9 @@
+ INFO Iteration excludes 6 previously caught or unviable mutants
+Found 148 mutants to test
+MISSED   src/engine/supervisor/download.rs:110:9: replace Hub::client -> reqwest::Client with Default::default() in 21s build + 47s test
+TIMEOUT  src/engine/supervisor/download.rs:119:9: replace Hub::quota_now -> usize with 0 in 17s build + 90s test
+MISSED   src/engine/supervisor/download.rs:125:9: replace Hub::ep_snapshot -> SharedEndpoint with Default::default() in 18s build + 47s test
+MISSED   src/engine/supervisor/download.rs:137:9: replace Hub::mark_reroute with () in 20s build + 47s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

@@ -1,0 +1,9 @@
+ INFO Iteration excludes 0 previously caught or unviable mutants
+Found 20 mutants to test
+MISSED   src/app/bt_dialog/magnet.rs:38:13: delete field kind from struct Dialog expression in App::open_add_bt_dialog_with in 22s build + 99s test
+MISSED   src/app/bt_dialog/magnet.rs:39:13: delete field dir from struct Dialog expression in App::open_add_bt_dialog_with in 18s build + 99s test
+MISSED   src/app/bt_dialog/magnet.rs:45:13: delete field task_name from struct Dialog expression in App::open_add_bt_dialog_with in 17s build + 99s test
+MISSED   src/app/bt_dialog/magnet.rs:46:13: delete field torrent from struct Dialog expression in App::open_add_bt_dialog_with in 17s build + 100s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

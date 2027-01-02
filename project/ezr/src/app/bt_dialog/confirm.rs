@@ -742,3 +742,232 @@ impl App {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::testutil;
+    use crate::model::{Protocol, ProxyChoice, Task};
+
+    const HEX_A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    fn bt_fixture(tag: &str) -> (App, std::path::PathBuf, TorrentMeta) {
+        let dir = crate::model::testenv::uniq_tmp_dir(tag);
+        let path = crate::tests::support::write_announce_list_torrent(
+            &dir,
+            "a.torrent",
+            Some(crate::tests::support::TORRENT_FILES),
+        );
+        let meta = TorrentMeta::parse(&std::fs::read(&path).unwrap()).unwrap();
+        let mut app = testutil::make_app_in("ezr-cf", tag);
+        app.open_add_bt_dialog_with(&path, &meta);
+        (app, dir, meta)
+    }
+
+    fn modify_fixture(tag: &str) -> App {
+        let (mut app, dir, _meta) = bt_fixture(tag);
+        app.dlg_confirm_add_bt(false);
+        app.selected = 0;
+        app.modify_dialog_entry();
+        assert_eq!(app.dialog.as_ref().unwrap().kind, DialogKind::ModifyBt);
+        std::fs::remove_dir_all(&dir).ok();
+        app
+    }
+
+    #[tokio::test]
+    async fn bt_list_char_deselect_hard() {
+        let (mut app, dir, _meta) = bt_fixture("ezr-cf-n");
+        app.add_bt_dialog_char(2, 'n');
+        assert_eq!(app.dialog.as_ref().unwrap().bt_counts().0, 0, "n 全不选");
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn bt_trackers_newline_hard() {
+        let (mut app, dir, _meta) = bt_fixture("ezr-cf-nl");
+        app.toast = None;
+        app.bt_trackers_newline();
+        assert!(app.toast.is_none(), "换行成功不报行数上限");
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn add_char_dir_and_control_hard() {
+        let (mut app, dir, _meta) = bt_fixture("ezr-cf-dir");
+        let base = app.dialog.as_ref().unwrap().dir.value.clone();
+        app.add_bt_dialog_char(1, 'x');
+        assert!(
+            app.dialog.as_ref().unwrap().dir.value.ends_with('x'),
+            "普通字符入 dir"
+        );
+        app.add_bt_dialog_char(1, '\u{1}');
+        assert_eq!(
+            app.dialog.as_ref().unwrap().dir.value,
+            format!("{base}x"),
+            "控制字符被拒"
+        );
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn add_char_proxy_guard_hard() {
+        let (mut app, dir, _meta) = bt_fixture("ezr-cf-px");
+        app.add_bt_dialog_char(6, 'x');
+        assert!(
+            !app.dialog.as_ref().unwrap().proxy_open,
+            "非空格不开代理下拉"
+        );
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn add_char_space_fallback_hard() {
+        let (mut app, dir, meta) = bt_fixture("ezr-cf-sp");
+        let path = crate::tests::support::write_announce_list_torrent(
+            &dir,
+            "a.torrent",
+            Some(crate::tests::support::TORRENT_FILES),
+        );
+        app.add_bt_dialog_char(11, ' ');
+        assert!(app.dialog.is_none(), "空格在取消钮臂 = 关框");
+        app.open_add_bt_dialog_with(&path, &meta);
+        app.add_bt_dialog_char(11, 'x');
+        assert!(app.dialog.is_some(), "非空格不触发钮臂");
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn modify_char_space_fallback_hard() {
+        let mut app = modify_fixture("ezr-cf-msp");
+        app.modify_bt_dialog_char(8, ' ');
+        assert!(app.dialog.is_none(), "空格在修改取消钮臂 = 关框");
+        app.dlg_confirm_add_bt(false);
+        app.selected = 0;
+        app.modify_dialog_entry();
+        app.modify_bt_dialog_char(8, 'x');
+        assert!(app.dialog.is_some(), "非空格不触发钮臂");
+        app.modify_bt_dialog_char(4, 'x');
+        assert!(
+            !app.dialog.as_ref().unwrap().proxy_open,
+            "非空格不开代理下拉"
+        );
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn activate_add_btn10_hard() {
+        let (mut app, dir, _meta) = bt_fixture("ezr-cf-a10");
+        app.dlg_activate_add_bt(10);
+        assert_eq!(app.tasks.len(), 1, "仅添加钮建暂停任务");
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn activate_modify_btn7_hard() {
+        let mut app = modify_fixture("ezr-cf-m7");
+        app.dlg_activate_modify_bt(7);
+        assert!(app.dialog.is_none(), "确定钮应用并关框");
+        app.shutdown().await;
+    }
+
+    #[test]
+    fn merge_push_and_scheme_hard() {
+        let dir = crate::model::testenv::uniq_tmp_dir("ezr-cf-mrg");
+        let path = crate::tests::support::write_announce_list_torrent(
+            &dir,
+            "a.torrent",
+            Some(crate::tests::support::TORRENT_FILES),
+        );
+        let meta = TorrentMeta::parse(&std::fs::read(&path).unwrap()).unwrap();
+        let (_out, ignored) =
+            App::merge_trackers(&["ftp://x".into(), "ftp://x".into()], &meta, &[]);
+        assert_eq!(ignored.len(), 1, "ignored 去重");
+        let (out2, _ig2) = App::merge_trackers(
+            &["http://t/1".into(), "ws://t/2".into(), "wss://t/3".into()],
+            &meta,
+            &[],
+        );
+        assert!(out2.iter().any(|u| u == "http://t/1"), "http scheme 允许");
+        assert!(out2.iter().any(|u| u == "ws://t/2"), "ws scheme 允许");
+        assert!(out2.iter().any(|u| u == "wss://t/3"), "wss scheme 允许");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn unique_task_name_hard() {
+        let mut app = testutil::make_app_in("ezr-cf-unq", "u");
+        let mk = |id: u32, name: &str| {
+            Task::new_queued(
+                id,
+                name.into(),
+                Protocol::Http,
+                format!("http://x/{id}"),
+                "/d".into(),
+                8,
+                3,
+                None,
+                ProxyChoice::Direct,
+                0,
+            )
+        };
+        app.tasks = vec![mk(1, "n"), mk(2, "n.1")];
+        assert_eq!(app.unique_task_name("n", "/d"), "n.2", "序列推进");
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn confirm_proxy_clamp_hard() {
+        let (mut app, dir, _meta) = bt_fixture("ezr-cf-pc");
+        app.dialog.as_mut().unwrap().proxy_sel = 2;
+        app.proxy_options = vec![ProxyChoice::Direct, ProxyChoice::Named("p1".into())];
+        app.dlg_confirm_add_bt(false);
+        assert_eq!(
+            app.tasks[0].proxy,
+            ProxyChoice::Named("p1".into()),
+            "越界 proxy_sel 钳制到末位"
+        );
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn dup_btih_reject_hard() {
+        let (mut app, dir, meta) = bt_fixture("ezr-cf-dup");
+        let mk_ms = || crate::app::meta::MagnetDialogState {
+            link: libtorrent::magnet::MagnetLink {
+                btih: [0xaa; 20],
+                btih_hex: HEX_A.to_string(),
+                btv2: None,
+                raw: format!("magnet:?xt=urn:btih:{HEX_A}"),
+                dn: None,
+                tr: vec![],
+            },
+            info_bytes: meta.info_bytes.clone(),
+            seed_peers: Vec::new(),
+        };
+        let raw1 = format!("magnet:?xt=urn:btih:{HEX_A}");
+        app.dialog.as_mut().unwrap().torrent = crate::textfield::TextInput::with_value(&raw1);
+        app.dialog.as_mut().unwrap().bt_magnet = Some(mk_ms());
+        app.dlg_confirm_add_bt(false);
+        assert_eq!(app.tasks.len(), 1, "首次磁力建任务");
+        let path = crate::tests::support::write_announce_list_torrent(
+            &dir,
+            "a.torrent",
+            Some(crate::tests::support::TORRENT_FILES),
+        );
+        app.open_add_bt_dialog_with(&path, &meta);
+        let raw2 = format!("magnet:?xt=urn:btih:{HEX_A}&dn=other");
+        app.dialog.as_mut().unwrap().torrent = crate::textfield::TextInput::with_value(&raw2);
+        app.dialog.as_mut().unwrap().bt_magnet = Some(mk_ms());
+        app.dlg_confirm_add_bt(false);
+        assert_eq!(app.tasks.len(), 1, "同 btih 拒绝二次建任务");
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+}

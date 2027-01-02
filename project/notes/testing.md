@@ -414,3 +414,10 @@
 - **meta 弹窗拖拽臂杀灭测试配方（App 字段直构 + 公共面 on_mouse 驱动）**：`meta_open/meta_area/meta_btn_rect` 均 pub 可直构（`meta_area=Some(rect(10,5,40,8))`），四测闭五点：Down 窗内设拖拽起点（断言 `meta_drag==Some((列-x,行-y))`）、点关闭按钮关窗、Drag 移窗（`meta_pos==Some((落点-起点))`）、Up 清空 drag——down 与 drag 两测各杀 2 点（body-replace 与臂删除同观测），btn-close 与 up-release 各补独立观测臂。测试名含 `mouse` 子串自动加入 mouse 面（99→103）。
 - **mouse.rs 全判收官账目锚（20270101-4）**：265/265 = caught 263 + unviable 2（896:5 泛型 Default 替换、739:57 Instant*Duration）+ 0 missed/timeout/等价——历轮 168 + 本轮 97 全判零幸存；5 pending meta 拖拽臂全部转 caught（mouse_hard 4 测 + 三态实证 + -F 定向 5/5 caught）。
 - **bt_dialog 域三文件首扫收官账目锚（20270101-4）**：confirm.rs 148 = 122c+22m+1t+3u、magnet.rs 47 = 23c+23m+1u、tree.rs 43 = 36c+6m+1u，域合计 238/238 全判、51 missed pending（窄面杀手缺席面——处置 = hardender 续跑轮杀灭测试或升中面）；「域聚合口径」先按 --list 逐文件计数核身再开工（238 = confirm 148+magnet 47+tree 43，非单文件），face 探针先直跑核命中数（bt_dialog 74 测/12.40s 与上游交接逐字一致）。
+
+## hardender 20270101-5 锚（bt_dialog 域收官 + ui/bt_dialog 全判）
+
+- **突变名含 `||` 时禁用 `awk -F'|'` 拆列**：`replace && with || in X` 形态的名单被按竖线切碎（`$2` 截断为前半），由其构造的 seed 快照/-E/账本全部失真——表象 = Found 数比剩余账多 K、remaining 对账虚高、历轮 missed 整窗重跑。正确做法 = `split('|', 1)`（只按首个竖线切 verdict 前缀），harvest.py 自身即此形态。跨会话 seed 快照构造走 python split，不走 awk。
+- **守卫/样式杀灭点的重复绘制掩蔽面**：同一矩形被两个调用点先后绘制时（add 对话框按顺序复选 = bt_common_rows 419 与 bt_add_fields 375 两次 bt_checkbox_row），变异只改一处调用点的实参时末次绘制掩蔽差异——杀灭断言必须在**无重复绘制的对话框形态**上做（modify 框无第二次绘制）。同函数体变异（bt_checkbox_row 内部 `==→!=`）则两调用点同变，add 形态即可杀灭——先区分「调用点变异」与「函数体变异」再选测试几何。
+- **`as u32` 截断路径必须进算子等价分析**：`((end-1)/pl) as u32` 的 `+`/`/` 替换在值域看似「边界外推恒被 min(end) 钳零」（伪等价），但 `as u32` 截断可把外推后的 p1 变成 **小于 p0** 的值——partition_point 区间反转 → 切片 panic（44:41）或 hi 缩小漏计贡献（44:36，end/pl ≡ 0 (mod 2^32) 时 p1 截为 0）。杀灭输入 = pl=2^16、文件 2^48 字节、done 含 piece 1（断言 d==65536）。教训：「钳零」论证不覆盖 cast 截断，宽位运算 + 窄 cast 的组合必须单独推演。
+- **多文件域收官的账本归并纪律**：域内逐文件独立 seed 快照 + 独立 outdir；会话中若 ledger 被误清，从权威种子（interim 历轮 CSV）+ 会话翻转清单重建（翻转判定必须逐一引用当窗日志证据，不做无证据批量翻转）；fix-unviable 每窗必跑（targets 数与 judged unviable 行数短暂不一致属快照吞并修复中态，harvest 重建后收敛）。

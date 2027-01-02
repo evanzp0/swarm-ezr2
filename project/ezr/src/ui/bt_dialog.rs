@@ -1033,4 +1033,261 @@ mod tests {
         app.shutdown().await;
         std::fs::remove_dir_all(&dir).ok();
     }
+
+    fn rect_of_i(app: &App, i: usize) -> Rect {
+        app.dlg_field_rects
+            .iter()
+            .find(|(_, fi)| *fi == i)
+            .map(|(r, _)| *r)
+            .unwrap()
+    }
+
+    fn row_str(buf: &ratatui::buffer::Buffer, y: u16, x0: u16, x1: u16) -> String {
+        (x0..=x1)
+            .filter_map(|x| buf.cell((x, y)).map(|c| c.symbol().to_string()))
+            .collect()
+    }
+
+    fn hot_at(term: &Terminal<TestBackend>, x: u16, y: u16) -> bool {
+        let c = term.backend().buffer().cell((x, y)).unwrap();
+        c.style().fg == Some(YELLOW) && c.style().add_modifier.contains(Modifier::BOLD)
+    }
+
+    async fn add_dialog_app(tag: &str) -> (App, std::path::PathBuf) {
+        let dir = crate::model::testenv::uniq_tmp_dir(tag);
+        let path = write_multi_torrent(&dir, "a.torrent");
+        let meta = TorrentMeta::parse(&std::fs::read(&path).unwrap()).unwrap();
+        let mut app = make_app(tag);
+        app.open_add_bt_dialog_with(&path, &meta);
+        (app, dir)
+    }
+
+    #[tokio::test]
+    async fn bt_dialog_geometry_hard_add() {
+        let (mut app, dir) = add_dialog_app("ezr-uibtdlg-gh1").await;
+        let mut term = Terminal::new(TestBackend::new(110, 36)).unwrap();
+        term.draw(|f| crate::ui::dialog::draw_dialogs(f, &mut app, f.area()))
+            .unwrap();
+        let area = app.dlg_area.unwrap();
+        assert_eq!((area.x, area.y, area.width, area.height), (16, 3, 78, 29));
+        let (ix, iy, iw, ih) = (area.x + 1, area.y + 1, area.width - 2, area.height - 2);
+        let list_y = iy + 3;
+        let b = app.dlg_bt_area.unwrap();
+        assert_eq!(
+            (b.x, b.y, b.width, b.height),
+            (ix + 3, list_y + 1, iw - 5, 7),
+            "树框几何（list_y/box x/w/h/dlg_bt_area 链）"
+        );
+        assert_eq!(
+            rect_of_i(&app, 0),
+            Rect {
+                x: ix + 2,
+                y: iy + 1,
+                width: iw - 4,
+                height: 1
+            },
+            "种子行 rect"
+        );
+        assert_eq!(rect_of_i(&app, 1).y, iy + 2, "保存到行 y");
+        assert_eq!(
+            rect_of_i(&app, 2),
+            Rect {
+                x: ix + 2,
+                y: list_y,
+                width: iw - 4,
+                height: 9
+            },
+            "树框 field rect"
+        );
+        for (i, dy) in [(3usize, 0u16), (4, 1), (5, 2), (6, 3), (7, 4)] {
+            assert_eq!(rect_of_i(&app, i).y, list_y + 9 + dy, "common 行 {i} y");
+        }
+        let t8 = rect_of_i(&app, 8);
+        assert_eq!(
+            (t8.x, t8.y, t8.width, t8.height),
+            (ix + 2, list_y + 14, iw - 4, 7),
+            "trackers 框 rect"
+        );
+        let wins: Vec<bool> = app.dlg_field_wins.iter().map(|w| w.is_some()).collect();
+        assert_eq!(
+            wins,
+            vec![true, true, false, true, true, true, false, false, false],
+            "文本行 win 槽位（403 base+2 槽位）"
+        );
+        let buf = term.backend().buffer();
+        assert!(
+            row_str(buf, iy + ih - 2, ix, ix + iw - 1)
+                .replace(' ', "")
+                .contains("立即下载"),
+            "按钮行 y = inner.y+inner.height-2"
+        );
+        assert!(
+            row_str(buf, list_y + 12, ix, ix + iw - 1)
+                .replace(' ', "")
+                .contains("代理"),
+            "代理行渲染（bt_dropdown_row 体）"
+        );
+        app.dialog.as_mut().unwrap().proxy_open = true;
+        term.draw(|f| crate::ui::dialog::draw_dialogs(f, &mut app, f.area()))
+            .unwrap();
+        let pr = app.dlg_proxy_rects.first().map(|(r, _)| *r).unwrap();
+        assert_eq!(pr.y, list_y + 12, "代理下拉首项 y = 锚(list_y+box_h+1)+2");
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn bt_dialog_geometry_hard_modify() {
+        let (mut app, dir) = add_dialog_app("ezr-uibtdlg-gh2").await;
+        app.dlg_confirm_add_bt(false);
+        app.tasks[0].downloaded = 8;
+        app.tasks[0].done_blocks = vec![0, 2];
+        app.selected = 0;
+        app.modify_dialog_entry();
+        assert_eq!(app.dialog.as_ref().unwrap().kind, DialogKind::ModifyBt);
+        let mut term = Terminal::new(TestBackend::new(110, 36)).unwrap();
+        term.draw(|f| crate::ui::dialog::draw_dialogs(f, &mut app, f.area()))
+            .unwrap();
+        let area = app.dlg_area.unwrap();
+        assert_eq!((area.width, area.height), (78, 27), "修改框外框");
+        let (ix, iy, iw) = (area.x + 1, area.y + 1, area.width - 2);
+        let list_y = iy + 2;
+        let b = app.dlg_bt_area.unwrap();
+        assert_eq!(
+            (b.x, b.y, b.width, b.height),
+            (ix + 3, list_y + 1, iw - 5, 6),
+            "修改树框几何（modify list_y=inner.y+2）"
+        );
+        for (i, dy) in [(1usize, 0u16), (2, 1), (3, 2), (4, 3), (5, 4)] {
+            assert_eq!(
+                rect_of_i(&app, i).y,
+                list_y + 8 + dy,
+                "修改 common 行 {i} y"
+            );
+        }
+        let buf = term.backend().buffer();
+        assert!(
+            row_str(buf, iy + 1, ix, ix + iw - 1)
+                .replace(' ', "")
+                .contains("任务"),
+            "任务名行 y = inner.y+1"
+        );
+        app.dialog.as_mut().unwrap().focus = 5;
+        term.draw(|f| crate::ui::dialog::draw_dialogs(f, &mut app, f.area()))
+            .unwrap();
+        let buf = term.backend().buffer();
+        let r5 = rect_of_i(&app, 5);
+        assert_eq!(
+            buf.cell((r5.x, r5.y)).unwrap().style().fg,
+            Some(ACCENT),
+            "按顺序聚焦（base+4 槽位与 == 判定）"
+        );
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn bt_dialog_too_small_hard() {
+        let (mut app, dir) = add_dialog_app("ezr-uibtdlg-ts").await;
+        for (w, h, body) in [
+            (32u16, 40u16, true),
+            (31, 40, false),
+            (110, 23, true),
+            (110, 22, false),
+        ] {
+            let mut term = Terminal::new(TestBackend::new(w, h)).unwrap();
+            term.draw(|f| crate::ui::dialog::draw_dialogs(f, &mut app, f.area()))
+                .unwrap();
+            let s = term.backend().to_string();
+            assert_eq!(s.contains("保存到"), body, "小尺寸 {w}x{h} 内容臂");
+            assert!(s.contains("添加任务：BT"), "框标题仍在 {w}x{h}");
+        }
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn bt_dialog_clamp_scroll_hard() {
+        let (mut app, dir) = add_dialog_app("ezr-uibtdlg-cl").await;
+        {
+            let d = app.dialog.as_mut().unwrap();
+            d.bt_scroll = 9;
+            d.bt_follow = true;
+        }
+        let mut term = Terminal::new(TestBackend::new(110, 36)).unwrap();
+        term.draw(|f| crate::ui::dialog::draw_dialogs(f, &mut app, f.area()))
+            .unwrap();
+        let d = app.dialog.as_ref().unwrap();
+        assert!(!d.bt_follow, "follow 消费");
+        assert_eq!(d.bt_scroll, 0, "滚动钳制到 max");
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn bt_dialog_all_none_hot_hard() {
+        let (mut app, dir) = add_dialog_app("ezr-uibtdlg-hot").await;
+        let mut term = Terminal::new(TestBackend::new(110, 36)).unwrap();
+        term.draw(|f| crate::ui::dialog::draw_dialogs(f, &mut app, f.area()))
+            .unwrap();
+        let rects: Vec<Rect> = app.dlg_btbtn_rects.iter().map(|(r, _)| *r).collect();
+        assert_eq!(rects[0].x, rects[1].x - 7, "全选 x = 全不选 x-7");
+        assert_eq!((rects[0].width, rects[1].width), (6, 8), "两按钮宽");
+        let bx = rects[0].x + 1;
+        let by = rects[0].y;
+        for (px, py, expect) in [
+            (bx, by, true),
+            (rects[0].x + rects[0].width, by, false),
+            (bx, by + 1, false),
+            (rects[0].x - 1, by, false),
+            (bx, by - 1, false),
+        ] {
+            app.pointer = Some((px, py));
+            term.draw(|f| crate::ui::dialog::draw_dialogs(f, &mut app, f.area()))
+                .unwrap();
+            assert_eq!(hot_at(&term, bx, by), expect, "hot ({px},{py})");
+        }
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn bt_dialog_focus_styles_hard() {
+        let (mut app, dir) = add_dialog_app("ezr-uibtdlg-fs").await;
+        app.dialog.as_mut().unwrap().focus = 2;
+        let mut term = Terminal::new(TestBackend::new(110, 36)).unwrap();
+        term.draw(|f| crate::ui::dialog::draw_dialogs(f, &mut app, f.area()))
+            .unwrap();
+        let r0 = app.dlg_btbtn_rects[0].0;
+        let buf = term.backend().buffer();
+        assert_eq!(
+            buf.cell((r0.x + 1, r0.y)).unwrap().style().fg,
+            Some(DIM),
+            "列表聚焦全选 DIM（list_focused ==）"
+        );
+        app.dialog.as_mut().unwrap().focus = 6;
+        term.draw(|f| crate::ui::dialog::draw_dialogs(f, &mut app, f.area()))
+            .unwrap();
+        let buf = term.backend().buffer();
+        let r6 = rect_of_i(&app, 6);
+        assert_eq!(
+            buf.cell((r6.x, r6.y)).unwrap().style().fg,
+            Some(ACCENT),
+            "代理聚焦 ACCENT（bt_dropdown_row ==）"
+        );
+        app.dialog.as_mut().unwrap().focus = 7;
+        app.dialog.as_mut().unwrap().sequential = true;
+        term.draw(|f| crate::ui::dialog::draw_dialogs(f, &mut app, f.area()))
+            .unwrap();
+        let buf = term.backend().buffer();
+        let r7 = rect_of_i(&app, 7);
+        let ck = buf.cell((r7.x + 14, r7.y)).unwrap();
+        assert_eq!(ck.symbol(), "☑", "按顺序复选符号");
+        assert!(
+            ck.style().add_modifier.contains(Modifier::BOLD),
+            "聚焦复选 BOLD"
+        );
+        app.shutdown().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

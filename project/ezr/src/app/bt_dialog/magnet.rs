@@ -185,3 +185,187 @@ impl App {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::magnet_same_target;
+    use crate::app::meta::MagnetDialogState;
+    use crate::app::{testutil, DialogKind};
+    use crate::bt::metainfo::TorrentMeta;
+    use crate::model::{BtTaskData, Protocol, ProxyChoice, Task};
+
+    const HEX_A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const HEX_B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+    fn magnet_state(hex: &str) -> MagnetDialogState {
+        MagnetDialogState {
+            link: libtorrent::magnet::MagnetLink {
+                btih: [0xaa; 20],
+                btih_hex: hex.to_string(),
+                btv2: None,
+                raw: format!("magnet:?xt=urn:btih:{hex}"),
+                dn: None,
+                tr: vec![],
+            },
+            info_bytes: Vec::new(),
+            seed_peers: Vec::new(),
+        }
+    }
+
+    fn bt_task_full() -> Task {
+        let mut t = Task::new_queued(
+            1,
+            "t".into(),
+            Protocol::Bt,
+            "magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
+            "/d".into(),
+            20,
+            3,
+            None,
+            ProxyChoice::Direct,
+            0,
+        );
+        t.bt = Some(BtTaskData {
+            source: "magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
+            trackers: vec![],
+            piece_length: 65536,
+            files: vec![libtorrent::model::BtFile {
+                path: "a.txt".into(),
+                size: 12,
+                selected: true,
+            }],
+            upload_paused: false,
+            sequential: true,
+            magnet: None,
+            btih_hex: None,
+            info_bytes_b64: None,
+            private: false,
+            seed_peers: vec![],
+        });
+        t
+    }
+
+    fn torrent_meta(tag: &str) -> (std::path::PathBuf, TorrentMeta) {
+        let dir = crate::model::testenv::uniq_tmp_dir(tag);
+        let path = crate::tests::support::write_announce_list_torrent(
+            &dir,
+            "a.torrent",
+            Some(crate::tests::support::TORRENT_FILES),
+        );
+        let meta = TorrentMeta::parse(&std::fs::read(&path).unwrap()).unwrap();
+        (dir, meta)
+    }
+
+    #[test]
+    fn magnet_same_target_hard() {
+        let ms = magnet_state(HEX_A);
+        let same = format!("magnet:?xt=urn:btih:{HEX_A}&dn=x");
+        assert!(magnet_same_target(&ms, &same), "同 btih 异 raw → 同目标");
+        assert!(magnet_same_target(
+            &ms,
+            &format!("magnet:?xt=urn:btih:{HEX_A}")
+        ));
+        let other = format!("magnet:?xt=urn:btih:{HEX_B}");
+        assert!(!magnet_same_target(&ms, &other), "异 btih → 非同目标");
+    }
+
+    #[tokio::test]
+    async fn make_bt_spec_flags_hard() {
+        let (_dir, meta) = torrent_meta("ezr-mg-flags");
+        for (dht, pex, lsd, upnp, natpmp, anon) in [
+            (false, false, false, false, false, false),
+            (true, true, true, true, true, true),
+        ] {
+            let mut app = testutil::make_app_in("ezr-mg-flags", "f");
+            app.cfg.bt_use_dht = dht;
+            app.cfg.bt_use_pex = pex;
+            app.cfg.bt_use_lsd = lsd;
+            app.cfg.bt_upnp = upnp;
+            app.cfg.bt_natpmp = natpmp;
+            app.cfg.bt_anonymous_mode = anon;
+            app.cfg.peer_connection_protocol = vec!["tcp".into()];
+            let t = bt_task_full();
+            let spec = app.make_bt_spec(&t, &meta, false, false);
+            assert!(!spec.tunables.use_dht, "use_dht = dht && !anon");
+            assert!(!spec.tunables.use_pex, "use_pex = pex && !anon");
+            assert!(!spec.tunables.use_lsd, "use_lsd = lsd && !anon");
+            assert!(!spec.tunables.use_upnp, "use_upnp = upnp && !anon");
+            assert!(!spec.tunables.use_natpmp, "use_natpmp = natpmp && !anon");
+            assert!(spec.tunables.transports.tcp, "tcp 单配置臂");
+            assert!(!spec.tunables.transports.utp, "tcp 单配置不开 utp");
+            assert!(!spec.tunables.transports.webrtc, "tcp 单配置不开 webrtc");
+            app.shutdown().await;
+        }
+        for only in ["utp", "webrtc"] {
+            let mut app = testutil::make_app_in("ezr-mg-flags", "f");
+            app.cfg.peer_connection_protocol = vec![only.into()];
+            let t = bt_task_full();
+            let spec = app.make_bt_spec(&t, &meta, false, false);
+            assert_eq!(
+                (
+                    spec.tunables.transports.tcp,
+                    spec.tunables.transports.utp,
+                    spec.tunables.transports.webrtc
+                ),
+                (only == "tcp", only == "utp", only == "webrtc"),
+                "单传输配置 {only} 精确解析"
+            );
+            app.shutdown().await;
+        }
+    }
+
+    #[tokio::test]
+    async fn open_modify_bt_dialog_prefill_hard() {
+        let mut app = testutil::make_app_in("ezr-mg-mod", "m");
+        let mut t = bt_task_full();
+        t.max_download_speed = 5000;
+        t.max_upload_speed = 3000;
+        t.proxy = ProxyChoice::Named("p1".into());
+        app.proxy_options = vec![ProxyChoice::Direct, ProxyChoice::Named("p1".into())];
+        app.tasks = vec![t];
+        app.selected = 0;
+        app.open_modify_bt_dialog();
+        let d = app.dialog.as_ref().unwrap();
+        assert_eq!(
+            d.down_limit.value,
+            crate::app::dialogs::fmt_speed_limit(5000),
+            "down_limit 预填"
+        );
+        assert_eq!(
+            d.up_limit.value,
+            crate::app::dialogs::fmt_speed_limit(3000),
+            "up_limit 预填"
+        );
+        assert_eq!(d.down_prefill, 5000, "down_prefill");
+        assert_eq!(d.up_prefill, 3000, "up_prefill");
+        assert_eq!(d.proxy_sel, 1, "代理选择索引");
+        assert!(d.sequential, "按顺序快照");
+        app.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn modify_dialog_entry_http_hard() {
+        let mut app = testutil::make_app_in("ezr-mg-entry", "e");
+        let t = Task::new_queued(
+            1,
+            "h".into(),
+            Protocol::Http,
+            "http://x/f".into(),
+            "/d".into(),
+            8,
+            3,
+            None,
+            ProxyChoice::Direct,
+            0,
+        );
+        app.tasks = vec![t];
+        app.selected = 0;
+        app.modify_dialog_entry();
+        assert_eq!(
+            app.dialog.as_ref().unwrap().kind,
+            DialogKind::Modify,
+            "非 BT 任务走通用修改框（&& 全链）"
+        );
+        app.shutdown().await;
+    }
+}

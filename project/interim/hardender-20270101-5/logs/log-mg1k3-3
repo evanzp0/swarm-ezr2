@@ -1,0 +1,5 @@
+error: unexpected argument 'supervisor' found
+
+Usage: cargo mutants [OPTIONS] [-- <CARGO_TEST_ARGS>...]
+
+For more information, try '--help'.

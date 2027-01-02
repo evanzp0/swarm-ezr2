@@ -1,0 +1,5 @@
+ INFO Iteration excludes 15 previously caught or unviable mutants
+Found 6 mutants to test
+MISSED   src/app/bt_dialog/confirm.rs:206:13: replace || with && in App::tracker_scheme_allowed in 23s build + 16s test
+TIMEOUT  src/app/bt_dialog/confirm.rs:282:17: replace += with *= in App::unique_task_name in 16s build + 90s test
+6 mutants tested in 5m: 1 missed, 4 caught, 1 timeouts

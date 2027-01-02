@@ -1,0 +1,26 @@
+src/engine/supervisor/download.rs:110:9: replace Hub::client -> reqwest::Client with Default::default()|missed
+src/engine/supervisor/download.rs:119:9: replace Hub::quota_now -> usize with 0|timeout
+src/engine/supervisor/download.rs:119:9: replace Hub::quota_now -> usize with 1|caught
+src/engine/supervisor/download.rs:125:9: replace Hub::ep_snapshot -> SharedEndpoint with Default::default()|missed
+src/engine/supervisor/download.rs:131:9: replace Hub::ep_wake_receiver -> watch::Receiver<SharedEndpoint> with Receiver::from(Default::default())|unviable
+src/engine/supervisor/download.rs:131:9: replace Hub::ep_wake_receiver -> watch::Receiver<SharedEndpoint> with Receiver::from_iter([Default::default()])|unviable
+src/engine/supervisor/download.rs:131:9: replace Hub::ep_wake_receiver -> watch::Receiver<SharedEndpoint> with Receiver::new()|unviable
+src/engine/supervisor/download.rs:131:9: replace Hub::ep_wake_receiver -> watch::Receiver<SharedEndpoint> with Receiver::new(Default::default())|unviable
+src/engine/supervisor/download.rs:137:9: replace Hub::mark_reroute with ()|missed
+src/engine/supervisor/download.rs:141:9: replace Hub::reroute_guard_hot -> bool with false|missed
+src/engine/supervisor/download.rs:141:9: replace Hub::reroute_guard_hot -> bool with true|missed
+src/engine/supervisor/download.rs:144:42: replace < with <= in Hub::reroute_guard_hot|missed
+src/engine/supervisor/download.rs:144:42: replace < with == in Hub::reroute_guard_hot|missed
+src/engine/supervisor/download.rs:144:42: replace < with > in Hub::reroute_guard_hot|missed
+src/engine/supervisor/download.rs:148:9: replace Hub::with_planner -> T with Default::default()|unviable
+src/engine/supervisor/download.rs:157:9: replace Hub::conn with ()|caught
+src/engine/supervisor/download.rs:158:57: replace == with != in Hub::conn|caught
+src/engine/supervisor/download.rs:41:32: replace << with >>|timeout
+src/engine/supervisor/download.rs:42:31: replace << with >>|caught
+src/engine/supervisor/download.rs:44:34: replace << with >>|timeout
+src/engine/supervisor/download.rs:49:26: replace * with +|caught
+src/engine/supervisor/download.rs:49:26: replace * with /|unviable
+src/engine/supervisor/download.rs:50:28: replace << with >>|caught
+src/engine/supervisor/download.rs:51:36: replace / with %|caught
+src/engine/supervisor/download.rs:51:36: replace / with *|caught
+src/engine/supervisor/download.rs:53:27: replace << with >>|caught

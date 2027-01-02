@@ -1,0 +1,9 @@
+ INFO Iteration excludes 26 previously caught or unviable mutants
+Found 29 mutants to test
+MISSED   src/ui/bt_dialog.rs:165:9: delete field width from struct Rect expression in draw_bt_dialog in 22s build + 12s test
+MISSED   src/ui/bt_dialog.rs:429:46: replace + with * in bt_modify_fields in 17s build + 12s test
+MISSED   src/ui/bt_dialog.rs:456:20: replace + with - in bt_trackers_panel in 19s build + 12s test
+MISSED   src/ui/bt_dialog.rs:456:20: replace + with * in bt_trackers_panel in 17s build + 12s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

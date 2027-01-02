@@ -1,0 +1,156 @@
+src/engine/supervisor/download.rs:110:9: replace Hub::client -> reqwest::Client with Default::default()
+src/engine/supervisor/download.rs:119:9: replace Hub::quota_now -> usize with 0
+src/engine/supervisor/download.rs:119:9: replace Hub::quota_now -> usize with 1
+src/engine/supervisor/download.rs:125:9: replace Hub::ep_snapshot -> SharedEndpoint with Default::default()
+src/engine/supervisor/download.rs:131:9: replace Hub::ep_wake_receiver -> watch::Receiver<SharedEndpoint> with Receiver::from(Default::default())
+src/engine/supervisor/download.rs:131:9: replace Hub::ep_wake_receiver -> watch::Receiver<SharedEndpoint> with Receiver::from_iter([Default::default()])
+src/engine/supervisor/download.rs:131:9: replace Hub::ep_wake_receiver -> watch::Receiver<SharedEndpoint> with Receiver::new()
+src/engine/supervisor/download.rs:131:9: replace Hub::ep_wake_receiver -> watch::Receiver<SharedEndpoint> with Receiver::new(Default::default())
+src/engine/supervisor/download.rs:137:9: replace Hub::mark_reroute with ()
+src/engine/supervisor/download.rs:141:9: replace Hub::reroute_guard_hot -> bool with false
+src/engine/supervisor/download.rs:141:9: replace Hub::reroute_guard_hot -> bool with true
+src/engine/supervisor/download.rs:144:42: replace < with <= in Hub::reroute_guard_hot
+src/engine/supervisor/download.rs:144:42: replace < with == in Hub::reroute_guard_hot
+src/engine/supervisor/download.rs:144:42: replace < with > in Hub::reroute_guard_hot
+src/engine/supervisor/download.rs:148:9: replace Hub::with_planner -> T with Default::default()
+src/engine/supervisor/download.rs:157:9: replace Hub::conn with ()
+src/engine/supervisor/download.rs:158:57: replace == with != in Hub::conn
+src/engine/supervisor/download.rs:169:25: replace - with + in Hub::conn
+src/engine/supervisor/download.rs:169:25: replace - with / in Hub::conn
+src/engine/supervisor/download.rs:176:9: replace Hub::drop_conn with ()
+src/engine/supervisor/download.rs:180:37: replace != with == in Hub::drop_conn
+src/engine/supervisor/download.rs:184:9: replace Hub::conn_bytes_of -> u64 with 0
+src/engine/supervisor/download.rs:184:9: replace Hub::conn_bytes_of -> u64 with 1
+src/engine/supervisor/download.rs:193:9: replace Hub::learn_ranges -> bool with false
+src/engine/supervisor/download.rs:193:9: replace Hub::learn_ranges -> bool with true
+src/engine/supervisor/download.rs:202:20: replace && with || in Hub::learn_ranges
+src/engine/supervisor/download.rs:202:23: delete ! in Hub::learn_ranges
+src/engine/supervisor/download.rs:226:9: replace Hub::sidecar_snapshot -> Sidecar with Default::default()
+src/engine/supervisor/download.rs:254:5: replace error_chain -> String with "xyzzy".into()
+src/engine/supervisor/download.rs:254:5: replace error_chain -> String with String::new()
+src/engine/supervisor/download.rs:264:5: replace http_failure -> EngineFailure with Default::default()
+src/engine/supervisor/download.rs:268:27: replace || with && in http_failure
+src/engine/supervisor/download.rs:278:5: replace to_failure -> EngineFailure with Default::default()
+src/engine/supervisor/download.rs:318:5: replace direct_client -> Option<reqwest::Client> with None
+src/engine/supervisor/download.rs:318:5: replace direct_client -> Option<reqwest::Client> with Some(Default::default())
+src/engine/supervisor/download.rs:333:5: replace first_try -> Result<(T, Duration), Fault> with Ok((Default::default(), Default::default()))
+src/engine/supervisor/download.rs:343:20: delete ! in first_try
+src/engine/supervisor/download.rs:346:26: replace += with *= in first_try
+src/engine/supervisor/download.rs:346:26: replace += with -= in first_try
+src/engine/supervisor/download.rs:354:19: replace && with || in retryable
+src/engine/supervisor/download.rs:354:31: replace < with <= in retryable
+src/engine/supervisor/download.rs:354:31: replace < with == in retryable
+src/engine/supervisor/download.rs:354:31: replace < with > in retryable
+src/engine/supervisor/download.rs:354:5: replace retryable -> bool with false
+src/engine/supervisor/download.rs:354:5: replace retryable -> bool with true
+src/engine/supervisor/download.rs:358:5: replace retry_sleep -> Result<(), Fault> with Ok(())
+src/engine/supervisor/download.rs:373:9: replace Tuners::apply with ()
+src/engine/supervisor/download.rs:375:37: replace > with < in Tuners::apply
+src/engine/supervisor/download.rs:375:37: replace > with == in Tuners::apply
+src/engine/supervisor/download.rs:375:37: replace > with >= in Tuners::apply
+src/engine/supervisor/download.rs:390:5: replace probe_with_cmds -> Result<((Response, SharedEndpoint), Duration), ProbeGate> with Ok(((Default::default(), Default::default()), Default::default()))
+src/engine/supervisor/download.rs:416:11: replace / with % in sync_bytes
+src/engine/supervisor/download.rs:416:11: replace / with * in sync_bytes
+src/engine/supervisor/download.rs:416:5: replace sync_bytes -> u64 with 0
+src/engine/supervisor/download.rs:416:5: replace sync_bytes -> u64 with 1
+src/engine/supervisor/download.rs:41:32: replace << with >>
+src/engine/supervisor/download.rs:42:31: replace << with >>
+src/engine/supervisor/download.rs:437:9: replace Synced::due -> bool with false
+src/engine/supervisor/download.rs:437:9: replace Synced::due -> bool with true
+src/engine/supervisor/download.rs:438:14: replace >= with < in Synced::due
+src/engine/supervisor/download.rs:438:34: replace || with && in Synced::due
+src/engine/supervisor/download.rs:438:55: replace >= with < in Synced::due
+src/engine/supervisor/download.rs:438:70: replace && with || in Synced::due
+src/engine/supervisor/download.rs:442:33: replace * with + in Synced::fits
+src/engine/supervisor/download.rs:442:33: replace * with / in Synced::fits
+src/engine/supervisor/download.rs:442:67: replace / with % in Synced::fits
+src/engine/supervisor/download.rs:442:67: replace / with * in Synced::fits
+src/engine/supervisor/download.rs:442:9: replace Synced::fits -> bool with false
+src/engine/supervisor/download.rs:442:9: replace Synced::fits -> bool with true
+src/engine/supervisor/download.rs:443:14: replace > with < in Synced::fits
+src/engine/supervisor/download.rs:443:14: replace > with == in Synced::fits
+src/engine/supervisor/download.rs:443:14: replace > with >= in Synced::fits
+src/engine/supervisor/download.rs:443:18: replace && with || in Synced::fits
+src/engine/supervisor/download.rs:443:54: replace <= with > in Synced::fits
+src/engine/supervisor/download.rs:443:63: replace * with + in Synced::fits
+src/engine/supervisor/download.rs:443:63: replace * with / in Synced::fits
+src/engine/supervisor/download.rs:447:32: replace || with && in Synced::expected
+src/engine/supervisor/download.rs:447:48: replace == with != in Synced::expected
+src/engine/supervisor/download.rs:447:9: replace Synced::expected -> Duration with Default::default()
+src/engine/supervisor/download.rs:448:30: replace + with * in Synced::expected
+src/engine/supervisor/download.rs:448:30: replace + with - in Synced::expected
+src/engine/supervisor/download.rs:448:67: replace / with % in Synced::expected
+src/engine/supervisor/download.rs:448:67: replace / with * in Synced::expected
+src/engine/supervisor/download.rs:44:34: replace << with >>
+src/engine/supervisor/download.rs:450:38: replace / with % in Synced::expected
+src/engine/supervisor/download.rs:450:38: replace / with * in Synced::expected
+src/engine/supervisor/download.rs:455:5: replace save_sidecar -> std::io::Result<()> with Ok(())
+src/engine/supervisor/download.rs:464:5: replace save_state with ()
+src/engine/supervisor/download.rs:475:38: replace != with == in save_state
+src/engine/supervisor/download.rs:475:55: replace || with && in save_state
+src/engine/supervisor/download.rs:475:73: replace != with == in save_state
+src/engine/supervisor/download.rs:476:21: replace || with && in save_state
+src/engine/supervisor/download.rs:477:8: delete ! in save_state
+src/engine/supervisor/download.rs:485:20: replace == with != in save_state
+src/engine/supervisor/download.rs:485:35: replace && with || in save_state
+src/engine/supervisor/download.rs:485:38: delete ! in save_state
+src/engine/supervisor/download.rs:485:52: replace && with || in save_state
+src/engine/supervisor/download.rs:491:14: replace <= with > in save_state
+src/engine/supervisor/download.rs:495:27: replace == with != in save_state
+src/engine/supervisor/download.rs:49:26: replace * with +
+src/engine/supervisor/download.rs:49:26: replace * with /
+src/engine/supervisor/download.rs:50:28: replace << with >>
+src/engine/supervisor/download.rs:51:36: replace / with %
+src/engine/supervisor/download.rs:51:36: replace / with *
+src/engine/supervisor/download.rs:528:5: replace segmented -> SegOut with Default::default()
+src/engine/supervisor/download.rs:539:38: replace + with * in segmented
+src/engine/supervisor/download.rs:539:38: replace + with - in segmented
+src/engine/supervisor/download.rs:53:27: replace << with >>
+src/engine/supervisor/download.rs:572:5: replace progress_evt -> Evt with Default::default()
+src/engine/supervisor/download.rs:581:33: replace + with * in progress_evt
+src/engine/supervisor/download.rs:581:33: replace + with - in progress_evt
+src/engine/supervisor/download.rs:604:5: replace supervise -> Result<(), Fault> with Ok(())
+src/engine/supervisor/download.rs:626:19: replace <= with > in supervise
+src/engine/supervisor/download.rs:626:26: replace && with || in supervise
+src/engine/supervisor/download.rs:626:29: delete ! in supervise
+src/engine/supervisor/download.rs:626:50: replace && with || in supervise
+src/engine/supervisor/download.rs:626:53: delete ! in supervise
+src/engine/supervisor/download.rs:634:17: replace += with *= in supervise
+src/engine/supervisor/download.rs:634:17: replace += with -= in supervise
+src/engine/supervisor/download.rs:647:22: replace < with <= in supervise
+src/engine/supervisor/download.rs:647:22: replace < with == in supervise
+src/engine/supervisor/download.rs:647:22: replace < with > in supervise
+src/engine/supervisor/download.rs:647:37: replace && with || in supervise
+src/engine/supervisor/download.rs:670:23: replace match guard e.is_fatal() with false in supervise
+src/engine/supervisor/download.rs:670:23: replace match guard e.is_fatal() with true in supervise
+src/engine/supervisor/download.rs:725:11: delete ! in spawn_up_to
+src/engine/supervisor/download.rs:725:32: replace && with || in spawn_up_to
+src/engine/supervisor/download.rs:725:35: delete ! in spawn_up_to
+src/engine/supervisor/download.rs:725:55: replace && with || in spawn_up_to
+src/engine/supervisor/download.rs:725:5: replace spawn_up_to with ()
+src/engine/supervisor/download.rs:725:68: replace < with <= in spawn_up_to
+src/engine/supervisor/download.rs:725:68: replace < with == in spawn_up_to
+src/engine/supervisor/download.rs:725:68: replace < with > in spawn_up_to
+src/engine/supervisor/download.rs:746:5: replace spawn_worker -> (WorkerId, Result<(), Fault>) with (Default::default(), Ok(()))
+src/engine/supervisor/download.rs:757:5: replace take_id -> Option<WorkerId> with None
+src/engine/supervisor/download.rs:757:5: replace take_id -> Option<WorkerId> with Some(Default::default())
+src/engine/supervisor/download.rs:757:63: replace <= with > in take_id
+src/engine/supervisor/download.rs:759:35: replace <= with > in take_id
+src/engine/supervisor/download.rs:761:18: replace += with *= in take_id
+src/engine/supervisor/download.rs:761:18: replace += with -= in take_id
+src/engine/supervisor/download.rs:773:5: replace stop_connections with ()
+src/engine/supervisor/download.rs:786:5: replace single_stream -> SingleEnd with Default::default()
+src/engine/supervisor/download.rs:806:20: replace > with < in single_stream
+src/engine/supervisor/download.rs:806:20: replace > with == in single_stream
+src/engine/supervisor/download.rs:806:20: replace > with >= in single_stream
+src/engine/supervisor/download.rs:809:21: replace -= with += in single_stream
+src/engine/supervisor/download.rs:809:21: replace -= with /= in single_stream
+src/engine/supervisor/download.rs:830:13: replace += with *= in single_stream
+src/engine/supervisor/download.rs:830:13: replace += with -= in single_stream
+src/engine/supervisor/download.rs:833:32: replace >= with < in single_stream
+src/engine/supervisor/download.rs:848:35: replace != with == in single_stream
+src/engine/supervisor/download.rs:861:5: replace download -> Flow with Default::default()
+src/engine/supervisor/download.rs:864:39: replace > with < in download
+src/engine/supervisor/download.rs:864:39: replace > with == in download
+src/engine/supervisor/download.rs:864:39: replace > with >= in download
+src/engine/supervisor/download.rs:896:5: replace run_segmented -> SegOut with Default::default()

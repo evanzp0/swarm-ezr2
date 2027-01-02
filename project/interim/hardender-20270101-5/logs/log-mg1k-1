@@ -1,0 +1,6 @@
+ INFO Iteration excludes 0 previously caught or unviable mutants
+Found 36 mutants to test
+MISSED   src/app/bt_dialog/magnet.rs:87:13: delete field focus from struct Dialog expression in App::open_modify_bt_dialog in 17s build + 16s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

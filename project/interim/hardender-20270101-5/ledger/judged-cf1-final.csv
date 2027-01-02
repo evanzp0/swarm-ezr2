@@ -1,0 +1,148 @@
+src/app/bt_dialog/confirm.rs:100:9: replace App::bt_torrent_char with ()|caught
+src/app/bt_dialog/confirm.rs:111:9: replace App::bt_limit_char with ()|caught
+src/app/bt_dialog/confirm.rs:115:18: replace == with != in App::bt_limit_char|caught
+src/app/bt_dialog/confirm.rs:123:9: replace App::bt_list_char with ()|caught
+src/app/bt_dialog/confirm.rs:127:13: delete match arm ' ' in App::bt_list_char|caught
+src/app/bt_dialog/confirm.rs:128:13: delete match arm 'a' | 'A' in App::bt_list_char|caught
+src/app/bt_dialog/confirm.rs:129:13: delete match arm 'n' | 'N' in App::bt_list_char|caught
+src/app/bt_dialog/confirm.rs:12:12: delete ! in App::bt_trackers_char|caught
+src/app/bt_dialog/confirm.rs:12:9: replace App::bt_trackers_char with ()|caught
+src/app/bt_dialog/confirm.rs:130:13: delete match arm 'i' | 'I' in App::bt_list_char|caught
+src/app/bt_dialog/confirm.rs:136:9: replace App::dlg_activate_add_bt with ()|caught
+src/app/bt_dialog/confirm.rs:137:13: delete match arm 9 in App::dlg_activate_add_bt|caught
+src/app/bt_dialog/confirm.rs:138:13: delete match arm 10 in App::dlg_activate_add_bt|caught
+src/app/bt_dialog/confirm.rs:139:13: delete match arm 11 in App::dlg_activate_add_bt|caught
+src/app/bt_dialog/confirm.rs:145:9: replace App::dlg_activate_modify_bt with ()|caught
+src/app/bt_dialog/confirm.rs:146:13: delete match arm 7 in App::dlg_activate_modify_bt|caught
+src/app/bt_dialog/confirm.rs:147:13: delete match arm 8 in App::dlg_activate_modify_bt|caught
+src/app/bt_dialog/confirm.rs:159:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec!["xyzzy".into()], vec!["xyzzy".into()])|caught
+src/app/bt_dialog/confirm.rs:159:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec!["xyzzy".into()], vec![String::new()])|caught
+src/app/bt_dialog/confirm.rs:159:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec!["xyzzy".into()], vec![])|caught
+src/app/bt_dialog/confirm.rs:159:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec![String::new()], vec!["xyzzy".into()])|caught
+src/app/bt_dialog/confirm.rs:159:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec![String::new()], vec![String::new()])|caught
+src/app/bt_dialog/confirm.rs:159:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec![String::new()], vec![])|caught
+src/app/bt_dialog/confirm.rs:159:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec![], vec!["xyzzy".into()])|caught
+src/app/bt_dialog/confirm.rs:159:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec![], vec![String::new()])|caught
+src/app/bt_dialog/confirm.rs:159:9: replace App::merge_trackers -> (Vec<String>, Vec<String>) with (vec![], vec![])|caught
+src/app/bt_dialog/confirm.rs:177:9: replace App::merge_push with ()|caught
+src/app/bt_dialog/confirm.rs:181:12: delete ! in App::merge_push|caught
+src/app/bt_dialog/confirm.rs:182:16: delete ! in App::merge_push|caught
+src/app/bt_dialog/confirm.rs:187:12: delete ! in App::merge_push|caught
+src/app/bt_dialog/confirm.rs:193:9: replace App::dedup_keep_order -> Vec<String> with vec!["xyzzy".into()]|caught
+src/app/bt_dialog/confirm.rs:193:9: replace App::dedup_keep_order -> Vec<String> with vec![String::new()]|caught
+src/app/bt_dialog/confirm.rs:193:9: replace App::dedup_keep_order -> Vec<String> with vec![]|caught
+src/app/bt_dialog/confirm.rs:195:16: delete ! in App::dedup_keep_order|caught
+src/app/bt_dialog/confirm.rs:203:9: replace App::tracker_scheme_allowed -> bool with false|caught
+src/app/bt_dialog/confirm.rs:203:9: replace App::tracker_scheme_allowed -> bool with true|caught
+src/app/bt_dialog/confirm.rs:205:13: replace || with && in App::tracker_scheme_allowed|caught
+src/app/bt_dialog/confirm.rs:206:13: replace || with && in App::tracker_scheme_allowed|caught
+src/app/bt_dialog/confirm.rs:207:13: replace || with && in App::tracker_scheme_allowed|caught
+src/app/bt_dialog/confirm.rs:208:13: replace || with && in App::tracker_scheme_allowed|caught
+src/app/bt_dialog/confirm.rs:20:12: delete ! in App::bt_trackers_newline|caught
+src/app/bt_dialog/confirm.rs:20:9: replace App::bt_trackers_newline with ()|caught
+src/app/bt_dialog/confirm.rs:212:9: replace App::tracker_reject -> Option<String> with None|caught
+src/app/bt_dialog/confirm.rs:212:9: replace App::tracker_reject -> Option<String> with Some("xyzzy".into())|caught
+src/app/bt_dialog/confirm.rs:212:9: replace App::tracker_reject -> Option<String> with Some(String::new())|caught
+src/app/bt_dialog/confirm.rs:214:23: delete ! in App::tracker_reject|caught
+src/app/bt_dialog/confirm.rs:219:9: replace App::reject_bad_trackers -> bool with false|caught
+src/app/bt_dialog/confirm.rs:219:9: replace App::reject_bad_trackers -> bool with true|caught
+src/app/bt_dialog/confirm.rs:233:9: replace App::bt_add_reject_input with ()|caught
+src/app/bt_dialog/confirm.rs:240:9: replace App::bt_add_reject_empty_files with ()|caught
+src/app/bt_dialog/confirm.rs:247:9: replace App::bt_add_input -> Option<(Option<MagnetDialogState>, String)> with None|caught
+src/app/bt_dialog/confirm.rs:247:9: replace App::bt_add_input -> Option<(Option<MagnetDialogState>, String)> with Some((None, "xyzzy".into()))|caught
+src/app/bt_dialog/confirm.rs:247:9: replace App::bt_add_input -> Option<(Option<MagnetDialogState>, String)> with Some((None, String::new()))|caught
+src/app/bt_dialog/confirm.rs:247:9: replace App::bt_add_input -> Option<(Option<MagnetDialogState>, String)> with Some((Some(Default::default()), "xyzzy".into()))|unviable
+src/app/bt_dialog/confirm.rs:247:9: replace App::bt_add_input -> Option<(Option<MagnetDialogState>, String)> with Some((Some(Default::default()), String::new()))|unviable
+src/app/bt_dialog/confirm.rs:257:35: replace && with || in App::bt_add_input|caught
+src/app/bt_dialog/confirm.rs:270:9: replace App::read_bt_meta -> Option<TorrentMeta> with None|caught
+src/app/bt_dialog/confirm.rs:270:9: replace App::read_bt_meta -> Option<TorrentMeta> with Some(Default::default())|unviable
+src/app/bt_dialog/confirm.rs:278:9: replace App::unique_task_name -> String with "xyzzy".into()|caught
+src/app/bt_dialog/confirm.rs:278:9: replace App::unique_task_name -> String with String::new()|caught
+src/app/bt_dialog/confirm.rs:280:48: replace == with != in App::unique_task_name|caught
+src/app/bt_dialog/confirm.rs:280:53: replace && with || in App::unique_task_name|timeout
+src/app/bt_dialog/confirm.rs:280:67: replace == with != in App::unique_task_name|caught
+src/app/bt_dialog/confirm.rs:282:17: replace += with *= in App::unique_task_name|timeout
+src/app/bt_dialog/confirm.rs:282:17: replace += with -= in App::unique_task_name|caught
+src/app/bt_dialog/confirm.rs:288:9: replace App::effective_trackers -> Vec<String> with vec!["xyzzy".into()]|caught
+src/app/bt_dialog/confirm.rs:288:9: replace App::effective_trackers -> Vec<String> with vec![String::new()]|caught
+src/app/bt_dialog/confirm.rs:288:9: replace App::effective_trackers -> Vec<String> with vec![]|caught
+src/app/bt_dialog/confirm.rs:29:18: replace == with != in App::add_bt_dialog_enter|caught
+src/app/bt_dialog/confirm.rs:29:9: replace App::add_bt_dialog_enter with ()|caught
+src/app/bt_dialog/confirm.rs:303:9: replace App::bt_add_reject_dup_btih -> bool with false|caught
+src/app/bt_dialog/confirm.rs:303:9: replace App::bt_add_reject_dup_btih -> bool with true|caught
+src/app/bt_dialog/confirm.rs:319:9: replace App::bt_add_done_toast -> String with "xyzzy".into()|caught
+src/app/bt_dialog/confirm.rs:319:9: replace App::bt_add_done_toast -> String with String::new()|caught
+src/app/bt_dialog/confirm.rs:327:9: replace App::dlg_confirm_add_bt with ()|caught
+src/app/bt_dialog/confirm.rs:32:25: replace == with != in App::add_bt_dialog_enter|caught
+src/app/bt_dialog/confirm.rs:34:25: replace == with != in App::add_bt_dialog_enter|caught
+src/app/bt_dialog/confirm.rs:366:58: replace - with + in App::dlg_confirm_add_bt|caught
+src/app/bt_dialog/confirm.rs:366:58: replace - with / in App::dlg_confirm_add_bt|caught
+src/app/bt_dialog/confirm.rs:369:20: replace == with != in App::dlg_confirm_add_bt|caught
+src/app/bt_dialog/confirm.rs:36:25: replace == with != in App::add_bt_dialog_enter|caught
+src/app/bt_dialog/confirm.rs:398:12: delete ! in App::dlg_confirm_add_bt|caught
+src/app/bt_dialog/confirm.rs:44:18: replace == with != in App::modify_bt_dialog_enter|caught
+src/app/bt_dialog/confirm.rs:44:9: replace App::modify_bt_dialog_enter with ()|caught
+src/app/bt_dialog/confirm.rs:471:9: replace App::dlg_confirm_modify_bt with ()|caught
+src/app/bt_dialog/confirm.rs:478:20: replace == with != in App::dlg_confirm_modify_bt|caught
+src/app/bt_dialog/confirm.rs:47:25: replace == with != in App::modify_bt_dialog_enter|caught
+src/app/bt_dialog/confirm.rs:49:25: replace == with != in App::modify_bt_dialog_enter|caught
+src/app/bt_dialog/confirm.rs:510:12: delete ! in App::dlg_confirm_modify_bt|caught
+src/app/bt_dialog/confirm.rs:555:45: replace != with == in App::dlg_confirm_modify_bt|caught
+src/app/bt_dialog/confirm.rs:57:9: replace App::add_bt_dialog_char with ()|caught
+src/app/bt_dialog/confirm.rs:582:9: replace App::bt_modify_target -> Option<(usize, u32)> with None|caught
+src/app/bt_dialog/confirm.rs:582:9: replace App::bt_modify_target -> Option<(usize, u32)> with Some((0, 0))|caught
+src/app/bt_dialog/confirm.rs:582:9: replace App::bt_modify_target -> Option<(usize, u32)> with Some((0, 1))|caught
+src/app/bt_dialog/confirm.rs:582:9: replace App::bt_modify_target -> Option<(usize, u32)> with Some((1, 0))|caught
+src/app/bt_dialog/confirm.rs:582:9: replace App::bt_modify_target -> Option<(usize, u32)> with Some((1, 1))|caught
+src/app/bt_dialog/confirm.rs:58:13: delete match arm 0 in App::add_bt_dialog_char|caught
+src/app/bt_dialog/confirm.rs:594:9: replace App::bt_modify_parse_limits -> Option<(usize, u64, u64)> with None|caught
+src/app/bt_dialog/confirm.rs:594:9: replace App::bt_modify_parse_limits -> Option<(usize, u64, u64)> with Some((0, 0, 0))|caught
+src/app/bt_dialog/confirm.rs:594:9: replace App::bt_modify_parse_limits -> Option<(usize, u64, u64)> with Some((0, 0, 1))|caught
+src/app/bt_dialog/confirm.rs:594:9: replace App::bt_modify_parse_limits -> Option<(usize, u64, u64)> with Some((0, 1, 0))|caught
+src/app/bt_dialog/confirm.rs:594:9: replace App::bt_modify_parse_limits -> Option<(usize, u64, u64)> with Some((0, 1, 1))|caught
+src/app/bt_dialog/confirm.rs:594:9: replace App::bt_modify_parse_limits -> Option<(usize, u64, u64)> with Some((1, 0, 0))|caught
+src/app/bt_dialog/confirm.rs:594:9: replace App::bt_modify_parse_limits -> Option<(usize, u64, u64)> with Some((1, 0, 1))|caught
+src/app/bt_dialog/confirm.rs:594:9: replace App::bt_modify_parse_limits -> Option<(usize, u64, u64)> with Some((1, 1, 0))|caught
+src/app/bt_dialog/confirm.rs:594:9: replace App::bt_modify_parse_limits -> Option<(usize, u64, u64)> with Some((1, 1, 1))|caught
+src/app/bt_dialog/confirm.rs:59:13: delete match arm 1 in App::add_bt_dialog_char|caught
+src/app/bt_dialog/confirm.rs:60:20: delete ! in App::add_bt_dialog_char|caught
+src/app/bt_dialog/confirm.rs:610:9: replace App::parse_limit_field -> Option<u64> with None|caught
+src/app/bt_dialog/confirm.rs:610:9: replace App::parse_limit_field -> Option<u64> with Some(0)|caught
+src/app/bt_dialog/confirm.rs:610:9: replace App::parse_limit_field -> Option<u64> with Some(1)|caught
+src/app/bt_dialog/confirm.rs:637:9: replace App::bt_modify_apply_fields with ()|caught
+src/app/bt_dialog/confirm.rs:645:16: delete ! in App::bt_modify_apply_fields|caught
+src/app/bt_dialog/confirm.rs:654:9: replace App::bt_modify_recalc_downloaded -> u64 with 0|caught
+src/app/bt_dialog/confirm.rs:654:9: replace App::bt_modify_recalc_downloaded -> u64 with 1|caught
+src/app/bt_dialog/confirm.rs:656:24: replace match guard t.bt_file_bytes.len() == b.files.len() with false in App::bt_modify_recalc_downloaded|caught
+src/app/bt_dialog/confirm.rs:656:24: replace match guard t.bt_file_bytes.len() == b.files.len() with true in App::bt_modify_recalc_downloaded|caught
+src/app/bt_dialog/confirm.rs:656:46: replace == with != in App::bt_modify_recalc_downloaded|caught
+src/app/bt_dialog/confirm.rs:65:13: delete match arm 2 in App::add_bt_dialog_char|caught
+src/app/bt_dialog/confirm.rs:66:13: delete match arm 3 in App::add_bt_dialog_char|caught
+src/app/bt_dialog/confirm.rs:672:18: replace == with != in App::bt_modify_post_apply|caught
+src/app/bt_dialog/confirm.rs:672:40: replace && with || in App::bt_modify_post_apply|caught
+src/app/bt_dialog/confirm.rs:672:50: replace < with <= in App::bt_modify_post_apply|caught
+src/app/bt_dialog/confirm.rs:672:50: replace < with == in App::bt_modify_post_apply|caught
+src/app/bt_dialog/confirm.rs:672:50: replace < with > in App::bt_modify_post_apply|caught
+src/app/bt_dialog/confirm.rs:672:9: replace App::bt_modify_post_apply with ()|caught
+src/app/bt_dialog/confirm.rs:679:12: delete ! in App::bt_modify_post_apply|caught
+src/app/bt_dialog/confirm.rs:701:9: replace App::bt_modify_spawn with ()|caught
+src/app/bt_dialog/confirm.rs:70:13: delete match arm 4 | 5 in App::add_bt_dialog_char|caught
+src/app/bt_dialog/confirm.rs:71:13: delete match arm 8 in App::add_bt_dialog_char|caught
+src/app/bt_dialog/confirm.rs:72:18: replace match guard c == ' ' with false in App::add_bt_dialog_char|caught
+src/app/bt_dialog/confirm.rs:72:18: replace match guard c == ' ' with true in App::add_bt_dialog_char|caught
+src/app/bt_dialog/confirm.rs:72:20: replace == with != in App::add_bt_dialog_char|caught
+src/app/bt_dialog/confirm.rs:732:29: replace && with || in App::bt_modify_spawn|caught
+src/app/bt_dialog/confirm.rs:76:18: replace match guard c == ' ' with false in App::add_bt_dialog_char|caught
+src/app/bt_dialog/confirm.rs:76:18: replace match guard c == ' ' with true in App::add_bt_dialog_char|caught
+src/app/bt_dialog/confirm.rs:76:20: replace == with != in App::add_bt_dialog_char|caught
+src/app/bt_dialog/confirm.rs:82:9: replace App::modify_bt_dialog_char with ()|caught
+src/app/bt_dialog/confirm.rs:83:13: delete match arm 0 in App::modify_bt_dialog_char|caught
+src/app/bt_dialog/confirm.rs:84:13: delete match arm 1 in App::modify_bt_dialog_char|caught
+src/app/bt_dialog/confirm.rs:88:13: delete match arm 2 | 3 in App::modify_bt_dialog_char|caught
+src/app/bt_dialog/confirm.rs:89:13: delete match arm 6 in App::modify_bt_dialog_char|caught
+src/app/bt_dialog/confirm.rs:90:18: replace match guard c == ' ' with false in App::modify_bt_dialog_char|caught
+src/app/bt_dialog/confirm.rs:90:18: replace match guard c == ' ' with true in App::modify_bt_dialog_char|caught
+src/app/bt_dialog/confirm.rs:90:20: replace == with != in App::modify_bt_dialog_char|caught
+src/app/bt_dialog/confirm.rs:94:18: replace match guard c == ' ' with false in App::modify_bt_dialog_char|caught
+src/app/bt_dialog/confirm.rs:94:18: replace match guard c == ' ' with true in App::modify_bt_dialog_char|caught
+src/app/bt_dialog/confirm.rs:94:20: replace == with != in App::modify_bt_dialog_char|caught

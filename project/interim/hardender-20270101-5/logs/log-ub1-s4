@@ -1,0 +1,7 @@
+ INFO Iteration excludes 41 previously caught or unviable mutants
+Found 11 mutants to test
+MISSED   src/ui/bt_dialog.rs:165:9: delete field width from struct Rect expression in draw_bt_dialog in 28s build + 12s test
+MISSED   src/ui/bt_dialog.rs:533:25: replace == with != in bt_checkbox_row in 17s build + 12s test
+MISSED   src/ui/bt_dialog.rs:555:5: replace bt_dropdown_row with () in 17s build + 12s test
+MISSED   src/ui/bt_dialog.rs:555:25: replace == with != in bt_dropdown_row in 17s build + 12s test
+11 mutants tested in 6m: 4 missed, 7 caught

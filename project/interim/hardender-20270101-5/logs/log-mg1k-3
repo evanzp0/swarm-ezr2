@@ -1,0 +1,7 @@
+ INFO Iteration excludes 32 previously caught or unviable mutants
+Found 4 mutants to test
+MISSED   src/app/bt_dialog/magnet.rs:87:13: delete field focus from struct Dialog expression in App::open_modify_bt_dialog in 23s build + 16s test
+MISSED   src/app/bt_dialog/magnet.rs:170:58: replace == with != in App::make_bt_spec in 18s build + 15s test
+MISSED   src/app/bt_dialog/magnet.rs:175:58: replace == with != in App::make_bt_spec in 17s build + 16s test
+MISSED   src/app/bt_dialog/magnet.rs:180:58: replace == with != in App::make_bt_spec in 20s build + 16s test
+4 mutants tested in 2m: 4 missed
