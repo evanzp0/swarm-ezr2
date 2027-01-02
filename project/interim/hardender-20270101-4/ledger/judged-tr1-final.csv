@@ -1,0 +1,43 @@
+unviable|src/app/bt_dialog/tree.rs:103:5: replace files_in_metainfo_order -> Vec<BtFile> with vec![Default::default()]
+caught|src/app/bt_dialog/tree.rs:103:5: replace files_in_metainfo_order -> Vec<BtFile> with vec![]
+caught|src/app/bt_dialog/tree.rs:122:5: replace new_total_of -> u64 with 0
+caught|src/app/bt_dialog/tree.rs:122:5: replace new_total_of -> u64 with 1
+caught|src/app/bt_dialog/tree.rs:12:9: replace Dialog::bt_progress_map -> Vec<(String, u64)> with vec![("xyzzy".into(), 0)]
+caught|src/app/bt_dialog/tree.rs:12:9: replace Dialog::bt_progress_map -> Vec<(String, u64)> with vec![("xyzzy".into(), 1)]
+caught|src/app/bt_dialog/tree.rs:12:9: replace Dialog::bt_progress_map -> Vec<(String, u64)> with vec![(String::new(), 0)]
+caught|src/app/bt_dialog/tree.rs:12:9: replace Dialog::bt_progress_map -> Vec<(String, u64)> with vec![(String::new(), 1)]
+caught|src/app/bt_dialog/tree.rs:12:9: replace Dialog::bt_progress_map -> Vec<(String, u64)> with vec![]
+caught|src/app/bt_dialog/tree.rs:15:50: replace == with != in Dialog::bt_progress_map
+caught|src/app/bt_dialog/tree.rs:22:35: replace == with != in Dialog::bt_progress_map
+caught|src/app/bt_dialog/tree.rs:22:63: replace && with || in Dialog::bt_progress_map
+caught|src/app/bt_dialog/tree.rs:22:66: delete ! in Dialog::bt_progress_map
+caught|src/app/bt_dialog/tree.rs:40:21: replace += with *= in Dialog::bt_progress_map
+caught|src/app/bt_dialog/tree.rs:40:21: replace += with -= in Dialog::bt_progress_map
+caught|src/app/bt_dialog/tree.rs:42:39: replace && with || in Dialog::bt_progress_map
+caught|src/app/bt_dialog/tree.rs:42:49: replace > with < in Dialog::bt_progress_map
+caught|src/app/bt_dialog/tree.rs:42:49: replace > with == in Dialog::bt_progress_map
+missed|src/app/bt_dialog/tree.rs:42:49: replace > with >= in Dialog::bt_progress_map
+missed|src/app/bt_dialog/tree.rs:43:37: replace / with % in Dialog::bt_progress_map
+caught|src/app/bt_dialog/tree.rs:43:37: replace / with * in Dialog::bt_progress_map
+missed|src/app/bt_dialog/tree.rs:44:36: replace - with + in Dialog::bt_progress_map
+missed|src/app/bt_dialog/tree.rs:44:36: replace - with / in Dialog::bt_progress_map
+caught|src/app/bt_dialog/tree.rs:44:41: replace / with % in Dialog::bt_progress_map
+missed|src/app/bt_dialog/tree.rs:44:41: replace / with * in Dialog::bt_progress_map
+caught|src/app/bt_dialog/tree.rs:45:58: replace < with <= in Dialog::bt_progress_map
+caught|src/app/bt_dialog/tree.rs:45:58: replace < with == in Dialog::bt_progress_map
+caught|src/app/bt_dialog/tree.rs:45:58: replace < with > in Dialog::bt_progress_map
+caught|src/app/bt_dialog/tree.rs:46:58: replace <= with > in Dialog::bt_progress_map
+caught|src/app/bt_dialog/tree.rs:50:51: replace * with + in Dialog::bt_progress_map
+caught|src/app/bt_dialog/tree.rs:50:51: replace * with / in Dialog::bt_progress_map
+caught|src/app/bt_dialog/tree.rs:51:33: replace + with * in Dialog::bt_progress_map
+caught|src/app/bt_dialog/tree.rs:51:33: replace + with - in Dialog::bt_progress_map
+caught|src/app/bt_dialog/tree.rs:70:9: replace Dialog::bt_dir_selected_size -> u64 with 0
+caught|src/app/bt_dialog/tree.rs:70:9: replace Dialog::bt_dir_selected_size -> u64 with 1
+caught|src/app/bt_dialog/tree.rs:73:36: replace && with || in Dialog::bt_dir_selected_size
+caught|src/app/bt_dialog/tree.rs:85:5: replace bt_disk_selected_bytes -> u64 with 0
+caught|src/app/bt_dialog/tree.rs:85:5: replace bt_disk_selected_bytes -> u64 with 1
+caught|src/app/bt_dialog/tree.rs:87:12: delete ! in bt_disk_selected_bytes
+missed|src/app/bt_dialog/tree.rs:87:24: replace || with && in bt_disk_selected_bytes
+caught|src/app/bt_dialog/tree.rs:87:34: replace == with != in bt_disk_selected_bytes
+caught|src/app/bt_dialog/tree.rs:92:17: replace += with *= in bt_disk_selected_bytes
+caught|src/app/bt_dialog/tree.rs:92:17: replace += with -= in bt_disk_selected_bytes

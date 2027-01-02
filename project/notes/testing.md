@@ -406,3 +406,11 @@
 - **守卫测试的夹具自耗尽陷阱**：测「池满不再回收」类守卫（`spare.len() < SPARE_MAX`）时，夹具路径不得消耗被守卫的资源——首版 spare 测试经 push 消耗 2 个池位（16→14），`<=` 突变体 14 ≤ 16 与 pristine 14 < 16 同放行 → 假 MISSED；改直填 queue 绕过 buf 池消耗后 `<=` 即被杀灭。通用判据：守卫边界测试先推演夹具对守卫变量的净消耗。
 - **空排除集 REG-GUARD 中止是正常路径**：harvest.py 对零 missed/timeout 的窗写出空 excluded-regex.txt，run-chunk.sh 的 REG-GUARD 按「空正则排除一切」防线中止——rm 该文件续跑即恢复无排除语义，不是脚本缺陷。
 - **窄面滤选的测试名前缀纪律**：新杀灭测试统一 `wr_` 前缀（writer 域），`mouse`/`textfield` 等域面滤选子串不命中属性测试（property_tests::prop_* 命名无域前缀）；mouse 面 = `mouse` 子串（app::mouse + app::mouse_hard 99 测）。
+
+## hardender 20270101-4 锚（mouse 全判收官 + 5 pending 杀灭闭账 + bt_dialog 域首扫收官）
+
+- **跨会话账本连续性配方（seed 快照 + -E 全判排除）**：新 outdir 续跑历史文件时，先建 `.work/ledger-snapshots/<outdir>-seed/caught.txt`（历轮 caught 全名清单，从历史 judged CSV 生成）再跑首窗 harvest——合并 seed+当前使 judged 连续、remaining 对账准确；-E 排除集 = judged 全部行（refresh-excl.py），不止 missed/timeout（新 outdir 的 --iterate 不认识历轮 caught，只排 m/t 会让已判点整窗重跑）。seed missed 点同样放 `-seed/missed.txt` 进入排除与账目。
+- **Default 替换型 unviable 的编译失败性质核验法**：`replace fn -> T with Some(Default::default())` 类 unviable 看 T 有无 Default 实现（泛型 `T: Copy` 无界即 E0277 必然 unviable）；算子替换型 unviable 看操作数类型的 trait 实现（`Instant + Duration` 有 Add 而 `Instant * Duration` 无 Mul 即 E0369）——unviable 是编译层确定性终态，无需行为验证。
+- **meta 弹窗拖拽臂杀灭测试配方（App 字段直构 + 公共面 on_mouse 驱动）**：`meta_open/meta_area/meta_btn_rect` 均 pub 可直构（`meta_area=Some(rect(10,5,40,8))`），四测闭五点：Down 窗内设拖拽起点（断言 `meta_drag==Some((列-x,行-y))`）、点关闭按钮关窗、Drag 移窗（`meta_pos==Some((落点-起点))`）、Up 清空 drag——down 与 drag 两测各杀 2 点（body-replace 与臂删除同观测），btn-close 与 up-release 各补独立观测臂。测试名含 `mouse` 子串自动加入 mouse 面（99→103）。
+- **mouse.rs 全判收官账目锚（20270101-4）**：265/265 = caught 263 + unviable 2（896:5 泛型 Default 替换、739:57 Instant*Duration）+ 0 missed/timeout/等价——历轮 168 + 本轮 97 全判零幸存；5 pending meta 拖拽臂全部转 caught（mouse_hard 4 测 + 三态实证 + -F 定向 5/5 caught）。
+- **bt_dialog 域三文件首扫收官账目锚（20270101-4）**：confirm.rs 148 = 122c+22m+1t+3u、magnet.rs 47 = 23c+23m+1u、tree.rs 43 = 36c+6m+1u，域合计 238/238 全判、51 missed pending（窄面杀手缺席面——处置 = hardender 续跑轮杀灭测试或升中面）；「域聚合口径」先按 --list 逐文件计数核身再开工（238 = confirm 148+magnet 47+tree 43，非单文件），face 探针先直跑核命中数（bt_dialog 74 测/12.40s 与上游交接逐字一致）。

@@ -1,0 +1,12 @@
+ INFO Iteration excludes 18 previously caught or unviable mutants
+Found 179 mutants to test
+MISSED   src/ui/bt_dialog.rs:33:5: replace bt_dialog_too_small -> bool with false in 19s build + 12s test
+MISSED   src/ui/bt_dialog.rs:33:22: replace || with && in bt_dialog_too_small in 18s build + 12s test
+MISSED   src/ui/bt_dialog.rs:33:17: replace < with == in bt_dialog_too_small in 18s build + 12s test
+MISSED   src/ui/bt_dialog.rs:33:17: replace < with <= in bt_dialog_too_small in 18s build + 12s test
+MISSED   src/ui/bt_dialog.rs:33:38: replace < with == in bt_dialog_too_small in 17s build + 12s test
+MISSED   src/ui/bt_dialog.rs:33:38: replace < with <= in bt_dialog_too_small in 17s build + 12s test
+MISSED   src/ui/bt_dialog.rs:46:5: replace clamp_bt_scroll with () in 17s build + 12s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

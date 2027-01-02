@@ -1,0 +1,134 @@
+missed|src/ui/bt_dialog.rs:138:38: replace + with * in draw_bt_dialog
+missed|src/ui/bt_dialog.rs:138:38: replace + with - in draw_bt_dialog
+missed|src/ui/bt_dialog.rs:138:59: replace + with * in draw_bt_dialog
+caught|src/ui/bt_dialog.rs:138:59: replace + with - in draw_bt_dialog
+missed|src/ui/bt_dialog.rs:141:20: replace + with * in draw_bt_dialog
+missed|src/ui/bt_dialog.rs:141:20: replace + with - in draw_bt_dialog
+missed|src/ui/bt_dialog.rs:144:28: replace + with * in draw_bt_dialog
+caught|src/ui/bt_dialog.rs:144:28: replace + with - in draw_bt_dialog
+missed|src/ui/bt_dialog.rs:148:30: replace == with != in draw_bt_dialog
+missed|src/ui/bt_dialog.rs:165:33: replace + with * in draw_bt_dialog
+missed|src/ui/bt_dialog.rs:165:33: replace + with - in draw_bt_dialog
+missed|src/ui/bt_dialog.rs:165:9: delete field width from struct Rect expression in draw_bt_dialog
+caught|src/ui/bt_dialog.rs:17:5: replace bt_dialog_frame -> (&'static str, u16, u16, u16) with ("", 0, 0, 0)
+caught|src/ui/bt_dialog.rs:17:5: replace bt_dialog_frame -> (&'static str, u16, u16, u16) with ("", 0, 0, 1)
+caught|src/ui/bt_dialog.rs:17:5: replace bt_dialog_frame -> (&'static str, u16, u16, u16) with ("", 0, 1, 0)
+caught|src/ui/bt_dialog.rs:17:5: replace bt_dialog_frame -> (&'static str, u16, u16, u16) with ("", 0, 1, 1)
+caught|src/ui/bt_dialog.rs:17:5: replace bt_dialog_frame -> (&'static str, u16, u16, u16) with ("", 1, 0, 0)
+caught|src/ui/bt_dialog.rs:17:5: replace bt_dialog_frame -> (&'static str, u16, u16, u16) with ("", 1, 0, 1)
+caught|src/ui/bt_dialog.rs:17:5: replace bt_dialog_frame -> (&'static str, u16, u16, u16) with ("", 1, 1, 0)
+caught|src/ui/bt_dialog.rs:17:5: replace bt_dialog_frame -> (&'static str, u16, u16, u16) with ("", 1, 1, 1)
+caught|src/ui/bt_dialog.rs:17:5: replace bt_dialog_frame -> (&'static str, u16, u16, u16) with ("xyzzy", 0, 0, 0)
+caught|src/ui/bt_dialog.rs:17:5: replace bt_dialog_frame -> (&'static str, u16, u16, u16) with ("xyzzy", 0, 0, 1)
+caught|src/ui/bt_dialog.rs:17:5: replace bt_dialog_frame -> (&'static str, u16, u16, u16) with ("xyzzy", 0, 1, 0)
+caught|src/ui/bt_dialog.rs:17:5: replace bt_dialog_frame -> (&'static str, u16, u16, u16) with ("xyzzy", 0, 1, 1)
+caught|src/ui/bt_dialog.rs:17:5: replace bt_dialog_frame -> (&'static str, u16, u16, u16) with ("xyzzy", 1, 0, 0)
+caught|src/ui/bt_dialog.rs:17:5: replace bt_dialog_frame -> (&'static str, u16, u16, u16) with ("xyzzy", 1, 0, 1)
+caught|src/ui/bt_dialog.rs:17:5: replace bt_dialog_frame -> (&'static str, u16, u16, u16) with ("xyzzy", 1, 1, 0)
+caught|src/ui/bt_dialog.rs:17:5: replace bt_dialog_frame -> (&'static str, u16, u16, u16) with ("xyzzy", 1, 1, 1)
+caught|src/ui/bt_dialog.rs:211:27: replace + with * in draw_bt_dialog
+caught|src/ui/bt_dialog.rs:211:27: replace + with - in draw_bt_dialog
+missed|src/ui/bt_dialog.rs:211:42: replace - with + in draw_bt_dialog
+missed|src/ui/bt_dialog.rs:211:42: replace - with / in draw_bt_dialog
+caught|src/ui/bt_dialog.rs:216:60: replace + with * in draw_bt_dialog
+caught|src/ui/bt_dialog.rs:216:60: replace + with - in draw_bt_dialog
+missed|src/ui/bt_dialog.rs:216:78: replace + with * in draw_bt_dialog
+missed|src/ui/bt_dialog.rs:216:78: replace + with - in draw_bt_dialog
+unviable|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 0, 0, 0, 0)
+unviable|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 0, 0, 0, 1)
+unviable|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 0, 0, 1, 0)
+unviable|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 0, 0, 1, 1)
+unviable|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 0, 1, 0, 0)
+unviable|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 0, 1, 0, 1)
+unviable|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 0, 1, 1, 0)
+unviable|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 0, 1, 1, 1)
+unviable|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 1, 0, 0, 0)
+unviable|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 1, 0, 0, 1)
+unviable|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 1, 0, 1, 0)
+unviable|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 1, 0, 1, 1)
+unviable|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 1, 1, 0, 0)
+unviable|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 1, 1, 0, 1)
+unviable|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 1, 1, 1, 0)
+unviable|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![Default::default()], 1, 1, 1, 1)
+caught|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 0, 0, 0, 0)
+caught|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 0, 0, 0, 1)
+caught|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 0, 0, 1, 0)
+caught|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 0, 0, 1, 1)
+caught|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 0, 1, 0, 0)
+caught|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 0, 1, 0, 1)
+caught|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 0, 1, 1, 0)
+caught|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 0, 1, 1, 1)
+caught|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 1, 0, 0, 0)
+caught|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 1, 0, 0, 1)
+caught|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 1, 0, 1, 0)
+caught|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 1, 0, 1, 1)
+caught|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 1, 1, 0, 0)
+caught|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 1, 1, 0, 1)
+caught|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 1, 1, 1, 0)
+caught|src/ui/bt_dialog.rs:221:5: replace bt_dialog_tree -> (Vec<TreeRow>, usize, usize, usize, u64) with (vec![], 1, 1, 1, 1)
+caught|src/ui/bt_dialog.rs:245:30: replace == with != in bt_dialog_tree
+caught|src/ui/bt_dialog.rs:25:5: replace bt_dialog_focus_counts -> (usize, usize, usize) with (0, 0, 0)
+caught|src/ui/bt_dialog.rs:25:5: replace bt_dialog_focus_counts -> (usize, usize, usize) with (0, 0, 1)
+caught|src/ui/bt_dialog.rs:25:5: replace bt_dialog_focus_counts -> (usize, usize, usize) with (0, 1, 0)
+caught|src/ui/bt_dialog.rs:25:5: replace bt_dialog_focus_counts -> (usize, usize, usize) with (0, 1, 1)
+caught|src/ui/bt_dialog.rs:25:5: replace bt_dialog_focus_counts -> (usize, usize, usize) with (1, 0, 0)
+caught|src/ui/bt_dialog.rs:25:5: replace bt_dialog_focus_counts -> (usize, usize, usize) with (1, 0, 1)
+caught|src/ui/bt_dialog.rs:25:5: replace bt_dialog_focus_counts -> (usize, usize, usize) with (1, 1, 0)
+caught|src/ui/bt_dialog.rs:25:5: replace bt_dialog_focus_counts -> (usize, usize, usize) with (1, 1, 1)
+caught|src/ui/bt_dialog.rs:261:29: replace > with < in bt_dialog_tree
+caught|src/ui/bt_dialog.rs:261:29: replace > with == in bt_dialog_tree
+caught|src/ui/bt_dialog.rs:261:29: replace > with >= in bt_dialog_tree
+caught|src/ui/bt_dialog.rs:262:32: replace / with % in bt_dialog_tree
+caught|src/ui/bt_dialog.rs:262:32: replace / with * in bt_dialog_tree
+caught|src/ui/bt_dialog.rs:285:28: replace + with * in bt_all_none_buttons
+caught|src/ui/bt_dialog.rs:285:28: replace + with - in bt_all_none_buttons
+caught|src/ui/bt_dialog.rs:285:5: replace bt_all_none_buttons with ()
+missed|src/ui/bt_dialog.rs:287:41: replace + with * in bt_all_none_buttons
+unviable|src/ui/bt_dialog.rs:287:41: replace + with - in bt_all_none_buttons
+missed|src/ui/bt_dialog.rs:299:16: replace >= with < in bt_all_none_buttons
+missed|src/ui/bt_dialog.rs:300:17: replace && with || in bt_all_none_buttons
+missed|src/ui/bt_dialog.rs:300:23: replace < with <= in bt_all_none_buttons
+missed|src/ui/bt_dialog.rs:300:23: replace < with == in bt_all_none_buttons
+missed|src/ui/bt_dialog.rs:300:23: replace < with > in bt_all_none_buttons
+missed|src/ui/bt_dialog.rs:301:17: replace && with || in bt_all_none_buttons
+missed|src/ui/bt_dialog.rs:301:23: replace >= with < in bt_all_none_buttons
+missed|src/ui/bt_dialog.rs:302:17: replace && with || in bt_all_none_buttons
+missed|src/ui/bt_dialog.rs:302:23: replace < with <= in bt_all_none_buttons
+missed|src/ui/bt_dialog.rs:302:23: replace < with == in bt_all_none_buttons
+missed|src/ui/bt_dialog.rs:302:23: replace < with > in bt_all_none_buttons
+caught|src/ui/bt_dialog.rs:339:9: replace BtFieldCtx<'_>::row_rect -> Rect with Default::default()
+missed|src/ui/bt_dialog.rs:33:17: replace < with <= in bt_dialog_too_small
+missed|src/ui/bt_dialog.rs:33:17: replace < with == in bt_dialog_too_small
+caught|src/ui/bt_dialog.rs:33:17: replace < with > in bt_dialog_too_small
+missed|src/ui/bt_dialog.rs:33:22: replace || with && in bt_dialog_too_small
+missed|src/ui/bt_dialog.rs:33:38: replace < with <= in bt_dialog_too_small
+missed|src/ui/bt_dialog.rs:33:38: replace < with == in bt_dialog_too_small
+caught|src/ui/bt_dialog.rs:33:38: replace < with > in bt_dialog_too_small
+missed|src/ui/bt_dialog.rs:33:5: replace bt_dialog_too_small -> bool with false
+caught|src/ui/bt_dialog.rs:33:5: replace bt_dialog_too_small -> bool with true
+missed|src/ui/bt_dialog.rs:340:29: replace + with * in BtFieldCtx<'_>::row_rect
+missed|src/ui/bt_dialog.rs:340:29: replace + with - in BtFieldCtx<'_>::row_rect
+missed|src/ui/bt_dialog.rs:356:39: replace + with * in bt_add_fields
+caught|src/ui/bt_dialog.rs:356:39: replace + with - in bt_add_fields
+caught|src/ui/bt_dialog.rs:356:5: replace bt_add_fields with ()
+caught|src/ui/bt_dialog.rs:359:39: replace + with * in bt_add_fields
+missed|src/ui/bt_dialog.rs:359:39: replace + with - in bt_add_fields
+caught|src/ui/bt_dialog.rs:373:38: replace + with * in bt_add_fields
+caught|src/ui/bt_dialog.rs:373:38: replace + with - in bt_add_fields
+caught|src/ui/bt_dialog.rs:373:50: replace + with * in bt_add_fields
+caught|src/ui/bt_dialog.rs:373:50: replace + with - in bt_add_fields
+caught|src/ui/bt_dialog.rs:37:5: replace bt_list_rows -> usize with 0
+caught|src/ui/bt_dialog.rs:37:5: replace bt_list_rows -> usize with 1
+caught|src/ui/bt_dialog.rs:385:38: replace + with * in bt_common_rows
+caught|src/ui/bt_dialog.rs:385:38: replace + with - in bt_common_rows
+caught|src/ui/bt_dialog.rs:385:5: replace bt_common_rows with ()
+missed|src/ui/bt_dialog.rs:388:50: replace + with - in bt_common_rows
+missed|src/ui/bt_dialog.rs:46:5: replace clamp_bt_scroll with ()
+caught|src/ui/bt_dialog.rs:56:5: replace bt_button_row -> Vec<(&'static str, usize)> with vec![("", 0)]
+caught|src/ui/bt_dialog.rs:56:5: replace bt_button_row -> Vec<(&'static str, usize)> with vec![("", 1)]
+caught|src/ui/bt_dialog.rs:56:5: replace bt_button_row -> Vec<(&'static str, usize)> with vec![("xyzzy", 0)]
+caught|src/ui/bt_dialog.rs:56:5: replace bt_button_row -> Vec<(&'static str, usize)> with vec![("xyzzy", 1)]
+caught|src/ui/bt_dialog.rs:56:5: replace bt_button_row -> Vec<(&'static str, usize)> with vec![]
+caught|src/ui/bt_dialog.rs:71:5: replace draw_bt_proxy_dropdown with ()
+caught|src/ui/bt_dialog.rs:90:5: replace draw_bt_dialog with ()
+caught|src/ui/bt_dialog.rs:95:23: replace == with != in draw_bt_dialog

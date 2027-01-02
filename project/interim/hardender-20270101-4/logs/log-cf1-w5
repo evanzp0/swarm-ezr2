@@ -1,0 +1,6 @@
+ INFO Iteration excludes 58 previously caught or unviable mutants
+Found 74 mutants to test
+MISSED   src/app/bt_dialog/confirm.rs:206:13: replace || with && in App::tracker_scheme_allowed in 24s build + 12s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

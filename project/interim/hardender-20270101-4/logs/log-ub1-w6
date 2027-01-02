@@ -1,0 +1,17 @@
+ INFO Iteration excludes 79 previously caught or unviable mutants
+Found 98 mutants to test
+MISSED   src/ui/bt_dialog.rs:165:9: delete field width from struct Rect expression in draw_bt_dialog in 26s build + 12s test
+MISSED   src/ui/bt_dialog.rs:287:41: replace + with * in bt_all_none_buttons in 18s build + 12s test
+MISSED   src/ui/bt_dialog.rs:302:17: replace && with || in bt_all_none_buttons in 18s build + 12s test
+MISSED   src/ui/bt_dialog.rs:301:17: replace && with || in bt_all_none_buttons in 17s build + 12s test
+MISSED   src/ui/bt_dialog.rs:300:17: replace && with || in bt_all_none_buttons in 22s build + 12s test
+MISSED   src/ui/bt_dialog.rs:299:16: replace >= with < in bt_all_none_buttons in 19s build + 12s test
+MISSED   src/ui/bt_dialog.rs:300:23: replace < with == in bt_all_none_buttons in 17s build + 12s test
+MISSED   src/ui/bt_dialog.rs:300:23: replace < with > in bt_all_none_buttons in 18s build + 12s test
+MISSED   src/ui/bt_dialog.rs:300:23: replace < with <= in bt_all_none_buttons in 19s build + 12s test
+MISSED   src/ui/bt_dialog.rs:301:23: replace >= with < in bt_all_none_buttons in 17s build + 12s test
+MISSED   src/ui/bt_dialog.rs:302:23: replace < with == in bt_all_none_buttons in 18s build + 12s test
+MISSED   src/ui/bt_dialog.rs:302:23: replace < with > in bt_all_none_buttons in 17s build + 12s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

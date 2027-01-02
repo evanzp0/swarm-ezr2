@@ -1,0 +1,47 @@
+caught|src/app/bt_dialog/magnet.rs:104:9: replace App::modify_dialog_entry with ()
+missed|src/app/bt_dialog/magnet.rs:106:49: replace && with || in App::modify_dialog_entry
+caught|src/app/bt_dialog/magnet.rs:106:60: replace != with == in App::modify_dialog_entry
+unviable|src/app/bt_dialog/magnet.rs:121:9: replace App::make_bt_spec -> crate::engine::BtSpec with Default::default()
+missed|src/app/bt_dialog/magnet.rs:14:20: replace == with != in magnet_same_target
+caught|src/app/bt_dialog/magnet.rs:14:5: replace magnet_same_target -> bool with false
+missed|src/app/bt_dialog/magnet.rs:14:5: replace magnet_same_target -> bool with true
+missed|src/app/bt_dialog/magnet.rs:157:46: replace && with || in App::make_bt_spec
+missed|src/app/bt_dialog/magnet.rs:157:49: delete ! in App::make_bt_spec
+missed|src/app/bt_dialog/magnet.rs:158:46: replace && with || in App::make_bt_spec
+missed|src/app/bt_dialog/magnet.rs:158:49: delete ! in App::make_bt_spec
+missed|src/app/bt_dialog/magnet.rs:159:46: replace && with || in App::make_bt_spec
+missed|src/app/bt_dialog/magnet.rs:159:49: delete ! in App::make_bt_spec
+missed|src/app/bt_dialog/magnet.rs:162:44: replace && with || in App::make_bt_spec
+missed|src/app/bt_dialog/magnet.rs:162:47: delete ! in App::make_bt_spec
+missed|src/app/bt_dialog/magnet.rs:163:48: replace && with || in App::make_bt_spec
+missed|src/app/bt_dialog/magnet.rs:163:51: delete ! in App::make_bt_spec
+missed|src/app/bt_dialog/magnet.rs:170:58: replace == with != in App::make_bt_spec
+missed|src/app/bt_dialog/magnet.rs:175:58: replace == with != in App::make_bt_spec
+missed|src/app/bt_dialog/magnet.rs:180:58: replace == with != in App::make_bt_spec
+caught|src/app/bt_dialog/magnet.rs:18:64: replace == with != in magnet_same_target
+caught|src/app/bt_dialog/magnet.rs:25:9: replace App::open_add_bt_dialog_with with ()
+caught|src/app/bt_dialog/magnet.rs:38:13: delete field kind from struct Dialog expression in App::open_add_bt_dialog_with
+caught|src/app/bt_dialog/magnet.rs:39:13: delete field dir from struct Dialog expression in App::open_add_bt_dialog_with
+caught|src/app/bt_dialog/magnet.rs:45:13: delete field task_name from struct Dialog expression in App::open_add_bt_dialog_with
+caught|src/app/bt_dialog/magnet.rs:46:13: delete field torrent from struct Dialog expression in App::open_add_bt_dialog_with
+caught|src/app/bt_dialog/magnet.rs:47:13: delete field bt_tree from struct Dialog expression in App::open_add_bt_dialog_with
+caught|src/app/bt_dialog/magnet.rs:50:33: delete ! in App::open_add_bt_dialog_with
+caught|src/app/bt_dialog/magnet.rs:54:13: delete field trackers from struct Dialog expression in App::open_add_bt_dialog_with
+caught|src/app/bt_dialog/magnet.rs:60:9: replace App::open_modify_bt_dialog with ()
+caught|src/app/bt_dialog/magnet.rs:64:20: replace == with != in App::open_modify_bt_dialog
+caught|src/app/bt_dialog/magnet.rs:79:13: delete field kind from struct Dialog expression in App::open_modify_bt_dialog
+caught|src/app/bt_dialog/magnet.rs:80:13: delete field conns from struct Dialog expression in App::open_modify_bt_dialog
+missed|src/app/bt_dialog/magnet.rs:81:13: delete field down_limit from struct Dialog expression in App::open_modify_bt_dialog
+missed|src/app/bt_dialog/magnet.rs:82:13: delete field up_limit from struct Dialog expression in App::open_modify_bt_dialog
+missed|src/app/bt_dialog/magnet.rs:83:13: delete field down_prefill from struct Dialog expression in App::open_modify_bt_dialog
+missed|src/app/bt_dialog/magnet.rs:84:13: delete field up_prefill from struct Dialog expression in App::open_modify_bt_dialog
+missed|src/app/bt_dialog/magnet.rs:85:13: delete field proxy_sel from struct Dialog expression in App::open_modify_bt_dialog
+missed|src/app/bt_dialog/magnet.rs:86:13: delete field sequential from struct Dialog expression in App::open_modify_bt_dialog
+missed|src/app/bt_dialog/magnet.rs:87:13: delete field focus from struct Dialog expression in App::open_modify_bt_dialog
+caught|src/app/bt_dialog/magnet.rs:88:13: delete field task_name from struct Dialog expression in App::open_modify_bt_dialog
+caught|src/app/bt_dialog/magnet.rs:89:13: delete field task_id from struct Dialog expression in App::open_modify_bt_dialog
+caught|src/app/bt_dialog/magnet.rs:8:5: replace trackers_buf -> crate::multiline::MultiLineBuf with Default::default()
+caught|src/app/bt_dialog/magnet.rs:90:13: delete field bt_tree from struct Dialog expression in App::open_modify_bt_dialog
+caught|src/app/bt_dialog/magnet.rs:93:33: delete ! in App::open_modify_bt_dialog
+caught|src/app/bt_dialog/magnet.rs:97:13: delete field bt_prog_files from struct Dialog expression in App::open_modify_bt_dialog
+caught|src/app/bt_dialog/magnet.rs:98:13: delete field trackers from struct Dialog expression in App::open_modify_bt_dialog

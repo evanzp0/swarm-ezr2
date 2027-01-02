@@ -1,0 +1,9 @@
+ INFO Iteration excludes 0 previously caught or unviable mutants
+Found 47 mutants to test
+MISSED   src/app/bt_dialog/magnet.rs:14:5: replace magnet_same_target -> bool with true in 18s build + 12s test
+MISSED   src/app/bt_dialog/magnet.rs:14:20: replace == with != in magnet_same_target in 17s build + 12s test
+MISSED   src/app/bt_dialog/magnet.rs:81:13: delete field down_limit from struct Dialog expression in App::open_modify_bt_dialog in 18s build + 12s test
+MISSED   src/app/bt_dialog/magnet.rs:82:13: delete field up_limit from struct Dialog expression in App::open_modify_bt_dialog in 17s build + 12s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

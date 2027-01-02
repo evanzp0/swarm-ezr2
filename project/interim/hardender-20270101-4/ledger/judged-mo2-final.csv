@@ -1,0 +1,265 @@
+caught|src/app/mouse.rs:105:13: delete match arm MouseEventKind::Drag(MouseButton::Left) in App::on_mouse_about
+caught|src/app/mouse.rs:110:13: delete match arm MouseEventKind::Up(MouseButton::Left) in App::on_mouse_about
+caught|src/app/mouse.rs:120:9: replace App::help_down with ()
+caught|src/app/mouse.rs:132:9: replace App::on_mouse_help with ()
+caught|src/app/mouse.rs:133:13: delete match arm MouseEventKind::ScrollUp in App::on_mouse_help
+caught|src/app/mouse.rs:136:13: delete match arm MouseEventKind::ScrollDown in App::on_mouse_help
+caught|src/app/mouse.rs:136:60: replace += with *= in App::on_mouse_help
+caught|src/app/mouse.rs:136:60: replace += with -= in App::on_mouse_help
+caught|src/app/mouse.rs:137:13: delete match arm MouseEventKind::Down(MouseButton::Left) in App::on_mouse_help
+caught|src/app/mouse.rs:138:13: delete match arm MouseEventKind::Drag(MouseButton::Left) in App::on_mouse_help
+caught|src/app/mouse.rs:139:20: delete ! in App::on_mouse_help
+caught|src/app/mouse.rs:145:13: delete match arm MouseEventKind::Up(MouseButton::Left) in App::on_mouse_help
+caught|src/app/mouse.rs:155:9: replace App::pieces_down with ()
+caught|src/app/mouse.rs:15:9: replace App::on_mouse with ()
+caught|src/app/mouse.rs:167:9: replace App::on_mouse_pieces with ()
+caught|src/app/mouse.rs:168:13: delete match arm MouseEventKind::ScrollUp in App::on_mouse_pieces
+caught|src/app/mouse.rs:168:63: delete - in App::on_mouse_pieces
+caught|src/app/mouse.rs:169:13: delete match arm MouseEventKind::ScrollDown in App::on_mouse_pieces
+caught|src/app/mouse.rs:170:13: delete match arm MouseEventKind::Down(MouseButton::Left) in App::on_mouse_pieces
+caught|src/app/mouse.rs:171:13: delete match arm MouseEventKind::Drag(MouseButton::Left) in App::on_mouse_pieces
+caught|src/app/mouse.rs:172:20: delete ! in App::on_mouse_pieces
+caught|src/app/mouse.rs:178:13: delete match arm MouseEventKind::Up(MouseButton::Left) in App::on_mouse_pieces
+caught|src/app/mouse.rs:188:9: replace App::on_mouse_trackers with ()
+caught|src/app/mouse.rs:189:13: delete match arm MouseEventKind::ScrollUp in App::on_mouse_trackers
+caught|src/app/mouse.rs:189:65: delete - in App::on_mouse_trackers
+caught|src/app/mouse.rs:190:13: delete match arm MouseEventKind::ScrollDown in App::on_mouse_trackers
+caught|src/app/mouse.rs:191:13: delete match arm MouseEventKind::Down(MouseButton::Left) in App::on_mouse_trackers
+caught|src/app/mouse.rs:202:13: delete match arm MouseEventKind::Drag(MouseButton::Left) in App::on_mouse_trackers
+caught|src/app/mouse.rs:203:13: delete match arm MouseEventKind::Up(MouseButton::Left) in App::on_mouse_trackers
+caught|src/app/mouse.rs:213:9: replace App::trackers_drag_arm with ()
+caught|src/app/mouse.rs:216:12: delete ! in App::trackers_drag_arm
+caught|src/app/mouse.rs:224:9: replace App::on_mouse_meta with ()
+caught|src/app/mouse.rs:225:13: delete match arm MouseEventKind::Down(MouseButton::Left) in App::on_mouse_meta
+caught|src/app/mouse.rs:237:13: delete match arm MouseEventKind::Drag(MouseButton::Left) in App::on_mouse_meta
+caught|src/app/mouse.rs:238:13: delete match arm MouseEventKind::Up(MouseButton::Left) in App::on_mouse_meta
+caught|src/app/mouse.rs:247:9: replace App::meta_drag_arm with ()
+caught|src/app/mouse.rs:256:9: replace App::val_down with ()
+caught|src/app/mouse.rs:268:9: replace App::on_mouse_val with ()
+caught|src/app/mouse.rs:269:13: delete match arm MouseEventKind::ScrollUp in App::on_mouse_val
+caught|src/app/mouse.rs:269:68: delete - in App::on_mouse_val
+caught|src/app/mouse.rs:270:13: delete match arm MouseEventKind::ScrollDown in App::on_mouse_val
+caught|src/app/mouse.rs:271:13: delete match arm MouseEventKind::Down(MouseButton::Left) in App::on_mouse_val
+caught|src/app/mouse.rs:272:13: delete match arm MouseEventKind::Drag(MouseButton::Left) in App::on_mouse_val
+caught|src/app/mouse.rs:273:20: delete ! in App::on_mouse_val
+caught|src/app/mouse.rs:279:13: delete match arm MouseEventKind::Up(MouseButton::Left) in App::on_mouse_val
+caught|src/app/mouse.rs:289:9: replace App::on_mouse_cmd with ()
+caught|src/app/mouse.rs:290:13: delete match arm MouseEventKind::ScrollUp in App::on_mouse_cmd
+caught|src/app/mouse.rs:290:72: delete - in App::on_mouse_cmd
+caught|src/app/mouse.rs:291:13: delete match arm MouseEventKind::ScrollDown in App::on_mouse_cmd
+caught|src/app/mouse.rs:292:13: delete match arm MouseEventKind::Down(MouseButton::Left) in App::on_mouse_cmd
+caught|src/app/mouse.rs:293:13: delete match arm MouseEventKind::Drag(MouseButton::Left) in App::on_mouse_cmd
+caught|src/app/mouse.rs:294:13: delete match arm MouseEventKind::Up(MouseButton::Left) in App::on_mouse_cmd
+caught|src/app/mouse.rs:300:9: replace App::cmd_mouse_down with ()
+caught|src/app/mouse.rs:315:9: replace App::cmd_mouse_drag with ()
+caught|src/app/mouse.rs:324:29: replace != with == in App::cmd_mouse_drag
+caught|src/app/mouse.rs:332:9: replace App::cmd_mouse_up with ()
+caught|src/app/mouse.rs:335:20: replace == with != in App::cmd_mouse_up
+caught|src/app/mouse.rs:345:16: delete ! in App::cmd_mouse_up
+caught|src/app/mouse.rs:352:9: replace App::cmd_click_target with ()
+caught|src/app/mouse.rs:359:56: replace - with + in App::cmd_click_target
+caught|src/app/mouse.rs:359:56: replace - with / in App::cmd_click_target
+caught|src/app/mouse.rs:365:9: replace App::on_mouse_err with ()
+caught|src/app/mouse.rs:366:13: delete match arm MouseEventKind::Down(MouseButton::Left) in App::on_mouse_err
+caught|src/app/mouse.rs:378:13: delete match arm MouseEventKind::Drag(MouseButton::Left) in App::on_mouse_err
+caught|src/app/mouse.rs:379:13: delete match arm MouseEventKind::Up(MouseButton::Left) in App::on_mouse_err
+caught|src/app/mouse.rs:388:9: replace App::err_drag_arm with ()
+caught|src/app/mouse.rs:397:9: replace App::on_mouse_dialog with ()
+caught|src/app/mouse.rs:398:13: delete match arm MouseEventKind::ScrollUp in App::on_mouse_dialog
+caught|src/app/mouse.rs:398:66: delete - in App::on_mouse_dialog
+caught|src/app/mouse.rs:399:13: delete match arm MouseEventKind::ScrollDown in App::on_mouse_dialog
+caught|src/app/mouse.rs:400:13: delete match arm MouseEventKind::ScrollLeft in App::on_mouse_dialog
+caught|src/app/mouse.rs:400:69: delete - in App::on_mouse_dialog
+caught|src/app/mouse.rs:401:13: delete match arm MouseEventKind::ScrollRight in App::on_mouse_dialog
+caught|src/app/mouse.rs:402:13: delete match arm MouseEventKind::Down(MouseButton::Left) in App::on_mouse_dialog
+caught|src/app/mouse.rs:403:13: delete match arm MouseEventKind::Drag(MouseButton::Left) in App::on_mouse_dialog
+caught|src/app/mouse.rs:404:13: delete match arm MouseEventKind::Up(MouseButton::Left) in App::on_mouse_dialog
+caught|src/app/mouse.rs:40:9: replace App::popup_down_x -> bool with false
+caught|src/app/mouse.rs:40:9: replace App::popup_down_x -> bool with true
+caught|src/app/mouse.rs:410:9: replace App::dlg_scroll_vert with ()
+caught|src/app/mouse.rs:427:9: replace App::dlg_scroll_horiz with ()
+caught|src/app/mouse.rs:433:9: replace App::dlg_mouse_down with ()
+caught|src/app/mouse.rs:451:9: replace App::dlg_popup_down_x -> bool with false
+caught|src/app/mouse.rs:451:9: replace App::dlg_popup_down_x -> bool with true
+caught|src/app/mouse.rs:453:24: replace || with && in App::dlg_popup_down_x
+caught|src/app/mouse.rs:467:9: replace App::dlg_ck_down with ()
+caught|src/app/mouse.rs:472:26: replace == with != in App::dlg_ck_down
+caught|src/app/mouse.rs:482:9: replace App::dlg_proxy_down with ()
+caught|src/app/mouse.rs:493:9: replace App::dlg_body_down with ()
+caught|src/app/mouse.rs:49:9: replace App::sb_down_hit -> bool with false
+caught|src/app/mouse.rs:49:9: replace App::sb_down_hit -> bool with true
+caught|src/app/mouse.rs:506:9: replace App::dlg_sb_down -> bool with false
+caught|src/app/mouse.rs:506:9: replace App::dlg_sb_down -> bool with true
+caught|src/app/mouse.rs:523:9: replace App::dlg_bt_buttons_down -> bool with false
+caught|src/app/mouse.rs:523:9: replace App::dlg_bt_buttons_down -> bool with true
+caught|src/app/mouse.rs:528:21: delete match arm 0 in App::dlg_bt_buttons_down
+caught|src/app/mouse.rs:529:21: delete match arm 1 in App::dlg_bt_buttons_down
+caught|src/app/mouse.rs:539:9: replace App::dlg_bt_tree_down -> bool with false
+caught|src/app/mouse.rs:539:9: replace App::dlg_bt_tree_down -> bool with true
+caught|src/app/mouse.rs:547:34: replace == with != in App::dlg_bt_tree_down
+caught|src/app/mouse.rs:561:32: replace + with * in App::dlg_bt_tree_down
+caught|src/app/mouse.rs:561:32: replace + with - in App::dlg_bt_tree_down
+caught|src/app/mouse.rs:561:36: replace + with * in App::dlg_bt_tree_down
+caught|src/app/mouse.rs:561:36: replace + with - in App::dlg_bt_tree_down
+caught|src/app/mouse.rs:561:52: replace * with + in App::dlg_bt_tree_down
+caught|src/app/mouse.rs:561:52: replace * with / in App::dlg_bt_tree_down
+caught|src/app/mouse.rs:563:40: replace >= with < in App::dlg_bt_tree_down
+caught|src/app/mouse.rs:563:49: replace && with || in App::dlg_bt_tree_down
+caught|src/app/mouse.rs:563:61: replace < with <= in App::dlg_bt_tree_down
+caught|src/app/mouse.rs:563:61: replace < with == in App::dlg_bt_tree_down
+caught|src/app/mouse.rs:563:61: replace < with > in App::dlg_bt_tree_down
+caught|src/app/mouse.rs:564:23: replace && with || in App::dlg_bt_tree_down
+caught|src/app/mouse.rs:564:26: delete ! in App::dlg_bt_tree_down
+caught|src/app/mouse.rs:574:9: replace App::dlg_hits_down with ()
+caught|src/app/mouse.rs:588:9: replace App::dlg_field_down -> bool with false
+caught|src/app/mouse.rs:588:9: replace App::dlg_field_down -> bool with true
+caught|src/app/mouse.rs:597:9: replace App::dlg_field_focus with ()
+caught|src/app/mouse.rs:59:9: replace App::x_press_drag -> bool with false
+caught|src/app/mouse.rs:59:9: replace App::x_press_drag -> bool with true
+caught|src/app/mouse.rs:600:48: replace == with != in App::dlg_field_focus
+caught|src/app/mouse.rs:605:49: replace == with != in App::dlg_field_focus
+caught|src/app/mouse.rs:623:9: replace App::cookies_area_click with ()
+caught|src/app/mouse.rs:624:18: replace >= with < in App::cookies_area_click
+caught|src/app/mouse.rs:624:25: replace && with || in App::cookies_area_click
+caught|src/app/mouse.rs:624:34: replace < with <= in App::cookies_area_click
+caught|src/app/mouse.rs:624:34: replace < with == in App::cookies_area_click
+caught|src/app/mouse.rs:624:34: replace < with > in App::cookies_area_click
+caught|src/app/mouse.rs:627:38: replace - with + in App::cookies_area_click
+caught|src/app/mouse.rs:627:38: replace - with / in App::cookies_area_click
+caught|src/app/mouse.rs:632:9: replace App::trackers_area_click with ()
+caught|src/app/mouse.rs:633:18: replace >= with < in App::trackers_area_click
+caught|src/app/mouse.rs:633:25: replace && with || in App::trackers_area_click
+caught|src/app/mouse.rs:633:34: replace < with <= in App::trackers_area_click
+caught|src/app/mouse.rs:633:34: replace < with == in App::trackers_area_click
+caught|src/app/mouse.rs:633:34: replace < with > in App::trackers_area_click
+caught|src/app/mouse.rs:635:41: replace - with + in App::trackers_area_click
+caught|src/app/mouse.rs:635:41: replace - with / in App::trackers_area_click
+caught|src/app/mouse.rs:640:9: replace App::dlg_field_targets -> [usize; 3] with [0; 3]
+caught|src/app/mouse.rs:640:9: replace App::dlg_field_targets -> [usize; 3] with [1; 3]
+caught|src/app/mouse.rs:641:13: delete match arm Some(DialogKind::Add) in App::dlg_field_targets
+caught|src/app/mouse.rs:642:13: delete match arm Some(DialogKind::Modify) in App::dlg_field_targets
+caught|src/app/mouse.rs:643:13: delete match arm Some(DialogKind::AddBt) in App::dlg_field_targets
+caught|src/app/mouse.rs:644:13: delete match arm Some(DialogKind::ModifyBt) in App::dlg_field_targets
+caught|src/app/mouse.rs:650:9: replace App::dlg_field_toggle with ()
+caught|src/app/mouse.rs:651:14: replace == with != in App::dlg_field_toggle
+caught|src/app/mouse.rs:654:21: replace == with != in App::dlg_field_toggle
+caught|src/app/mouse.rs:656:21: replace == with != in App::dlg_field_toggle
+caught|src/app/mouse.rs:657:28: delete ! in App::dlg_field_toggle
+caught|src/app/mouse.rs:662:9: replace App::dlg_buttons_down -> bool with false
+caught|src/app/mouse.rs:662:9: replace App::dlg_buttons_down -> bool with true
+caught|src/app/mouse.rs:67:9: replace App::x_press_release -> Option<bool> with None
+caught|src/app/mouse.rs:67:9: replace App::x_press_release -> Option<bool> with Some(false)
+caught|src/app/mouse.rs:67:9: replace App::x_press_release -> Option<bool> with Some(true)
+caught|src/app/mouse.rs:681:9: replace App::dlg_mouse_drag with ()
+caught|src/app/mouse.rs:693:9: replace App::dlg_mouse_up with ()
+caught|src/app/mouse.rs:696:16: replace == with != in App::dlg_mouse_up
+caught|src/app/mouse.rs:702:9: replace App::on_mouse_main with ()
+caught|src/app/mouse.rs:704:13: delete match arm MouseEventKind::Down(MouseButton::Left) in App::on_mouse_main
+caught|src/app/mouse.rs:705:13: delete match arm MouseEventKind::Up(MouseButton::Left) in App::on_mouse_main
+caught|src/app/mouse.rs:706:13: delete match arm MouseEventKind::ScrollUp | MouseEventKind::ScrollDown in App::on_mouse_main
+caught|src/app/mouse.rs:709:13: delete match arm MouseEventKind::Drag(MouseButton::Left) in App::on_mouse_main
+caught|src/app/mouse.rs:718:9: replace App::on_mouse_main_down with ()
+caught|src/app/mouse.rs:737:9: replace App::main_down_footer -> bool with false
+caught|src/app/mouse.rs:737:9: replace App::main_down_footer -> bool with true
+unviable|src/app/mouse.rs:739:57: replace + with * in App::main_down_footer
+caught|src/app/mouse.rs:739:57: replace + with - in App::main_down_footer
+caught|src/app/mouse.rs:747:9: replace App::main_down_tab -> bool with false
+caught|src/app/mouse.rs:747:9: replace App::main_down_tab -> bool with true
+caught|src/app/mouse.rs:757:9: replace App::main_down_detail_hits -> bool with false
+caught|src/app/mouse.rs:757:9: replace App::main_down_detail_hits -> bool with true
+caught|src/app/mouse.rs:75:9: replace App::sb_drag_active -> bool with false
+caught|src/app/mouse.rs:75:9: replace App::sb_drag_active -> bool with true
+caught|src/app/mouse.rs:793:9: replace App::copy_detail_value with ()
+caught|src/app/mouse.rs:801:29: replace >= with < in App::rect_hit
+caught|src/app/mouse.rs:801:36: replace && with || in App::rect_hit
+caught|src/app/mouse.rs:801:48: replace < with <= in App::rect_hit
+caught|src/app/mouse.rs:801:48: replace < with == in App::rect_hit
+caught|src/app/mouse.rs:801:48: replace < with > in App::rect_hit
+caught|src/app/mouse.rs:801:9: replace App::rect_hit -> bool with false
+caught|src/app/mouse.rs:801:9: replace App::rect_hit -> bool with true
+caught|src/app/mouse.rs:802:26: replace >= with < in App::rect_hit
+caught|src/app/mouse.rs:802:33: replace && with || in App::rect_hit
+caught|src/app/mouse.rs:802:42: replace < with <= in App::rect_hit
+caught|src/app/mouse.rs:802:42: replace < with == in App::rect_hit
+caught|src/app/mouse.rs:802:42: replace < with > in App::rect_hit
+caught|src/app/mouse.rs:803:14: replace && with || in App::rect_hit
+caught|src/app/mouse.rs:807:28: replace + with * in App::conns_click_select
+caught|src/app/mouse.rs:807:28: replace + with - in App::conns_click_select
+caught|src/app/mouse.rs:807:9: replace App::conns_click_select with ()
+caught|src/app/mouse.rs:808:18: replace >= with < in App::conns_click_select
+caught|src/app/mouse.rs:809:30: replace - with + in App::conns_click_select
+caught|src/app/mouse.rs:809:30: replace - with / in App::conns_click_select
+caught|src/app/mouse.rs:810:20: replace < with <= in App::conns_click_select
+caught|src/app/mouse.rs:810:20: replace < with == in App::conns_click_select
+caught|src/app/mouse.rs:810:20: replace < with > in App::conns_click_select
+caught|src/app/mouse.rs:812:44: replace + with * in App::conns_click_select
+caught|src/app/mouse.rs:812:44: replace + with - in App::conns_click_select
+caught|src/app/mouse.rs:813:23: replace < with <= in App::conns_click_select
+caught|src/app/mouse.rs:813:23: replace < with == in App::conns_click_select
+caught|src/app/mouse.rs:813:23: replace < with > in App::conns_click_select
+caught|src/app/mouse.rs:821:9: replace App::main_down_conns -> bool with false
+caught|src/app/mouse.rs:821:9: replace App::main_down_conns -> bool with true
+caught|src/app/mouse.rs:832:9: replace App::main_down_list with ()
+caught|src/app/mouse.rs:835:34: replace - with + in App::main_down_list
+caught|src/app/mouse.rs:835:34: replace - with / in App::main_down_list
+caught|src/app/mouse.rs:835:50: replace / with % in App::main_down_list
+caught|src/app/mouse.rs:835:50: replace / with * in App::main_down_list
+caught|src/app/mouse.rs:836:38: replace + with * in App::main_down_list
+caught|src/app/mouse.rs:836:38: replace + with - in App::main_down_list
+caught|src/app/mouse.rs:837:23: replace < with <= in App::main_down_list
+caught|src/app/mouse.rs:837:23: replace < with == in App::main_down_list
+caught|src/app/mouse.rs:837:23: replace < with > in App::main_down_list
+caught|src/app/mouse.rs:845:9: replace App::on_mouse_main_up with ()
+caught|src/app/mouse.rs:848:20: replace == with != in App::on_mouse_main_up
+caught|src/app/mouse.rs:849:21: replace && with || in App::on_mouse_main_up
+caught|src/app/mouse.rs:849:33: replace >= with < in App::on_mouse_main_up
+caught|src/app/mouse.rs:84:9: replace App::drag_origin_to_pos -> Option<(u16, u16)> with None
+caught|src/app/mouse.rs:84:9: replace App::drag_origin_to_pos -> Option<(u16, u16)> with Some((0, 0))
+caught|src/app/mouse.rs:84:9: replace App::drag_origin_to_pos -> Option<(u16, u16)> with Some((0, 1))
+caught|src/app/mouse.rs:84:9: replace App::drag_origin_to_pos -> Option<(u16, u16)> with Some((1, 0))
+caught|src/app/mouse.rs:84:9: replace App::drag_origin_to_pos -> Option<(u16, u16)> with Some((1, 1))
+caught|src/app/mouse.rs:850:21: replace && with || in App::on_mouse_main_up
+caught|src/app/mouse.rs:850:33: replace < with <= in App::on_mouse_main_up
+caught|src/app/mouse.rs:850:33: replace < with == in App::on_mouse_main_up
+caught|src/app/mouse.rs:850:33: replace < with > in App::on_mouse_main_up
+caught|src/app/mouse.rs:851:21: replace && with || in App::on_mouse_main_up
+caught|src/app/mouse.rs:851:30: replace >= with < in App::on_mouse_main_up
+caught|src/app/mouse.rs:852:21: replace && with || in App::on_mouse_main_up
+caught|src/app/mouse.rs:852:30: replace < with <= in App::on_mouse_main_up
+caught|src/app/mouse.rs:852:30: replace < with == in App::on_mouse_main_up
+caught|src/app/mouse.rs:852:30: replace < with > in App::on_mouse_main_up
+caught|src/app/mouse.rs:861:9: replace App::on_mouse_main_scroll with ()
+caught|src/app/mouse.rs:862:41: replace match guard over_conns with false in App::on_mouse_main_scroll
+caught|src/app/mouse.rs:862:41: replace match guard over_conns with true in App::on_mouse_main_scroll
+caught|src/app/mouse.rs:865:43: replace match guard over_conns with false in App::on_mouse_main_scroll
+caught|src/app/mouse.rs:865:43: replace match guard over_conns with true in App::on_mouse_main_scroll
+caught|src/app/mouse.rs:869:56: replace + with * in App::on_mouse_main_scroll
+caught|src/app/mouse.rs:869:56: replace + with - in App::on_mouse_main_scroll
+caught|src/app/mouse.rs:871:13: delete match arm MouseEventKind::ScrollUp in App::on_mouse_main_scroll
+caught|src/app/mouse.rs:877:44: replace + with * in App::on_mouse_main_scroll
+caught|src/app/mouse.rs:877:44: replace + with - in App::on_mouse_main_scroll
+caught|src/app/mouse.rs:884:5: replace area_drag_origin -> Option<(u16, u16)> with None
+caught|src/app/mouse.rs:884:5: replace area_drag_origin -> Option<(u16, u16)> with Some((0, 0))
+caught|src/app/mouse.rs:884:5: replace area_drag_origin -> Option<(u16, u16)> with Some((0, 1))
+caught|src/app/mouse.rs:884:5: replace area_drag_origin -> Option<(u16, u16)> with Some((1, 0))
+caught|src/app/mouse.rs:884:5: replace area_drag_origin -> Option<(u16, u16)> with Some((1, 1))
+caught|src/app/mouse.rs:888:14: replace && with || in rect_contains
+caught|src/app/mouse.rs:888:19: replace < with <= in rect_contains
+caught|src/app/mouse.rs:888:19: replace < with == in rect_contains
+caught|src/app/mouse.rs:888:19: replace < with > in rect_contains
+caught|src/app/mouse.rs:888:49: replace && with || in rect_contains
+caught|src/app/mouse.rs:888:54: replace >= with < in rect_contains
+caught|src/app/mouse.rs:888:5: replace rect_contains -> bool with false
+caught|src/app/mouse.rs:888:5: replace rect_contains -> bool with true
+caught|src/app/mouse.rs:888:61: replace && with || in rect_contains
+caught|src/app/mouse.rs:888:66: replace < with <= in rect_contains
+caught|src/app/mouse.rs:888:66: replace < with == in rect_contains
+caught|src/app/mouse.rs:888:66: replace < with > in rect_contains
+caught|src/app/mouse.rs:888:7: replace >= with < in rect_contains
+caught|src/app/mouse.rs:88:9: replace App::popup_up with ()
+caught|src/app/mouse.rs:892:5: replace pointer_in -> bool with false
+caught|src/app/mouse.rs:892:5: replace pointer_in -> bool with true
+caught|src/app/mouse.rs:896:5: replace rect_hit -> Option<T> with None
+unviable|src/app/mouse.rs:896:5: replace rect_hit -> Option<T> with Some(Default::default())
+caught|src/app/mouse.rs:96:9: replace App::on_mouse_about with ()
+caught|src/app/mouse.rs:97:13: delete match arm MouseEventKind::Down(MouseButton::Left) in App::on_mouse_about

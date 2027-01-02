@@ -1,0 +1,9 @@
+ INFO Iteration excludes 16 previously caught or unviable mutants
+Found 25 mutants to test
+MISSED   src/app/bt_dialog/tree.rs:44:41: replace / with * in Dialog::bt_progress_map in 23s build + 12s test
+MISSED   src/app/bt_dialog/tree.rs:44:36: replace - with + in Dialog::bt_progress_map in 16s build + 12s test
+MISSED   src/app/bt_dialog/tree.rs:44:36: replace - with / in Dialog::bt_progress_map in 17s build + 12s test
+MISSED   src/app/bt_dialog/tree.rs:87:24: replace || with && in bt_disk_selected_bytes in 17s build + 12s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

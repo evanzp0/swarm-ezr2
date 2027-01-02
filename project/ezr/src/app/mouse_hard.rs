@@ -1037,3 +1037,61 @@ async fn hard_dialog_btfile_checkbox_geometry_offset_x3() {
     );
     a.shutdown().await;
 }
+
+#[tokio::test]
+async fn meta_mouse_down_inside_sets_drag_origin() {
+    let mut a = app("meta-down-origin");
+    a.meta_open = true;
+    a.meta_area = Some(rect(10, 5, 40, 8));
+    a.meta_btn_rect = Some(rect(45, 5, 3, 1));
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 16, 7));
+    assert_eq!(
+        a.meta_drag,
+        Some((6, 2)),
+        "meta 窗内按下必须记录相对窗原点的拖拽起点（225:13 判据）"
+    );
+    a.shutdown().await;
+}
+
+#[tokio::test]
+async fn meta_mouse_click_close_button_closes() {
+    let mut a = app("meta-btn-close");
+    a.meta_open = true;
+    a.meta_area = Some(rect(10, 5, 40, 8));
+    a.meta_btn_rect = Some(rect(45, 5, 3, 1));
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 46, 5));
+    assert!(
+        !a.meta_open,
+        "点击 meta 关闭按钮必须关闭元数据窗口（224:9 判据）"
+    );
+    a.shutdown().await;
+}
+
+#[tokio::test]
+async fn meta_mouse_drag_moves_window() {
+    let mut a = app("meta-drag-move");
+    a.meta_open = true;
+    a.meta_area = Some(rect(10, 5, 40, 8));
+    a.meta_btn_rect = Some(rect(45, 5, 3, 1));
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 12, 6));
+    a.on_mouse(mev(MouseEventKind::Drag(MouseButton::Left), 17, 9));
+    assert_eq!(
+        a.meta_pos,
+        Some((15, 8)),
+        "按下后拖拽必须把窗口位置更新为落点减起点（237:13/247:9 判据）"
+    );
+    a.shutdown().await;
+}
+
+#[tokio::test]
+async fn meta_mouse_up_releases_drag() {
+    let mut a = app("meta-up-release");
+    a.meta_open = true;
+    a.meta_area = Some(rect(10, 5, 40, 8));
+    a.meta_btn_rect = Some(rect(45, 5, 3, 1));
+    a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 12, 6));
+    assert_eq!(a.meta_drag, Some((2, 1)), "前置：按下已设拖拽起点");
+    a.on_mouse(mev(MouseEventKind::Up(MouseButton::Left), 20, 10));
+    assert!(a.meta_drag.is_none(), "抬臂必须清空拖拽起点（238:13 判据）");
+    a.shutdown().await;
+}

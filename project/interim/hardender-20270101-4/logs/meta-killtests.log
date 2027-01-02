@@ -1,0 +1,12 @@
+   Compiling ezr v0.1.0 (/home/z/my-project/swarm-ezr2/project/ezr)
+    Finished `test` profile [unoptimized] target(s) in 18.21s
+     Running unittests src/main.rs (target/debug/build/ezr/5e3c7b07ec272330/out/ezr-5e3c7b07ec272330)
+
+running 4 tests
+test app::mouse_hard::meta_mouse_down_inside_sets_drag_origin ... ok
+test app::mouse_hard::meta_mouse_click_close_button_closes ... ok
+test app::mouse_hard::meta_mouse_up_releases_drag ... ok
+test app::mouse_hard::meta_mouse_drag_moves_window ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1594 filtered out; finished in 0.67s
+

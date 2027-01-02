@@ -1,0 +1,11 @@
+ INFO Iteration excludes 24 previously caught or unviable mutants
+Found 8 mutants to test
+MISSED   src/app/bt_dialog/magnet.rs:81:13: delete field down_limit from struct Dialog expression in App::open_modify_bt_dialog in 23s build + 12s test
+MISSED   src/app/bt_dialog/magnet.rs:82:13: delete field up_limit from struct Dialog expression in App::open_modify_bt_dialog in 18s build + 12s test
+MISSED   src/app/bt_dialog/magnet.rs:83:13: delete field down_prefill from struct Dialog expression in App::open_modify_bt_dialog in 18s build + 12s test
+MISSED   src/app/bt_dialog/magnet.rs:84:13: delete field up_prefill from struct Dialog expression in App::open_modify_bt_dialog in 17s build + 12s test
+MISSED   src/app/bt_dialog/magnet.rs:85:13: delete field proxy_sel from struct Dialog expression in App::open_modify_bt_dialog in 17s build + 12s test
+MISSED   src/app/bt_dialog/magnet.rs:86:13: delete field sequential from struct Dialog expression in App::open_modify_bt_dialog in 18s build + 12s test
+MISSED   src/app/bt_dialog/magnet.rs:87:13: delete field focus from struct Dialog expression in App::open_modify_bt_dialog in 17s build + 12s test
+MISSED   src/app/bt_dialog/magnet.rs:180:58: replace == with != in App::make_bt_spec in 17s build + 12s test
+8 mutants tested in 4m: 8 missed

@@ -1,0 +1,9 @@
+ INFO Iteration excludes 26 previously caught or unviable mutants
+Found 112 mutants to test
+MISSED   src/app/bt_dialog/confirm.rs:94:20: replace == with != in App::modify_bt_dialog_char in 19s build + 12s test
+MISSED   src/app/bt_dialog/confirm.rs:129:13: delete match arm 'n' | 'N' in App::bt_list_char in 17s build + 12s test
+MISSED   src/app/bt_dialog/confirm.rs:138:13: delete match arm 10 in App::dlg_activate_add_bt in 17s build + 12s test
+MISSED   src/app/bt_dialog/confirm.rs:146:13: delete match arm 7 in App::dlg_activate_modify_bt in 17s build + 12s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted

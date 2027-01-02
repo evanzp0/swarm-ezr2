@@ -1,0 +1,24 @@
+Diff in /home/z/my-project/swarm-ezr2/project/ezr/src/app/mouse_hard.rs:1092:
+     a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 12, 6));
+     assert_eq!(a.meta_drag, Some((2, 1)), "前置：按下已设拖拽起点");
+     a.on_mouse(mev(MouseEventKind::Up(MouseButton::Left), 20, 10));
+-    assert!(
+-        a.meta_drag.is_none(),
+-        "抬臂必须清空拖拽起点（238:13 判据）"
+-    );
++    assert!(a.meta_drag.is_none(), "抬臂必须清空拖拽起点（238:13 判据）");
+     a.shutdown().await;
+ }
+ 
+Diff in /home/z/my-project/swarm-ezr2/project/ezr/tests/../src/app/mouse_hard.rs:1092:
+     a.on_mouse(mev(MouseEventKind::Down(MouseButton::Left), 12, 6));
+     assert_eq!(a.meta_drag, Some((2, 1)), "前置：按下已设拖拽起点");
+     a.on_mouse(mev(MouseEventKind::Up(MouseButton::Left), 20, 10));
+-    assert!(
+-        a.meta_drag.is_none(),
+-        "抬臂必须清空拖拽起点（238:13 判据）"
+-    );
++    assert!(a.meta_drag.is_none(), "抬臂必须清空拖拽起点（238:13 判据）");
+     a.shutdown().await;
+ }
+ 

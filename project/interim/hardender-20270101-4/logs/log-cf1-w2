@@ -1,0 +1,13 @@
+ INFO Iteration excludes 16 previously caught or unviable mutants
+Found 130 mutants to test
+MISSED   src/app/bt_dialog/confirm.rs:72:18: replace match guard c == ' ' with true in App::add_bt_dialog_char in 17s build + 12s test
+MISSED   src/app/bt_dialog/confirm.rs:76:18: replace match guard c == ' ' with true in App::add_bt_dialog_char in 17s build + 12s test
+MISSED   src/app/bt_dialog/confirm.rs:76:18: replace match guard c == ' ' with false in App::add_bt_dialog_char in 17s build + 12s test
+MISSED   src/app/bt_dialog/confirm.rs:60:20: delete ! in App::add_bt_dialog_char in 17s build + 12s test
+MISSED   src/app/bt_dialog/confirm.rs:76:20: replace == with != in App::add_bt_dialog_char in 17s build + 12s test
+MISSED   src/app/bt_dialog/confirm.rs:90:18: replace match guard c == ' ' with true in App::modify_bt_dialog_char in 17s build + 12s test
+MISSED   src/app/bt_dialog/confirm.rs:94:18: replace match guard c == ' ' with true in App::modify_bt_dialog_char in 17s build + 12s test
+MISSED   src/app/bt_dialog/confirm.rs:94:18: replace match guard c == ' ' with false in App::modify_bt_dialog_char in 17s build + 12s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted

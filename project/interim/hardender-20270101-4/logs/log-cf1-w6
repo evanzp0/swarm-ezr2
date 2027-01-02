@@ -1,0 +1,11 @@
+ INFO Iteration excludes 77 previously caught or unviable mutants
+Found 54 mutants to test
+TIMEOUT  src/app/bt_dialog/confirm.rs:280:53: replace && with || in App::unique_task_name in 24s build + 90s test
+MISSED   src/app/bt_dialog/confirm.rs:282:17: replace += with -= in App::unique_task_name in 17s build + 12s test
+MISSED   src/app/bt_dialog/confirm.rs:282:17: replace += with *= in App::unique_task_name in 18s build + 12s test
+MISSED   src/app/bt_dialog/confirm.rs:303:9: replace App::bt_add_reject_dup_btih -> bool with false in 17s build + 12s test
+MISSED   src/app/bt_dialog/confirm.rs:366:58: replace - with + in App::dlg_confirm_add_bt in 17s build + 12s test
+MISSED   src/app/bt_dialog/confirm.rs:366:58: replace - with / in App::dlg_confirm_add_bt in 18s build + 12s test
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted
